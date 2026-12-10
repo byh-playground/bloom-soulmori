@@ -56,6 +56,7 @@ export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID
         host = relay = journal = null;
         admissions.length = events.length = 0;
         draining = false;
+        for (const peer of peers.values()) peer.admitted = false;
     }
     function remove(peer, hold) {
         if (!peer.socket) return;
@@ -127,7 +128,7 @@ export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID
         }
         const tail = message.tick === host.nextTick ? [] : journal.readFrom(message.tick);
         if (!tail) {
-            requestSnapshot(peer);
+            peer.socket.close(1013, 'Checkpoint too old');
             return;
         }
         const reconnect = peer.admitted;

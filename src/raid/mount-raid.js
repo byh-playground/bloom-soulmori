@@ -2831,7 +2831,7 @@ export async function mountRaid({
             const guest = parseGuestProfile(event.meta.guest);
             const label = guest ? guest.nickname + (formatGuestDisplayTag(guest.displayId) ?? '') : '게스트';
             const angle = players.size === 0 ? Math.PI / 2 : nextUnitId * 2.399963;
-            const body = joinPlayer(id, profile, 12 * Math.cos(angle), 12 * Math.sin(angle), label);
+            const body = joinPlayer(id, profile, players.size === 0 ? 0 : 12 * Math.cos(angle), 12 * Math.sin(angle), label);
             if (id === localPlayerId) setLocalBody(body);
         } else if (type === 'leave') {
             removePlayer(id);

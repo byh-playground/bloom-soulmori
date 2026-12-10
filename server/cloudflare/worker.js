@@ -5,7 +5,7 @@ import { RAID_NETWORK_SETTINGS, RAID_CHANNELS } from '../../src/raid/network-set
 import { createRaidRelay } from '../relay-core.js';
 
 const enabled = (env) => env.SOULMORI_ENABLED !== '0';
-const count = (env) => Math.min(16, Math.max(1, Number(env.SOULMORI_CHANNELS) || RAID_CHANNELS.maxChannels));
+const count = (env) => Math.min(16, Math.max(1, Math.floor(Number(env.SOULMORI_CHANNELS) || RAID_CHANNELS.maxChannels)));
 const stub = (env, name) => env.SOULMORI_ROOM.get(env.SOULMORI_ROOM.idFromName(name), { locationHint: 'apac-ne' });
 const roomName = (tier, index) => 'raid-' + tier + '-' + index;
 const health = (env) => ({ protocol: RAID_NETWORK_SETTINGS.protocol, available: enabled(env) });
@@ -38,7 +38,7 @@ export class SoulmoriRoom extends adapter.Room {
                 maxChannels: 1,
                 open() {},
                 async reserve(channelId) {
-                    const response = await stub(env, channelId).fetch('https://internal/reserve', { method: 'POST' });
+                    const response = await stub(env, channelId).fetch('https://internal/reserve', { method: 'POST', signal: AbortSignal.timeout(1500) });
                     if (!response.ok) throw Error('Channel unavailable');
                     return response.json();
                 },

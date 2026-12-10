@@ -202,7 +202,7 @@ export function createRaidConnection({ healthUrl, tier, meta, resumeCredentials,
                 fail('전투 동기화 오류: ' + error.message);
                 return 0;
             }
-            if (!ready && replica.tick > activation && replica.sealedThrough === replica.tick) {
+            if (!ready && replica.tick > activation && replica.sealedThrough - replica.tick <= 1) {
                 ready = true;
                 reconnecting = false;
                 clearTimeout(timeout);
