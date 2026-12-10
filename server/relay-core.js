@@ -116,7 +116,12 @@ export function createRaidRelay({
                 p?.socket?.close(1011, 'Input relay error');
             },
         });
-        journal = createRegionBatchJournal({ group: host.group });
+        journal = createRegionBatchJournal({
+            group: host.group,
+            maxTicks: RAID_CHANNELS.journalTicks,
+            maxPackets: RAID_CHANNELS.journalTicks,
+            maxBytes: RAID_CHANNELS.snapshotBytes,
+        });
         onDiagnostic({ type: 'start' });
         const event = { type: 'join', playerId: peer.id, tick: 0, meta: peer.meta };
         events.push(event);

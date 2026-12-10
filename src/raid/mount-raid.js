@@ -632,7 +632,7 @@ export async function mountRaid({
     const armorPips = [...document.querySelectorAll('.armor-pip')];
 
     function updateBossHud() {
-        if (replayingRaid) return;
+        if (replayingRaid || authorityTick !== null) return;
         bossHpFill.style.width = `${(boss.hp / boss.maxHp) * 100}%`;
         document.getElementById('stagger-fill').style.width =
             `${Math.min(1, boss.staggerDamage / (boss.maxHp * COMBAT.stagger.fraction)) * 100}%`;
@@ -1787,7 +1787,7 @@ export async function mountRaid({
     });
 
     function updatePlayerHud() {
-        if (replayingRaid) return;
+        if (replayingRaid || authorityTick !== null) return;
         const isSoulForm = player.hp <= 0;
         moriCard.classList.toggle('spirit-mode', isSoulForm);
         hpBarEl.classList.toggle('spirit', isSoulForm);
@@ -3572,7 +3572,7 @@ export async function mountRaid({
                 }
             },
             onTick(commands, { tick, membership, resimulating }) {
-                replayingRaid = resimulating;
+                replayingRaid = resimulating || online.connection.confirmedBacklog > 4;
                 authorityTick = tick;
                 try {
                     for (const event of membership) applyMembership(event);
@@ -3600,6 +3600,8 @@ export async function mountRaid({
         const connected = online.connect();
         function frame(now) {
             online.advance(now, () => {
+                updatePlayerHud();
+                updateBossHud();
                 capture(now, corrected);
                 corrected = false;
             });

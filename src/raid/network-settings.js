@@ -4,6 +4,7 @@ export const RAID_NETWORK_SETTINGS = Object.freeze({
     topology: 'star-command',
     profile: 'interpolated',
     capacity: 8,
+    playout: Object.freeze({ maxSteps: 8, budgetMs: 10 }),
     rollback: Object.freeze({
         windowTicks: 3,
         reservationLeadTicks: 1,
@@ -11,6 +12,7 @@ export const RAID_NETWORK_SETTINGS = Object.freeze({
     }),
     inputLimits: Object.freeze({
         inputDelayTicks: 0,
+        maxBufferedTicks: 256,
         reservationWindowTicks: 4,
         maxPayloadBytes: 3,
         maxPlayers: 256,
@@ -23,4 +25,5 @@ export const RAID_CHANNELS = Object.freeze({
     reservationMs: 12000,
     joinTimeoutMs: 18000,
     snapshotBytes: 2 * 1024 * 1024,
+    journalTicks: 240,
 });
