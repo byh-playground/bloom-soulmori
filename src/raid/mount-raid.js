@@ -9,7 +9,6 @@ import {
 } from './rules.js';
 import { RaidParticipant, applyRaidCommands, raidExhausted } from './participant.js';
 import {
-    capturePose,
     restorePose,
     captureUnit,
     restoreUnit,
@@ -20,7 +19,13 @@ import {
 } from './checkpoint.js';
 import { createRaidConnection } from './online-client.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
-import { RenderObject } from '../vendor/gamekit/multiplayer.js';
+import {
+    RaidRenderPose,
+    applyRaidRenderPose,
+    captureRaidRenderPose,
+    createRaidDrawGate,
+    sampleArrowArc,
+} from './render-presentation.js';
 import { parseGuestProfile, formatGuestDisplayTag } from '../vendor/gamekit/transport.js';
 import * as THREE from 'three';
 import { createLoop } from '../vendor/gamekit/simloop.js';
@@ -1350,6 +1355,10 @@ export async function mountRaid({
             : null;
     }
 
+    const arrowFlights = new WeakMap();
+    function arrowProgress(arrow) {
+        return clamp(arrow.age / arrow.flightTime, 0, 1);
+    }
     function spawnArrowProjectile(shooter, startPos, endPos, isScatter, damage) {
         const profile = shooter.participant.profile;
         const dist = planarDistance(startPos, endPos);
@@ -1403,9 +1412,10 @@ export async function mountRaid({
             opacity: shooter.isPlayer || shooter.isUserSoul ? (isScatter ? 0.9 : 0.65) : 0.28,
         });
         const trail = new THREE.Line(trailGeo, trailMat);
+        trail.frustumCulled = false;
         scene.add(trail);
 
-        arrows.push({
+        const arrow = {
             shooter,
             group,
             trail,
@@ -1416,7 +1426,9 @@ export async function mountRaid({
             arcHeight,
             isScatter,
             damage,
-        });
+        };
+        arrows.push(arrow);
+        arrowFlights.set(group, arrow);
     }
 
     function fireBowVolley(u) {
@@ -3022,23 +3034,14 @@ export async function mountRaid({
         for (let i = arrows.length - 1; i >= 0; i--) {
             const ar = arrows[i];
             ar.age += dt;
-            const t = clamp(ar.age / ar.flightTime, 0, 1);
+            const t = arrowProgress(ar);
 
             const prevPos = ar.group.position.clone();
-            const curPos = new THREE.Vector3().lerpVectors(ar.start, ar.end, t);
-            curPos.y += Math.sin(t * Math.PI) * ar.arcHeight;
+            const curPos = sampleArrowArc(new THREE.Vector3(), ar, t);
             ar.group.position.copy(curPos);
 
             const tangent = curPos.clone().sub(prevPos);
             if (tangent.lengthSq() > 1e-6) ar.group.lookAt(curPos.clone().add(tangent));
-
-            const tailT = Math.max(0, t - 0.24);
-            const tailPos = new THREE.Vector3().lerpVectors(ar.start, ar.end, tailT);
-            tailPos.y += Math.sin(tailT * Math.PI) * ar.arcHeight;
-            const posAttr = ar.trail.geometry.attributes.position;
-            posAttr.setXYZ(0, tailPos.x, tailPos.y, tailPos.z);
-            posAttr.setXYZ(1, curPos.x, curPos.y, curPos.z);
-            posAttr.needsUpdate = true;
 
             if (t >= 1) {
                 resolveArrowImpact(ar);
@@ -3237,7 +3240,18 @@ export async function mountRaid({
     debugStats.hidden = !debug;
     let lastStatsAt = -1000;
     let demoAnnounced = false;
-    function renderRaid({ frameTimeMs }) {
+    const arrowTail = new THREE.Vector3();
+    const paintLocal = createRaidDrawGate();
+    function renderRaid({ frameTimeMs, presentedFlight }) {
+        for (const arrow of arrows) {
+            const progress = presentedFlight?.(arrow) ?? arrowProgress(arrow);
+            const tail = sampleArrowArc(arrowTail, arrow, Math.max(0, progress - 0.24));
+            const head = arrow.group.position;
+            const positions = arrow.trail.geometry.attributes.position;
+            positions.setXYZ(0, tail.x, tail.y, tail.z);
+            positions.setXYZ(1, head.x, head.y, head.z);
+            positions.needsUpdate = true;
+        }
         stats.begin();
         artLandscape.update(frameTimeMs / 1000);
         artPost.render(
@@ -3260,14 +3274,15 @@ export async function mountRaid({
     const loop = createLoop({
         session: localSession,
         rates: { baseHz: RUNTIME.tickRate, inputHz: RUNTIME.tickRate },
-        frame: { minHz: 60 },
         getInput: sampleInput,
         onInputRelease: resetInputs,
         onError(error) {
             loading.hidden = false;
             loading.textContent = '게임 실행 오류: ' + error.message;
         },
-        render: renderRaid,
+        render: (frame) => {
+            if (paintLocal(frame.frameTimeMs)) renderRaid(frame);
+        },
     });
 
     // The existing 60 Hz combat is stepped three times per sealed 20 TPS command tick.
@@ -3287,29 +3302,19 @@ export async function mountRaid({
             debug &&
             ['localhost', '127.0.0.1'].includes(location.hostname) &&
             paramsArt.get('qaGraphics') === '1';
-        let lastDraw = -Infinity;
-        class Pose extends RenderObject {
-            static renderSchema = {
-                'position.x': this.POSITION_X,
-                'position.y': this.POSITION_Y,
-                'position.z': this.POSITION_Z,
-                'rotation.x': this.ANGLE,
-                'rotation.y': this.ANGLE,
-                'rotation.z': this.ANGLE,
-                'scale.x': this.LINEAR,
-                'scale.y': this.LINEAR,
-                'scale.z': this.LINEAR,
-            };
-        }
+        const paintOnline = createRaidDrawGate(qa ? 5 : undefined);
         let presentation;
         let revision = 0;
         let sequence = 0;
         let poseId = 0;
         let requestedTick = -1;
         let capturedCheckpoint = null;
-        const poseIds = new WeakMap();
+        const poseTracks = new WeakMap();
+        const appliedPoses = [];
         function poseNodes() {
             return [
+                camera,
+                playerRing,
                 boss.root,
                 boss.torso,
                 boss.leftLeg,
@@ -3326,7 +3331,7 @@ export async function mountRaid({
                     u.bowPivot,
                 ]),
                 ...arrows.map((a) => a.group),
-                ...bossBolts.map((b) => b.root),
+                ...bossBolts.flatMap((b) => [b.root, b.core, b.shell]),
                 ...soulWisps.map((w) => w.group),
             ];
         }
@@ -3336,8 +3341,21 @@ export async function mountRaid({
                 requestedTick = -1;
             }
             const entities = poseNodes().map((node) => {
-                if (!poseIds.has(node)) poseIds.set(node, ++poseId);
-                return { id: String(poseIds.get(node)), generation: 0, type: Pose, source: node };
+                let track = poseTracks.get(node);
+                if (!track) {
+                    track = {
+                        id: String(++poseId),
+                        generation: 0,
+                        type: RaidRenderPose,
+                        source: {},
+                        restore: {},
+                        node,
+                    };
+                    poseTracks.set(node, track);
+                }
+                const arrow = arrowFlights.get(node);
+                captureRaidRenderPose(track.source, node, arrow ? arrowProgress(arrow) : 0);
+                return track;
             });
             online.controller.capturePresentation(
                 presentation,
@@ -3442,34 +3460,35 @@ export async function mountRaid({
         const connected = online.connect();
         function frame(now) {
             online.advance(now, () => capture(now));
-            if (
-                !online.ready ||
-                online.connection.confirmedBacklog > 2 ||
-                (qa && now - lastDraw < 200)
-            ) {
+            if (!online.ready || !paintOnline(now)) {
                 requestAnimationFrame(frame);
                 return;
             }
-            lastDraw = now;
             const viewFrame =
                 presentation &&
                 online.controller.readPresentation(presentation, now, online.connection);
-            const saved = [];
             try {
                 if (viewFrame) {
                     for (const node of poseNodes()) {
-                        const pose = viewFrame.modelFor(node);
+                        const track = poseTracks.get(node);
+                        const pose = track && viewFrame.modelFor(track.source);
                         if (!pose) continue;
-                        saved.push([node, capturePose(node)]);
-                        node.position.set(pose.position.x, pose.position.y, pose.position.z);
-                        node.rotation.set(pose.rotation.x, pose.rotation.y, pose.rotation.z);
-                        node.scale.set(pose.scale.x, pose.scale.y, pose.scale.z);
+                        captureRaidRenderPose(track.restore, node);
+                        appliedPoses.push(track);
+                        applyRaidRenderPose(node, pose);
                     }
                 }
-                renderRaid({ frameTimeMs: now });
+                renderRaid({
+                    frameTimeMs: now,
+                    presentedFlight: (arrow) => {
+                        const track = poseTracks.get(arrow.group);
+                        return track && viewFrame?.modelFor(track.source)?.flight;
+                    },
+                });
                 syncNames();
             } finally {
-                for (const [node, pose] of saved) restorePose(node, pose);
+                for (const track of appliedPoses) applyRaidRenderPose(track.node, track.restore);
+                appliedPoses.length = 0;
             }
             online.controller.updateBadge({
                 now,
