@@ -71,3 +71,17 @@ export class RaidParticipant {
         return true;
     }
 }
+
+export function applyRaidCommands(players, commands, onDash) {
+    for (const { playerId, payload } of commands) {
+        const body = players.get(playerId);
+        if (body && body.participant.applyInput(payload)) onDash(body);
+    }
+}
+
+export function raidExhausted(players) {
+    return (
+        players.size > 0 &&
+        [...players.values()].every((body) => body.participant.phase === 'eliminated')
+    );
+}
