@@ -3292,6 +3292,8 @@ export async function mountRaid({
         let revision = 0;
         let sequence = 0;
         let poseId = 0;
+        let requestedTick = -1;
+        let capturedCheckpoint = null;
         const poseIds = new WeakMap();
         function poseNodes() {
             return [
@@ -3316,6 +3318,10 @@ export async function mountRaid({
             ];
         }
         function capture(now, reset = false) {
+            if (online.tick === requestedTick) {
+                capturedCheckpoint = makeCheckpoint();
+                requestedTick = -1;
+            }
             const entities = poseNodes().map((node) => {
                 if (!poseIds.has(node)) poseIds.set(node, ++poseId);
                 return { id: String(poseIds.get(node)), generation: 0, type: Pose, source: node };
@@ -3469,6 +3475,12 @@ export async function mountRaid({
                     return localPlayerId;
                 },
                 checkpoint: makeCheckpoint,
+                captureAt(tick) {
+                    if (!Number.isSafeInteger(tick) || tick <= online.tick) throw Error('Invalid capture tick');
+                    requestedTick = tick;
+                    capturedCheckpoint = null;
+                },
+                get capturedCheckpoint() { return capturedCheckpoint; },
                 disconnect: () => online.close(),
             };
         }

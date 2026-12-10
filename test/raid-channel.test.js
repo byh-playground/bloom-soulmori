@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { startLocalRelay } from '../server/local.js';
+import { createRaidConnection } from '../src/raid/online-client.js';
+import { resolveRaidEntry } from '../src/raid/entry.js';
+
+async function until(condition, message, timeout = 10000) {
+    const end = Date.now() + timeout;
+    while (!condition() && Date.now() < end) await delay(10);
+    assert(condition(), message);
+}
+
+test('real WebSocket late admission, same confirmed commands and leave', async () => {
+    const server = await startLocalRelay({ port: 0 });
+    const originalDocument = globalThis.document;
+    globalThis.document = new EventTarget();
+    globalThis.document.hidden = false;
+    const clients = [];
+    let timer;
+    function client() {
+        let players = {};
+        let status;
+        let id;
+        let ticks = 0;
+        const conn = createRaidConnection({
+            healthUrl: server.url + '/health',
+            tier: 1,
+            meta: { loadout: {}, guest: { nickname: 'Guest' } },
+            onWelcome(value) { id = value; },
+            onStart(message) {
+                if (message.snapshot) {
+                    const snapshot = JSON.parse(message.snapshot);
+                    players = snapshot.players;
+                    ticks = snapshot.ticks;
+                } else {
+                    players = {};
+                    ticks = 0;
+                }
+            },
+            onMembership(event) {
+                if (event.type === 'join') players[event.playerId] = { move: 0, dash: 0, online: true };
+                else if (event.type === 'leave') delete players[event.playerId];
+                else if (players[event.playerId]) {
+                    players[event.playerId].online = event.type === 'online';
+                    players[event.playerId].move = 0;
+                }
+            },
+            onCheckpoint: () => ({ players, ticks }),
+            onTick(commands) {
+                for (const command of commands) {
+                    const body = players[command.playerId];
+                    if (!body?.online) continue;
+                    if (command.payload[2]) body.dash++;
+                    else body.move = command.payload[0];
+                }
+                ticks++;
+            },
+            onState(value) { status = value; },
+        });
+        const record = {
+            conn,
+            get id() { return id; },
+            get players() { return players; },
+            get status() { return status; },
+        };
+        clients.push(record);
+        return record;
+    }
+    try {
+        timer = setInterval(() => {
+            for (const item of clients) item.conn.advance(performance.now());
+        }, 10);
+        assert.equal((await resolveRaidEntry({ healthUrl: server.url + '/health' })).mode, 'online');
+        const a = client();
+        await a.conn.connect();
+        assert(a.conn.ready);
+        const firstTick = a.conn.tick;
+        const b = client();
+        await b.conn.connect();
+        await until(() => Object.keys(a.players).length === 2, 'live admission');
+        assert(a.conn.tick > firstTick);
+        assert(a.conn.submit(Uint8Array.of(255, 128, 0)));
+        assert(b.conn.submit(Uint8Array.of(128, 128, 1)));
+        await until(() => a.players[b.id]?.dash === 1 && b.players[a.id]?.move === 255, 'confirmed remote inputs');
+        assert.deepEqual(a.players, b.players);
+        const bId = b.id;
+        const beforeLeave = a.conn.tick;
+        b.conn.close();
+        await until(() => !a.players[bId], 'confirmed departure');
+        assert(a.conn.tick > beforeLeave);
+        server.setAvailable(false);
+        assert.equal((await resolveRaidEntry({ healthUrl: server.url + '/health' })).mode, 'local');
+    } finally {
+        clearInterval(timer);
+        for (const item of clients) item.conn.close();
+        await server.close();
+        if (originalDocument === undefined) delete globalThis.document;
+        else globalThis.document = originalDocument;
+    }
+});
