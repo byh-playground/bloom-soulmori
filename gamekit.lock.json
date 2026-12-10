@@ -35,6 +35,14 @@
         "multiplayer": {
             "file": "multiplayer.js",
             "sha256": "1e519799348c31081015838eb7bd4b9e9c0437aecb56b1204a4c02230b1f1ecf"
+        },
+        "game-server": {
+            "file": "game-server.js",
+            "sha256": "875859f6b8af13a87cbc50878601ca0af9b5ddc49c8fd1445035f4668a02a32e"
+        },
+        "game-server-cloudflare": {
+            "file": "game-server-cloudflare.js",
+            "sha256": "4234710a06c27dd5445efcbd593d63253550571d8599cd88c1c6aca2ad723503"
         }
     }
 }
