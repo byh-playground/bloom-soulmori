@@ -1,5 +1,12 @@
 # 소울모리 멀티 서버 배포
 
+## 롤백 후보 운영 전환 (v0.1.2)
+
+- Play Pages는 기존 `main` 게시 흐름과 Stable pin을 유지한다. 신규 Worker `soulmori-rollback-relay` / `soulmori-raid-2`를 따로 올린 뒤 실제 `/health`를 확인하고 새 클라이언트에만 연결한다. 기존 `soulmori-relay` / v1 Worker를 덮어쓰지 않는다.
+- GameKit v0.67.49를 정확한 배포 커밋과 해시로 고정한다. 20 TPS 서버 확정·60 TPS 전투 유지. 예약 창 4틱·리드 1틱·예측 한도 3틱. 참가자별 입력과 공개 보스 전투 판정은 클라이언트에 유지한다.
+- 합류·재접속은 예측이 아닌 확정 체크포인트를 준다. 동일 구간의 되감기에서 그대로인 아처·투사체를 재사용한다. 뒤집힌 예측 종료는 보상이나 결과를 만들지 않는다.
+- 실제 WebSocket 2인 입력·재접속, 브라우저 게임 화면과 확정 상태, 늦은 대시 및 예측 승리 번복을 검수한 뒤 실제 공개 Worker를 체크한다. 아래 v0.1.1 기록은 당시 배포 기준이다.
+
 ## 구조
 
 - GameKit v0.67.47 고정 배포물(해시: `gamekit.lock.json`)의 MultiplayerController, RegionInputRelay, RegionBatchJournal, ChannelDirectory, ChannelSeats, RelayRuntime 및 CloudflareRelayAdapter를 사용한다.

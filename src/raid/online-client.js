@@ -9,7 +9,9 @@ export function createRaidConnection({
     onWelcome,
     onCredentials = () => {},
     onStart,
-    onMembership,
+    onRestore,
+    onCorrection = () => {},
+    onConfirmedBoundary = () => {},
     onCheckpoint,
     onTick,
     onState,
@@ -18,6 +20,12 @@ export function createRaidConnection({
     const events = new Map();
     let socket;
     let replica;
+    let world;
+    let held;
+    let retryHeld = false;
+    let lastHeldAttempt = -1;
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder();
     let input;
     let localId;
     let credentials = resumeCredentials;
@@ -51,6 +59,7 @@ export function createRaidConnection({
         const list = events.get(event.tick) ?? [];
         list.push(event);
         events.set(event.tick, list);
+        world.invalidateFrom(event.tick);
         if (event.playerId === localId && ['join', 'online'].includes(event.type))
             activation = event.tick;
     }
@@ -75,18 +84,36 @@ export function createRaidConnection({
         ready = false;
         activation = Infinity;
         sequence = message.sequenceBase;
-        replica = controller.createReplica({
+        held = undefined;
+        retryHeld = false;
+        lastHeldAttempt = -1;
+        world = controller.createRollbackReplica({
             group: message.group,
             tick: message.tick,
             admissions: message.admissions,
             allowPartialFirstBatch: true,
-            step({ tick, commands }) {
-                const membership = events.get(tick) ?? [];
+            localPlayerId: localId,
+            adapter: {
+                save: () => encoder.encode(JSON.stringify(onCheckpoint())),
+                load: (bytes) => onRestore(JSON.parse(decoder.decode(bytes))),
+                step({ tick, commands, resimulating, predicted }) {
+                    onTick(commands, {
+                        tick,
+                        resimulating,
+                        predicted,
+                        membership: events.get(tick) ?? [],
+                    });
+                },
+            },
+            onConfirmed({ tick }) {
                 events.delete(tick);
-                for (const event of membership) onMembership(event);
-                onTick(commands);
+            },
+            onEvent(event) {
+                if (event.type === 'reconciled' || event.type === 'prediction-reset')
+                    onCorrection(event);
             },
         });
+        replica = world.replica;
         for (const event of message.events) schedule(event);
         onCredentials(credentials);
         onStart(message);
@@ -108,6 +135,15 @@ export function createRaidConnection({
                     listeners.add(listener);
                     return () => listeners.delete(listener);
                 },
+            },
+            onReservation(receipt) {
+                if (receipt.status === 'disabled') {
+                    fail('서버가 예약 틱을 지원하지 않아요. 새로고침해 주세요.');
+                    return;
+                }
+                world.rejectReservation(receipt);
+                if (held?.sequence === receipt.sequence && receipt.status !== 'accepted')
+                    retryHeld = true;
             },
             onError: () => socket?.close(1012, 'Input continuity lost'),
         });
@@ -137,8 +173,9 @@ export function createRaidConnection({
             if (socket !== current || closed) return;
             try {
                 if (typeof event.data !== 'string') {
-                    lastTickReceivedAt = performance.now();
+                    const before = replica?.sealedThrough;
                     for (const listener of listeners) listener(new Uint8Array(event.data));
+                    if (replica?.sealedThrough !== before) lastTickReceivedAt = performance.now();
                     return;
                 }
                 const message = JSON.parse(event.data);
@@ -152,11 +189,12 @@ export function createRaidConnection({
                 } else if (message.type === 'membership') {
                     schedule(message.event);
                 } else if (message.type === 'checkpoint-request' && replica) {
+                    const checkpoint = world.saveConfirmed();
                     control({
                         type: 'checkpoint',
                         id: message.id,
-                        tick: replica.tick,
-                        snapshot: JSON.stringify(onCheckpoint()),
+                        tick: checkpoint.tick,
+                        snapshot: decoder.decode(checkpoint.bytes),
                     });
                 } else if (message.type === 'pong') {
                     rttMs = performance.now() - message.at;
@@ -171,6 +209,7 @@ export function createRaidConnection({
             clearTimeout(timeout);
             connected = ready = false;
             input?.close();
+            if (world && !world.failed) world.resetPrediction();
             if (credentials && replica && !retryUsed) {
                 retryUsed = true;
                 reconnecting = true;
@@ -188,6 +227,17 @@ export function createRaidConnection({
             retryTimer = setTimeout(() => open(true), 400);
         }
     });
+    function submit(payload) {
+        if (!ready || !input || !world) return false;
+        const next = ++sequence;
+        if (!world.submitLocal(next, payload, input.submit)) return false;
+        if (payload[2] === 0) {
+            held = { sequence: next, payload: payload.slice() };
+            retryHeld = false;
+            lastHeldAttempt = replica.sealedThrough;
+        }
+        return true;
+    }
     const connection = {
         get connected() {
             return connected;
@@ -223,7 +273,10 @@ export function createRaidConnection({
             return ready;
         },
         get tick() {
-            return replica?.tick ?? 0;
+            return world?.tick ?? 0;
+        },
+        get confirmedTick() {
+            return world?.confirmedBoundary ?? 0;
         },
         get playerId() {
             return localId;
@@ -241,14 +294,19 @@ export function createRaidConnection({
                 open(Boolean(credentials));
             });
         },
-        submit(payload) {
-            return ready && input?.submit(++sequence, payload) === true;
-        },
+        submit,
         advance(now, onApplied) {
             if (!connected || !replica || closed || document.hidden) return 0;
             let count;
             try {
-                count = controller.advanceFrame({ now, replica, onApplied, recovering: !ready });
+                const before = world.confirmedBoundary;
+                count = controller.advanceFrame({
+                    now,
+                    replica: world,
+                    onApplied,
+                    recovering: !ready,
+                });
+                if (world.confirmedBoundary > before) onConfirmedBoundary(world.confirmedBoundary);
             } catch (error) {
                 fail('전투 동기화 오류: ' + error.message);
                 return 0;
@@ -261,11 +319,19 @@ export function createRaidConnection({
                 pending?.resolve();
                 pending = null;
             }
+            if (ready && retryHeld && held && replica.sealedThrough > lastHeldAttempt) {
+                lastHeldAttempt = replica.sealedThrough;
+                submit(held.payload);
+            }
             if (ready && now - lastProbe >= controller.settings.diagnostics.probeMs) {
                 lastProbe = now;
                 control({ type: 'ping', at: now });
             }
             return count;
+        },
+        saveConfirmed() {
+            const checkpoint = world.saveConfirmed();
+            return JSON.parse(decoder.decode(checkpoint.bytes));
         },
         finish() {
             control({ type: 'finished' });

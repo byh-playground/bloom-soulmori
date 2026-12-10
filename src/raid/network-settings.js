@@ -1,10 +1,20 @@
 export const RAID_NETWORK_SETTINGS = Object.freeze({
-    protocol: 'soulmori-raid-1',
+    protocol: 'soulmori-raid-2',
     tickRate: 20,
     topology: 'star-command',
     profile: 'interpolated',
     capacity: 8,
-    inputLimits: Object.freeze({ inputDelayTicks: 0, maxPayloadBytes: 3, maxPlayers: 256 }),
+    rollback: Object.freeze({
+        windowTicks: 3,
+        reservationLeadTicks: 1,
+        maxHistoryBytes: 8 * 1024 * 1024,
+    }),
+    inputLimits: Object.freeze({
+        inputDelayTicks: 0,
+        reservationWindowTicks: 4,
+        maxPayloadBytes: 3,
+        maxPlayers: 256,
+    }),
 });
 
 export const RAID_CHANNELS = Object.freeze({

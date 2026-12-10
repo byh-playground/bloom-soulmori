@@ -18,6 +18,7 @@ import {
     captureWisp,
 } from './checkpoint.js';
 import { createRaidConnection } from './online-client.js';
+import { createConfirmedRaidSettlement } from './settlement.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
 import {
     RaidRenderPose,
@@ -73,6 +74,8 @@ export async function mountRaid({
     let online = null;
     let restoring = false;
     let onlineReady = false;
+    let replayingRaid = false;
+    let authorityTick = null;
     // ==========================================
     // 1. RENDERER & SKY-ISLE DIORAMA CAMERA
     // ==========================================
@@ -297,10 +300,12 @@ export async function mountRaid({
     let screenShake = 0;
 
     function triggerShake(val) {
+        if (replayingRaid) return;
         screenShake = Math.min(1.4, Math.max(screenShake, val));
     }
 
     function flashMesh(mesh, duration = 0.08) {
+        if (replayingRaid) return;
         if (!mesh || !mesh.material) return;
         if (mesh.userData.origEmissive === undefined) {
             mesh.userData.origEmissive = mesh.material.emissive.getHex();
@@ -313,6 +318,7 @@ export async function mountRaid({
     }
 
     function spawnDebris(pos, color, count = 6, force = 8) {
+        if (replayingRaid) return;
         const available = Math.min(count, Math.max(0, DEBRIS_CAPACITY - debrisPool.length));
         for (let i = 0; i < available; i++) {
             const p = debrisObjects.acquire();
@@ -349,6 +355,7 @@ export async function mountRaid({
     }
 
     function spawnShockwaveRing(pos, maxRadius = 6.5, color = 0x38bdf8) {
+        if (replayingRaid) return;
         const geo = new THREE.RingGeometry(0.35, 0.8, 32);
         const mat = new THREE.MeshBasicMaterial({
             color,
@@ -366,6 +373,7 @@ export async function mountRaid({
     // The impact flash covers the exact damaging disk at the hit tick; the
     // expanding ring is secondary feedback, not a second damage event.
     function spawnBossImpact(point, radius, color) {
+        if (replayingRaid) return;
         const geo = new THREE.CircleGeometry(1, 64);
         const mat = new THREE.MeshBasicMaterial({
             color,
@@ -398,6 +406,7 @@ export async function mountRaid({
     }
 
     function spawnComicText(worldPos, text, color = '#ffffff', size = '18px') {
+        if (replayingRaid) return;
         const p = worldPos.clone();
         p.y += 2.0;
         p.project(camera);
@@ -455,7 +464,7 @@ export async function mountRaid({
             : `던전 ${dungeonTier}단계 · 로컬`;
     document.getElementById('player-lv-text').textContent = equippedWeapon.name;
     if (launchProfile.shield > 0) document.getElementById('hp-label').textContent = 'HP · 보호막';
-    const raid = { status: 'playing', resultClock: 0 };
+    const raid = { status: 'playing', resultClock: 0, finishedAt: null };
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     const planarDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
     const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -623,6 +632,7 @@ export async function mountRaid({
     const armorPips = [...document.querySelectorAll('.armor-pip')];
 
     function updateBossHud() {
+        if (replayingRaid) return;
         bossHpFill.style.width = `${(boss.hp / boss.maxHp) * 100}%`;
         document.getElementById('stagger-fill').style.width =
             `${Math.min(1, boss.staggerDamage / (boss.maxHp * COMBAT.stagger.fraction)) * 100}%`;
@@ -700,14 +710,16 @@ export async function mountRaid({
                 42,
                 15,
             );
-            spawnComicText(
-                boss.root.position.clone().add(new THREE.Vector3(0, 4, 0)),
-                '천공 거수 토벌!',
-                '#fde047',
-                '28px',
-            );
-            phaseTag.textContent = '· 토벌 완료';
-            bossCall.textContent = '던전 정복 완료!';
+            if (!onlineConfig) {
+                spawnComicText(
+                    boss.root.position.clone().add(new THREE.Vector3(0, 4, 0)),
+                    '천공 거수 토벌!',
+                    '#fde047',
+                    '28px',
+                );
+                phaseTag.textContent = '· 토벌 완료';
+                bossCall.textContent = '던전 정복 완료!';
+            }
             finishRaid('cleared');
         }
     }
@@ -719,6 +731,36 @@ export async function mountRaid({
             return 'failed';
         return raid.status;
     }
+    function settlementFacts() {
+        const souls = units.filter((u) => u.isUserSoul && u.ownerId === player.id);
+        return {
+            outcome: localResult(),
+            damage: (1 - boss.hp / boss.maxHp) * 100,
+            souls: souls.length,
+            activeSouls: souls.filter((u) => u.hp > 0).length,
+            revives: player.participant.revivesRemaining,
+        };
+    }
+    const settlement = createConfirmedRaidSettlement((facts) => {
+        presentRaidResult(facts);
+        online.finish();
+        if (activeRun) persistRaidReward();
+        setTimeout(showRaidResult, DUNGEON.resultDelayMs);
+    });
+    function presentRaidResult(facts) {
+        resetInputs();
+        document.getElementById('raid-exit').hidden = true;
+        if (raid.status === 'failed') bossCall.textContent = '부활 횟수를 모두 사용했습니다.';
+        else if (onlineConfig) {
+            phaseTag.textContent = '· 토벌 완료';
+            bossCall.textContent = '던전 정복 완료!';
+        }
+        document.getElementById('raid-result-title').textContent =
+            facts.outcome === 'cleared' ? '던전 정복!' : '던전 실패';
+        document.getElementById('raid-result-detail').textContent =
+            `보스 체력 감소 ${Math.round(facts.damage)}%\n영혼 전력 ${facts.activeSouls} / ${facts.souls} · 남은 부활 ${facts.revives}회`;
+        updatePlayerHud();
+    }
     function finishRaid(status) {
         if (raid.status !== 'playing') return;
         raid.status = status;
@@ -727,29 +769,22 @@ export async function mountRaid({
             scene.remove(bolt.root);
             disposeGroup(bolt.root);
         }
-        raid.resultClock = time.start(DUNGEON.resultDelayMs);
-        resetInputs();
         telegraph.visible = false;
         sweepWind.visible = false;
-        document.getElementById('raid-exit').hidden = true;
-        if (status === 'failed') bossCall.textContent = '부활 횟수를 모두 사용했습니다.';
-        document.getElementById('raid-result-title').textContent =
-            localResult() === 'cleared' ? '던전 정복!' : '던전 실패';
-        const total = units.filter((u) => u.isUserSoul && u.ownerId === player.id).length;
-        const active = units.filter(
-            (u) => u.isUserSoul && u.ownerId === player.id && u.hp > 0,
-        ).length;
-        const bossDamage = Math.round((1 - boss.hp / boss.maxHp) * 100);
-        document.getElementById('raid-result-detail').textContent =
-            `보스 체력 감소 ${bossDamage}%\n영혼 전력 ${active} / ${total} · 남은 부활 ${player.participant.revivesRemaining}회`;
-        updatePlayerHud();
-        if (online) online.finish();
-        if (activeRun && (!onlineConfig || onlineReady) && !restoring) persistRaidReward();
+        if (onlineConfig) {
+            // Gameplay can reach a speculative terminal state. All outside effects wait for its seal.
+            raid.finishedAt = authorityTick;
+            return;
+        }
+        raid.resultClock = time.start(DUNGEON.resultDelayMs);
+        presentRaidResult(settlementFacts());
+        if (activeRun && !restoring) persistRaidReward();
     }
     let rewardInFlight = false,
         rewardSaved = false;
     async function persistRaidReward() {
-        if (rewardInFlight || rewardSaved) return;
+        if (rewardInFlight || rewardSaved || (onlineConfig && !settlement.result)) return;
+        const facts = settlement.result ?? settlementFacts();
         rewardInFlight = true;
         const state = document.getElementById('raid-reward-state'),
             retrySave = document.getElementById('reward-retry');
@@ -760,9 +795,9 @@ export async function mountRaid({
         state.textContent = '전투 결과 저장 중…';
         try {
             await reloadAfterConflict();
-            const r = await completeProductRaid(localResult(), {
-                damage: (1 - boss.hp / boss.maxHp) * 100,
-                souls: units.filter((u) => u.isUserSoul && u.ownerId === player.id).length,
+            const r = await completeProductRaid(facts.outcome, {
+                damage: facts.damage,
+                souls: facts.souls,
             });
             if (r) {
                 document.getElementById('raid-reward-items').innerHTML = r.items
@@ -793,7 +828,7 @@ export async function mountRaid({
             location.reload();
             return;
         }
-        if (onlineConfig && !onlineReady) return;
+        if (onlineConfig && !settlement.result) return;
         document.getElementById('raid-result').hidden = false;
         online?.close();
         if (activeRun) {
@@ -1516,6 +1551,7 @@ export async function mountRaid({
     }
 
     function stickArrowToBoss(worldPos, rot, isScatter) {
+        if (replayingRaid) return;
         if (stuckArrows.length >= 45) {
             const oldest = stuckArrows.shift();
             boss.torso.remove(oldest.mesh);
@@ -1570,7 +1606,9 @@ export async function mountRaid({
     const raidInput = createRaidInput({
         actions,
         joystick: joy,
-        isActive: () => raid.status === 'playing' && !preview && (!onlineConfig || onlineReady),
+        isActive: () =>
+            !preview &&
+            (onlineConfig ? onlineReady && !settlement.result : raid.status === 'playing'),
         submit(payload) {
             if (onlineConfig) return online?.submit(payload) === true;
             if (payload[2]) pendingDash = true;
@@ -1749,6 +1787,7 @@ export async function mountRaid({
     });
 
     function updatePlayerHud() {
+        if (replayingRaid) return;
         const isSoulForm = player.hp <= 0;
         moriCard.classList.toggle('spirit-mode', isSoulForm);
         hpBarEl.classList.toggle('spirit', isSoulForm);
@@ -2809,7 +2848,7 @@ export async function mountRaid({
 
     function advanceRaidTick(commands) {
         if (raid.status !== 'playing') {
-            advanceTerminalPresentation();
+            if (!onlineConfig) advanceTerminalPresentation();
             return;
         }
         simTimeMs = time.tickToMs(++simTick);
@@ -2912,10 +2951,12 @@ export async function mountRaid({
             wisps: soulWisps.map(captureWisp),
         };
     }
-    function loadCheckpoint(data) {
+    function loadCheckpoint(data, correction = false) {
         if (
             data?.version !== 1 ||
-            data.raid?.status !== 'playing' ||
+            !(correction
+                ? ['playing', 'cleared', 'failed'].includes(data?.raid?.status)
+                : data?.raid?.status === 'playing') ||
             !Number.isSafeInteger(data.simTick) ||
             data.simTick < 0 ||
             !Array.isArray(data.players) ||
@@ -2930,19 +2971,10 @@ export async function mountRaid({
             throw Error('유효하지 않은 전장 상태');
         restoring = true;
         try {
-            for (const id of [...players.keys()]) removePlayer(id);
-            for (const unit of units.splice(0)) clearEntity(unit);
+            const oldUnits = new Map(units.splice(0).map((unit) => [unit.id, unit]));
+            const oldArrows = arrows.splice(0);
+            const oldWisps = new Map(soulWisps.splice(0).map((wisp) => [wisp.soul.id, wisp]));
             players.clear();
-            for (const arrow of arrows.splice(0)) {
-                scene.remove(arrow.group, arrow.trail);
-                disposeGroup(arrow.group);
-                arrow.trail.geometry.dispose();
-                arrow.trail.material.dispose();
-            }
-            for (const wisp of soulWisps.splice(0)) {
-                scene.remove(wisp.group);
-                disposeGroup(wisp.group);
-            }
             clearBossBolt(boss.action);
             const vector = (values) => new THREE.Vector3().fromArray(values);
             const participants = new Map(
@@ -2955,15 +2987,27 @@ export async function mountRaid({
             for (const entry of data.units) {
                 const participant = participants.get(entry.isPlayer ? entry.id : entry.ownerId);
                 if (!participant || byId.has(entry.id)) throw Error('유효하지 않은 영혼 소유권');
-                const unit = createArcher({
-                    id: entry.id,
-                    ownerId: entry.ownerId,
-                    isPlayer: entry.isPlayer,
-                    isUserSoul: entry.isUserSoul,
-                    x: 0,
-                    z: 0,
-                    participant,
-                });
+                let unit = oldUnits.get(entry.id);
+                if (
+                    unit &&
+                    unit.isPlayer === entry.isPlayer &&
+                    unit.isUserSoul === entry.isUserSoul &&
+                    unit.ownerId === entry.ownerId
+                ) {
+                    oldUnits.delete(entry.id);
+                    unit.participant = participant;
+                    unit.dash = createDashRules(participant.profile);
+                } else {
+                    unit = createArcher({
+                        id: entry.id,
+                        ownerId: entry.ownerId,
+                        isPlayer: entry.isPlayer,
+                        isUserSoul: entry.isUserSoul,
+                        x: 0,
+                        z: 0,
+                        participant,
+                    });
+                }
                 restoreUnit(unit, entry, vector);
                 units.push(unit);
                 byId.set(unit.id, unit);
@@ -2974,31 +3018,69 @@ export async function mountRaid({
                 body.nickname = entry.nickname;
                 players.set(entry.id, body);
             }
-            if (players.has(localPlayerId)) setLocalBody(players.get(localPlayerId));
+            const local = players.get(localPlayerId);
+            if (local) setLocalBody(local);
+            else if (player.id !== -1) player = placeholder();
+            for (const old of oldUnits.values()) clearEntity(old);
             restoreBoss(boss, data.boss, vector, launchBossBolt);
             for (const saved of data.arrows) {
                 const shooter = byId.get(saved.shooterId);
                 if (!shooter) throw Error('화살 소유자 없음');
-                spawnArrowProjectile(
-                    shooter,
-                    vector(saved.start),
-                    vector(saved.end),
-                    saved.isScatter,
-                    saved.damage,
-                );
-                const arrow = arrows.at(-1);
+                const matches = (arrow) =>
+                    arrow?.shooter === shooter &&
+                    arrow.isScatter === saved.isScatter &&
+                    arrow.damage === saved.damage &&
+                    arrow.start.x === saved.start[0] &&
+                    arrow.start.y === saved.start[1] &&
+                    arrow.start.z === saved.start[2] &&
+                    arrow.end.x === saved.end[0] &&
+                    arrow.end.y === saved.end[1] &&
+                    arrow.end.z === saved.end[2];
+                const at = oldArrows.findIndex(matches);
+                let arrow;
+                if (at >= 0) {
+                    arrow = oldArrows[at];
+                    oldArrows[at] = null;
+                    arrows.push(arrow);
+                } else {
+                    spawnArrowProjectile(
+                        shooter,
+                        vector(saved.start),
+                        vector(saved.end),
+                        saved.isScatter,
+                        saved.damage,
+                    );
+                    arrow = arrows.at(-1);
+                }
                 arrow.age = saved.age;
                 arrow.flightTime = saved.flightTime;
                 arrow.arcHeight = saved.arcHeight;
                 restorePose(arrow.group, saved.pose);
             }
+            for (const arrow of oldArrows) {
+                if (!arrow) continue;
+                scene.remove(arrow.group, arrow.trail);
+                disposeGroup(arrow.group);
+                arrow.trail.geometry.dispose();
+                arrow.trail.material.dispose();
+            }
             for (const saved of data.wisps) {
                 const soul = byId.get(saved.soulId);
                 if (!soul?.isUserSoul || soul.hp > 0) throw Error('잘못된 영혼 잔해');
-                spawnSoulWisp(soul);
-                const wisp = soulWisps.at(-1);
+                let wisp = oldWisps.get(saved.soulId);
+                if (wisp?.soul === soul) {
+                    oldWisps.delete(saved.soulId);
+                    soulWisps.push(wisp);
+                } else {
+                    spawnSoulWisp(soul);
+                    wisp = soulWisps.at(-1);
+                }
                 wisp.group.position.fromArray(saved.position);
                 wisp.vel.fromArray(saved.vel);
+            }
+            for (const wisp of oldWisps.values()) {
+                scene.remove(wisp.group);
+                disposeGroup(wisp.group);
             }
             simTick = data.simTick;
             simTimeMs = time.tickToMs(simTick);
@@ -3012,7 +3094,8 @@ export async function mountRaid({
             );
             telegraph.visible = false;
             sweepWind.visible = false;
-            if (boss.action && boss.action.phase !== 'RECOVER') showWarning(boss.action, 1);
+            if (boss.action && boss.action.phase !== 'RECOVER' && raid.status === 'playing')
+                showWarning(boss.action, 1);
             updatePlayerHud();
             updateBossHud();
         } finally {
@@ -3120,6 +3203,7 @@ export async function mountRaid({
     }
 
     function advanceEffects(dt) {
+        if (replayingRaid) return;
         for (let i = debrisPool.length - 1; i >= 0; i--) {
             const p = debrisPool[i];
             p.life -= dt;
@@ -3173,6 +3257,7 @@ export async function mountRaid({
     }
 
     function updatePresentation(dt) {
+        if (replayingRaid) return;
         for (const cl of clouds) {
             cl.angle += cl.speed * dt;
             cl.mesh.position.x = Math.cos(cl.angle) * cl.radius;
@@ -3199,6 +3284,39 @@ export async function mountRaid({
         }
     }
 
+    function resetRaidEffects() {
+        for (const effect of shockwaves.splice(0)) {
+            scene.remove(effect.mesh);
+            disposeMesh(effect.mesh);
+        }
+        for (const arrow of stuckArrows.splice(0)) {
+            boss.torso.remove(arrow.mesh);
+            disposeMesh(arrow.mesh);
+        }
+        for (const debris of debrisPool.splice(0)) debrisObjects.release(debris);
+        syncDebrisBatch();
+        for (const mesh of flashing) {
+            mesh.material.emissive.setHex(mesh.userData.origEmissive);
+            mesh.material.emissiveIntensity = mesh.userData.origEmissiveInt;
+        }
+        flashing.clear();
+        hurtFlash = screenShake = 0;
+        for (const pop of document.querySelectorAll('.comic-pop')) pop.remove();
+    }
+    function refreshRaidAfterCorrection() {
+        phaseTag.textContent = boss.phase2 ? '· 천공 코어 노출' : '· 고대 갑주';
+        armorPips.forEach((pip, index) =>
+            pip.classList.toggle('broken', !boss.armorChunks[index]?.visible),
+        );
+        if (boss.action && boss.action.phase !== 'RECOVER' && raid.status === 'playing') {
+            bossCall.textContent = COMBAT.bossPatterns[boss.action.kind].name + ' · 회피하세요!';
+        } else if (raid.status === 'playing') {
+            bossCall.textContent = '거수가 다음 공격을 준비합니다';
+        }
+        updatePresentation(DT);
+        updatePlayerHud();
+        updateBossHud();
+    }
     function advanceTerminalPresentation() {
         if (!raid.resultClock) return;
         raid.resultClock = time.advance(raid.resultClock);
@@ -3307,6 +3425,7 @@ export async function mountRaid({
         let revision = 0;
         let sequence = 0;
         let poseId = 0;
+        let corrected = false;
         let requestedTick = -1;
         let capturedCheckpoint = null;
         const poseTracks = new WeakMap();
@@ -3336,10 +3455,6 @@ export async function mountRaid({
             ];
         }
         function capture(now, reset = false) {
-            if (online.tick === requestedTick) {
-                capturedCheckpoint = makeCheckpoint();
-                requestedTick = -1;
-            }
             const entities = poseNodes().map((node) => {
                 let track = poseTracks.get(node);
                 if (!track) {
@@ -3402,7 +3517,6 @@ export async function mountRaid({
             if (onlineReady) {
                 loading.hidden = true;
                 resetInputs();
-                if (raid.status !== 'playing') showRaidResult();
             } else {
                 resetInputs();
                 loading.hidden = false;
@@ -3448,18 +3562,51 @@ export async function mountRaid({
                 presentation = online.controller.createPresentation();
                 capture(performance.now(), true);
             },
-            onMembership: applyMembership,
             onCheckpoint: makeCheckpoint,
-            onTick(commands) {
-                const steps = RUNTIME.tickRate / online.controller.settings.tickRate;
-                for (let i = 0; i < steps; i++) advanceRaidTick(i === 0 ? commands : []);
+            onRestore(snapshot) {
+                replayingRaid = true;
+                try {
+                    loadCheckpoint(snapshot, true);
+                } finally {
+                    replayingRaid = false;
+                }
+            },
+            onTick(commands, { tick, membership, resimulating }) {
+                replayingRaid = resimulating;
+                authorityTick = tick;
+                try {
+                    for (const event of membership) applyMembership(event);
+                    const steps = RUNTIME.tickRate / online.controller.settings.tickRate;
+                    for (let i = 0; i < steps; i++) advanceRaidTick(i === 0 ? commands : []);
+                } finally {
+                    replayingRaid = false;
+                    authorityTick = null;
+                }
+            },
+            onConfirmedBoundary(boundary) {
+                settlement.observe(raid, boundary, settlementFacts);
+            },
+            onCorrection() {
+                resetRaidEffects();
+                refreshRaidAfterCorrection();
+                revision++;
+                sequence = 0;
+                presentation = online.controller.createPresentation();
+                corrected = true;
             },
             onState: state,
         });
         online.controller.mountBadge(badge);
         const connected = online.connect();
         function frame(now) {
-            online.advance(now, () => capture(now));
+            online.advance(now, () => {
+                capture(now, corrected);
+                corrected = false;
+            });
+            if (requestedTick === online.confirmedTick) {
+                capturedCheckpoint = online.saveConfirmed();
+                requestedTick = -1;
+            }
             if (!online.ready || !paintOnline.accept(now)) {
                 requestAnimationFrame(frame);
                 return;
@@ -3517,7 +3664,11 @@ export async function mountRaid({
                 get playerId() {
                     return localPlayerId;
                 },
-                checkpoint: makeCheckpoint,
+                checkpoint: () => online.saveConfirmed(),
+                predictedCheckpoint: makeCheckpoint,
+                get confirmedTick() {
+                    return online.confirmedTick;
+                },
                 get lastClose() {
                     return online.lastClose;
                 },
