@@ -1,4 +1,6 @@
 import { SeededPRNG } from './vendor/gamekit/deterministic.js';
+import { createGuestProfile, formatGuestDisplayTag } from './vendor/gamekit/transport.js';
+import { resolveRaidEntry } from './raid/entry.js';
 import { VERSION } from './version.js';
 import { createProgressSave } from './progression/storage.js';
 import {
@@ -25,6 +27,12 @@ const query = new URLSearchParams(location.search);
 const preview = query.get('preview') === '1';
 const artLab = !preview && ['R1', 'R2', 'R3', 'R4'].includes(query.get('scene'));
 const laboratory = preview || artLab;
+const guestProfile = laboratory ? null : createGuestProfile({ gameCode: 'soulmori', locale: 'ko' });
+const healthUrl = document.querySelector('meta[name="soulmori-multiplayer-health"]')?.content.trim();
+function guestLabel() {
+    const { nickname, displayId } = guestProfile.get();
+    return nickname + (formatGuestDisplayTag(displayId) ?? '');
+}
 const routeNow = () => location.hash.slice(1) || '/';
 const raidRoute = (r) => /^\/raid\/([1-9]\d*)$/.exec(r);
 const homeRoutes = new Set(['/', '/dungeons', '/equipment', '/forge', '/result']);
@@ -107,6 +115,7 @@ let menuState = {
     forgeResult: null,
 };
 let busy = false,
+    entryPending = false,
     statusTimer = 0,
     demoFrame = null,
     dialogReturnFocus = null;
@@ -277,7 +286,7 @@ function renderMenu() {
         return;
     }
     const p = current();
-    const blocked = p.run || changedElsewhere;
+    const blocked = p.run || changedElsewhere || entryPending;
     const title = {
         '/': 'SOULMORI',
         '/dungeons': '던전 선택',
@@ -289,7 +298,7 @@ function renderMenu() {
     document.getElementById('app-title').textContent = title;
     shellContent.className = 'app-content' + (path === '/' ? ' home' : '');
     if (path === '/') {
-        shellContent.innerHTML = `<section class="hero" id="home-hero"><div class="hero-art">${bossEmblem}</div><div class="hero-copy"><small>SKY-ISLE · SOUL RAID</small><h2>SOULMORI</h2><p>영혼과 함께 거수를 정복하고, 장비를 모아 더 강해지세요.</p></div></section><div class="home-actions"><button type="button" class="primary main-play" data-nav="/dungeons"><span><span class="action-title">던전 도전</span><span class="action-sub">${p.run ? '진행 중인 도전 있음' : '천공의 석상 거수 · 싱글플레이'}</span></span><b>›</b></button><div class="home-second"><button type="button" data-nav="/equipment"><span><span class="action-title">장비</span><span class="action-sub">${p.items.length}개 보유</span></span>›</button><button type="button" data-nav="/forge"><span><span class="action-title">계승 강화</span><span class="action-sub">장비 수치 계승</span></span>›</button></div><div class="home-meta"><span>정복 ${p.clears.reduce((a, b) => a + b, 0)}회 · 기록 자동 저장</span><span>v${VERSION} · <a style="border:0;background:none;padding:0;min-height:0;color:inherit" href="?scene=R3">그래픽 실험실</a></span></div></div>`;
+        shellContent.innerHTML = `<section class="hero" id="home-hero"><div class="hero-art">${bossEmblem}</div><button type="button" class="guest-edit" data-guest-edit aria-label="닉네임 변경"><span id="guest-label">${escapeHTML(guestLabel())}</span> ✎</button><div class="hero-copy"><small>SKY-ISLE · SOUL RAID</small><h2>SOULMORI</h2><p>영혼과 함께 거수를 정복하고, 장비를 모아 더 강해지세요.</p></div></section><div class="home-actions"><button type="button" class="primary main-play" data-nav="/dungeons"><span><span class="action-title">게임 시작</span><span class="action-sub">${p.run ? '진행 중인 도전 있음' : '천공의 석상 거수'}</span></span><b>›</b></button><div class="home-second"><button type="button" data-nav="/equipment"><span><span class="action-title">장비</span><span class="action-sub">${p.items.length}개 보유</span></span>›</button><button type="button" data-nav="/forge"><span><span class="action-title">계승 강화</span><span class="action-sub">장비 수치 계승</span></span>›</button></div><div class="home-meta"><span>정복 ${p.clears.reduce((a, b) => a + b, 0)}회 · 기록 자동 저장</span><span>v${VERSION} · <a style="border:0;background:none;padding:0;min-height:0;color:inherit" href="?scene=R3">그래픽 실험실</a></span></div></div>`;
         syncDemo();
         return;
     }
@@ -302,7 +311,7 @@ function renderMenu() {
         : '';
     if (path === '/dungeons') {
         const t = tierInfo(menuState.tier);
-        shellContent.innerHTML = `<div class="page">${pending}<div class="page-title"><h2>천공섬 유적</h2><small>격리형 던전 · 6단계</small></div>${statsStrip()}<div class="dungeon-layout"><div class="panel"><div class="dungeon-grid">${Array.from(
+        shellContent.innerHTML = `<div class="page">${pending}<div class="page-title"><h2>천공섬 유적</h2><small>6단계</small></div><p class="helptext" role="status">${healthUrl ? '입장 시 서버 확인' : '온라인 서버 준비 중 · 로컬 실행'}</p>${statsStrip()}<div class="dungeon-layout"><div class="panel"><div class="dungeon-grid">${Array.from(
             { length: LOOT.tiers },
             (_, i) => {
                 const a = tierInfo(i + 1);
@@ -357,9 +366,28 @@ function renderMenu() {
         }<button data-nav="/equipment" class="primary">장비 관리</button><button data-nav="/dungeons">다른 던전 도전</button></div>`;
     }
 }
+async function checkRaidEntry() {
+    const entry = await resolveRaidEntry({ healthUrl });
+    // The online simulation adapter must be installed before configuring a live endpoint.
+    if (entry.mode === 'online') throw Error('온라인 전투 연결을 준비 중입니다.');
+    return entry;
+}
 async function startAttempt(tier) {
-    const run = await mutate((p) => beginRun(p, tier));
-    routeTo('/raid/' + run.id);
+    if (entryPending) return;
+    entryPending = true;
+    const from = routeNow();
+    showStatus('서버 상태 확인 중…', true);
+    renderMenu();
+    try {
+        await checkRaidEntry();
+        if (routeNow() !== from) return;
+        const run = await mutate((p) => beginRun(p, tier));
+        routeTo('/raid/' + run.id);
+    } finally {
+        entryPending = false;
+        shellStatus.hidden = true;
+        if (appMode === 'menu' && routeNow() === from) renderMenu();
+    }
 }
 async function abandonAttempt() {
     if (!current().run) return;
@@ -383,10 +411,19 @@ if (appMode === 'menu') {
     document.getElementById('app-home').onclick = () => routeTo('/');
     shellContent.addEventListener('click', async (ev) => {
         const b = ev.target.closest('button');
-        if (!b || b.disabled || busy) return;
+        if (!b || b.disabled || busy || entryPending) return;
         try {
             if (b.hasAttribute('data-reload')) {
                 location.reload();
+                return;
+            }
+            if (b.hasAttribute('data-guest-edit')) {
+                const guestDialog = document.getElementById('guest-confirm');
+                const field = document.getElementById('guest-nickname');
+                field.value = guestProfile.get().nickname;
+                field.setCustomValidity('');
+                dialogReturnFocus = b;
+                guestDialog.showModal();
                 return;
             }
             if (b.dataset.nav) {
@@ -464,6 +501,24 @@ if (appMode === 'menu') {
             showStatus(e.message, true);
         }
     });
+    const guestDialog = document.getElementById('guest-confirm');
+    const nicknameField = document.getElementById('guest-nickname');
+    nicknameField.oninput = () => nicknameField.setCustomValidity('');
+    guestDialog.querySelector('[data-cancel]').onclick = () => guestDialog.close();
+    guestDialog.addEventListener('close', () => dialogReturnFocus?.focus());
+    guestDialog.querySelector('form').onsubmit = (event) => {
+        event.preventDefault();
+        try {
+            guestProfile.setNickname(nicknameField.value);
+        } catch {
+            nicknameField.setCustomValidity('16자 이내의 글자, 숫자, 공백, 하이픈, 밑줄을 사용해 주세요.');
+            nicknameField.reportValidity();
+            return;
+        }
+        const label = document.getElementById('guest-label');
+        if (label) label.textContent = guestLabel();
+        guestDialog.close();
+    };
     const dialog = document.getElementById('forge-confirm');
     dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialogReturnFocus?.focus());
@@ -507,6 +562,8 @@ if (!laboratory) {
     window.addEventListener('hashchange', () => {
         const dialog = document.getElementById('forge-confirm');
         if (dialog.open) dialog.close();
+        const guestDialog = document.getElementById('guest-confirm');
+        if (guestDialog.open) guestDialog.close();
         const match = raidRoute(routeNow());
         if (appMode === 'menu' && !match) {
             renderMenu();
@@ -533,12 +590,22 @@ async function completeProductRaid(status, details) {
     return result;
 }
 async function retryProductRaid() {
-    const run = await mutate((p) => beginRun(p, dungeonTier));
-    routeTo('/raid/' + run.id, true);
+    if (entryPending) return;
+    entryPending = true;
+    try {
+        await checkRaidEntry();
+        const run = await mutate((p) => beginRun(p, dungeonTier));
+        routeTo('/raid/' + run.id, true);
+    } finally {
+        entryPending = false;
+    }
 }
 
 try {
     if (appMode !== 'menu') {
+        if (activeRun) {
+            document.querySelector('.raid-label small').textContent = '로컬 레이드 · 서버 미연결';
+        }
         const { mountRaid } = await import('./raid/mount-raid.js');
         await mountRaid({
             launchSeed,
