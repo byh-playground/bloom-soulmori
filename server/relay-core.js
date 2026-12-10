@@ -8,7 +8,7 @@ import { RAID_NETWORK_SETTINGS, RAID_CHANNELS } from '../src/raid/network-settin
 
 // Input-only room. The relay owns seats, ordered admission events, and sealed input.
 // Checkpoints are opaque client bytes (JSON text); no game simulation runs here.
-export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID() } = {}) {
+export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID(), onDiagnostic = () => {} } = {}) {
     const network = new MultiplayerController(RAID_NETWORK_SETTINGS);
     const seats = createChannelSeats({
         capacity: network.settings.capacity,
@@ -113,6 +113,7 @@ export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID
             },
         });
         journal = createRegionBatchJournal({ group: host.group });
+        onDiagnostic({ type: 'start' });
         const event = { type: 'join', playerId: peer.id, tick: 0, meta: peer.meta };
         events.push(event);
         peer.admitted = true;
@@ -161,6 +162,7 @@ export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID
             return;
         }
         const tail = message.tick === host.nextTick ? [] : journal.readFrom(message.tick);
+        onDiagnostic({ type: 'checkpoint', tick: message.tick, hostTick: host.nextTick, tail: tail?.length });
         if (!tail) {
             peer.socket.close(1013, 'Checkpoint too old');
             return;
@@ -227,6 +229,7 @@ export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID
             remove(peer, false);
             socket.close(1000, 'Left');
         } else if (message.type === 'finished' && peer.streaming) {
+            onDiagnostic({ type: 'finished', tick: host?.nextTick });
             draining = true;
         } else if (message.type === 'ping') {
             send(peer, { type: 'pong', at: message.at });
@@ -269,11 +272,13 @@ export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID
                 if (peer.connection !== connection || peer.socket !== socket) return;
                 try {
                     receive(peer, event.data);
-                } catch {
+                } catch (error) {
+                    onDiagnostic({ type: 'invalid', message: error.message });
                     socket.close(1008, 'Invalid message');
                 }
             });
-            socket.addEventListener('close', () => {
+            socket.addEventListener('close', (event) => {
+                onDiagnostic({ type: 'close', code: event.code, reason: event.reason, tick: host?.nextTick, admitted: peer.admitted });
                 if (peer.connection === connection && peer.socket === socket)
                     remove(peer, peer.admitted);
             });

@@ -3275,6 +3275,8 @@ export async function mountRaid({
         const badge = document.getElementById('multiplayer-status');
         const labels = document.getElementById('multiplayer-labels');
         const names = new Map();
+        const qa = debug && ['localhost', '127.0.0.1'].includes(location.hostname) && paramsArt.get('qaGraphics') === '1';
+        let lastDraw = -Infinity;
         class Pose extends RenderObject {
             static renderSchema = {
                 'position.x': this.POSITION_X,
@@ -3399,8 +3401,10 @@ export async function mountRaid({
             tier: dungeonTier,
             meta: { loadout: activeRun.loadout, guest: onlineConfig.guest },
             resumeCredentials,
-            onWelcome(id, credentials) {
+            onWelcome(id) {
                 localPlayerId = id;
+            },
+            onCredentials(credentials) {
                 try {
                     sessionStorage.setItem(key, JSON.stringify(credentials));
                 } catch {
@@ -3427,6 +3431,11 @@ export async function mountRaid({
         const connected = online.connect();
         function frame(now) {
             online.advance(now, () => capture(now));
+            if (!online.ready || online.connection.confirmedBacklog > 2 || (qa && now - lastDraw < 200)) {
+                requestAnimationFrame(frame);
+                return;
+            }
+            lastDraw = now;
             const viewFrame =
                 presentation &&
                 online.controller.readPresentation(presentation, now, online.connection);
@@ -3475,6 +3484,8 @@ export async function mountRaid({
                     return localPlayerId;
                 },
                 checkpoint: makeCheckpoint,
+                get lastClose() { return online.lastClose; },
+                suspend: () => online.suspend(),
                 captureAt(tick) {
                     if (!Number.isSafeInteger(tick) || tick <= online.tick)
                         throw Error('Invalid capture tick');

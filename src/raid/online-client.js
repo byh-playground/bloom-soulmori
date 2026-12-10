@@ -7,6 +7,7 @@ export function createRaidConnection({
     meta,
     resumeCredentials,
     onWelcome,
+    onCredentials = () => {},
     onStart,
     onMembership,
     onCheckpoint,
@@ -34,6 +35,7 @@ export function createRaidConnection({
     let awaitingVisible = false;
     let lastProbe = 0;
     let pending = null;
+    let lastClose = null;
     const listeners = new Set();
 
     function control(message) {
@@ -86,6 +88,7 @@ export function createRaidConnection({
             },
         });
         for (const event of message.events) schedule(event);
+        onCredentials(credentials);
         onStart(message);
         input = createRegionInputClient({
             replica,
@@ -142,7 +145,7 @@ export function createRaidConnection({
                 if (message.type === 'welcome') {
                     localId = message.playerId;
                     credentials = { channel: message.channel, ticket: message.ticket };
-                    onWelcome(localId, credentials);
+                    onWelcome(localId);
                     control({ type: 'hello', protocol: controller.settings.protocol, meta });
                 } else if (message.type === 'start') {
                     start(message);
@@ -162,12 +165,13 @@ export function createRaidConnection({
                 fail('레이드 동기화 오류: ' + error.message);
             }
         });
-        current.addEventListener('close', () => {
+        current.addEventListener('close', (event) => {
+            lastClose = { code: event.code, reason: event.reason };
             if (socket !== current || closed) return;
             clearTimeout(timeout);
             connected = ready = false;
             input?.close();
-            if (credentials && !retryUsed) {
+            if (credentials && replica && !retryUsed) {
                 retryUsed = true;
                 reconnecting = true;
                 state('기존 채널 재연결 중…');
@@ -224,6 +228,8 @@ export function createRaidConnection({
         get playerId() {
             return localId;
         },
+        get lastClose() { return lastClose; },
+        suspend() { if (ready) socket?.close(1000, 'Inactive'); },
         connect() {
             if (pending || socket) throw Error('Connection already started');
             return new Promise((resolve, reject) => {

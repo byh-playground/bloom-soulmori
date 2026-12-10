@@ -4,7 +4,7 @@ export const RAID_NETWORK_SETTINGS = Object.freeze({
     topology: 'star-command',
     profile: 'interpolated',
     capacity: 8,
-    inputLimits: Object.freeze({ inputDelayTicks: 0, maxPayloadBytes: 3 }),
+    inputLimits: Object.freeze({ inputDelayTicks: 0, maxPayloadBytes: 3, maxPlayers: 256 }),
 });
 
 export const RAID_CHANNELS = Object.freeze({

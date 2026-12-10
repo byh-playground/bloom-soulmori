@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startLocalRelay } from './server/local.js';
 
-const server = await startLocalRelay({ port: 0 });
+const server = await startLocalRelay({ port: 0, onDiagnostic: (event) => console.log('RELAY_EVENT '+JSON.stringify(event)) });
 const executable = execFileSync('sh', ['-c', 'command -v google-chrome || command -v chromium'], {encoding:'utf8'}).trim();
 const clients = [];
 async function until(fn, message, timeout = 40000) {
@@ -21,11 +21,11 @@ async function until(fn, message, timeout = 40000) {
 }
 async function open() {
     const directory = await mkdtemp(join(tmpdir(), 'soulmori-online-'));
-    const url = server.url + '/?preview=0&debug=1&relay=' + encodeURIComponent(server.url + '/health') + '#/dungeons';
+    const url = server.url + '/?preview=0&debug=1&qaGraphics=1&relay=' + encodeURIComponent(server.url + '/health') + '#/dungeons';
     const browser = spawn(executable, [
         '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader',
         '--enable-unsafe-swiftshader', '--remote-debugging-port=0', '--user-data-dir='+directory,
-        '--window-size=640,400', '--disable-background-timer-throttling', url,
+        '--window-size=480,320', '--disable-background-timer-throttling', url,
     ], {stdio:'ignore'});
     const record = {directory,browser,socket:null,errors:[]};
     clients.push(record);
@@ -67,7 +67,7 @@ async function ready(record) {
     try {
         return await until(()=>record.eval('Boolean(window.__soulmoriOnline?.ready)'), 'Online ready timeout',55000);
     } catch(error) {
-        const detail=await record.eval("({loading:document.getElementById('loading')?.textContent,ready:window.__soulmoriOnline?.ready,tick:window.__soulmoriOnline?.tick,location:location.href})").catch(()=>null);
+        const detail=await record.eval("({loading:document.getElementById('loading')?.textContent,ready:window.__soulmoriOnline?.ready,tick:window.__soulmoriOnline?.tick,lastClose:window.__soulmoriOnline?.lastClose})").catch(()=>null);
         throw Error(error.message+' '+JSON.stringify(detail)+' '+JSON.stringify(record.errors));
     }
 }
@@ -75,10 +75,10 @@ try {
     const a=await open();
     const b=await open();
     await a.eval("document.querySelector('[data-enter]').click(); true");
-    await ready(a);
-    console.log('FIRST_ONLINE '+await a.eval('window.__soulmoriOnline.tick'));
+    await delay(3000);
     await b.eval("document.querySelector('[data-enter]').click(); true");
-    await ready(b);
+    await Promise.all([ready(a),ready(b)]);
+    console.log('TWO_ONLINE '+JSON.stringify([await a.eval('window.__soulmoriOnline.tick'),await b.eval('window.__soulmoriOnline.tick')]));
     const aId=await a.eval('window.__soulmoriOnline.playerId');
     const bId=await b.eval('window.__soulmoriOnline.playerId');
     assert.notEqual(aId,bId);
@@ -100,9 +100,10 @@ try {
     console.log('ONLINE_LEAVE_PASS');
 } catch(error) {
     console.error('ONLINE_BROWSER_FAIL',error.message,clients.map(c=>c.errors));
+    for (const c of clients) console.log('CLIENT_DETAIL '+JSON.stringify(await c.eval("({ready:window.__soulmoriOnline?.ready,tick:window.__soulmoriOnline?.tick,lastClose:window.__soulmoriOnline?.lastClose,loading:document.getElementById('loading')?.textContent})").catch(()=>null)));
     throw error;
 } finally {
     for(const record of clients){record.socket?.close();record.browser.kill();}
     await server.close();
-    for(const record of clients){if(record.browser.exitCode===null)await once(record.browser,'exit').catch(()=>{});await rm(record.directory,{recursive:true,force:true});}
+    for(const record of clients){if(record.browser.exitCode===null)await once(record.browser,'exit').catch(()=>{});await rm(record.directory,{recursive:true,force:true,maxRetries:5,retryDelay:200}).catch(()=>{});}
 }
