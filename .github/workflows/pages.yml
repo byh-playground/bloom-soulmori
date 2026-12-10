@@ -1,0 +1,42 @@
+name: Test and publish GitHub Pages
+on:
+    pull_request:
+        branches: [main]
+    push:
+        branches: [main]
+    workflow_dispatch:
+permissions:
+    contents: read
+jobs:
+    verify:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@v6
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+            - run: npm ci
+            - run: npm run check
+            - run: npm run build:pages
+            - if: github.event_name != 'pull_request'
+              uses: actions/upload-pages-artifact@v4
+              with:
+                  path: _site
+    deploy:
+        if: github.event_name != 'pull_request'
+        needs: verify
+        runs-on: ubuntu-latest
+        permissions:
+            pages: write
+            id-token: write
+        concurrency:
+            group: pages
+            cancel-in-progress: false
+        environment:
+            name: github-pages
+            url: ${{ steps.deployment.outputs.page_url }}
+        steps:
+            - uses: actions/deploy-pages@v4
+              id: deployment

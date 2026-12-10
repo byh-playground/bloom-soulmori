@@ -1,0 +1,32 @@
+{
+    "repository": "byh-playground/bloom-gamekit",
+    "version": "v0.67.45",
+    "sourceCommit": "d0fc03dba054a4239dc6f5eaccc9fca8d6321d25",
+    "distCommit": "814394fd6e536b9b4c921ae717159e8a09ce2f91",
+    "modules": {
+        "simloop": {
+            "file": "simloop.js",
+            "sha256": "3406ead823b166fa5f2ad8e1e1d8690d893990cc1321872901daa2e9284cea66"
+        },
+        "input": {
+            "file": "input.js",
+            "sha256": "a969755a39702723b35b6a1503e9b2e53a431ea91845017474c979752fdfb51f"
+        },
+        "deterministic": {
+            "file": "deterministic.js",
+            "sha256": "270b8124ce6c4357667592d4c497bce6a64efb1d7886171d76d2803ac91cf4fd"
+        },
+        "three-kit": {
+            "file": "three-kit.js",
+            "sha256": "ba9f09f2c22c31a4425611b71653f157a7408b2caf1c21a24eaf346014f4a2e4"
+        },
+        "object-pool": {
+            "file": "object-pool.js",
+            "sha256": "4291d6d90f23b47024153e2d2db9e1af7f8b78586c8c0ee279621d42dc54f10b"
+        },
+        "save": {
+            "file": "save.js",
+            "sha256": "540b2af25e91bd6b5683c3ae8f80484a951baea9dc90452233dd72c26a4696ed"
+        }
+    }
+}

@@ -1,0 +1,37 @@
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { VERSION, GAMEKIT_VERSION } from '../src/version.js';
+
+const sha =
+    process.env.GITHUB_SHA ||
+    execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+if (!/^[a-f0-9]{40}$/.test(sha)) throw Error('Expected a full Git commit SHA');
+const when = execFileSync('git', ['show', '-s', '--format=%ct', sha], { encoding: 'utf8' }).trim();
+const stamp = new Date(Number(when) * 1000).toISOString().replace(/[-:]/g, '').replace('.000', '');
+const manifest = JSON.parse(readFileSync('bloom-game.json', 'utf8'));
+if (manifest.nightly) throw new Error('Nightly is set only in a published artifact');
+const lock = JSON.parse(readFileSync('gamekit.lock.json', 'utf8'));
+if (lock.version !== GAMEKIT_VERSION) throw Error('Inconsistent GameKit version');
+for (const { file, sha256 } of Object.values(lock.modules)) {
+    const digest = createHash('sha256')
+        .update(readFileSync('src/vendor/gamekit/' + file))
+        .digest('hex');
+    if (digest !== sha256) throw Error('GameKit hash does not match: ' + file);
+}
+mkdirSync('_site', { recursive: true });
+for (const file of ['index.html', 'src']) cpSync(file, '_site/' + file, { recursive: true });
+writeFileSync('_site/.nojekyll', '');
+writeFileSync(
+    '_site/bloom-game.json',
+    JSON.stringify({ ...manifest, nightly: 'nightly-' + stamp + '-' + sha.slice(0, 12) }, null, 2) +
+        '\n',
+);
+writeFileSync(
+    '_site/build.json',
+    JSON.stringify(
+        { commit: sha, version: VERSION, gamekit: GAMEKIT_VERSION, gamekitDist: lock.distCommit },
+        null,
+        2,
+    ) + '\n',
+);
