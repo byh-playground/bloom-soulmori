@@ -79,7 +79,7 @@ export function createRaidRelay({
         }
         peer.expires = hold ? now() + RAID_CHANNELS.reconnectMs : 0;
         if (!hold) peers.delete(peer.ticket);
-        if (![...peers.values()].some((p) => p.socket && p.streaming)) {
+        if (host && ![...peers.values()].some((p) => p.socket && p.streaming)) {
             // No live replica can donate a checkpoint. This is a nonpersistent room.
             for (const p of peers.values()) {
                 if (p.socket) p.socket.close(1012, 'No live replica');

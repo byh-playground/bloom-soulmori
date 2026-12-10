@@ -130,18 +130,28 @@ test('channel directory fills one channel before assigning the next', async () =
     try {
         const routes = [];
         for (let i = 0; i < 9; i++) {
-            const socket = new WebSocket(server.url.replace('http:', 'ws:') + '/multiplayer?tier=2');
+            const socket = new WebSocket(
+                server.url.replace('http:', 'ws:') + '/multiplayer?tier=2',
+            );
             sockets.push(socket);
             const welcome = await new Promise((resolve, reject) => {
                 const timer = setTimeout(() => reject(Error('Seat reservation timeout')), 4000);
-                socket.addEventListener('error', () => {
-                    clearTimeout(timer);
-                    reject(Error('WebSocket seat reservation failed'));
-                }, { once: true });
-                socket.addEventListener('message', (event) => {
-                    clearTimeout(timer);
-                    resolve(JSON.parse(event.data));
-                }, { once: true });
+                socket.addEventListener(
+                    'error',
+                    () => {
+                        clearTimeout(timer);
+                        reject(Error('WebSocket seat reservation failed'));
+                    },
+                    { once: true },
+                );
+                socket.addEventListener(
+                    'message',
+                    (event) => {
+                        clearTimeout(timer);
+                        resolve(JSON.parse(event.data));
+                    },
+                    { once: true },
+                );
             });
             assert.equal(welcome.type, 'welcome');
             routes.push(welcome.channel);
