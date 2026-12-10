@@ -19,6 +19,17 @@ npm run check:worker
 
 서버 콘솔에 표시된 URL을 서로 다른 브라우저 프로필에서 열고 같은 던전으로 입장한다. 개발용 `?relay=`는 localhost/127.0.0.1에서만 허용한다. 공개 클라이언트에는 서버 주소 입력 UI가 없다. 두 브라우저에서 동시에 이동·대시, 보스 HP 일치, 중도 합류와 이탈, 연결 중단 후 동일 참가자 복구, 서버 중지 후 새 입장 로컬 실행을 확인한다.
 
+## Worker 런타임 검수
+
+Node 중계 테스트 외에 실제 Cloudflare 로컬 런타임으로 WebSocket의 바이너리 입력이 전달되는지 검수한다. 실행 중인 로컬 Worker에 대해 아래를 별도 터미널에서 실행한다.
+
+```sh
+npx --yes wrangler@4.171.0 dev --local
+SOULMORI_WORKER_TEST_URL=http://127.0.0.1:8787 node --test test/raid-channel.test.js
+```
+
+Worker 소켓은 바이너리 입력을 `ArrayBuffer`로 받도록 지정한다. 2026년 3월 이후 호환 날짜에서는 기본값이 `Blob`이다. 공개 검수에서 서버 비가용 폴백을 시험할 때는 운영 서버를 중지하지 않고 테스트 클라이언트에만 상태 응답을 모의한다.
+
 ## 운영 인계 (dot)
 
 1. main의 검수된 커밋을 체크아웃하고 `npm ci`, `npm run check`, `npm run check:worker`를 통과한다.

@@ -87,6 +87,8 @@ export class SoulmoriRoom extends adapter.Room {
         if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')
             return new Response('WebSocket required', { status: 426 });
         const [client, server] = Object.values(new WebSocketPair());
+        // Match the relay's synchronous binary input path on Workers, where the default is Blob.
+        server.binaryType = 'arraybuffer';
         server.accept();
         admission.set(server, {
             ticket: request.headers.get('x-raid-ticket'),

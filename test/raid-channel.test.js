@@ -5,6 +5,14 @@ import { startLocalRelay } from '../server/local.js';
 import { createRaidConnection } from '../src/raid/online-client.js';
 import { resolveRaidEntry } from '../src/raid/entry.js';
 
+const workerEndpoint = process.env.SOULMORI_WORKER_TEST_URL;
+
+async function relayForTest() {
+    return workerEndpoint
+        ? { url: workerEndpoint.replace(/\/$/, ''), close: async () => {} }
+        : startLocalRelay({ port: 0 });
+}
+
 async function until(condition, message, timeout = 10000) {
     const end = Date.now() + timeout;
     while (!condition() && Date.now() < end) await delay(10);
@@ -12,7 +20,7 @@ async function until(condition, message, timeout = 10000) {
 }
 
 test('real WebSocket late admission, same confirmed commands, recovery and leave', async () => {
-    const server = await startLocalRelay({ port: 0 });
+    const server = await relayForTest();
     const originalDocument = globalThis.document;
     globalThis.document = new EventTarget();
     globalThis.document.hidden = false;
@@ -113,8 +121,13 @@ test('real WebSocket late admission, same confirmed commands, recovery and leave
         b.conn.close();
         await until(() => !a.players[bId], 'confirmed departure');
         assert(a.conn.tick > beforeLeave);
-        server.setAvailable(false);
-        assert.equal((await resolveRaidEntry({ healthUrl: server.url + '/health' })).mode, 'local');
+        if (!workerEndpoint) {
+            server.setAvailable(false);
+            assert.equal(
+                (await resolveRaidEntry({ healthUrl: server.url + '/health' })).mode,
+                'local',
+            );
+        }
     } finally {
         clearInterval(timer);
         for (const item of clients) item.conn.close();
@@ -125,14 +138,12 @@ test('real WebSocket late admission, same confirmed commands, recovery and leave
 });
 
 test('channel directory fills one channel before assigning the next', async () => {
-    const server = await startLocalRelay({ port: 0 });
+    const server = await relayForTest();
     const sockets = [];
     try {
         const routes = [];
         for (let i = 0; i < 9; i++) {
-            const socket = new WebSocket(
-                server.url.replace('http:', 'ws:') + '/multiplayer?tier=2',
-            );
+            const socket = new WebSocket(server.url.replace(/^http/, 'ws') + '/multiplayer?tier=2');
             sockets.push(socket);
             const welcome = await new Promise((resolve, reject) => {
                 const timer = setTimeout(() => reject(Error('Seat reservation timeout')), 4000);
