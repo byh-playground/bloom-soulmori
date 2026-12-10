@@ -1,5 +1,13 @@
-import { createCombatRules, createDashRules, DUNGEON, SOUL_AI, RUNTIME, time, DT } from './rules.js';
-import { RaidParticipant } from './participant.js';
+import {
+    createCombatRules,
+    createDashRules,
+    DUNGEON,
+    SOUL_AI,
+    RUNTIME,
+    time,
+    DT,
+} from './rules.js';
+import { RaidParticipant, applyRaidCommands, raidExhausted } from './participant.js';
 import * as THREE from 'three';
 import { createLoop } from '../vendor/gamekit/simloop.js';
 import { ActionState, createDOMInput } from '../vendor/gamekit/input.js';
@@ -1735,7 +1743,9 @@ export async function mountRaid({
             `영혼 ${activeSouls}/${ownedSouls.length}`;
         document.getElementById('life-count').textContent =
             `${player.participant.revivesRemaining} / ${DUNGEON.maxRevives}`;
-        lifePips.forEach((pip, i) => pip.classList.toggle('active', i < player.participant.revivesRemaining));
+        lifePips.forEach((pip, i) =>
+            pip.classList.toggle('active', i < player.participant.revivesRemaining),
+        );
     }
 
     // ==========================================
@@ -1857,7 +1867,7 @@ export async function mountRaid({
             spawnComicText(deathPos, '전사', '#fecaca', '20px');
             spawnUserSoulAtPlayer(u, deathPos, direction);
             updatePlayerHud();
-            if (!hasRevive && [...players.values()].every((body) => body.participant.phase === 'eliminated')) {
+            if (!hasRevive && raidExhausted(players)) {
                 finishRaid('failed');
             }
         } else {
@@ -2733,10 +2743,7 @@ export async function mountRaid({
             return;
         }
         simTimeMs = time.tickToMs(++simTick);
-        for (const { playerId, payload } of commands) {
-            const body = players.get(playerId);
-            if (body && body.participant.applyInput(payload)) startDash(body, getInputDirection(body));
-        }
+        applyRaidCommands(players, commands, (body) => startDash(body, getInputDirection(body)));
         updateBoss(DT);
         if (raid.status !== 'playing') return;
         for (const u of units) updateUnit(u, DT);
@@ -2750,8 +2757,11 @@ export async function mountRaid({
     }
 
     function advanceSimulation(input = neutralInput) {
-        const commands = [{ playerId: localPlayerId, payload: Uint8Array.of(input[0], input[1], 0) }];
-        if (input[2]) commands.push({ playerId: localPlayerId, payload: Uint8Array.of(128, 128, 1) });
+        const commands = [
+            { playerId: localPlayerId, payload: Uint8Array.of(input[0], input[1], 0) },
+        ];
+        if (input[2])
+            commands.push({ playerId: localPlayerId, payload: Uint8Array.of(128, 128, 1) });
         advanceRaidTick(commands);
     }
 
@@ -2826,7 +2836,8 @@ export async function mountRaid({
                 const distance = planarDistance(body.root.position, w.group.position);
                 const pickupRadius = profile.pickup + (body.dashRemaining > 0 ? 1.1 : 0);
                 const magnetRadius = 5.5 + (profile.pickup - BASE.pickup);
-                if (distance <= Math.max(pickupRadius, magnetRadius) && distance < nearestDistance) {
+                const inRange = distance <= Math.max(pickupRadius, magnetRadius);
+                if (inRange && distance < nearestDistance) {
                     collector = body;
                     nearestDistance = distance;
                 }
@@ -2836,11 +2847,13 @@ export async function mountRaid({
                 const pickupRadius = profile.pickup + (collector.dashRemaining > 0 ? 1.1 : 0);
                 if (nearestDistance < 5.5 + (profile.pickup - BASE.pickup)) {
                     const pull = toward(w.group.position, collector.root.position);
-                    if (nearestDistance > 0.0001)
+                    if (nearestDistance > 0.0001) {
+                        const speed = collector.dashRemaining > 0 ? 15.0 : 8.5;
                         w.group.position.addScaledVector(
                             pull,
-                            Math.min(1, (dt * (collector.dashRemaining > 0 ? 15.0 : 8.5)) / nearestDistance),
+                            Math.min(1, (dt * speed) / nearestDistance),
                         );
+                    }
                 }
                 if (planarDistance(collector.root.position, w.group.position) <= pickupRadius) {
                     restoreSoul(w);
@@ -3101,6 +3114,19 @@ export async function mountRaid({
                     playerHp: player.hp,
                     position: player.root.position.toArray(),
                     souls: units.filter((u) => u.isUserSoul).length,
+                    participants: [...players].map(([id, body]) => ({
+                        id,
+                        unitId: body.id,
+                        phase: body.participant.phase,
+                        revives: body.participant.revivesRemaining,
+                        hp: body.hp,
+                        maxHp: body.maxHp,
+                        power: body.participant.profile.power,
+                        position: body.root.position.toArray(),
+                        ownedSouls: units
+                            .filter((u) => u.isUserSoul && u.ownerId === body.id)
+                            .map((u) => u.id),
+                    })),
                     post: artPostEnabled,
                     aa: artPost.aaLabel,
                 });
@@ -3116,6 +3142,23 @@ export async function mountRaid({
                 };
                 window.__soulmoriCapture = {
                     snapshot,
+                    join(id, profile = launchProfile, x = 4, z = 12) {
+                        joinPlayer(id, profile, x, z);
+                        draw();
+                        return snapshot();
+                    },
+                    stepCommands(n, commands = []) {
+                        if (!Number.isInteger(n) || n < 1 || n > 1800)
+                            throw RangeError('invalid tick count');
+                        const packet = commands.map(({ playerId, payload }) => ({
+                            playerId,
+                            payload: Uint8Array.from(payload),
+                        }));
+                        advanceRaidTick(packet);
+                        for (let i = 1; i < n; i++) advanceRaidTick([]);
+                        draw();
+                        return snapshot();
+                    },
                     step(n, input = [128, 128, 0]) {
                         if (!Number.isInteger(n) || n < 0 || n > 1800)
                             throw RangeError('invalid tick count');
