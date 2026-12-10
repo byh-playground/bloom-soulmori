@@ -897,6 +897,19 @@ body.menu-mode #raid-exit {
     height: 90%;
     max-height: 240px;
 }
+#app-shell .guest-edit {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    z-index: 3;
+    max-width: calc(100% - 24px);
+    background: #20352bd9;
+    color: #f4ebd4;
+    font-size: 12px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
 .hero-copy {
     position: absolute;
     inset: auto 20px 18px;
@@ -1568,7 +1581,7 @@ body.preview-mode #mobile-controls {
 #raid-exit[hidden] {
     display: none !important;
 }
-#forge-confirm {
+:is(#forge-confirm, #guest-confirm) {
     position: fixed;
     inset: 0;
     margin: auto;
@@ -1583,18 +1596,18 @@ body.preview-mode #mobile-controls {
     font-family: system-ui;
     line-height: 1.5;
 }
-#forge-confirm::backdrop {
+:is(#forge-confirm, #guest-confirm)::backdrop {
     background: #091711ad;
 }
-#forge-confirm h3 {
+:is(#forge-confirm, #guest-confirm) h3 {
     font-size: 18px;
     margin-bottom: 8px;
 }
-#forge-confirm p {
+:is(#forge-confirm, #guest-confirm) p {
     font-size: 13px;
     margin-bottom: 14px;
 }
-#forge-confirm .detail-actions button {
+:is(#forge-confirm, #guest-confirm) .detail-actions button {
     min-height: 44px;
     border: 1px solid #809286;
     background: #2e4336;
@@ -1603,7 +1616,7 @@ body.preview-mode #mobile-controls {
     font: inherit;
     cursor: pointer;
 }
-#forge-confirm .detail-actions button.primary {
+:is(#forge-confirm, #guest-confirm) .detail-actions button.primary {
     background: #e9cd8a;
     color: #18251c;
     font-weight: 800;
@@ -1623,4 +1636,22 @@ body.preview-mode #mobile-controls {
 
 .result-buttons button[hidden] {
     display: none !important;
+}
+
+#guest-confirm label {
+    display: block;
+    font-size: 13px;
+    margin-bottom: 6px;
+}
+#guest-nickname {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid #809286;
+    border-radius: 8px;
+    background: #15271e;
+    color: #f4ebd4;
+    font: inherit;
+    margin-bottom: 8px;
 }
