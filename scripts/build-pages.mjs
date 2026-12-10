@@ -35,3 +35,23 @@ writeFileSync(
         2,
     ) + '\n',
 );
+
+if (manifest.stable) {
+    const { version, sha: stableSha } = manifest.stable;
+    if (!/^\d+\.\d+\.\d+$/.test(version) || !/^[a-f0-9]{40}$/.test(stableSha)) {
+        throw new Error('Malformed Stable pin');
+    }
+    const tag = 'refs/tags/v' + version;
+    const tagged = execFileSync('git', ['rev-parse', tag + '^{commit}'], {
+        encoding: 'utf8',
+    }).trim();
+    if (tagged !== stableSha) throw new Error('Stable tag and pinned source disagree');
+
+    const directory = '_site/stable/' + version;
+    mkdirSync(directory, { recursive: true });
+    const archive = execFileSync('git', ['archive', '--format=tar', tagged, 'index.html', 'src'], {
+        maxBuffer: 8 * 1024 * 1024,
+    });
+    execFileSync('tar', ['-xf', '-', '-C', directory], { input: archive });
+    writeFileSync(directory + '/build.json', JSON.stringify({ version, commit: tagged }) + '\n');
+}
