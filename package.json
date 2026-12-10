@@ -1,0 +1,16 @@
+{
+    "name": "bloom-soulmori",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "test": "node --test test/*.test.js",
+        "build:pages": "node scripts/build-pages.mjs",
+        "check": "prettier --check index.html src .github/workflows scripts test package.json gamekit.lock.json bloom-game.json eslint.config.js && eslint src && npm test"
+    },
+    "devDependencies": {
+        "eslint": "10.13.0",
+        "globals": "16.5.0",
+        "prettier": "3.9.10"
+    }
+}

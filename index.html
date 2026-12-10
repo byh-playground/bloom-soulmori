@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ko">
+    <head>
+        <meta charset="UTF-8" />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover"
+        />
+        <title>SOULMORI · Soul Raid v8.2</title>
+        <link rel="stylesheet" href="./src/style.css" />
+    </head>
+    <body>
+        <div id="app-shell" data-gamekit-ui hidden>
+            <header id="app-head" class="app-head">
+                <div>
+                    <h1 id="app-title">SOULMORI</h1>
+                    <p>천공섬 · 장비와 영혼</p>
+                </div>
+                <button type="button" id="app-home">메인</button>
+            </header>
+            <main id="app-content" class="app-content"></main>
+        </div>
+        <div id="app-status" class="app-status" role="status" aria-live="polite" hidden></div>
+        <dialog id="forge-confirm" data-gamekit-ui aria-labelledby="forge-confirm-title">
+            <h3 id="forge-confirm-title">계승 강화 확인</h3>
+            <p></p>
+            <div class="detail-actions">
+                <button type="button" data-cancel>취소</button
+                ><button type="button" data-commit class="primary">소비하고 강화</button>
+            </div>
+        </dialog>
+        <button type="button" id="raid-exit" data-gamekit-ui hidden>던전 나가기</button>
+        <div id="canvas-container"></div>
+        <div id="vignette"></div>
+        <div id="hurt-overlay"></div>
+        <div id="debug-stats" hidden></div>
+        <div id="loading">공중섬 유적 전장 불러오는 중…<br />Three.js · GameKit 로딩 중</div>
+
+        <div id="hud">
+            <div class="top-bar">
+                <div class="raid-label">SKY-ISLE<small>영혼 집결 레이드</small></div>
+
+                <div class="boss-wrap">
+                    <div class="boss-header">
+                        천공의 석상 거수
+                        <span class="phase-tag" id="boss-phase-tag">· 고대 갑주</span>
+                    </div>
+                    <div class="boss-frame">
+                        <div class="boss-hp-track">
+                            <div class="boss-hp-fill" id="boss-hp-fill"></div>
+                        </div>
+                    </div>
+                    <div class="armor-pips" id="armor-pips">
+                        <div class="armor-pip"></div>
+                        <div class="armor-pip"></div>
+                        <div class="armor-pip"></div>
+                        <div class="armor-pip"></div>
+                        <div class="armor-pip"></div>
+                    </div>
+                    <div class="boss-stagger"><div id="stagger-fill"></div></div>
+                    <div class="boss-call" id="boss-call">
+                        거수 토벌 · 영혼을 회수하며 함께 싸우세요!
+                    </div>
+                </div>
+
+                <div class="region-badge">
+                    <div style="font-size: 19px">👻</div>
+                    <div>
+                        <div class="region-count" id="swarm-count">1</div>
+                        <div class="region-label">
+                            전투 전력<span id="soul-count">영혼 0 / 0</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bottom-bar">
+                <div class="mori-card" id="mori-card">
+                    <div class="avatar-box" id="avatar-box">
+                        <div class="avatar-hat"></div>
+                        <div class="avatar-face">
+                            <div class="avatar-eye"></div>
+                            <div class="avatar-eye"></div>
+                        </div>
+                    </div>
+                    <div class="mori-info">
+                        <div class="mori-title">
+                            <b id="player-lv-text">바람궁수</b>
+                            <span id="player-status-tag">대시 준비</span>
+                        </div>
+                        <div class="bar-line">
+                            <span id="hp-label">HP</span><span id="player-hp-text">100 / 100</span>
+                        </div>
+                        <div class="bar-bg"><div class="hp-bar" id="player-hp-bar"></div></div>
+                        <div class="shot-row">
+                            <span>사격</span>
+                            <i class="shot-pip"></i>
+                            <i class="shot-pip"></i>
+                            <i class="shot-pip"></i>
+                            <i class="shot-pip"></i>
+                            <i class="shot-pip scatter" title="5번째 공격: 확산 사격"></i>
+                        </div>
+                        <div class="life-row">
+                            <span>부활</span
+                            ><span id="life-pips" style="display: flex; gap: 3px"></span
+                            ><span id="life-count" class="life-count">5 / 5</span>
+                        </div>
+                        <div class="desktop-dash"><div id="dash-meter"></div></div>
+                    </div>
+                </div>
+
+                <div class="controls-tip">
+                    <div><kbd>WASD</kbd> 이동 · <kbd>Space</kbd> 대시 · 자동 사격</div>
+                    <div>사망하면 영혼 생성 · 빛나는 영혼 잔해에 접근해 복구</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mobile-controls" id="mobile-controls">
+            <div class="touch-stick" id="touch-stick"><div id="stick-thumb"></div></div>
+            <button type="button" id="dash-button" aria-label="대시">
+                <span class="inner"
+                    ><svg viewBox="0 0 40 40" fill="none">
+                        <path
+                            d="M7 9l11 11L7 31M20 9l11 11-11 11"
+                            stroke="currentColor"
+                            stroke-width="4"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        /></svg
+                    ><span>대시</span><span id="dash-caption">준비</span></span
+                >
+            </button>
+            <div class="touch-tip">자동 곡사 · 영혼 회수<br />두 손가락으로 줌</div>
+        </div>
+
+        <div
+            id="raid-result"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="raid-result-title"
+            hidden
+        >
+            <div class="result-card" data-gamekit-ui>
+                <small>SKY-ISLE DUNGEON</small>
+                <h1 id="raid-result-title"></h1>
+                <p id="raid-result-detail"></p>
+                <div id="raid-reward-state" role="status"></div>
+                <div id="raid-reward-items" class="result-items"></div>
+                <div class="result-buttons">
+                    <button id="reward-retry" class="primary" type="button" hidden>
+                        보상 저장 다시 시도</button
+                    ><button id="result-gear" class="primary" type="button">장비 관리</button
+                    ><button id="retry-raid" class="menu-btn" type="button">다시 도전</button
+                    ><button id="result-home" class="menu-btn" type="button">던전 선택</button>
+                </div>
+            </div>
+        </div>
+        <nav id="art-nav" data-gamekit-ui aria-label="그래픽 검증 장면">
+            <a id="art-home" href="?#/">메인</a><a data-art="R4" href="?scene=R4">레이드</a
+            ><a data-art="R1" href="?scene=R1">하천</a><a data-art="R2" href="?scene=R2">폭포</a
+            ><a data-art="R3" href="?scene=R3">유적길</a
+            ><button id="art-post" type="button">후처리 ON</button
+            ><a data-style="sharp" href="?style=sharp">A 선명</a
+            ><a data-style="soft" href="?style=soft">B 부드러움</a>
+        </nav>
+        <div id="art-scene-name" hidden></div>
+        <script type="importmap">
+            {
+                "imports": {
+                    "three": "./src/vendor/three/three.module.js"
+                }
+            }
+        </script>
+
+        <script type="module" src="./src/main.js"></script>
+    </body>
+</html>
