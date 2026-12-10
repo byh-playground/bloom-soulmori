@@ -3313,6 +3313,8 @@ export async function mountRaid({
         const appliedPoses = [];
         function poseNodes() {
             return [
+                camera,
+                playerRing,
                 boss.root,
                 boss.torso,
                 boss.leftLeg,
