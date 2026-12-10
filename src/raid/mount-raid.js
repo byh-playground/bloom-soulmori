@@ -2,6 +2,7 @@ import { createCombatRules, DUNGEON, SOUL_AI, RUNTIME, time, DT } from './rules.
 import * as THREE from 'three';
 import { createLoop } from '../vendor/gamekit/simloop.js';
 import { ActionState, createDOMInput } from '../vendor/gamekit/input.js';
+import { createRaidInput, neutralRaidInput } from './raid-input.js';
 import { SeededPRNG } from '../vendor/gamekit/deterministic.js';
 import { RenderStats, warmUp } from '../vendor/gamekit/three-kit.js';
 import { ObjectPool } from '../vendor/gamekit/object-pool.js';
@@ -1457,20 +1458,42 @@ export async function mountRaid({
         },
     });
     let pendingDash = false;
-    const neutralInput = Uint8Array.of(128, 128, 0);
+    const neutralInput = neutralRaidInput();
     let currentInput = neutralInput;
+    let heldInput = neutralInput;
+    // Local fallback receives the same commands that the online link will submit.
+    // The existing fixed-tick local session consumes a pending dash only once per step.
+    const raidInput = createRaidInput({
+        actions,
+        joystick: joy,
+        isActive: () => raid.status === 'playing' && !preview,
+        submit(payload) {
+            if (payload[2]) pendingDash = true;
+            else heldInput = payload;
+            return true;
+        },
+        onRejected() {
+            throw Error('로컬 입력 제출 실패');
+        },
+    });
+    raidInput.flush();
     function resetInputs() {
+        joy.x = joy.y = 0;
         inputDevice.releaseAll();
         actions.consume();
-        joy.x = joy.y = 0;
         joy.id = null;
         thumb.style.transform = 'translate(0px,0px)';
         pendingDash = false;
         currentInput = neutralInput;
+        raidInput.flush();
         pinchPointers.clear();
         pinchBase = null;
     }
     window.addEventListener('blur', resetInputs);
+    window.addEventListener('pagehide', (event) => {
+        resetInputs();
+        if (!event.persisted) raidInput.dispose();
+    });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) resetInputs();
     });
@@ -1485,6 +1508,7 @@ export async function mountRaid({
         joy.x = l < radius * 0.12 ? 0 : (dx * f) / radius;
         joy.y = l < radius * 0.12 ? 0 : (dy * f) / radius;
         thumb.style.transform = `translate(${joy.x * radius}px, ${joy.y * radius}px)`;
+        raidInput.flush();
     }
     stick.addEventListener('pointerdown', (e) => {
         if (joy.id !== null) return;
@@ -1502,6 +1526,7 @@ export async function mountRaid({
                 joy.id = null;
                 joy.x = joy.y = 0;
                 thumb.style.transform = 'translate(0px,0px)';
+                raidInput.flush();
             }
         });
     dashButton.addEventListener('pointerdown', (e) => {
@@ -1566,25 +1591,11 @@ export async function mountRaid({
             pinchBase = null;
         });
 
-    // Action edges survive frame observations until a simulation step consumes them.
+    // Input submission is event-driven. Sampling only reads the local command sink.
     function sampleInput() {
-        if (raid.status !== 'playing') return neutralInput;
-        if (preview) return neutralInput;
-        const held = (name) => (actions.sample(name).held ? 1 : 0);
-        let x = held('right') - held('left') + joy.x;
-        let y = held('down') - held('up') + joy.y;
-        const length = Math.hypot(x, y);
-        if (length > 1) {
-            x /= length;
-            y /= length;
-        }
-        pendingDash ||= actions.sample('dash').pressed;
+        if (raid.status !== 'playing' || preview) return neutralInput;
         actions.consume();
-        return Uint8Array.of(
-            Math.round(x * 127) + 128,
-            Math.round(y * 127) + 128,
-            pendingDash ? 1 : 0,
-        );
+        return Uint8Array.of(heldInput[0], heldInput[1], pendingDash ? 1 : 0);
     }
     function getInputDirection() {
         const x = (currentInput[0] - 128) / 127;
