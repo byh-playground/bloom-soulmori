@@ -3111,6 +3111,7 @@ export async function mountRaid({
                         hp: body.hp,
                         maxHp: body.maxHp,
                         power: body.participant.profile.power,
+                        dashing: body.dashRemaining > 0,
                         position: body.root.position.toArray(),
                         ownedSouls: units
                             .filter((u) => u.isUserSoul && u.ownerId === body.id)
@@ -3133,6 +3134,14 @@ export async function mountRaid({
                     snapshot,
                     join(id, profile = launchProfile, x = 4, z = 12) {
                         joinPlayer(id, profile, x, z);
+                        draw();
+                        return snapshot();
+                    },
+                    hitPlayer(id, damage) {
+                        const body = players.get(id);
+                        if (!body || !Number.isFinite(damage) || damage <= 0)
+                            throw Error('invalid hit fixture');
+                        hitUnit(body, damage, boss.root.position, 0, 0);
                         draw();
                         return snapshot();
                     },
