@@ -3275,7 +3275,10 @@ export async function mountRaid({
         const badge = document.getElementById('multiplayer-status');
         const labels = document.getElementById('multiplayer-labels');
         const names = new Map();
-        const qa = debug && ['localhost', '127.0.0.1'].includes(location.hostname) && paramsArt.get('qaGraphics') === '1';
+        const qa =
+            debug &&
+            ['localhost', '127.0.0.1'].includes(location.hostname) &&
+            paramsArt.get('qaGraphics') === '1';
         let lastDraw = -Infinity;
         class Pose extends RenderObject {
             static renderSchema = {
@@ -3431,7 +3434,11 @@ export async function mountRaid({
         const connected = online.connect();
         function frame(now) {
             online.advance(now, () => capture(now));
-            if (!online.ready || online.connection.confirmedBacklog > 2 || (qa && now - lastDraw < 200)) {
+            if (
+                !online.ready ||
+                online.connection.confirmedBacklog > 2 ||
+                (qa && now - lastDraw < 200)
+            ) {
                 requestAnimationFrame(frame);
                 return;
             }
@@ -3484,7 +3491,9 @@ export async function mountRaid({
                     return localPlayerId;
                 },
                 checkpoint: makeCheckpoint,
-                get lastClose() { return online.lastClose; },
+                get lastClose() {
+                    return online.lastClose;
+                },
                 suspend: () => online.suspend(),
                 captureAt(tick) {
                     if (!Number.isSafeInteger(tick) || tick <= online.tick)

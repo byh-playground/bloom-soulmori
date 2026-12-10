@@ -228,8 +228,12 @@ export function createRaidConnection({
         get playerId() {
             return localId;
         },
-        get lastClose() { return lastClose; },
-        suspend() { if (ready) socket?.close(1000, 'Inactive'); },
+        get lastClose() {
+            return lastClose;
+        },
+        suspend() {
+            if (ready) socket?.close(1000, 'Inactive');
+        },
         connect() {
             if (pending || socket) throw Error('Connection already started');
             return new Promise((resolve, reject) => {

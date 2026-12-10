@@ -21,7 +21,8 @@ const types = {
 
 export async function startLocalRelay({
     port = 8081,
-    channelCount = RAID_CHANNELS.maxChannels, onDiagnostic,
+    channelCount = RAID_CHANNELS.maxChannels,
+    onDiagnostic,
 } = {}) {
     const channels = new Map();
     const directories = new Map();
