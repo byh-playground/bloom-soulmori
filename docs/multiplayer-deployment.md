@@ -19,6 +19,17 @@ npm run check:worker
 
 서버 콘솔에 표시된 URL을 서로 다른 브라우저 프로필에서 열고 같은 던전으로 입장한다. 개발용 `?relay=`는 localhost/127.0.0.1에서만 허용한다. 공개 클라이언트에는 서버 주소 입력 UI가 없다. 두 브라우저에서 동시에 이동·대시, 보스 HP 일치, 중도 합류와 이탈, 연결 중단 후 동일 참가자 복구, 서버 중지 후 새 입장 로컬 실행을 확인한다.
 
+## Worker 런타임 검수
+
+Node 중계 테스트 외에 실제 Cloudflare 로컬 런타임으로 WebSocket의 바이너리 입력이 전달되는지 검수한다. 실행 중인 로컬 Worker에 대해 아래를 별도 터미널에서 실행한다.
+
+```sh
+npx --yes wrangler@4.171.0 dev --local
+SOULMORI_WORKER_TEST_URL=http://127.0.0.1:8787 node --test test/raid-channel.test.js
+```
+
+Worker 소켓은 바이너리 입력을 `ArrayBuffer`로 받도록 지정한다. 2026년 3월 이후 호환 날짜에서는 기본값이 `Blob`이다. 공개 검수에서 서버 비가용 폴백을 시험할 때는 운영 서버를 중지하지 않고 테스트 클라이언트에만 상태 응답을 모의한다.
+
 ## 운영 인계 (dot)
 
 1. main의 검수된 커밋을 체크아웃하고 `npm ci`, `npm run check`, `npm run check:worker`를 통과한다.
@@ -35,3 +46,8 @@ npm run check:worker
 - Worker dry-run PASS, 번들 303.96 KiB / gzip 73.88 KiB, Durable Object binding 확인. 실제 Cloudflare 배포·공개 멀티 연결·8인 실기 부하·독립 검수자 검토는 미실행이다.
 - 보상 저장은 기존 원자적 시도 티켓을 유지한다. 온라인 보상 자격은 본인/소유 영혼 피해 기여 및 미탈락으로 정했다. 온라인 보스 완주 후 보상 지급/중복 거절의 전체 브라우저 장시간 시나리오는 별도 검수 대상이다.
 - 일회성 브라우저 검수 도구 및 포맷 진단 명령은 제거했다. 반복 가능한 WebSocket 채널 검수는 `npm test`에 유지한다.
+
+## 운영 배포 기록
+
+- Cloudflare Worker: [`soulmori-relay`](https://soulmori-relay.byh-playground.workers.dev/health), 버전 `18e7d901-cb39-4027-ae9e-91dcb85a32d6`. 전용 SQLite Durable Object `SOULMORI_ROOM` (`SoulmoriRoom`, 마이그레이션 `v1`), 기존 게임 Worker 변경 없음.
+- 공개 `/health`와 실제 WSS 검수 통과: 중도 합류, 입력 확정, 동일 채널 재접속, 퇴장, 8인 충원 후 9번째 참가자의 다음 채널 배정. 부하·모바일 실기 측정은 별도다.
