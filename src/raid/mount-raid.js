@@ -1,4 +1,5 @@
-import { createCombatRules, DUNGEON, SOUL_AI, RUNTIME, time, DT } from './rules.js';
+import { createCombatRules, createDashRules, DUNGEON, SOUL_AI, RUNTIME, time, DT } from './rules.js';
+import { RaidParticipant } from './participant.js';
 import * as THREE from 'three';
 import { createLoop } from '../vendor/gamekit/simloop.js';
 import { ActionState, createDOMInput } from '../vendor/gamekit/input.js';
@@ -33,7 +34,7 @@ export async function mountRaid({
     reloadAfterConflict,
 }) {
     const campaignRng = new SeededPRNG(launchSeed);
-    const COMBAT = createCombatRules(launchProfile);
+    const COMBAT = createCombatRules();
     const loading = document.getElementById('loading');
     // ==========================================
     // 1. RENDERER & SKY-ISLE DIORAMA CAMERA
@@ -407,7 +408,6 @@ export async function mountRaid({
         downTimer: 0,
     };
 
-    const PLAYER = Object.freeze({ hp: launchProfile.hp, attack: launchProfile.power });
     const tierCombat = tierInfo(dungeonTier);
     const equippedWeapon = activeRun
         ? DEFINITIONS[activeRun.loadout.weapon.defId]
@@ -416,7 +416,7 @@ export async function mountRaid({
         document.querySelector('.raid-label small').textContent = `던전 ${dungeonTier}단계`;
     document.getElementById('player-lv-text').textContent = equippedWeapon.name;
     if (launchProfile.shield > 0) document.getElementById('hp-label').textContent = 'HP · 보호막';
-    const raid = { status: 'playing', deaths: 0, resultClock: 0 };
+    const raid = { status: 'playing', resultClock: 0 };
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     const planarDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
     const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -635,7 +635,7 @@ export async function mountRaid({
         );
 
         if (attacker.isPlayer || (attacker.isUserSoul && isScatter)) {
-            if (attacker.isPlayer) triggerShake(isScatter ? 0.16 : 0.06);
+            if (attacker === player) triggerShake(isScatter ? 0.16 : 0.06);
             spawnComicText(
                 hitPos,
                 String(damage),
@@ -672,6 +672,7 @@ export async function mountRaid({
     }
 
     // End the dungeon rather than respawning the boss in the same attempt.
+    const localResult = () => (player.participant.phase === 'eliminated' ? 'failed' : raid.status);
     function finishRaid(status) {
         if (raid.status !== 'playing') return;
         raid.status = status;
@@ -687,14 +688,14 @@ export async function mountRaid({
         document.getElementById('raid-exit').hidden = true;
         if (status === 'failed') bossCall.textContent = '부활 횟수를 모두 사용했습니다.';
         document.getElementById('raid-result-title').textContent =
-            status === 'cleared' ? '던전 정복!' : '던전 실패';
+            localResult() === 'cleared' ? '던전 정복!' : '던전 실패';
         const total = units.filter((u) => u.isUserSoul && u.ownerId === player.id).length;
         const active = units.filter(
             (u) => u.isUserSoul && u.ownerId === player.id && u.hp > 0,
         ).length;
         const bossDamage = Math.round((1 - boss.hp / boss.maxHp) * 100);
         document.getElementById('raid-result-detail').textContent =
-            `보스 체력 감소 ${bossDamage}%\n영혼 전력 ${active} / ${total} · 남은 부활 ${player.revivesRemaining}회`;
+            `보스 체력 감소 ${bossDamage}%\n영혼 전력 ${active} / ${total} · 남은 부활 ${player.participant.revivesRemaining}회`;
         updatePlayerHud();
         if (activeRun) persistRaidReward();
     }
@@ -712,9 +713,9 @@ export async function mountRaid({
         state.textContent = '전투 결과 저장 중…';
         try {
             await reloadAfterConflict();
-            const r = await completeProductRaid(raid.status, {
+            const r = await completeProductRaid(localResult(), {
                 damage: (1 - boss.hp / boss.maxHp) * 100,
-                souls: units.filter((u) => u.isUserSoul).length,
+                souls: units.filter((u) => u.isUserSoul && u.ownerId === player.id).length,
             });
             if (r) {
                 document.getElementById('raid-reward-items').innerHTML = r.items
@@ -819,7 +820,7 @@ export async function mountRaid({
         g.position.copy(soul.root.position);
         g.position.y = 0.9;
         scene.add(g);
-        const a = soul.id * 2.399963 + raid.deaths;
+        const a = soul.id * 2.399963 + soul.participant.deaths;
         soulWisps.push({
             group: g,
             core,
@@ -859,11 +860,14 @@ export async function mountRaid({
     // 7. SKY-ISLE ARCHERS & USER SOUL SWARM
     // ==========================================
     const units = [];
+    const players = new Map();
+    const localPlayerId = 'local';
     let nextUnitId = 100;
 
     function createArcher(opts) {
-        const { isPlayer = false, isUserSoul = false, x, z, styleIdx = 0 } = opts;
-        const hp = isUserSoul ? DUNGEON.soulHp : PLAYER.hp;
+        const { isPlayer = false, isUserSoul = false, x, z, styleIdx = 0, participant } = opts;
+        const profile = participant.profile;
+        const hp = isUserSoul ? DUNGEON.soulHp : profile.hp;
         const root = new THREE.Group();
         root.position.set(x, 0, z);
 
@@ -1011,19 +1015,20 @@ export async function mountRaid({
             nockedArrow,
             body,
             head,
-            id: isPlayer ? 0 : nextUnitId++,
+            id: opts.id ?? nextUnitId++,
+            participant,
+            dash: createDashRules(profile),
             vel: new THREE.Vector3(),
             hp,
             maxHp: hp,
-            shieldHp: isUserSoul ? 0 : launchProfile.shield,
-            attackRange: isUserSoul ? launchProfile.soulRange : launchProfile.range,
-            moveSpeed: isUserSoul ? launchProfile.soulMove : launchProfile.move,
+            shieldHp: isUserSoul ? 0 : profile.shield,
+            attackRange: isUserSoul ? profile.soulRange : profile.range,
+            moveSpeed: isUserSoul ? profile.soulMove : profile.move,
             attackIntervalMs: Math.max(
                 1,
-                Math.round(1000 / (isUserSoul ? launchProfile.soulRate : launchProfile.rate)),
+                Math.round(1000 / (isUserSoul ? profile.soulRate : profile.rate)),
             ),
-            ownerId: isUserSoul ? 0 : null,
-            revivesRemaining: isPlayer ? DUNGEON.maxRevives : 0,
+            ownerId: opts.ownerId ?? null,
             shotCharge: 0,
             shotCount: 0,
             recoilAnim: 0,
@@ -1052,7 +1057,7 @@ export async function mountRaid({
             aiWarningCast: 0,
             aiWarningTick: 0,
             preferredRange:
-                launchProfile.soulRange *
+                profile.soulRange *
                 (SOUL_AI.rangeTargetMinRatio +
                     ((styleIdx % 3) / 2) *
                         (SOUL_AI.rangeTargetMaxRatio - SOUL_AI.rangeTargetMinRatio)),
@@ -1211,14 +1216,15 @@ export async function mountRaid({
         u.rig.rotation.set(0, 0, 0);
     }
 
-    function spawnUserSoulAtPlayer(deathPos, direction) {
+    function spawnUserSoulAtPlayer(owner, deathPos, direction) {
         const soul = createArcher({
             isUserSoul: true,
             x: deathPos.x,
             z: deathPos.z,
             styleIdx: units.length + 1,
+            participant: owner.participant,
+            ownerId: owner.id,
         });
-        soul.ownerId = player.id;
         soul.lastMove.copy(direction);
         soul.root.rotation.y = Math.atan2(direction.x, direction.z);
         beginEmergence(soul, 'born', direction);
@@ -1227,8 +1233,24 @@ export async function mountRaid({
         return soul;
     }
 
-    const player = createArcher({ isPlayer: true, x: 0, z: 12.0 });
-    units.push(player);
+    function joinPlayer(id, profile, x, z) {
+        if (typeof id !== 'string' || !id || players.has(id)) {
+            throw Error('잘못된 레이드 참가자');
+        }
+        const participant = new RaidParticipant(profile);
+        const body = createArcher({
+            isPlayer: true,
+            id: players.size === 0 ? 0 : nextUnitId++,
+            x,
+            z,
+            participant,
+        });
+        players.set(id, body);
+        units.push(body);
+        return body;
+    }
+
+    const player = joinPlayer(localPlayerId, launchProfile, 0, 12.0);
 
     const playerRing = new THREE.Mesh(
         new THREE.RingGeometry(0.56, 0.72, 32),
@@ -1254,11 +1276,12 @@ export async function mountRaid({
     }
 
     function spawnArrowProjectile(shooter, startPos, endPos, isScatter, damage) {
+        const profile = shooter.participant.profile;
         const dist = planarDistance(startPos, endPos);
         const baseFlightTime = clamp(0.18 + dist * 0.026, 0.18, 0.62);
         const flightTime =
-            launchProfile.projectileSpeed > 0
-                ? Math.max(0.12, dist / (dist / baseFlightTime + launchProfile.projectileSpeed))
+            profile.projectileSpeed > 0
+                ? Math.max(0.12, dist / (dist / baseFlightTime + profile.projectileSpeed))
                 : baseFlightTime;
         const arcHeight = clamp(0.65 + dist * 0.24 + (isScatter ? 0.25 : 0), 0.7, 5.2);
 
@@ -1322,6 +1345,7 @@ export async function mountRaid({
     }
 
     function fireBowVolley(u) {
+        const profile = u.participant.profile;
         const tp = boss.root.position;
         const dx = tp.x - u.root.position.x;
         const dz = tp.z - u.root.position.z;
@@ -1348,16 +1372,16 @@ export async function mountRaid({
                 muzzle,
                 land,
                 false,
-                PLAYER.attack * (u.isUserSoul ? launchProfile.soulDamage : 1),
+                profile.power * (u.isUserSoul ? profile.soulDamage : 1),
             );
             u.recoilAnim = 0.65;
-            if (u.isPlayer) triggerShake(0.045);
+            if (u === player) triggerShake(0.045);
         } else {
-            const count = COMBAT.scatterCount;
+            const count = profile.scatter;
             const aimDist = Math.max(1.2, dist - COMBAT.bossRadius * 0.45);
             const perArrowDmg = Math.max(
                 1,
-                Math.round(PLAYER.attack * 0.62 * (u.isUserSoul ? launchProfile.soulDamage : 1)),
+                Math.round(profile.power * 0.62 * (u.isUserSoul ? profile.soulDamage : 1)),
             );
 
             for (let i = 0; i < count; i++) {
@@ -1374,7 +1398,7 @@ export async function mountRaid({
 
             u.recoilAnim = 1.0;
             if (u.isPlayer || u.isUserSoul) {
-                if (u.isPlayer) triggerShake(0.22);
+                if (u === player) triggerShake(0.22);
                 spawnShockwaveRing(u.root.position, 2.2, u.isUserSoul ? 0xc4b5fd : 0xfde047);
                 spawnDebris(muzzle, u.isUserSoul ? 0xc4b5fd : 0xfde047, 5, 5);
             }
@@ -1382,25 +1406,26 @@ export async function mountRaid({
     }
 
     function resolveArrowImpact(ar) {
+        const profile = ar.shooter.participant.profile;
         const pos = ar.end;
         if (boss.hp > 0 && planarDistance(pos, boss.root.position) <= COMBAT.bossRadius + 1.05) {
             const critical =
-                launchProfile.crit > 0 &&
-                campaignRng.nextInt(1000) < Math.round(launchProfile.crit * 1000);
+                profile.crit > 0 &&
+                campaignRng.nextInt(1000) < Math.round(profile.crit * 1000);
             const before = boss.hp;
-            const raw = ar.damage * (critical ? launchProfile.critMult : 1);
+            const raw = ar.damage * (critical ? profile.critMult : 1);
             const damage = mitigatedDamage(
                 raw,
                 tierCombat.armor,
                 0,
-                launchProfile.pen,
-                launchProfile.penRatio,
+                profile.pen,
+                profile.penRatio,
             );
             damageBoss(damage, pos, ar.shooter, ar.isScatter);
-            if (ar.shooter.isPlayer && ar.shooter.hp > 0 && launchProfile.steal > 0) {
+            if (ar.shooter.isPlayer && ar.shooter.hp > 0 && profile.steal > 0) {
                 ar.shooter.hp = Math.min(
                     ar.shooter.maxHp,
-                    ar.shooter.hp + (before - boss.hp) * launchProfile.steal,
+                    ar.shooter.hp + (before - boss.hp) * profile.steal,
                 );
             }
             if (critical && ar.shooter.isPlayer) spawnComicText(pos, '치명타!', '#fde047', '16px');
@@ -1459,7 +1484,6 @@ export async function mountRaid({
     });
     let pendingDash = false;
     const neutralInput = neutralRaidInput();
-    let currentInput = neutralInput;
     let heldInput = neutralInput;
     // Local fallback receives the same commands that the online link will submit.
     // The existing fixed-tick local session consumes a pending dash only once per step.
@@ -1484,7 +1508,6 @@ export async function mountRaid({
         joy.id = null;
         thumb.style.transform = 'translate(0px,0px)';
         pendingDash = false;
-        currentInput = neutralInput;
         raidInput.flush();
         pinchPointers.clear();
         pinchBase = null;
@@ -1597,9 +1620,8 @@ export async function mountRaid({
         actions.consume();
         return Uint8Array.of(heldInput[0], heldInput[1], pendingDash ? 1 : 0);
     }
-    function getInputDirection() {
-        const x = (currentInput[0] - 128) / 127;
-        const y = (currentInput[1] - 128) / 127;
+    function getInputDirection(u) {
+        const { moveX: x, moveY: y } = u.participant;
         const strength = Math.min(1, Math.hypot(x, y));
         const d = new THREE.Vector3(x + y, 0, y - x);
         if (d.lengthSq() > 0) d.normalize().multiplyScalar(strength);
@@ -1619,11 +1641,11 @@ export async function mountRaid({
             return false;
         const d = requestedDir && requestedDir.lengthSq() > 0.01 ? requestedDir : u.lastMove;
         u.dashDirection.copy(d).normalize();
-        u.dashRemaining = time.start(COMBAT.dash.durationMs);
-        u.dashCooldown = time.start(COMBAT.dash.cooldownMs);
+        u.dashRemaining = time.start(u.dash.durationMs);
+        u.dashCooldown = time.start(u.dash.cooldownMs);
         u.root.rotation.y = Math.atan2(u.dashDirection.x, u.dashDirection.z);
         if (u.isPlayer) {
-            triggerShake(0.12);
+            if (u === player) triggerShake(0.12);
             spawnDebris(u.root.position, 0xbae6fd, 5, 4);
         }
         return true;
@@ -1650,7 +1672,7 @@ export async function mountRaid({
         moriCard.classList.toggle('spirit-mode', isSoulForm);
         hpBarEl.classList.toggle('spirit', isSoulForm);
 
-        const eliminated = raid.status === 'failed' && player.hp <= 0;
+        const eliminated = player.participant.phase === 'eliminated';
         document.getElementById('hp-label').textContent = isSoulForm
             ? '복귀'
             : player.shieldHp > 0
@@ -1678,7 +1700,7 @@ export async function mountRaid({
                     : '대시 준비';
 
         const ready = clamp(
-            1 - time.remainingMs(player.dashCooldown) / COMBAT.dash.cooldownMs,
+            1 - time.remainingMs(player.dashCooldown) / player.dash.cooldownMs,
             0,
             1,
         );
@@ -1712,8 +1734,8 @@ export async function mountRaid({
         document.getElementById('soul-count').textContent =
             `영혼 ${activeSouls}/${ownedSouls.length}`;
         document.getElementById('life-count').textContent =
-            `${player.revivesRemaining} / ${DUNGEON.maxRevives}`;
-        lifePips.forEach((pip, i) => pip.classList.toggle('active', i < player.revivesRemaining));
+            `${player.participant.revivesRemaining} / ${DUNGEON.maxRevives}`;
+        lifePips.forEach((pip, i) => pip.classList.toggle('active', i < player.participant.revivesRemaining));
     }
 
     // ==========================================
@@ -1817,9 +1839,7 @@ export async function mountRaid({
         u.emergence = 0;
         u.emergenceKind = null;
         if (u.isPlayer) {
-            raid.deaths++;
-            const hasRevive = u.revivesRemaining > 0;
-            if (hasRevive) u.revivesRemaining--;
+            const hasRevive = u.participant.loseLife();
             u.reviveRemaining = hasRevive ? time.start(DUNGEON.reviveMs) : 0;
             u.deathClock = time.start(DUNGEON.reviveMs);
             u.deathOrigin = deathPos;
@@ -1829,13 +1849,17 @@ export async function mountRaid({
             u.dashRemaining = 0;
             u.airborne = false;
             u.vel.set(0, 0, 0);
-            hurtFlash = 0.85;
-            triggerShake(0.55);
+            if (u === player) {
+                hurtFlash = 0.85;
+                triggerShake(0.55);
+            }
             spawnDebris(deathPos, 0xfde047, 12, 7);
             spawnComicText(deathPos, '전사', '#fecaca', '20px');
-            spawnUserSoulAtPlayer(deathPos, direction);
+            spawnUserSoulAtPlayer(u, deathPos, direction);
             updatePlayerHud();
-            if (!hasRevive) finishRaid('failed');
+            if (!hasRevive && [...players.values()].every((body) => body.participant.phase === 'eliminated')) {
+                finishRaid('failed');
+            }
         } else {
             spawnSoulBurst(deathPos, '영혼 흩어짐');
             spawnSoulWisp(u);
@@ -1860,8 +1884,8 @@ export async function mountRaid({
             ? u.hp
             : mitigatedDamage(
                   Math.round(damage * tierCombat.scale),
-                  launchProfile.armor,
-                  launchProfile.reduction,
+                  u.participant.profile.armor,
+                  u.participant.profile.reduction,
               );
         const absorbed = u.isUserSoul ? 0 : Math.min(u.shieldHp, raw);
         if (!u.isUserSoul) u.shieldHp -= absorbed;
@@ -1892,8 +1916,10 @@ export async function mountRaid({
         flashMesh(u.body, 0.11);
         flashMesh(u.head, 0.1);
         if (u.isPlayer) {
-            hurtFlash = 0.78;
-            triggerShake(0.6);
+            if (u === player) {
+                hurtFlash = 0.78;
+                triggerShake(0.6);
+            }
             spawnComicText(u.root.position, `−${dealt}`, '#fca5a5', '21px');
         }
         return true;
@@ -2260,12 +2286,15 @@ export async function mountRaid({
                         farDistance = d;
                     }
                 }
-                if (
-                    player.hp > 0 &&
-                    planarDistance(player.root.position, boss.root.position) >=
-                        COMBAT.rangedMinDistance
-                )
-                    far = player;
+                // Prefer a living body independently of the local player's camera/identity.
+                let bodyDistance = COMBAT.rangedMinDistance;
+                for (const candidate of players.values()) {
+                    const d = planarDistance(candidate.root.position, boss.root.position);
+                    if (candidate.hp > 0 && d >= bodyDistance) {
+                        far = candidate;
+                        bodyDistance = d;
+                    }
+                }
                 if (far) {
                     beginBossPattern('BOLT', far);
                     return;
@@ -2355,7 +2384,7 @@ export async function mountRaid({
                 const dash = soulEscapeDirection(
                     u,
                     hazard,
-                    (COMBAT.dash.speed * COMBAT.dash.durationMs) / 1000,
+                    (u.dash.speed * u.dash.durationMs) / 1000,
                 );
                 // Normal movement first. A dash is not an always-on immunity or a perfect predictor.
                 if (
@@ -2517,21 +2546,21 @@ export async function mountRaid({
         }
     }
 
-    function reviveMainPlayer() {
-        if (raid.status !== 'playing' || player.hp > 0) return;
+    function revivePlayer(u) {
+        if (raid.status !== 'playing' || u.hp > 0 || !u.participant.revive()) return;
         // Keep existing dungeon respawn point. Restore only fallen souls with their original IDs.
-        player.root.position.set(0, 0, 14.5);
-        player.hp = player.maxHp;
-        player.shieldHp = launchProfile.shield;
-        player.root.visible = true;
-        player.deathOrigin = null;
-        resetArcherAction(player);
-        player.impactProtection = time.start(950);
-        beginEmergence(player, 'revive');
-        restoreOwnedSouls(player);
-        spawnShockwaveRing(player.root.position, 3.1, 0xfde047);
-        spawnDebris(player.root.position, 0xfde047, 14, 6);
-        spawnComicText(player.root.position, '본체 복귀!', '#fde047', '20px');
+        u.root.position.set(0, 0, 14.5);
+        u.hp = u.maxHp;
+        u.shieldHp = u.participant.profile.shield;
+        u.root.visible = true;
+        u.deathOrigin = null;
+        resetArcherAction(u);
+        u.impactProtection = time.start(950);
+        beginEmergence(u, 'revive');
+        restoreOwnedSouls(u);
+        spawnShockwaveRing(u.root.position, 3.1, 0xfde047);
+        spawnDebris(u.root.position, 0xfde047, 14, 6);
+        spawnComicText(u.root.position, '본체 복귀!', '#fde047', '20px');
     }
 
     function updateBow(u) {
@@ -2562,8 +2591,9 @@ export async function mountRaid({
         if (u.hp <= 0) {
             if (!u.isPlayer || u.deathTick === simTick) return;
             updateDeathPose(u);
+            if (u.participant.phase !== 'reviving') return;
             u.reviveRemaining = time.advance(u.reviveRemaining);
-            if (time.done(u.reviveRemaining)) reviveMainPlayer();
+            if (time.done(u.reviveRemaining)) revivePlayer(u);
             return;
         }
         u.impactProtection = time.advance(u.impactProtection);
@@ -2575,7 +2605,7 @@ export async function mountRaid({
             advanceEmergence(u);
             return;
         }
-        const dir = u.isPlayer && !preview ? getInputDirection() : getBotDirection(u);
+        const dir = u.isPlayer && !preview ? getInputDirection(u) : getBotDirection(u);
         if (dir.lengthSq() > 0.01 && !u.airborne && u.dashRemaining <= 0)
             u.lastMove.copy(dir).normalize();
         if (u.airborne) {
@@ -2603,14 +2633,14 @@ export async function mountRaid({
             u.dashRemaining = time.advance(u.dashRemaining);
             u.root.position.addScaledVector(
                 u.dashDirection,
-                COMBAT.dash.speed * Math.min(dt, remainingMs / 1000),
+                u.dash.speed * Math.min(dt, remainingMs / 1000),
             );
             const progress = clamp(
-                time.elapsedMs(u.dashRemaining, COMBAT.dash.durationMs) / COMBAT.dash.durationMs,
+                time.elapsedMs(u.dashRemaining, u.dash.durationMs) / u.dash.durationMs,
                 0,
                 1,
             );
-            u.root.position.y = Math.sin(progress * Math.PI) * COMBAT.dash.height;
+            u.root.position.y = Math.sin(progress * Math.PI) * u.dash.height;
             setFlip(u, progress * Math.PI * 2);
             if (time.done(u.dashRemaining)) {
                 u.root.position.y = 0;
@@ -2646,10 +2676,11 @@ export async function mountRaid({
         // Clamp before target checks. No passive HP farming/heal; lives and soul recovery are the progression loop.
         u.root.position.x = clamp(u.root.position.x, -COMBAT.arenaEdge, COMBAT.arenaEdge);
         u.root.position.z = clamp(u.root.position.z, -COMBAT.arenaEdge, COMBAT.arenaEdge);
-        if (u.isPlayer && (launchProfile.regen > 0 || launchProfile.regenRatio > 0))
+        const profile = u.participant.profile;
+        if (u.isPlayer && (profile.regen > 0 || profile.regenRatio > 0))
             u.hp = Math.min(
                 u.maxHp,
-                u.hp + (launchProfile.regen + u.maxHp * launchProfile.regenRatio) * dt,
+                u.hp + (profile.regen + u.maxHp * profile.regenRatio) * dt,
             );
         updateBow(u);
     }
@@ -2696,14 +2727,16 @@ export async function mountRaid({
         }
     }
 
-    function advanceSimulation(input = neutralInput) {
-        currentInput = input;
+    function advanceRaidTick(commands) {
         if (raid.status !== 'playing') {
             advanceTerminalPresentation();
             return;
         }
         simTimeMs = time.tickToMs(++simTick);
-        if (input[2]) startDash(player, getInputDirection());
+        for (const { playerId, payload } of commands) {
+            const body = players.get(playerId);
+            if (body && body.participant.applyInput(payload)) startDash(body, getInputDirection(body));
+        }
         updateBoss(DT);
         if (raid.status !== 'playing') return;
         for (const u of units) updateUnit(u, DT);
@@ -2714,6 +2747,12 @@ export async function mountRaid({
         advanceEffects(DT);
         updatePresentation(DT);
         updatePlayerHud();
+    }
+
+    function advanceSimulation(input = neutralInput) {
+        const commands = [{ playerId: localPlayerId, payload: Uint8Array.of(input[0], input[1], 0) }];
+        if (input[2]) commands.push({ playerId: localPlayerId, payload: Uint8Array.of(128, 128, 1) });
+        advanceRaidTick(commands);
     }
 
     function advanceArrows(dt) {
@@ -2778,21 +2817,32 @@ export async function mountRaid({
             const bob = Math.sin(simTimeMs * 0.008 + w.soul.id) * 0.14;
             w.core.position.y = bob;
             w.halo.position.y = -0.15 + bob;
-            const pickupRadius = launchProfile.pickup + (player.dashRemaining > 0 ? 1.1 : 0);
-            if (player.hp > 0) {
-                if (
-                    planarDistance(player.root.position, w.group.position) <
-                    5.5 + (launchProfile.pickup - BASE.pickup)
-                ) {
-                    const pull = toward(w.group.position, player.root.position);
-                    const distance = pull.length();
-                    if (distance > 0.0001)
+            // Any living body may collect a remnant; the restored soul keeps its original owner.
+            let collector = null;
+            let nearestDistance = Infinity;
+            for (const body of players.values()) {
+                if (body.hp <= 0) continue;
+                const profile = body.participant.profile;
+                const distance = planarDistance(body.root.position, w.group.position);
+                const pickupRadius = profile.pickup + (body.dashRemaining > 0 ? 1.1 : 0);
+                const magnetRadius = 5.5 + (profile.pickup - BASE.pickup);
+                if (distance <= Math.max(pickupRadius, magnetRadius) && distance < nearestDistance) {
+                    collector = body;
+                    nearestDistance = distance;
+                }
+            }
+            if (collector) {
+                const profile = collector.participant.profile;
+                const pickupRadius = profile.pickup + (collector.dashRemaining > 0 ? 1.1 : 0);
+                if (nearestDistance < 5.5 + (profile.pickup - BASE.pickup)) {
+                    const pull = toward(w.group.position, collector.root.position);
+                    if (nearestDistance > 0.0001)
                         w.group.position.addScaledVector(
                             pull,
-                            Math.min(1, (dt * (player.dashRemaining > 0 ? 15.0 : 8.5)) / distance),
+                            Math.min(1, (dt * (collector.dashRemaining > 0 ? 15.0 : 8.5)) / nearestDistance),
                         );
                 }
-                if (planarDistance(player.root.position, w.group.position) <= pickupRadius) {
+                if (planarDistance(collector.root.position, w.group.position) <= pickupRadius) {
                     restoreSoul(w);
                     continue;
                 }
