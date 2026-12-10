@@ -29,7 +29,9 @@ const artLab = !preview && ['R1', 'R2', 'R3', 'R4'].includes(query.get('scene'))
 const laboratory = preview || artLab;
 const guestProfile = laboratory ? null : createGuestProfile({ gameCode: 'soulmori', locale: 'ko' });
 const healthMeta = document.querySelector('meta[name="soulmori-multiplayer-health"]');
-const localRelay = ['localhost', '127.0.0.1'].includes(location.hostname) ? query.get('relay') : null;
+const localRelay = ['localhost', '127.0.0.1'].includes(location.hostname)
+    ? query.get('relay')
+    : null;
 const healthUrl = localRelay || healthMeta?.content.trim();
 function guestLabel() {
     const { nickname, displayId } = guestProfile.get();
@@ -610,7 +612,8 @@ try {
             launchProfile,
             dungeonTier,
             activeRun,
-            onlineConfig: activeRun?.mode === 'online' ? { healthUrl, guest: guestProfile.get() } : null,
+            onlineConfig:
+                activeRun?.mode === 'online' ? { healthUrl, guest: guestProfile.get() } : null,
             preview,
             appMode,
             routeTo,

@@ -35,7 +35,11 @@ export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID
                 socket.close(1013, 'Backpressure');
                 return false;
             }
-            socket.send(typeof data === 'string' || data instanceof Uint8Array ? data : JSON.stringify(data));
+            socket.send(
+                typeof data === 'string' || data instanceof Uint8Array
+                    ? data
+                    : JSON.stringify(data),
+            );
             return true;
         } catch {
             return false;
@@ -85,13 +89,21 @@ export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID
             send: (bytes) => send(peer, bytes),
             subscribe(listener) {
                 peer.input = listener;
-                return () => { peer.input = null; };
+                return () => {
+                    peer.input = null;
+                };
             },
         });
     }
     function begin(peer) {
         seed = crypto.getRandomValues(new Uint32Array(1))[0];
-        const group = { id: uuid(), epoch: 0, hostId: 'relay', hostKind: 'server', players: [peer.id] };
+        const group = {
+            id: uuid(),
+            epoch: 0,
+            hostId: 'relay',
+            hostKind: 'server',
+            players: [peer.id],
+        };
         host = network.createHost({ group });
         relay = createRegionInputRelay({
             host,
@@ -105,24 +117,46 @@ export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID
         events.push(event);
         peer.admitted = true;
         peer.activation = 0;
-        send(peer, { type: 'start', group: host.group, seed, tick: 0, admissions: [], events: [event], snapshot: null, sequenceBase: peer.sequenceBase });
+        send(peer, {
+            type: 'start',
+            group: host.group,
+            seed,
+            tick: 0,
+            admissions: [],
+            events: [event],
+            snapshot: null,
+            sequenceBase: peer.sequenceBase,
+        });
         peer.streaming = true;
         attach(peer);
     }
     function requestSnapshot(peer) {
-        const donor = [...peers.values()].find((p) => p !== peer && p.streaming && p.socket && p.admitted);
+        const donor = [...peers.values()].find(
+            (p) => p !== peer && p.streaming && p.socket && p.admitted,
+        );
         if (!donor) {
             peer.socket?.close(1012, 'No live checkpoint donor');
             return;
         }
-        peer.waiting = { id: uuid(), donor: donor.id, deadline: now() + RAID_CHANNELS.joinTimeoutMs };
+        peer.waiting = {
+            id: uuid(),
+            donor: donor.id,
+            deadline: now() + RAID_CHANNELS.joinTimeoutMs,
+        };
         send(donor, { type: 'checkpoint-request', id: peer.waiting.id });
     }
     function acceptSnapshot(donor, message) {
-        const peer = [...peers.values()].find((p) => p.waiting?.id === message.id && p.waiting.donor === donor.id);
+        const peer = [...peers.values()].find(
+            (p) => p.waiting?.id === message.id && p.waiting.donor === donor.id,
+        );
         if (!peer || !host || !peer.socket) return;
-        if (!Number.isSafeInteger(message.tick) || message.tick < 0 || message.tick > host.nextTick ||
-            typeof message.snapshot !== 'string' || message.snapshot.length > RAID_CHANNELS.snapshotBytes) {
+        if (
+            !Number.isSafeInteger(message.tick) ||
+            message.tick < 0 ||
+            message.tick > host.nextTick ||
+            typeof message.snapshot !== 'string' ||
+            message.snapshot.length > RAID_CHANNELS.snapshotBytes
+        ) {
             peer.socket.close(1011, 'Invalid checkpoint');
             return;
         }
@@ -134,7 +168,10 @@ export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID
         const reconnect = peer.admitted;
         const activation = host.nextTick + 2;
         if (!reconnect) {
-            if (admissions.length + host.group.players.length >= network.settings.inputLimits.maxPlayers) {
+            if (
+                admissions.length + host.group.players.length >=
+                network.settings.inputLimits.maxPlayers
+            ) {
                 peer.socket.close(1013, 'Room admission limit');
                 return;
             }
@@ -145,11 +182,18 @@ export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID
         peer.admitted = true;
         membership(reconnect ? 'online' : 'join', peer, activation);
         peer.waiting = null;
-        if (!send(peer, {
-            type: 'start', group: host.group, seed, tick: message.tick,
-            admissions, events: events.filter((item) => item.tick >= message.tick),
-            snapshot: message.snapshot, sequenceBase: peer.sequenceBase,
-        })) {
+        if (
+            !send(peer, {
+                type: 'start',
+                group: host.group,
+                seed,
+                tick: message.tick,
+                admissions,
+                events: events.filter((item) => item.tick >= message.tick),
+                snapshot: message.snapshot,
+                sequenceBase: peer.sequenceBase,
+            })
+        ) {
             peer.socket.close(1013, 'Checkpoint delivery failed');
             return;
         }
@@ -158,15 +202,18 @@ export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID
     }
     function receive(peer, data) {
         if (typeof data !== 'string') {
-            if (peer.input && peer.streaming) peer.input(data instanceof Uint8Array ? data : new Uint8Array(data));
+            if (peer.input && peer.streaming)
+                peer.input(data instanceof Uint8Array ? data : new Uint8Array(data));
             return;
         }
         if (data.length > RAID_CHANNELS.snapshotBytes * 2) throw Error('Frame too large');
         const message = JSON.parse(data);
         if (message.type === 'hello' && !peer.streaming && !peer.waiting) {
-            if (message.protocol !== network.settings.protocol || draining) throw Error('Room unavailable');
+            if (message.protocol !== network.settings.protocol || draining)
+                throw Error('Room unavailable');
             if (!peer.admitted) {
-                if (!message.meta || JSON.stringify(message.meta).length > 8192) throw Error('Invalid participant metadata');
+                if (!message.meta || JSON.stringify(message.meta).length > 8192)
+                    throw Error('Invalid participant metadata');
                 peer.meta = message.meta;
             }
             if (!host) {
@@ -191,13 +238,17 @@ export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID
             return [...peers.values()].filter((p) => p.socket).length;
         },
         reserve() {
-            if (draining || admissions.length >= network.settings.inputLimits.maxPlayers - 1) return null;
+            if (draining || admissions.length >= network.settings.inputLimits.maxPlayers - 1)
+                return null;
             return seats.reserve();
         },
         connect(socket, admission) {
             const { ticket, resume = false } = admission ?? {};
             const seat = resume ? seats.resume(ticket) : seats.claim(ticket);
-            if (!seat) { socket.close(1008, 'Invalid seat'); return; }
+            if (!seat) {
+                socket.close(1008, 'Invalid seat');
+                return;
+            }
             let peer = resume ? peers.get(ticket) : null;
             if (resume && (!peer?.admitted || !host || draining)) {
                 seats.disconnect(ticket, seat.connection, { hold: false });
@@ -216,21 +267,31 @@ export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID
             const connection = seat.connection;
             socket.addEventListener('message', (event) => {
                 if (peer.connection !== connection || peer.socket !== socket) return;
-                try { receive(peer, event.data); } catch { socket.close(1008, 'Invalid message'); }
+                try {
+                    receive(peer, event.data);
+                } catch {
+                    socket.close(1008, 'Invalid message');
+                }
             });
             socket.addEventListener('close', () => {
-                if (peer.connection === connection && peer.socket === socket) remove(peer, peer.admitted);
+                if (peer.connection === connection && peer.socket === socket)
+                    remove(peer, peer.admitted);
             });
             socket.addEventListener('error', () => socket.close(1011, 'Connection error'));
             send(peer, { type: 'welcome', playerId: peer.id, ticket, channel: admission.channel });
         },
         pulse() {
             for (const peer of [...peers.values()]) {
-                if (peer.socket && !peer.streaming && (peer.waiting?.deadline ?? peer.expires) <= now()) {
+                if (
+                    peer.socket &&
+                    !peer.streaming &&
+                    (peer.waiting?.deadline ?? peer.expires) <= now()
+                ) {
                     peer.socket.close(1013, 'Join timeout');
                 }
                 if (!peer.socket && peer.expires <= now()) {
-                    if (host && peer.admitted) membership('leave', peer, Math.max(host.nextTick, peer.activation));
+                    if (host && peer.admitted)
+                        membership('leave', peer, Math.max(host.nextTick, peer.activation));
                     peers.delete(peer.ticket);
                 }
             }
@@ -240,7 +301,8 @@ export function createRaidRelay({ now = Date.now, uuid = () => crypto.randomUUID
             }
             const { packet, bytes } = relay.publish(host.nextTick + 1);
             journal.append(packet, bytes);
-            for (const peer of peers.values()) if (peer.streaming && !peer.detach) send(peer, bytes);
+            for (const peer of peers.values())
+                if (peer.streaming && !peer.detach) send(peer, bytes);
             const oldest = journal.oldestTick ?? host.nextTick;
             while (events.length && events[0].tick < oldest) events.shift();
         },

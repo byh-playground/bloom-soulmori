@@ -1674,6 +1674,8 @@ body.preview-mode #mobile-controls {
     color: #fff;
     font-size: 10px;
     font-weight: 700;
-    text-shadow: 0 1px 3px #111, 0 0 4px #111;
+    text-shadow:
+        0 1px 3px #111,
+        0 0 4px #111;
     white-space: nowrap;
 }

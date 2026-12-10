@@ -9,46 +9,78 @@ import { createRaidRelay } from './relay-core.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const types = {
-    '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-    '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
-    '.webp': 'image/webp', '.svg': 'image/svg+xml',
+    '.html': 'text/html',
+    '.js': 'text/javascript',
+    '.css': 'text/css',
+    '.json': 'application/json',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.svg': 'image/svg+xml',
 };
 
-export async function startLocalRelay({ port = 8081, channelCount = RAID_CHANNELS.maxChannels } = {}) {
+export async function startLocalRelay({
+    port = 8081,
+    channelCount = RAID_CHANNELS.maxChannels,
+} = {}) {
     const channels = new Map();
     const directories = new Map();
     const admissions = new WeakMap();
-    const wss = new WebSocketServer({ noServer: true, maxPayload: RAID_CHANNELS.snapshotBytes * 2 });
+    const wss = new WebSocketServer({
+        noServer: true,
+        maxPayload: RAID_CHANNELS.snapshotBytes * 2,
+    });
     let available = true;
     function runtime(id) {
         if (!channels.has(id)) {
-            channels.set(id, createRelayRuntime({
-                tickMs: 1000 / RAID_NETWORK_SETTINGS.tickRate,
-                createCore() {
-                    const core = createRaidRelay();
-                    return {
-                        ...core,
-                        get size() { return core.size; },
-                        connect(socket) { return core.connect(socket, admissions.get(socket)); },
-                    };
-                },
-                onError: (error) => console.error('Relay', error.message),
-            }));
+            channels.set(
+                id,
+                createRelayRuntime({
+                    tickMs: 1000 / RAID_NETWORK_SETTINGS.tickRate,
+                    createCore() {
+                        const core = createRaidRelay();
+                        return {
+                            ...core,
+                            get size() {
+                                return core.size;
+                            },
+                            connect(socket) {
+                                return core.connect(socket, admissions.get(socket));
+                            },
+                        };
+                    },
+                    onError: (error) => console.error('Relay', error.message),
+                }),
+            );
         }
         return channels.get(id);
     }
     function directory(tier) {
         if (!directories.has(tier)) {
             const instances = Array.from({ length: channelCount }, (_, i) => ({
-                id: String(i), maxChannels: 1,
-                open(id) { runtime(id); },
-                reserve(id) { return runtime(id).inspect().reserve(); },
-                retire() { return false; },
+                id: String(i),
+                maxChannels: 1,
+                open(id) {
+                    runtime(id);
+                },
+                reserve(id) {
+                    return runtime(id).inspect().reserve();
+                },
+                retire() {
+                    return false;
+                },
             }));
-            directories.set(tier, createChannelDirectory({
-                instances, maxChannels: instances.length,
-                placements: instances.map((instance, i) => ({ channelId: 'raid-' + tier + '-' + i, instanceId: instance.id })),
-            }));
+            directories.set(
+                tier,
+                createChannelDirectory({
+                    instances,
+                    maxChannels: instances.length,
+                    placements: instances.map((instance, i) => ({
+                        channelId: 'raid-' + tier + '-' + i,
+                        instanceId: instance.id,
+                    })),
+                }),
+            );
         }
         return directories.get(tier);
     }
@@ -56,16 +88,24 @@ export async function startLocalRelay({ port = 8081, channelCount = RAID_CHANNEL
         const url = new URL(req.url, 'http://localhost');
         if (url.pathname === '/health') {
             res.writeHead(200, {
-                'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store',
+                'Content-Type': 'application/json',
+                'Access-Control-Allow-Origin': '*',
+                'Cache-Control': 'no-store',
             });
             res.end(JSON.stringify({ protocol: RAID_NETWORK_SETTINGS.protocol, available }));
             return;
         }
         try {
             const path = resolve(root, '.' + (url.pathname === '/' ? '/index.html' : url.pathname));
-            if (!path.startsWith(root + '/') || !/^\/(index\.html|src\/)/.test(url.pathname === '/' ? '/index.html' : url.pathname)) throw Error('Not found');
+            if (
+                !path.startsWith(root + '/') ||
+                !/^\/(index\.html|src\/)/.test(url.pathname === '/' ? '/index.html' : url.pathname)
+            )
+                throw Error('Not found');
             const body = await readFile(path);
-            res.writeHead(200, { 'Content-Type': types[extname(path)] || 'application/octet-stream' });
+            res.writeHead(200, {
+                'Content-Type': types[extname(path)] || 'application/octet-stream',
+            });
             res.end(body);
         } catch {
             if (!res.headersSent) res.writeHead(404);
@@ -76,7 +116,14 @@ export async function startLocalRelay({ port = 8081, channelCount = RAID_CHANNEL
         try {
             const url = new URL(request.url, 'http://localhost');
             const tier = Number(url.searchParams.get('tier'));
-            if (!available || url.pathname !== '/multiplayer' || !Number.isInteger(tier) || tier < 1 || tier > 6) throw Error('Unavailable');
+            if (
+                !available ||
+                url.pathname !== '/multiplayer' ||
+                !Number.isInteger(tier) ||
+                tier < 1 ||
+                tier > 6
+            )
+                throw Error('Unavailable');
             let channel = url.searchParams.get('channel');
             let ticket = url.searchParams.get('ticket');
             const resume = Boolean(channel && ticket);
@@ -97,7 +144,8 @@ export async function startLocalRelay({ port = 8081, channelCount = RAID_CHANNEL
                 runtime(channel).connect(ws);
             });
         } catch {
-            if (!socket.destroyed) socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
+            if (!socket.destroyed)
+                socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
         }
     });
     await new Promise((resolve, reject) => {
@@ -106,7 +154,9 @@ export async function startLocalRelay({ port = 8081, channelCount = RAID_CHANNEL
     });
     return {
         url: 'http://127.0.0.1:' + server.address().port,
-        setAvailable(value) { available = Boolean(value); },
+        setAvailable(value) {
+            available = Boolean(value);
+        },
         close() {
             for (const channel of channels.values()) channel.close();
             for (const client of wss.clients) client.terminate();
@@ -118,6 +168,11 @@ export async function startLocalRelay({ port = 8081, channelCount = RAID_CHANNEL
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
     const server = await startLocalRelay({ port: Number(process.env.PORT) || 8081 });
-    console.log('Soulmori local relay: ' + server.url + '/?relay=' + encodeURIComponent(server.url + '/health'));
+    console.log(
+        'Soulmori local relay: ' +
+            server.url +
+            '/?relay=' +
+            encodeURIComponent(server.url + '/health'),
+    );
     process.on('SIGINT', () => server.close());
 }

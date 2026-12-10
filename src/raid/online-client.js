@@ -1,10 +1,18 @@
-import {
-    MultiplayerController,
-    createRegionInputClient,
-} from '../vendor/gamekit/multiplayer.js';
+import { MultiplayerController, createRegionInputClient } from '../vendor/gamekit/multiplayer.js';
 import { RAID_NETWORK_SETTINGS, RAID_CHANNELS } from './network-settings.js';
 
-export function createRaidConnection({ healthUrl, tier, meta, resumeCredentials, onWelcome, onStart, onMembership, onCheckpoint, onTick, onState }) {
+export function createRaidConnection({
+    healthUrl,
+    tier,
+    meta,
+    resumeCredentials,
+    onWelcome,
+    onStart,
+    onMembership,
+    onCheckpoint,
+    onTick,
+    onState,
+}) {
     const controller = new MultiplayerController(RAID_NETWORK_SETTINGS);
     const events = new Map();
     let socket;
@@ -41,7 +49,8 @@ export function createRaidConnection({ healthUrl, tier, meta, resumeCredentials,
         const list = events.get(event.tick) ?? [];
         list.push(event);
         events.set(event.tick, list);
-        if (event.playerId === localId && ['join', 'online'].includes(event.type)) activation = event.tick;
+        if (event.playerId === localId && ['join', 'online'].includes(event.type))
+            activation = event.tick;
     }
     function state(status) {
         onState(status);
@@ -65,8 +74,10 @@ export function createRaidConnection({ healthUrl, tier, meta, resumeCredentials,
         activation = Infinity;
         sequence = message.sequenceBase;
         replica = controller.createReplica({
-            group: message.group, tick: message.tick,
-            admissions: message.admissions, allowPartialFirstBatch: true,
+            group: message.group,
+            tick: message.tick,
+            admissions: message.admissions,
+            allowPartialFirstBatch: true,
             step({ tick, commands }) {
                 const membership = events.get(tick) ?? [];
                 events.delete(tick);
@@ -77,10 +88,16 @@ export function createRaidConnection({ healthUrl, tier, meta, resumeCredentials,
         for (const event of message.events) schedule(event);
         onStart(message);
         input = createRegionInputClient({
-            replica, localPlayerId: localId, observer: true,
+            replica,
+            localPlayerId: localId,
+            observer: true,
             transport: {
                 send(bytes) {
-                    if (socket?.readyState !== 1 || socket.bufferedAmount > RAID_CHANNELS.snapshotBytes) return false;
+                    if (
+                        socket?.readyState !== 1 ||
+                        socket.bufferedAmount > RAID_CHANNELS.snapshotBytes
+                    )
+                        return false;
                     socket.send(bytes);
                     return true;
                 },
@@ -109,7 +126,10 @@ export function createRaidConnection({ healthUrl, tier, meta, resumeCredentials,
         current.binaryType = 'arraybuffer';
         ready = connected = false;
         clearTimeout(timeout);
-        timeout = setTimeout(() => fail('레이드 연결 시간이 초과됐어요.'), RAID_CHANNELS.joinTimeoutMs);
+        timeout = setTimeout(
+            () => fail('레이드 연결 시간이 초과됐어요.'),
+            RAID_CHANNELS.joinTimeoutMs,
+        );
         current.addEventListener('message', (event) => {
             if (socket !== current || closed) return;
             try {
@@ -130,7 +150,9 @@ export function createRaidConnection({ healthUrl, tier, meta, resumeCredentials,
                     schedule(message.event);
                 } else if (message.type === 'checkpoint-request' && replica) {
                     control({
-                        type: 'checkpoint', id: message.id, tick: replica.tick,
+                        type: 'checkpoint',
+                        id: message.id,
+                        tick: replica.tick,
                         snapshot: JSON.stringify(onCheckpoint()),
                     });
                 } else if (message.type === 'pong') {
@@ -163,12 +185,24 @@ export function createRaidConnection({ healthUrl, tier, meta, resumeCredentials,
         }
     });
     const connection = {
-        get connected() { return connected; },
-        get transitioning() { return !ready; },
-        get recovering() { return reconnecting; },
-        get confirmedBacklog() { return replica ? replica.sealedThrough - replica.tick : 0; },
-        get lastTickReceivedAt() { return lastTickReceivedAt; },
-        get epoch() { return replica?.group.epoch; },
+        get connected() {
+            return connected;
+        },
+        get transitioning() {
+            return !ready;
+        },
+        get recovering() {
+            return reconnecting;
+        },
+        get confirmedBacklog() {
+            return replica ? replica.sealedThrough - replica.tick : 0;
+        },
+        get lastTickReceivedAt() {
+            return lastTickReceivedAt;
+        },
+        get epoch() {
+            return replica?.group.epoch;
+        },
         badgeMetrics() {
             return {
                 epoch: replica?.group.epoch,
@@ -179,10 +213,17 @@ export function createRaidConnection({ healthUrl, tier, meta, resumeCredentials,
         },
     };
     return {
-        controller, connection,
-        get ready() { return ready; },
-        get tick() { return replica?.tick ?? 0; },
-        get playerId() { return localId; },
+        controller,
+        connection,
+        get ready() {
+            return ready;
+        },
+        get tick() {
+            return replica?.tick ?? 0;
+        },
+        get playerId() {
+            return localId;
+        },
         connect() {
             if (pending || socket) throw Error('Connection already started');
             return new Promise((resolve, reject) => {
@@ -216,7 +257,9 @@ export function createRaidConnection({ healthUrl, tier, meta, resumeCredentials,
             }
             return count;
         },
-        finish() { control({ type: 'finished' }); },
+        finish() {
+            control({ type: 'finished' });
+        },
         close() {
             if (closed) return;
             closed = true;

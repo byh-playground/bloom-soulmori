@@ -8,7 +8,16 @@ import {
     DT,
 } from './rules.js';
 import { RaidParticipant, applyRaidCommands, raidExhausted } from './participant.js';
-import { capturePose, restorePose, captureUnit, restoreUnit, captureBoss, restoreBoss, captureArrow, captureWisp } from './checkpoint.js';
+import {
+    capturePose,
+    restorePose,
+    captureUnit,
+    restoreUnit,
+    captureBoss,
+    restoreBoss,
+    captureArrow,
+    captureWisp,
+} from './checkpoint.js';
 import { createRaidConnection } from './online-client.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
 import { RenderObject } from '../vendor/gamekit/multiplayer.js';
@@ -20,7 +29,13 @@ import { createRaidInput, neutralRaidInput } from './raid-input.js';
 import { SeededPRNG } from '../vendor/gamekit/deterministic.js';
 import { RenderStats, warmUp } from '../vendor/gamekit/three-kit.js';
 import { ObjectPool } from '../vendor/gamekit/object-pool.js';
-import { BASE, DEFINITIONS, tierInfo, mitigatedDamage, validateRaidLoadout } from '../progression/model.js';
+import {
+    BASE,
+    DEFINITIONS,
+    tierInfo,
+    mitigatedDamage,
+    validateRaidLoadout,
+} from '../progression/model.js';
 import { GAMEKIT_VERSION } from '../version.js';
 import {
     ART,
@@ -1286,7 +1301,11 @@ export async function mountRaid({
 
     function placeholder() {
         const body = createArcher({
-            isPlayer: true, id: -1, x: 0, z: 12, participant: new RaidParticipant(launchProfile),
+            isPlayer: true,
+            id: -1,
+            x: 0,
+            z: 12,
+            participant: new RaidParticipant(launchProfile),
         });
         body.root.visible = false;
         return body;
@@ -2826,12 +2845,23 @@ export async function mountRaid({
         if (type === 'join') {
             if (players.has(id)) return;
             let profile;
-            try { profile = validateRaidLoadout(event.meta.loadout); }
-            catch { throw Error('참가자 장비 형식이 잘못됐어요.'); }
+            try {
+                profile = validateRaidLoadout(event.meta.loadout);
+            } catch {
+                throw Error('참가자 장비 형식이 잘못됐어요.');
+            }
             const guest = parseGuestProfile(event.meta.guest);
-            const label = guest ? guest.nickname + (formatGuestDisplayTag(guest.displayId) ?? '') : '게스트';
+            const label = guest
+                ? guest.nickname + (formatGuestDisplayTag(guest.displayId) ?? '')
+                : '게스트';
             const angle = players.size === 0 ? Math.PI / 2 : nextUnitId * 2.399963;
-            const body = joinPlayer(id, profile, players.size === 0 ? 0 : 12 * Math.cos(angle), 12 * Math.sin(angle), label);
+            const body = joinPlayer(
+                id,
+                profile,
+                players.size === 0 ? 0 : 12 * Math.cos(angle),
+                12 * Math.sin(angle),
+                label,
+            );
             if (id === localPlayerId) setLocalBody(body);
         } else if (type === 'leave') {
             removePlayer(id);
@@ -2844,21 +2874,40 @@ export async function mountRaid({
     }
     function makeCheckpoint() {
         return {
-            version: 1, simTick, castSequence, nextUnitId, rng: campaignRng.state,
-            raid: { ...raid }, boss: captureBoss(boss),
+            version: 1,
+            simTick,
+            castSequence,
+            nextUnitId,
+            rng: campaignRng.state,
+            raid: { ...raid },
+            boss: captureBoss(boss),
             players: [...players].map(([id, body]) => ({
-                id, unitId: body.id, nickname: body.nickname, participant: body.participant.snapshot(),
+                id,
+                unitId: body.id,
+                nickname: body.nickname,
+                participant: body.participant.snapshot(),
             })),
-            units: units.map(captureUnit), arrows: arrows.map(captureArrow), wisps: soulWisps.map(captureWisp),
+            units: units.map(captureUnit),
+            arrows: arrows.map(captureArrow),
+            wisps: soulWisps.map(captureWisp),
         };
     }
     function loadCheckpoint(data) {
-        if (data?.version !== 1 || data.raid?.status !== 'playing' ||
-            !Number.isSafeInteger(data.simTick) || data.simTick < 0 ||
-            !Array.isArray(data.players) || data.players.length > RAID_NETWORK_SETTINGS.capacity ||
-            !Array.isArray(data.units) || data.units.length > RAID_NETWORK_SETTINGS.capacity * (DUNGEON.maxRevives + 2) ||
-            !Array.isArray(data.arrows) || data.arrows.length > 2048 ||
-            !Array.isArray(data.wisps) || data.wisps.length > data.units.length) throw Error('유효하지 않은 전장 상태');
+        if (
+            data?.version !== 1 ||
+            data.raid?.status !== 'playing' ||
+            !Number.isSafeInteger(data.simTick) ||
+            data.simTick < 0 ||
+            !Array.isArray(data.players) ||
+            data.players.length > RAID_NETWORK_SETTINGS.capacity ||
+            !Array.isArray(data.units) ||
+            data.units.length > RAID_NETWORK_SETTINGS.capacity * (DUNGEON.maxRevives + 2) ||
+            !Array.isArray(data.arrows) ||
+            data.arrows.length > 2048 ||
+            !Array.isArray(data.wisps) ||
+            data.wisps.length > data.units.length
+        )
+            throw Error('유효하지 않은 전장 상태');
         restoring = true;
         try {
             for (const id of [...players.keys()]) removePlayer(id);
@@ -2876,14 +2925,24 @@ export async function mountRaid({
             }
             clearBossBolt(boss.action);
             const vector = (values) => new THREE.Vector3().fromArray(values);
-            const participants = new Map(data.players.map((entry) => [entry.unitId, RaidParticipant.restore(entry.participant)]));
+            const participants = new Map(
+                data.players.map((entry) => [
+                    entry.unitId,
+                    RaidParticipant.restore(entry.participant),
+                ]),
+            );
             const byId = new Map();
             for (const entry of data.units) {
                 const participant = participants.get(entry.isPlayer ? entry.id : entry.ownerId);
                 if (!participant || byId.has(entry.id)) throw Error('유효하지 않은 영혼 소유권');
                 const unit = createArcher({
-                    id: entry.id, ownerId: entry.ownerId, isPlayer: entry.isPlayer,
-                    isUserSoul: entry.isUserSoul, x: 0, z: 0, participant,
+                    id: entry.id,
+                    ownerId: entry.ownerId,
+                    isPlayer: entry.isPlayer,
+                    isUserSoul: entry.isUserSoul,
+                    x: 0,
+                    z: 0,
+                    participant,
                 });
                 restoreUnit(unit, entry, vector);
                 units.push(unit);
@@ -2900,7 +2959,13 @@ export async function mountRaid({
             for (const saved of data.arrows) {
                 const shooter = byId.get(saved.shooterId);
                 if (!shooter) throw Error('화살 소유자 없음');
-                spawnArrowProjectile(shooter, vector(saved.start), vector(saved.end), saved.isScatter, saved.damage);
+                spawnArrowProjectile(
+                    shooter,
+                    vector(saved.start),
+                    vector(saved.end),
+                    saved.isScatter,
+                    saved.damage,
+                );
                 const arrow = arrows.at(-1);
                 arrow.age = saved.age;
                 arrow.flightTime = saved.flightTime;
@@ -2922,7 +2987,9 @@ export async function mountRaid({
             campaignRng.state = data.rng;
             Object.assign(raid, data.raid);
             phaseTag.textContent = boss.phase2 ? '· 천공 코어 노출' : '· 고대 갑주';
-            armorPips.forEach((pip, index) => pip.classList.toggle('broken', !boss.armorChunks[index]?.visible));
+            armorPips.forEach((pip, index) =>
+                pip.classList.toggle('broken', !boss.armorChunks[index]?.visible),
+            );
             telegraph.visible = false;
             sweepWind.visible = false;
             if (boss.action && boss.action.phase !== 'RECOVER') showWarning(boss.action, 1);
@@ -3200,15 +3267,25 @@ export async function mountRaid({
     async function startOnline() {
         const key = 'soulmori-raid-session:' + activeRun.id;
         let resumeCredentials = null;
-        try { resumeCredentials = JSON.parse(sessionStorage.getItem(key) || 'null'); } catch { /* storage unavailable */ }
+        try {
+            resumeCredentials = JSON.parse(sessionStorage.getItem(key) || 'null');
+        } catch {
+            /* storage unavailable */
+        }
         const badge = document.getElementById('multiplayer-status');
         const labels = document.getElementById('multiplayer-labels');
         const names = new Map();
         class Pose extends RenderObject {
             static renderSchema = {
-                'position.x': this.POSITION_X, 'position.y': this.POSITION_Y, 'position.z': this.POSITION_Z,
-                'rotation.x': this.ANGLE, 'rotation.y': this.ANGLE, 'rotation.z': this.ANGLE,
-                'scale.x': this.LINEAR, 'scale.y': this.LINEAR, 'scale.z': this.LINEAR,
+                'position.x': this.POSITION_X,
+                'position.y': this.POSITION_Y,
+                'position.z': this.POSITION_Z,
+                'rotation.x': this.ANGLE,
+                'rotation.y': this.ANGLE,
+                'rotation.z': this.ANGLE,
+                'scale.x': this.LINEAR,
+                'scale.y': this.LINEAR,
+                'scale.z': this.LINEAR,
             };
         }
         let presentation;
@@ -3218,9 +3295,24 @@ export async function mountRaid({
         const poseIds = new WeakMap();
         function poseNodes() {
             return [
-                boss.root, boss.torso, boss.leftLeg, boss.rightLeg, boss.leftArmPivot, boss.rightArmPivot,
-                ...units.flatMap((u) => [u.root, u.rig, u.legL, u.legR, u.armL, u.armR, u.bowPivot]),
-                ...arrows.map((a) => a.group), ...bossBolts.map((b) => b.root), ...soulWisps.map((w) => w.group),
+                boss.root,
+                boss.torso,
+                boss.leftLeg,
+                boss.rightLeg,
+                boss.leftArmPivot,
+                boss.rightArmPivot,
+                ...units.flatMap((u) => [
+                    u.root,
+                    u.rig,
+                    u.legL,
+                    u.legR,
+                    u.armL,
+                    u.armR,
+                    u.bowPivot,
+                ]),
+                ...arrows.map((a) => a.group),
+                ...bossBolts.map((b) => b.root),
+                ...soulWisps.map((w) => w.group),
             ];
         }
         function capture(now, reset = false) {
@@ -3228,15 +3320,26 @@ export async function mountRaid({
                 if (!poseIds.has(node)) poseIds.set(node, ++poseId);
                 return { id: String(poseIds.get(node)), generation: 0, type: Pose, source: node };
             });
-            online.controller.capturePresentation(presentation, {
-                revision, sequence: sequence++, timeMs: online.tick * online.controller.settings.tickMs,
-                mode: reset ? 'reset' : 'continuous', entities,
-            }, now, online.connection);
+            online.controller.capturePresentation(
+                presentation,
+                {
+                    revision,
+                    sequence: sequence++,
+                    timeMs: online.tick * online.controller.settings.tickMs,
+                    mode: reset ? 'reset' : 'continuous',
+                    entities,
+                },
+                now,
+                online.connection,
+            );
         }
         function syncNames() {
             const current = new Set(players.keys());
             for (const [id, label] of names) {
-                if (!current.has(id)) { label.remove(); names.delete(id); }
+                if (!current.has(id)) {
+                    label.remove();
+                    names.delete(id);
+                }
             }
             for (const [id, body] of players) {
                 let label = names.get(id);
@@ -3247,14 +3350,18 @@ export async function mountRaid({
                 }
                 label.textContent = body.nickname + (id === localPlayerId ? ' · 나' : '');
                 label.hidden = !body.root.visible || body.hp <= 0;
-                const point = body.root.position.clone().add(new THREE.Vector3(0, 2.8, 0)).project(camera);
-                label.style.left = ((point.x + 1) * 50) + '%';
-                label.style.top = ((1 - point.y) * 50) + '%';
+                const point = body.root.position
+                    .clone()
+                    .add(new THREE.Vector3(0, 2.8, 0))
+                    .project(camera);
+                label.style.left = (point.x + 1) * 50 + '%';
+                label.style.top = (1 - point.y) * 50 + '%';
             }
         }
         function state(status) {
             onlineReady = status === '온라인';
-            document.querySelector('.raid-label small').textContent = `던전 ${dungeonTier}단계 · ${status}`;
+            document.querySelector('.raid-label small').textContent =
+                `던전 ${dungeonTier}단계 · ${status}`;
             if (onlineReady) {
                 loading.hidden = true;
                 resetInputs();
@@ -3269,7 +3376,12 @@ export async function mountRaid({
                     back.className = 'load-back';
                     back.textContent = '도전 종료 후 던전 선택';
                     back.onclick = async () => {
-                        try { await completeProductRaid('abandoned', {}); } catch (error) { showStatus(error.message, true); return; }
+                        try {
+                            await completeProductRaid('abandoned', {});
+                        } catch (error) {
+                            showStatus(error.message, true);
+                            return;
+                        }
                         routeTo('/dungeons', true);
                     };
                     loading.append(back);
@@ -3277,12 +3389,17 @@ export async function mountRaid({
             }
         }
         online = createRaidConnection({
-            healthUrl: onlineConfig.healthUrl, tier: dungeonTier,
+            healthUrl: onlineConfig.healthUrl,
+            tier: dungeonTier,
             meta: { loadout: activeRun.loadout, guest: onlineConfig.guest },
             resumeCredentials,
             onWelcome(id, credentials) {
                 localPlayerId = id;
-                try { sessionStorage.setItem(key, JSON.stringify(credentials)); } catch { /* storage unavailable */ }
+                try {
+                    sessionStorage.setItem(key, JSON.stringify(credentials));
+                } catch {
+                    /* storage unavailable */
+                }
             },
             onStart(message) {
                 if (message.snapshot) loadCheckpoint(JSON.parse(message.snapshot));
@@ -3304,7 +3421,9 @@ export async function mountRaid({
         const connected = online.connect();
         function frame(now) {
             online.advance(now, () => capture(now));
-            const viewFrame = presentation && online.controller.readPresentation(presentation, now, online.connection);
+            const viewFrame =
+                presentation &&
+                online.controller.readPresentation(presentation, now, online.connection);
             const saved = [];
             try {
                 if (viewFrame) {
@@ -3322,18 +3441,33 @@ export async function mountRaid({
             } finally {
                 for (const [node, pose] of saved) restorePose(node, pose);
             }
-            online.controller.updateBadge({ now, connection: online.connection, visible: true, locale: 'ko' });
-            if (viewFrame) online.controller.noteRendered({
-                now, frame: viewFrame, appliedTick: online.tick,
-                elapsedMs: online.tick * online.controller.settings.tickMs, connection: online.connection,
+            online.controller.updateBadge({
+                now,
+                connection: online.connection,
+                visible: true,
+                locale: 'ko',
             });
+            if (viewFrame)
+                online.controller.noteRendered({
+                    now,
+                    frame: viewFrame,
+                    appliedTick: online.tick,
+                    elapsedMs: online.tick * online.controller.settings.tickMs,
+                    connection: online.connection,
+                });
             requestAnimationFrame(frame);
         }
         if (debug && ['localhost', '127.0.0.1'].includes(location.hostname)) {
             window.__soulmoriOnline = {
-                get tick() { return online.tick; },
-                get ready() { return online.ready; },
-                get playerId() { return localPlayerId; },
+                get tick() {
+                    return online.tick;
+                },
+                get ready() {
+                    return online.ready;
+                },
+                get playerId() {
+                    return localPlayerId;
+                },
                 checkpoint: makeCheckpoint,
                 disconnect: () => online.close(),
             };

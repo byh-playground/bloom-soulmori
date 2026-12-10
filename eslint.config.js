@@ -9,7 +9,9 @@ export default [
     },
     {
         files: ['server/**/*.js'],
-        languageOptions: { globals: { ...globals.node, ...globals.browser, WebSocketPair: 'readonly' } },
+        languageOptions: {
+            globals: { ...globals.node, ...globals.browser, WebSocketPair: 'readonly' },
+        },
         rules: { 'no-undef': 'error', 'no-unused-vars': ['warn', { args: 'none' }] },
     },
 ];

@@ -43,10 +43,17 @@ export class RaidParticipant {
         };
     }
     static restore(state) {
-        if (!state || !['alive', 'reviving', 'eliminated'].includes(state.phase) ||
-            !Number.isInteger(state.revives) || state.revives < 0 || state.revives > DUNGEON.maxRevives ||
-            !Number.isInteger(state.deaths) || state.deaths < 0 || state.deaths > DUNGEON.maxRevives + 1 ||
-            ![state.x, state.y].every((axis) => Number.isInteger(axis) && axis >= 1 && axis <= 255)) {
+        if (
+            !state ||
+            !['alive', 'reviving', 'eliminated'].includes(state.phase) ||
+            !Number.isInteger(state.revives) ||
+            state.revives < 0 ||
+            state.revives > DUNGEON.maxRevives ||
+            !Number.isInteger(state.deaths) ||
+            state.deaths < 0 ||
+            state.deaths > DUNGEON.maxRevives + 1 ||
+            ![state.x, state.y].every((axis) => Number.isInteger(axis) && axis >= 1 && axis <= 255)
+        ) {
             throw Error('잘못된 참가자 상태');
         }
         const participant = new RaidParticipant(state.profile);
@@ -105,9 +112,15 @@ export function applyRaidCommands(players, commands, onDash) {
     for (const { playerId, payload } of commands) {
         const body = players.get(playerId);
         if (!body || body.offline) continue;
-        if (!(payload instanceof Uint8Array) || payload.length !== 3 || !payload[0] ||
-            !payload[1] || payload[2] > 1 ||
-            (payload[2] && (payload[0] !== 128 || payload[1] !== 128))) continue;
+        if (
+            !(payload instanceof Uint8Array) ||
+            payload.length !== 3 ||
+            !payload[0] ||
+            !payload[1] ||
+            payload[2] > 1 ||
+            (payload[2] && (payload[0] !== 128 || payload[1] !== 128))
+        )
+            continue;
         if (body.participant.applyInput(payload)) onDash(body);
     }
 }

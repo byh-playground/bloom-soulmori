@@ -546,8 +546,14 @@ export function validateRaidLoadout(loadout) {
     const nextId = Math.max(...items.map((item) => Number(item.id.slice(1)))) + 1;
     const equipped = Object.fromEntries(Object.keys(SLOT).map((slot) => [slot, loadout[slot].id]));
     validateProfile({
-        items, nextId, equipped, nextRun: 1, seed: 1,
-        clears: Array(LOOT.tiers).fill(0), run: null, lastResult: null,
+        items,
+        nextId,
+        equipped,
+        nextRun: 1,
+        seed: 1,
+        clears: Array(LOOT.tiers).fill(0),
+        run: null,
+        lastResult: null,
     });
     return computeProfile(loadout);
 }
