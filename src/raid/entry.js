@@ -3,7 +3,9 @@ import {
     createMultiplayerAvailability,
 } from '../vendor/gamekit/transport.js';
 
-export const RAID_PROTOCOL = 'soulmori-raid-1';
+import { RAID_NETWORK_SETTINGS } from './network-settings.js';
+
+export const RAID_PROTOCOL = RAID_NETWORK_SETTINGS.protocol;
 
 // Only a missing or unavailable server allows local play. A compatible live server
 // must be used; protocol mismatch is not an offline fallback.
