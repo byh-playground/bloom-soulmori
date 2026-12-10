@@ -1418,17 +1418,10 @@ export async function mountRaid({
         const pos = ar.end;
         if (boss.hp > 0 && planarDistance(pos, boss.root.position) <= COMBAT.bossRadius + 1.05) {
             const critical =
-                profile.crit > 0 &&
-                campaignRng.nextInt(1000) < Math.round(profile.crit * 1000);
+                profile.crit > 0 && campaignRng.nextInt(1000) < Math.round(profile.crit * 1000);
             const before = boss.hp;
             const raw = ar.damage * (critical ? profile.critMult : 1);
-            const damage = mitigatedDamage(
-                raw,
-                tierCombat.armor,
-                0,
-                profile.pen,
-                profile.penRatio,
-            );
+            const damage = mitigatedDamage(raw, tierCombat.armor, 0, profile.pen, profile.penRatio);
             damageBoss(damage, pos, ar.shooter, ar.isScatter);
             if (ar.shooter.isPlayer && ar.shooter.hp > 0 && profile.steal > 0) {
                 ar.shooter.hp = Math.min(
@@ -2688,10 +2681,7 @@ export async function mountRaid({
         u.root.position.z = clamp(u.root.position.z, -COMBAT.arenaEdge, COMBAT.arenaEdge);
         const profile = u.participant.profile;
         if (u.isPlayer && (profile.regen > 0 || profile.regenRatio > 0))
-            u.hp = Math.min(
-                u.maxHp,
-                u.hp + (profile.regen + u.maxHp * profile.regenRatio) * dt,
-            );
+            u.hp = Math.min(u.maxHp, u.hp + (profile.regen + u.maxHp * profile.regenRatio) * dt);
         updateBow(u);
     }
 
