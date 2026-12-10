@@ -1,18 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MultiplayerController } from '../src/vendor/gamekit/multiplayer.js';
+import { createRaidMultiplayer } from '../src/raid/network-settings.js';
 import { RaidParticipant, applyRaidCommands, raidExhausted } from '../src/raid/participant.js';
 import { computeProfile, defaultProfile, getLoadout } from '../src/progression/model.js';
 import { createDashRules } from '../src/raid/rules.js';
 
 test('two confirmed raid replicas preserve each participant input, equipment and lives', () => {
-    const online = new MultiplayerController({
-        protocol: 'soulmori-raid-1',
-        tickRate: 20,
-        topology: 'star-command',
-        profile: 'interpolated',
-        inputLimits: { inputDelayTicks: 0 },
-    });
+    const online = createRaidMultiplayer();
+    assert.equal(online.settings.tickRate, 20);
+    assert.equal(online.settings.profile, 'interpolated');
     const group = {
         id: 'raid',
         epoch: 0,
