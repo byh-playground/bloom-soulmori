@@ -46,3 +46,8 @@ Worker 소켓은 바이너리 입력을 `ArrayBuffer`로 받도록 지정한다.
 - Worker dry-run PASS, 번들 303.96 KiB / gzip 73.88 KiB, Durable Object binding 확인. 실제 Cloudflare 배포·공개 멀티 연결·8인 실기 부하·독립 검수자 검토는 미실행이다.
 - 보상 저장은 기존 원자적 시도 티켓을 유지한다. 온라인 보상 자격은 본인/소유 영혼 피해 기여 및 미탈락으로 정했다. 온라인 보스 완주 후 보상 지급/중복 거절의 전체 브라우저 장시간 시나리오는 별도 검수 대상이다.
 - 일회성 브라우저 검수 도구 및 포맷 진단 명령은 제거했다. 반복 가능한 WebSocket 채널 검수는 `npm test`에 유지한다.
+
+## 운영 배포 기록
+
+- Cloudflare Worker: [`soulmori-relay`](https://soulmori-relay.byh-playground.workers.dev/health), 버전 `18e7d901-cb39-4027-ae9e-91dcb85a32d6`. 전용 SQLite Durable Object `SOULMORI_ROOM` (`SoulmoriRoom`, 마이그레이션 `v1`), 기존 게임 Worker 변경 없음.
+- 공개 `/health`와 실제 WSS 검수 통과: 중도 합류, 입력 확정, 동일 채널 재접속, 퇴장, 8인 충원 후 9번째 참가자의 다음 채널 배정. 부하·모바일 실기 측정은 별도다.
