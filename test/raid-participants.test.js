@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { MultiplayerController } from '../src/vendor/gamekit/multiplayer.js';
+import { RaidParticipant, applyRaidCommands, raidExhausted } from '../src/raid/participant.js';
+import { computeProfile, defaultProfile, getLoadout } from '../src/progression/model.js';
+import { createDashRules } from '../src/raid/rules.js';
+
+test('two confirmed raid replicas preserve each participant input, equipment and lives', () => {
+    const online = new MultiplayerController({
+        protocol: 'soulmori-raid-1',
+        tickRate: 20,
+        topology: 'star-command',
+        profile: 'interpolated',
+        inputLimits: { inputDelayTicks: 0 },
+    });
+    const group = {
+        id: 'raid',
+        epoch: 0,
+        hostId: 'relay',
+        hostKind: 'server',
+        players: ['alice', 'bob'],
+    };
+    const base = computeProfile(getLoadout(defaultProfile(1)));
+    const profiles = [base, { ...base, power: 55, hp: 200, dashDistance: 10 }];
+    const host = online.createHost({ group });
+    const replicas = group.players.map(() => {
+        const players = new Map(
+            group.players.map((id, i) => [
+                id,
+                { id, participant: new RaidParticipant(profiles[i]) },
+            ]),
+        );
+        const dashes = [];
+        const replica = online.createReplica({
+            group,
+            step({ commands }) {
+                applyRaidCommands(players, commands, (body) => {
+                    dashes.push([body.id, body.participant.moveX, body.participant.moveY]);
+                });
+            },
+        });
+        return { players, dashes, replica };
+    });
+    assert.equal(host.submit('alice', 0, Uint8Array.of(255, 128, 0)), 0);
+    assert.equal(host.submit('bob', 0, Uint8Array.of(128, 1, 0)), 0);
+    assert.equal(host.submit('alice', 1, Uint8Array.of(128, 128, 1)), 0);
+    assert.equal(host.submit('alice', 2, Uint8Array.of(128, 128, 0)), 0);
+    const packet = host.seal(1);
+    for (const { players, dashes, replica } of replicas) {
+        assert.equal(replica.receive(group.hostId, packet), true);
+        assert.equal(replica.advance(1), 1);
+        const alice = players.get('alice').participant;
+        const bob = players.get('bob').participant;
+        assert.deepEqual(dashes, [['alice', 1, 0]]);
+        assert.equal(alice.moveX, 0);
+        assert.equal(bob.moveY, -1);
+        assert.equal(alice.profile.power, base.power);
+        assert.equal(bob.profile.power, 55);
+        assert.equal(bob.profile.hp, 200);
+        assert.notEqual(createDashRules(alice.profile).speed, createDashRules(bob.profile).speed);
+
+        const initialRevives = alice.revivesRemaining;
+        for (let i = 0; i < initialRevives; i++) {
+            assert.equal(alice.loseLife(), true);
+            assert.equal(alice.phase, 'reviving');
+            assert.equal(alice.revive(), true);
+        }
+        assert.equal(alice.loseLife(), false);
+        assert.equal(alice.phase, 'eliminated');
+        assert.equal(alice.revive(), false);
+        assert.equal(bob.revivesRemaining, initialRevives);
+        assert.equal(raidExhausted(players), false);
+
+        assert.equal(bob.loseLife(), true);
+        assert.equal(raidExhausted(players), false);
+        assert.equal(bob.revive(), true);
+    }
+});
