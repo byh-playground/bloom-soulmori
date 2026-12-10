@@ -27,6 +27,10 @@
         "save": {
             "file": "save.js",
             "sha256": "540b2af25e91bd6b5683c3ae8f80484a951baea9dc90452233dd72c26a4696ed"
+        },
+        "transport": {
+            "file": "transport.js",
+            "sha256": "b2e2d374b18cf7b6f9a12e398e676f884a86d8eb9251dc1d3e553ab249ad08dd"
         }
     }
 }
