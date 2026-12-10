@@ -1,0 +1,73 @@
+import { DUNGEON } from './rules.js';
+
+// Player-specific deterministic state. The scene owns the body and its visual objects;
+// the participant owns its equipment snapshot, life cycle and held input.
+export class RaidParticipant {
+    #phase = 'alive';
+    #revivesRemaining = DUNGEON.maxRevives;
+    #deaths = 0;
+    #x = 128;
+    #y = 128;
+    #profile;
+
+    constructor(profile) {
+        this.#profile = Object.freeze({ ...profile });
+    }
+    get profile() {
+        return this.#profile;
+    }
+    get phase() {
+        return this.#phase;
+    }
+    get revivesRemaining() {
+        return this.#revivesRemaining;
+    }
+    get deaths() {
+        return this.#deaths;
+    }
+    get moveX() {
+        return (this.#x - 128) / 127;
+    }
+    get moveY() {
+        return (this.#y - 128) / 127;
+    }
+
+    // Held and edge commands are applied in the host's confirmed sequence.
+    // Dash does not overwrite the preceding held direction.
+    applyInput(payload) {
+        if (
+            !(payload instanceof Uint8Array) ||
+            payload.length !== 3 ||
+            payload[0] === 0 ||
+            payload[1] === 0 ||
+            payload[2] > 1
+        ) {
+            throw Error('잘못된 레이드 입력');
+        }
+        if (this.#phase === 'eliminated') return false;
+        if (payload[2]) {
+            if (payload[0] !== 128 || payload[1] !== 128) throw Error('잘못된 대시 명령');
+            return this.#phase === 'alive';
+        }
+        this.#x = payload[0];
+        this.#y = payload[1];
+        return false;
+    }
+    loseLife() {
+        if (this.#phase !== 'alive') throw Error('전사할 수 없는 상태');
+        this.#deaths++;
+        if (this.#revivesRemaining > 0) {
+            this.#revivesRemaining--;
+            this.#phase = 'reviving';
+            return true;
+        }
+        this.#phase = 'eliminated';
+        this.#x = this.#y = 128;
+        return false;
+    }
+    revive() {
+        if (this.#phase !== 'reviving') return false;
+        this.#phase = 'alive';
+        return true;
+    }
+}
