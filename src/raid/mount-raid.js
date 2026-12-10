@@ -23,12 +23,12 @@ import {
     RaidRenderPose,
     applyRaidRenderPose,
     captureRaidRenderPose,
-    createRaidDrawGate,
+    RAID_RENDER_MIN_HZ,
     sampleArrowArc,
 } from './render-presentation.js';
 import { parseGuestProfile, formatGuestDisplayTag } from '../vendor/gamekit/transport.js';
 import * as THREE from 'three';
-import { createLoop } from '../vendor/gamekit/simloop.js';
+import { createLoop, FramePacer } from '../vendor/gamekit/simloop.js';
 import { ActionState, createDOMInput } from '../vendor/gamekit/input.js';
 import { createRaidInput, neutralRaidInput } from './raid-input.js';
 import { SeededPRNG } from '../vendor/gamekit/deterministic.js';
@@ -3241,7 +3241,7 @@ export async function mountRaid({
     let lastStatsAt = -1000;
     let demoAnnounced = false;
     const arrowTail = new THREE.Vector3();
-    const paintLocal = createRaidDrawGate();
+    const paintLocal = new FramePacer({ minHz: RAID_RENDER_MIN_HZ });
     function renderRaid({ frameTimeMs, presentedFlight }) {
         for (const arrow of arrows) {
             const progress = presentedFlight?.(arrow) ?? arrowProgress(arrow);
@@ -3281,7 +3281,7 @@ export async function mountRaid({
             loading.textContent = '게임 실행 오류: ' + error.message;
         },
         render: (frame) => {
-            if (paintLocal(frame.frameTimeMs)) renderRaid(frame);
+            if (paintLocal.accept(frame.frameTimeMs)) renderRaid(frame);
         },
     });
 
@@ -3302,7 +3302,7 @@ export async function mountRaid({
             debug &&
             ['localhost', '127.0.0.1'].includes(location.hostname) &&
             paramsArt.get('qaGraphics') === '1';
-        const paintOnline = createRaidDrawGate(qa ? 5 : undefined);
+        const paintOnline = new FramePacer({ minHz: qa ? 5 : RAID_RENDER_MIN_HZ });
         let presentation;
         let revision = 0;
         let sequence = 0;
@@ -3460,7 +3460,7 @@ export async function mountRaid({
         const connected = online.connect();
         function frame(now) {
             online.advance(now, () => capture(now));
-            if (!online.ready || !paintOnline(now)) {
+            if (!online.ready || !paintOnline.accept(now)) {
                 requestAnimationFrame(frame);
                 return;
             }
