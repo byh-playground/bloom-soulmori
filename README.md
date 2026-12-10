@@ -2,6 +2,8 @@
 
 쓰러질 때 남긴 영혼과 함께 천공의 거수에 다시 도전하는 브라우저 보스 레이드입니다. 보스의 공격을 대시로 피하고, 쓰러진 영혼을 회수해 전열을 다시 세웁니다.
 
+[브라우저에서 플레이](https://byh-playground.github.io/bloom-soulmori/) · [v0.1.0 릴리스](https://github.com/byh-playground/bloom-soulmori/releases/tag/v0.1.0)
+
 ## 핵심 특징
 
 - **#SoulRecovery · 영혼 회수:** 한 번의 유효한 피격으로 쓰러진 영혼은 잔해로 남습니다. 가까이 다가가면 같은 영혼을 다시 전투에 합류시킬 수 있습니다.
