@@ -3476,11 +3476,14 @@ export async function mountRaid({
                 },
                 checkpoint: makeCheckpoint,
                 captureAt(tick) {
-                    if (!Number.isSafeInteger(tick) || tick <= online.tick) throw Error('Invalid capture tick');
+                    if (!Number.isSafeInteger(tick) || tick <= online.tick)
+                        throw Error('Invalid capture tick');
                     requestedTick = tick;
                     capturedCheckpoint = null;
                 },
-                get capturedCheckpoint() { return capturedCheckpoint; },
+                get capturedCheckpoint() {
+                    return capturedCheckpoint;
+                },
                 disconnect: () => online.close(),
             };
         }
