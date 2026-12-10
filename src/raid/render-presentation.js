@@ -1,18 +1,6 @@
 import { RenderObject } from '../vendor/gamekit/multiplayer.js';
 
-export const RAID_RENDER_HZ = 60;
-
-// RAF continues to drive inputs and confirmed ticks. Only GPU submissions use this deadline.
-export function createRaidDrawGate(hz = RAID_RENDER_HZ) {
-    const interval = 1000 / hz;
-    let next = null;
-    return (now) => {
-        if (next !== null && now + 0.5 < next) return false;
-        const due = next ?? now;
-        next = due + interval * Math.max(1, Math.floor((now + 0.5 - due) / interval) + 1);
-        return true;
-    };
-}
+export const RAID_RENDER_MIN_HZ = 60;
 
 // GameKit reads own data properties only. Three.Euler x/y/z are prototype accessors.
 export class RaidRenderPose extends RenderObject {

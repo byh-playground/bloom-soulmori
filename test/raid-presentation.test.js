@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Group, Vector3 } from '../src/vendor/three/three.module.js';
 import { PresentationRuntime } from '../src/vendor/gamekit/multiplayer.js';
+import { FramePacer } from '../src/vendor/gamekit/simloop.js';
 import {
     applyRaidRenderPose,
     captureRaidRenderPose,
-    createRaidDrawGate,
+    RAID_RENDER_MIN_HZ,
     RaidRenderPose,
     sampleArrowArc,
 } from '../src/raid/render-presentation.js';
@@ -37,18 +38,22 @@ test('Three Euler rotations survive a GameKit sample without changing simulation
     assert.deepEqual(group.rotation.toArray().slice(0, 3), [0.6, 1.2, 0.2]);
 });
 
-test('60 draw target decimates high refresh RAF without catch-up bursts', () => {
-    for (const hz of [60, 120, 144, 165, 240]) {
-        const draw = createRaidDrawGate();
+test('GameKit paces the raid in equal refresh intervals after warm-up', () => {
+    for (const [hz, stride] of [
+        [60, 1],
+        [120, 2],
+        [144, 2],
+        [165, 2],
+        [240, 4],
+    ]) {
+        const draw = new FramePacer({ minHz: RAID_RENDER_MIN_HZ });
         const samples = Array.from({ length: hz * 2 }, (_, i) => (1000 * i) / hz);
-        const accepted = samples.filter(draw);
-        assert.equal(accepted.length, 120, String(hz));
+        const accepted = samples.filter((now) => draw.accept(now)).filter((now) => now > 500);
+        const expectedGap = (1000 * stride) / hz;
+        for (let i = 1; i < accepted.length; i++) {
+            assert(Math.abs(accepted[i] - accepted[i - 1] - expectedGap) < 0.01, String(hz));
+        }
     }
-    const draw = createRaidDrawGate();
-    assert.equal(draw(0), true);
-    assert.equal(draw(50), true);
-    assert.equal(draw(51), false);
-    assert.equal(draw(66.67), true);
 });
 
 test('projectile arc stays continuous between confirmed flight phases', () => {
