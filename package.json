@@ -6,7 +6,7 @@
     "scripts": {
         "test": "node --test test/*.test.js",
         "build:pages": "node scripts/build-pages.mjs",
-        "check": "node --input-type=module -e \"import {readFile} from 'node:fs/promises'; import {spawnSync} from 'node:child_process'; import prettier from 'prettier'; const file='src/raid/mount-raid.js'; const formatted=await prettier.format(await readFile(file,'utf8'),{...await prettier.resolveConfig(file),filepath:file}); const result=spawnSync('diff',['-u',file,'-'],{input:formatted,encoding:'utf8'}); process.stdout.write(result.stdout ?? '');\" && prettier --check index.html src .github/workflows scripts test package.json gamekit.lock.json bloom-game.json eslint.config.js && eslint src && npm test"
+        "check": "prettier --check index.html src .github/workflows scripts test package.json gamekit.lock.json bloom-game.json eslint.config.js && eslint src && npm test"
     },
     "devDependencies": {
         "eslint": "10.13.0",
