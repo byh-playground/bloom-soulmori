@@ -1,0 +1,145 @@
+import { DurableObject } from 'cloudflare:workers';
+import { createCloudflareRelayAdapter } from '../../src/vendor/gamekit/game-server-cloudflare.js';
+import { createChannelDirectory } from '../../src/vendor/gamekit/game-server.js';
+import { RAID_NETWORK_SETTINGS, RAID_CHANNELS } from '../../src/raid/network-settings.js';
+import { createRaidRelay } from '../relay-core.js';
+
+const enabled = (env) => env.SOULMORI_ENABLED !== '0';
+const count = (env) =>
+    Math.min(
+        16,
+        Math.max(1, Math.floor(Number(env.SOULMORI_CHANNELS) || RAID_CHANNELS.maxChannels)),
+    );
+const stub = (env, name) =>
+    env.SOULMORI_ROOM.get(env.SOULMORI_ROOM.idFromName(name), { locationHint: 'apac-ne' });
+const roomName = (tier, index) => 'raid-' + tier + '-' + index;
+const health = (env) => ({ protocol: RAID_NETWORK_SETTINGS.protocol, available: enabled(env) });
+const admission = new WeakMap();
+
+const adapter = createCloudflareRelayAdapter({
+    durableObjectBase: DurableObject,
+    binding: 'SOULMORI_ROOM',
+    tickMs: 1000 / RAID_NETWORK_SETTINGS.tickRate,
+    selectRoom: () => ({ name: 'health', locationHint: 'apac-ne' }),
+    createCore() {
+        const core = createRaidRelay();
+        return {
+            ...core,
+            get size() {
+                return core.size;
+            },
+            connect(socket) {
+                return core.connect(socket, admission.get(socket));
+            },
+        };
+    },
+    readHealth: (_core, env) => health(env),
+});
+
+export class SoulmoriRoom extends adapter.Room {
+    directories = new Map();
+
+    directory(tier) {
+        if (!this.directories.has(tier)) {
+            const env = this.env;
+            const instances = Array.from({ length: count(this.env) }, (_, i) => ({
+                id: String(i),
+                maxChannels: 1,
+                open() {},
+                async reserve(channelId) {
+                    const response = await stub(env, channelId).fetch('https://internal/reserve', {
+                        method: 'POST',
+                        signal: AbortSignal.timeout(1500),
+                    });
+                    if (!response.ok) throw Error('Channel unavailable');
+                    return response.json();
+                },
+                retire() {
+                    return false;
+                },
+            }));
+            this.directories.set(
+                tier,
+                createChannelDirectory({
+                    instances,
+                    maxChannels: instances.length,
+                    placements: instances.map((instance, i) => ({
+                        channelId: roomName(tier, i),
+                        instanceId: instance.id,
+                    })),
+                }),
+            );
+        }
+        return this.directories.get(tier);
+    }
+    async fetch(request) {
+        const url = new URL(request.url);
+        if (!enabled(this.env)) return new Response('Unavailable', { status: 503 });
+        if (url.pathname === '/reserve' && request.method === 'POST') {
+            return Response.json(this.runtime.inspect().reserve());
+        }
+        if (url.pathname === '/assign' && request.method === 'POST') {
+            return Response.json(
+                await this.directory(Number(url.searchParams.get('tier'))).assign(),
+            );
+        }
+        if (url.pathname !== '/multiplayer') return super.fetch(request);
+        if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')
+            return new Response('WebSocket required', { status: 426 });
+        const [client, server] = Object.values(new WebSocketPair());
+        server.accept();
+        admission.set(server, {
+            ticket: request.headers.get('x-raid-ticket'),
+            channel: request.headers.get('x-raid-channel'),
+            resume: request.headers.get('x-raid-resume') === '1',
+        });
+        this.runtime.connect(server);
+        return new Response(null, { status: 101, webSocket: client });
+    }
+}
+
+export default {
+    async fetch(request, env) {
+        const url = new URL(request.url);
+        if (url.pathname === '/health' && request.method === 'GET') {
+            return Response.json(health(env), {
+                headers: { 'access-control-allow-origin': '*', 'cache-control': 'no-store' },
+            });
+        }
+        if (url.pathname !== '/multiplayer' || request.method !== 'GET')
+            return new Response('Not found', { status: 404 });
+        if (!enabled(env)) return new Response('Unavailable', { status: 503 });
+        if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')
+            return new Response('WebSocket required', { status: 426 });
+        const tier = Number(url.searchParams.get('tier'));
+        if (!Number.isInteger(tier) || tier < 1 || tier > 6)
+            return new Response('Invalid tier', { status: 400 });
+        let channel = url.searchParams.get('channel');
+        let ticket = url.searchParams.get('ticket');
+        const resume = Boolean(channel && ticket);
+        if (resume) {
+            if (
+                !Array.from({ length: count(env) }, (_, i) => roomName(tier, i)).includes(channel)
+            ) {
+                return new Response('Unknown channel', { status: 404 });
+            }
+        } else {
+            const assigned = await stub(env, 'directory-' + tier).fetch(
+                'https://internal/assign?tier=' + tier,
+                { method: 'POST' },
+            );
+            const result = await assigned.json();
+            if (result.status !== 'assigned') {
+                // A full channel is not an offline fallback.
+                return new Response('All channels full or unavailable', { status: 503 });
+            }
+            channel = result.route.channelId;
+            ticket = result.ticket;
+        }
+        const headers = new Headers(request.headers);
+        headers.set('x-raid-ticket', ticket);
+        headers.set('x-raid-resume', resume ? '1' : '0');
+        headers.set('x-raid-channel', channel);
+        return stub(env, channel).fetch(new Request(request, { headers }));
+    },
+};

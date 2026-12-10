@@ -7,4 +7,11 @@ export default [
         languageOptions: { globals: globals.browser },
         rules: { 'no-undef': 'error', 'no-unused-vars': ['warn', { args: 'none' }] },
     },
+    {
+        files: ['server/**/*.js'],
+        languageOptions: {
+            globals: { ...globals.node, ...globals.browser, WebSocketPair: 'readonly' },
+        },
+        rules: { 'no-undef': 'error', 'no-unused-vars': ['warn', { args: 'none' }] },
+    },
 ];

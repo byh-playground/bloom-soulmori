@@ -7,16 +7,14 @@ const DT = time.stepMs / 1000;
 
 const PLAYER_BASE_SPEED = 9.0;
 
-const createCombatRules = (launchProfile) =>
+const createCombatRules = () =>
     Object.freeze({
         bossRadius: 2.65,
         arenaEdge: 19.8,
         // Boss body stays within the arena, but aim points are not clamped to its body boundary.
         bossEdge: 19.8 - 2.65,
         bowRange: BASE.range,
-        attackIntervalMs: Math.round(1000 / launchProfile.rate),
         scatterEvery: 5,
-        scatterCount: launchProfile.scatter,
         scatterSpreadRad: 0.72,
         bossMoveSpeed: PLAYER_BASE_SPEED * 1.15,
         bossIdleDelayMs: 40,
@@ -25,12 +23,6 @@ const createCombatRules = (launchProfile) =>
         rangedCooldownMs: 2600,
         leapReach: 12,
         sweepHalfAngleRad: 0.22, // Shared angular hit and wind visualization.
-        dash: {
-            durationMs: BASE.dashMs,
-            cooldownMs: launchProfile.dashCooldown,
-            speed: launchProfile.dashDistance / (BASE.dashMs / 1000),
-            height: 1.4,
-        },
         impact: { gravity: 25, recoveryMs: 145, protectionMs: 850 },
         stagger: { fraction: 0.14, downMs: 1600, cooldownMs: 3600 },
         bossPatterns: {
@@ -89,6 +81,14 @@ const createCombatRules = (launchProfile) =>
         },
     });
 
+const createDashRules = (profile) =>
+    Object.freeze({
+        durationMs: BASE.dashMs,
+        cooldownMs: profile.dashCooldown,
+        speed: profile.dashDistance / (BASE.dashMs / 1000),
+        height: 1.4,
+    });
+
 // One dungeon attempt. Lives count additional body revivals, not the initial life.
 const DUNGEON = Object.freeze({
     maxRevives: 5,
@@ -122,4 +122,4 @@ const SOUL_AI = Object.freeze({
     orbitStrength: 0.32,
 });
 
-export { createCombatRules, DUNGEON, SOUL_AI, RUNTIME, time, DT };
+export { createCombatRules, createDashRules, DUNGEON, SOUL_AI, RUNTIME, time, DT };

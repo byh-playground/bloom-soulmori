@@ -1,0 +1,283 @@
+import { MultiplayerController, createRegionInputClient } from '../vendor/gamekit/multiplayer.js';
+import { RAID_NETWORK_SETTINGS, RAID_CHANNELS } from './network-settings.js';
+
+export function createRaidConnection({
+    healthUrl,
+    tier,
+    meta,
+    resumeCredentials,
+    onWelcome,
+    onCredentials = () => {},
+    onStart,
+    onMembership,
+    onCheckpoint,
+    onTick,
+    onState,
+}) {
+    const controller = new MultiplayerController(RAID_NETWORK_SETTINGS);
+    const events = new Map();
+    let socket;
+    let replica;
+    let input;
+    let localId;
+    let credentials = resumeCredentials;
+    let sequence = 0;
+    let connected = false;
+    let ready = false;
+    let closed = false;
+    let reconnecting = false;
+    let retryUsed = false;
+    let lastTickReceivedAt = null;
+    let activation = Infinity;
+    let rttMs = null;
+    let timeout;
+    let retryTimer;
+    let awaitingVisible = false;
+    let lastProbe = 0;
+    let pending = null;
+    let lastClose = null;
+    const listeners = new Set();
+
+    function control(message) {
+        if (socket?.readyState !== 1) return false;
+        socket.send(JSON.stringify(message));
+        return true;
+    }
+    function schedule(event) {
+        if (event.tick < replica.tick) throw Error('Late membership event');
+        if (event.type === 'join' && replica.playerIndex(event.playerId) === undefined) {
+            replica.authorizePlayerAt(event.playerId, event.tick);
+        }
+        const list = events.get(event.tick) ?? [];
+        list.push(event);
+        events.set(event.tick, list);
+        if (event.playerId === localId && ['join', 'online'].includes(event.type))
+            activation = event.tick;
+    }
+    function state(status) {
+        onState(status);
+    }
+    function fail(message) {
+        closed = true;
+        ready = connected = false;
+        clearTimeout(timeout);
+        clearTimeout(retryTimer);
+        input?.close();
+        socket?.close();
+        pending?.reject(Error(message));
+        pending = null;
+        state(message);
+    }
+    function start(message) {
+        input?.close();
+        listeners.clear();
+        events.clear();
+        ready = false;
+        activation = Infinity;
+        sequence = message.sequenceBase;
+        replica = controller.createReplica({
+            group: message.group,
+            tick: message.tick,
+            admissions: message.admissions,
+            allowPartialFirstBatch: true,
+            step({ tick, commands }) {
+                const membership = events.get(tick) ?? [];
+                events.delete(tick);
+                for (const event of membership) onMembership(event);
+                onTick(commands);
+            },
+        });
+        for (const event of message.events) schedule(event);
+        onCredentials(credentials);
+        onStart(message);
+        input = createRegionInputClient({
+            replica,
+            localPlayerId: localId,
+            observer: true,
+            transport: {
+                send(bytes) {
+                    if (
+                        socket?.readyState !== 1 ||
+                        socket.bufferedAmount > RAID_CHANNELS.snapshotBytes
+                    )
+                        return false;
+                    socket.send(bytes);
+                    return true;
+                },
+                subscribe(listener) {
+                    listeners.add(listener);
+                    return () => listeners.delete(listener);
+                },
+            },
+            onError: () => socket?.close(1012, 'Input continuity lost'),
+        });
+        connected = true;
+        lastTickReceivedAt = null;
+        state('동기화 중…');
+    }
+    function open(resume = false) {
+        const url = new URL(healthUrl);
+        url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+        url.pathname = url.pathname.replace(/\/health\/?$/, '/multiplayer');
+        url.search = new URLSearchParams({ tier: String(tier) }).toString();
+        if (resume) {
+            url.searchParams.set('channel', credentials.channel);
+            url.searchParams.set('ticket', credentials.ticket);
+        }
+        const current = new WebSocket(url);
+        socket = current;
+        current.binaryType = 'arraybuffer';
+        ready = connected = false;
+        clearTimeout(timeout);
+        timeout = setTimeout(
+            () => fail('레이드 연결 시간이 초과됐어요.'),
+            RAID_CHANNELS.joinTimeoutMs,
+        );
+        current.addEventListener('message', (event) => {
+            if (socket !== current || closed) return;
+            try {
+                if (typeof event.data !== 'string') {
+                    lastTickReceivedAt = performance.now();
+                    for (const listener of listeners) listener(new Uint8Array(event.data));
+                    return;
+                }
+                const message = JSON.parse(event.data);
+                if (message.type === 'welcome') {
+                    localId = message.playerId;
+                    credentials = { channel: message.channel, ticket: message.ticket };
+                    onWelcome(localId);
+                    control({ type: 'hello', protocol: controller.settings.protocol, meta });
+                } else if (message.type === 'start') {
+                    start(message);
+                } else if (message.type === 'membership') {
+                    schedule(message.event);
+                } else if (message.type === 'checkpoint-request' && replica) {
+                    control({
+                        type: 'checkpoint',
+                        id: message.id,
+                        tick: replica.tick,
+                        snapshot: JSON.stringify(onCheckpoint()),
+                    });
+                } else if (message.type === 'pong') {
+                    rttMs = performance.now() - message.at;
+                }
+            } catch (error) {
+                fail('레이드 동기화 오류: ' + error.message);
+            }
+        });
+        current.addEventListener('close', (event) => {
+            lastClose = { code: event.code, reason: event.reason };
+            if (socket !== current || closed) return;
+            clearTimeout(timeout);
+            connected = ready = false;
+            input?.close();
+            if (credentials && replica && !retryUsed) {
+                retryUsed = true;
+                reconnecting = true;
+                state('기존 채널 재연결 중…');
+                if (document.hidden) awaitingVisible = true;
+                else retryTimer = setTimeout(() => open(true), 400);
+            } else fail('온라인 레이드 연결이 종료됐어요. 던전 선택으로 돌아가 주세요.');
+        });
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (closed) return;
+        if (document.hidden && ready) socket?.close(1000, 'Inactive');
+        if (!document.hidden && awaitingVisible) {
+            awaitingVisible = false;
+            retryTimer = setTimeout(() => open(true), 400);
+        }
+    });
+    const connection = {
+        get connected() {
+            return connected;
+        },
+        get transitioning() {
+            return !ready;
+        },
+        get recovering() {
+            return reconnecting;
+        },
+        get confirmedBacklog() {
+            return replica ? replica.sealedThrough - replica.tick : 0;
+        },
+        get lastTickReceivedAt() {
+            return lastTickReceivedAt;
+        },
+        get epoch() {
+            return replica?.group.epoch;
+        },
+        badgeMetrics() {
+            return {
+                epoch: replica?.group.epoch,
+                receivedTick: replica?.sealedThrough,
+                appliedTick: replica?.tick,
+                rttMs,
+            };
+        },
+    };
+    return {
+        controller,
+        connection,
+        get ready() {
+            return ready;
+        },
+        get tick() {
+            return replica?.tick ?? 0;
+        },
+        get playerId() {
+            return localId;
+        },
+        get lastClose() {
+            return lastClose;
+        },
+        suspend() {
+            if (ready) socket?.close(1000, 'Inactive');
+        },
+        connect() {
+            if (pending || socket) throw Error('Connection already started');
+            return new Promise((resolve, reject) => {
+                pending = { resolve, reject };
+                open(Boolean(credentials));
+            });
+        },
+        submit(payload) {
+            return ready && input?.submit(++sequence, payload) === true;
+        },
+        advance(now, onApplied) {
+            if (!connected || !replica || closed || document.hidden) return 0;
+            let count;
+            try {
+                count = controller.advanceFrame({ now, replica, onApplied, recovering: !ready });
+            } catch (error) {
+                fail('전투 동기화 오류: ' + error.message);
+                return 0;
+            }
+            if (!ready && replica.tick > activation && replica.sealedThrough - replica.tick <= 1) {
+                ready = true;
+                reconnecting = false;
+                clearTimeout(timeout);
+                state('온라인');
+                pending?.resolve();
+                pending = null;
+            }
+            if (ready && now - lastProbe >= controller.settings.diagnostics.probeMs) {
+                lastProbe = now;
+                control({ type: 'ping', at: now });
+            }
+            return count;
+        },
+        finish() {
+            control({ type: 'finished' });
+        },
+        close() {
+            if (closed) return;
+            closed = true;
+            control({ type: 'leave' });
+            clearTimeout(timeout);
+            input?.close();
+            socket?.close();
+            connected = ready = false;
+        },
+    };
+}

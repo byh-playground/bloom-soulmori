@@ -1,0 +1,37 @@
+# 소울모리 멀티 서버 배포
+
+## 구조
+
+- GameKit v0.67.47 고정 배포물(해시: `gamekit.lock.json`)의 MultiplayerController, RegionInputRelay, RegionBatchJournal, ChannelDirectory, ChannelSeats, RelayRuntime 및 CloudflareRelayAdapter를 사용한다.
+- 서버는 채널 자리 배정·참가 이벤트·확정 입력·불투명 체크포인트 전달만 한다. 게임 전투나 보상 로직은 없다.
+- 기본 20 TPS 중앙 확정, 추가 예약 0틱, 동일 난이도당 8인 채널 2개, 순차 충원. 빈 전장은 초기화하며 마지막 연결 이후 상태 보존을 보장하지 않는다.
+- 재접속은 기존 채널의 복구 자리(30초)를 사용한다. 서버가 준비되지 않은 새 입장만 로컬 실행한다. 만원/불일치/온라인 세션 실패는 로컬 폴백 사유가 아니다.
+- 현재 60 TPS 전투 전체를 권위 틱당 3스텝 실행한다. GameKit 표시는 보간하며 권위 상태를 변경하지 않는다. 10/20 TPS 및 실기 성능 비교는 별도다.
+
+## 로컬 검수
+
+```sh
+npm ci
+npm run check
+npm run serve:multiplayer
+npm run check:worker
+```
+
+서버 콘솔에 표시된 URL을 서로 다른 브라우저 프로필에서 열고 같은 던전으로 입장한다. 개발용 `?relay=`는 localhost/127.0.0.1에서만 허용한다. 공개 클라이언트에는 서버 주소 입력 UI가 없다. 두 브라우저에서 동시에 이동·대시, 보스 HP 일치, 중도 합류와 이탈, 연결 중단 후 동일 참가자 복구, 서버 중지 후 새 입장 로컬 실행을 확인한다.
+
+## 운영 인계 (dot)
+
+1. main의 검수된 커밋을 체크아웃하고 `npm ci`, `npm run check`, `npm run check:worker`를 통과한다.
+2. 사용자 Cloudflare 계정에서 `npx --yes wrangler@4.171.0 deploy`를 실행한다. `wrangler.toml`의 Durable Object binding 및 마이그레이션을 유지한다. 채널 수는 `SOULMORI_CHANNELS`, 신규 입장 허용은 `SOULMORI_ENABLED`로 관리한다.
+3. 실제 배포된 HTTPS 주소의 `/health`가 `{"protocol":"soulmori-raid-1","available":true}`인지 확인한다. WSS 경로는 `/multiplayer`다. 확인된 주소만 `index.html`의 `soulmori-multiplayer-health` meta content에 넣는다. 임의 주소를 넣지 않는다.
+4. 후보 페이지에서 브라우저 두 개의 공개 서버 합류·퇴장·복구를 검수하고 URL 설정 PR을 머지한 후 GitHub Pages를 확인한다. 배포 전에는 meta가 비어 있어 로컬 폴백으로 동작한다.
+5. 공개 배포 결과와 실제 접속 수치, 채널 배정, Cloudflare 비용/한도, 모바일 실기 성능은 별도 검수로 기록한다. 치트 방지 서버 검증 및 영속 세계 저장은 이번 범위가 아니다.
+
+## 개발 검수 기록
+
+- 기준: v0.1.1 후보 커밋 `ffd305e5fb806833fa07edd5833df32ca1e89acb`, [Actions 실행](https://github.com/byh-playground/bloom-soulmori/actions/runs/48553697203).
+- 정적 검사·테스트 7/7·Pages 빌드 PASS. 실제 Node WebSocket으로 중도 합류, 입력 확정, 동일 채널 재접속, 퇴장, 비가용 폴백과 8→9번째 채널 배정을 확인했다.
+- 실제 Chromium 2개, localhost, 480×320 창, SwiftShader 및 개발용 5 FPS 표시 상한(논리 틱 독립). 신규 입장: 7번 권위 틱 체크포인트와 18개 확정 배치, 두 브라우저의 137번째 권위 틱(전투 411틱) 전체 체크포인트 일치 및 보스 HP 15,440. 단절 후 동일 참가자 복원: 263번째 권위 틱 전체 체크포인트 일치, 보스 HP 14,068. 고의 퇴장 후 나머지 전투 유지 PASS. 시드는 서버 생성값이며 이 검수는 성능·실기 측정이 아니다.
+- Worker dry-run PASS, 번들 303.96 KiB / gzip 73.88 KiB, Durable Object binding 확인. 실제 Cloudflare 배포·공개 멀티 연결·8인 실기 부하·독립 검수자 검토는 미실행이다.
+- 보상 저장은 기존 원자적 시도 티켓을 유지한다. 온라인 보상 자격은 본인/소유 영혼 피해 기여 및 미탈락으로 정했다. 온라인 보스 완주 후 보상 지급/중복 거절의 전체 브라우저 장시간 시나리오는 별도 검수 대상이다.
+- 일회성 브라우저 검수 도구 및 포맷 진단 명령은 제거했다. 반복 가능한 WebSocket 채널 검수는 `npm test`에 유지한다.

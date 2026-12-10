@@ -1,0 +1,335 @@
+import {
+    MultiplayerController,
+    createRegionInputRelay,
+    createRegionBatchJournal,
+} from '../src/vendor/gamekit/multiplayer.js';
+import { createChannelSeats } from '../src/vendor/gamekit/game-server.js';
+import { RAID_NETWORK_SETTINGS, RAID_CHANNELS } from '../src/raid/network-settings.js';
+
+// Input-only room. The relay owns seats, ordered admission events, and sealed input.
+// Checkpoints are opaque client bytes (JSON text); no game simulation runs here.
+export function createRaidRelay({
+    now = Date.now,
+    uuid = () => crypto.randomUUID(),
+    onDiagnostic = () => {},
+} = {}) {
+    const network = new MultiplayerController(RAID_NETWORK_SETTINGS);
+    const seats = createChannelSeats({
+        capacity: network.settings.capacity,
+        reconnectMs: RAID_CHANNELS.reconnectMs,
+        reservationMs: RAID_CHANNELS.reservationMs,
+        now,
+        token: uuid,
+    });
+    const peers = new Map();
+    const admissions = [];
+    const events = [];
+    let host = null;
+    let relay = null;
+    let journal = null;
+    let seed = 0;
+    let draining = false;
+    let generation = 0;
+
+    function send(peer, data) {
+        const socket = peer.socket;
+        if (!socket || socket.readyState !== 1) return false;
+        try {
+            if (socket.bufferedAmount > RAID_CHANNELS.snapshotBytes * 2) {
+                socket.close(1013, 'Backpressure');
+                return false;
+            }
+            socket.send(
+                typeof data === 'string' || data instanceof Uint8Array
+                    ? data
+                    : JSON.stringify(data),
+            );
+            return true;
+        } catch {
+            return false;
+        }
+    }
+    function broadcast(message) {
+        for (const peer of peers.values()) if (peer.streaming) send(peer, message);
+    }
+    function membership(type, peer, tick = host.nextTick) {
+        const event = { type, playerId: peer.id, tick };
+        if (type === 'join') event.meta = peer.meta;
+        events.push(event);
+        broadcast({ type: 'membership', event });
+        return event;
+    }
+    function reset() {
+        relay?.close();
+        host = relay = journal = null;
+        admissions.length = events.length = 0;
+        draining = false;
+        for (const peer of peers.values()) peer.admitted = false;
+    }
+    function remove(peer, hold) {
+        if (!peer.socket) return;
+        peer.detach?.();
+        peer.detach = null;
+        peer.streaming = false;
+        peer.waiting = null;
+        peer.socket = null;
+        seats.disconnect(peer.ticket, peer.connection, { hold });
+        if (host && peer.admitted) {
+            membership(hold ? 'offline' : 'leave', peer, Math.max(host.nextTick, peer.activation));
+        }
+        peer.expires = hold ? now() + RAID_CHANNELS.reconnectMs : 0;
+        if (!hold) peers.delete(peer.ticket);
+        if (host && ![...peers.values()].some((p) => p.socket && p.streaming)) {
+            // No live replica can donate a checkpoint. This is a nonpersistent room.
+            for (const p of peers.values()) {
+                if (p.socket) p.socket.close(1012, 'No live replica');
+            }
+            reset();
+        }
+    }
+    function attach(peer) {
+        if (!peer.socket || peer.detach || !host.isPlayerActive(peer.id)) return;
+        peer.detach = relay.attach(peer.id, {
+            send: (bytes) => send(peer, bytes),
+            subscribe(listener) {
+                peer.input = listener;
+                return () => {
+                    peer.input = null;
+                };
+            },
+        });
+    }
+    function begin(peer) {
+        seed = crypto.getRandomValues(new Uint32Array(1))[0];
+        const group = {
+            id: uuid(),
+            epoch: 0,
+            hostId: 'relay',
+            hostKind: 'server',
+            players: [peer.id],
+        };
+        host = network.createHost({ group });
+        relay = createRegionInputRelay({
+            host,
+            onPeerError(_error, id) {
+                const p = [...peers.values()].find((item) => item.id === id);
+                p?.socket?.close(1011, 'Input relay error');
+            },
+        });
+        journal = createRegionBatchJournal({ group: host.group });
+        onDiagnostic({ type: 'start' });
+        const event = { type: 'join', playerId: peer.id, tick: 0, meta: peer.meta };
+        events.push(event);
+        peer.admitted = true;
+        peer.activation = 0;
+        send(peer, {
+            type: 'start',
+            group: host.group,
+            seed,
+            tick: 0,
+            admissions: [],
+            events: [event],
+            snapshot: null,
+            sequenceBase: peer.sequenceBase,
+        });
+        peer.streaming = true;
+        attach(peer);
+    }
+    function requestSnapshot(peer) {
+        const donor = [...peers.values()].find(
+            (p) => p !== peer && p.streaming && p.socket && p.admitted,
+        );
+        if (!donor) {
+            peer.socket?.close(1012, 'No live checkpoint donor');
+            return;
+        }
+        peer.waiting = {
+            id: uuid(),
+            donor: donor.id,
+            deadline: now() + RAID_CHANNELS.joinTimeoutMs,
+        };
+        send(donor, { type: 'checkpoint-request', id: peer.waiting.id });
+    }
+    function acceptSnapshot(donor, message) {
+        const peer = [...peers.values()].find(
+            (p) => p.waiting?.id === message.id && p.waiting.donor === donor.id,
+        );
+        if (!peer || !host || !peer.socket) return;
+        if (
+            !Number.isSafeInteger(message.tick) ||
+            message.tick < 0 ||
+            message.tick > host.nextTick ||
+            typeof message.snapshot !== 'string' ||
+            message.snapshot.length > RAID_CHANNELS.snapshotBytes
+        ) {
+            peer.socket.close(1011, 'Invalid checkpoint');
+            return;
+        }
+        const tail = message.tick === host.nextTick ? [] : journal.readFrom(message.tick);
+        onDiagnostic({
+            type: 'checkpoint',
+            tick: message.tick,
+            hostTick: host.nextTick,
+            tail: tail?.length,
+        });
+        if (!tail) {
+            peer.socket.close(1013, 'Checkpoint too old');
+            return;
+        }
+        const reconnect = peer.admitted;
+        const activation = host.nextTick + 2;
+        if (!reconnect) {
+            if (
+                admissions.length + host.group.players.length >=
+                network.settings.inputLimits.maxPlayers
+            ) {
+                peer.socket.close(1013, 'Room admission limit');
+                return;
+            }
+            host.authorizePlayerAt(peer.id, activation);
+            admissions.push({ playerId: peer.id, tick: activation });
+        }
+        peer.activation = activation;
+        peer.admitted = true;
+        membership(reconnect ? 'online' : 'join', peer, activation);
+        peer.waiting = null;
+        if (
+            !send(peer, {
+                type: 'start',
+                group: host.group,
+                seed,
+                tick: message.tick,
+                admissions,
+                events: events.filter((item) => item.tick >= message.tick),
+                snapshot: message.snapshot,
+                sequenceBase: peer.sequenceBase,
+            })
+        ) {
+            peer.socket.close(1013, 'Checkpoint delivery failed');
+            return;
+        }
+        peer.streaming = true;
+        for (const bytes of tail) send(peer, bytes);
+    }
+    function receive(peer, data) {
+        if (typeof data !== 'string') {
+            if (peer.input && peer.streaming)
+                peer.input(data instanceof Uint8Array ? data : new Uint8Array(data));
+            return;
+        }
+        if (data.length > RAID_CHANNELS.snapshotBytes * 2) throw Error('Frame too large');
+        const message = JSON.parse(data);
+        if (message.type === 'hello' && !peer.streaming && !peer.waiting) {
+            if (message.protocol !== network.settings.protocol || draining)
+                throw Error('Room unavailable');
+            if (!peer.admitted) {
+                if (!message.meta || JSON.stringify(message.meta).length > 8192)
+                    throw Error('Invalid participant metadata');
+                peer.meta = message.meta;
+            }
+            if (!host) {
+                if (peer.admitted) throw Error('Expired room');
+                begin(peer);
+            } else requestSnapshot(peer);
+        } else if (message.type === 'checkpoint' && peer.streaming) {
+            acceptSnapshot(peer, message);
+        } else if (message.type === 'leave') {
+            const socket = peer.socket;
+            remove(peer, false);
+            socket.close(1000, 'Left');
+        } else if (message.type === 'finished' && peer.streaming) {
+            onDiagnostic({ type: 'finished', tick: host?.nextTick });
+            draining = true;
+        } else if (message.type === 'ping') {
+            send(peer, { type: 'pong', at: message.at });
+        }
+    }
+
+    return {
+        get size() {
+            return [...peers.values()].filter((p) => p.socket).length;
+        },
+        reserve() {
+            if (draining || admissions.length >= network.settings.inputLimits.maxPlayers - 1)
+                return null;
+            return seats.reserve();
+        },
+        connect(socket, admission) {
+            const { ticket, resume = false } = admission ?? {};
+            const seat = resume ? seats.resume(ticket) : seats.claim(ticket);
+            if (!seat) {
+                socket.close(1008, 'Invalid seat');
+                return;
+            }
+            let peer = resume ? peers.get(ticket) : null;
+            if (resume && (!peer?.admitted || !host || draining)) {
+                seats.disconnect(ticket, seat.connection, { hold: false });
+                socket.close(1012, 'Session expired');
+                return;
+            }
+            if (!peer) {
+                peer = { id: uuid(), ticket, admitted: false, activation: 0, meta: null };
+                peers.set(ticket, peer);
+            }
+            peer.socket = socket;
+            peer.connection = seat.connection;
+            peer.sequenceBase = ++generation * 1000000000;
+            peer.streaming = false;
+            peer.expires = now() + RAID_CHANNELS.joinTimeoutMs;
+            const connection = seat.connection;
+            socket.addEventListener('message', (event) => {
+                if (peer.connection !== connection || peer.socket !== socket) return;
+                try {
+                    receive(peer, event.data);
+                } catch (error) {
+                    onDiagnostic({ type: 'invalid', message: error.message });
+                    socket.close(1008, 'Invalid message');
+                }
+            });
+            socket.addEventListener('close', (event) => {
+                onDiagnostic({
+                    type: 'close',
+                    code: event.code,
+                    reason: event.reason,
+                    tick: host?.nextTick,
+                    admitted: peer.admitted,
+                });
+                if (peer.connection === connection && peer.socket === socket)
+                    remove(peer, peer.admitted);
+            });
+            socket.addEventListener('error', () => socket.close(1011, 'Connection error'));
+            send(peer, { type: 'welcome', playerId: peer.id, ticket, channel: admission.channel });
+        },
+        pulse() {
+            for (const peer of [...peers.values()]) {
+                if (
+                    peer.socket &&
+                    !peer.streaming &&
+                    (peer.waiting?.deadline ?? peer.expires) <= now()
+                ) {
+                    peer.socket.close(1013, 'Join timeout');
+                }
+                if (!peer.socket && peer.expires <= now()) {
+                    if (host && peer.admitted)
+                        membership('leave', peer, Math.max(host.nextTick, peer.activation));
+                    peers.delete(peer.ticket);
+                }
+            }
+            if (!host) return;
+            for (const peer of peers.values()) {
+                if (peer.streaming && peer.activation <= host.nextTick) attach(peer);
+            }
+            const { packet, bytes } = relay.publish(host.nextTick + 1);
+            journal.append(packet, bytes);
+            for (const peer of peers.values())
+                if (peer.streaming && !peer.detach) send(peer, bytes);
+            const oldest = journal.oldestTick ?? host.nextTick;
+            while (events.length && events[0].tick < oldest) events.shift();
+        },
+        close() {
+            for (const peer of peers.values()) peer.socket?.close(1012, 'Room closed');
+            peers.clear();
+            reset();
+        },
+    };
+}
