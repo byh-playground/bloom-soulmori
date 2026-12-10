@@ -4,14 +4,14 @@ import {
 } from '../vendor/gamekit/multiplayer.js';
 import { RAID_NETWORK_SETTINGS, RAID_CHANNELS } from './network-settings.js';
 
-export function createRaidConnection({ healthUrl, tier, meta, onWelcome, onStart, onMembership, onCheckpoint, onTick, onState }) {
+export function createRaidConnection({ healthUrl, tier, meta, resumeCredentials, onWelcome, onStart, onMembership, onCheckpoint, onTick, onState }) {
     const controller = new MultiplayerController(RAID_NETWORK_SETTINGS);
     const events = new Map();
     let socket;
     let replica;
     let input;
     let localId;
-    let credentials;
+    let credentials = resumeCredentials;
     let sequence = 0;
     let connected = false;
     let ready = false;
@@ -22,6 +22,8 @@ export function createRaidConnection({ healthUrl, tier, meta, onWelcome, onStart
     let activation = Infinity;
     let rttMs = null;
     let timeout;
+    let retryTimer;
+    let awaitingVisible = false;
     let lastProbe = 0;
     let pending = null;
     const listeners = new Set();
@@ -48,6 +50,7 @@ export function createRaidConnection({ healthUrl, tier, meta, onWelcome, onStart
         closed = true;
         ready = connected = false;
         clearTimeout(timeout);
+        clearTimeout(retryTimer);
         input?.close();
         socket?.close();
         pending?.reject(Error(message));
@@ -119,7 +122,7 @@ export function createRaidConnection({ healthUrl, tier, meta, onWelcome, onStart
                 if (message.type === 'welcome') {
                     localId = message.playerId;
                     credentials = { channel: message.channel, ticket: message.ticket };
-                    onWelcome(localId);
+                    onWelcome(localId, credentials);
                     control({ type: 'hello', protocol: controller.settings.protocol, meta });
                 } else if (message.type === 'start') {
                     start(message);
@@ -146,10 +149,19 @@ export function createRaidConnection({ healthUrl, tier, meta, onWelcome, onStart
                 retryUsed = true;
                 reconnecting = true;
                 state('기존 채널 재연결 중…');
-                open(true);
+                if (document.hidden) awaitingVisible = true;
+                else retryTimer = setTimeout(() => open(true), 400);
             } else fail('온라인 레이드 연결이 종료됐어요. 던전 선택으로 돌아가 주세요.');
         });
     }
+    document.addEventListener('visibilitychange', () => {
+        if (closed) return;
+        if (document.hidden && ready) socket?.close(1000, 'Inactive');
+        if (!document.hidden && awaitingVisible) {
+            awaitingVisible = false;
+            retryTimer = setTimeout(() => open(true), 400);
+        }
+    });
     const connection = {
         get connected() { return connected; },
         get transitioning() { return !ready; },
@@ -175,15 +187,21 @@ export function createRaidConnection({ healthUrl, tier, meta, onWelcome, onStart
             if (pending || socket) throw Error('Connection already started');
             return new Promise((resolve, reject) => {
                 pending = { resolve, reject };
-                open();
+                open(Boolean(credentials));
             });
         },
         submit(payload) {
             return ready && input?.submit(++sequence, payload) === true;
         },
         advance(now, onApplied) {
-            if (!connected || !replica || closed) return 0;
-            const count = controller.advanceFrame({ now, replica, onApplied, recovering: !ready });
+            if (!connected || !replica || closed || document.hidden) return 0;
+            let count;
+            try {
+                count = controller.advanceFrame({ now, replica, onApplied, recovering: !ready });
+            } catch (error) {
+                fail('전투 동기화 오류: ' + error.message);
+                return 0;
+            }
             if (!ready && replica.tick > activation && replica.sealedThrough === replica.tick) {
                 ready = true;
                 reconnecting = false;

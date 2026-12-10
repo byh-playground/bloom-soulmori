@@ -430,7 +430,8 @@ function validateProfile(p) {
                 p.run.tier <= LOOT.tiers &&
                 nat(p.run.seed) &&
                 p.run.seed <= 0xffffffff &&
-                typeof p.run.loadout === 'object',
+                typeof p.run.loadout === 'object' &&
+                (p.run.mode === undefined || ['local', 'online'].includes(p.run.mode)),
         );
         for (const k of Object.keys(SLOT)) {
             ok(
@@ -503,13 +504,14 @@ function inheritItem(p, mainId, donorId, rng) {
     p.seed = rng.state;
     return result;
 }
-function beginRun(p, tier) {
+function beginRun(p, tier, mode = 'local') {
+    if (!['local', 'online'].includes(mode)) throw Error('잘못된 실행 환경');
     if (!Number.isInteger(tier) || tier < 1 || tier > LOOT.tiers) throw Error('잘못된 던전 단계');
     requireMenu(p);
     const rng = new SeededPRNG(p.seed);
     const seed = rng.nextUint32();
     p.seed = rng.state;
-    p.run = { id: p.nextRun++, tier, seed, loadout: getLoadout(p) };
+    p.run = { id: p.nextRun++, tier, seed, loadout: getLoadout(p), mode };
     return p.run;
 }
 function settleRun(p, id, status, details = {}) {
@@ -536,6 +538,18 @@ function settleRun(p, id, status, details = {}) {
     };
     p.run = null;
     return p.lastResult;
+}
+export function validateRaidLoadout(loadout) {
+    if (!loadout || Object.keys(loadout).length !== Object.keys(SLOT).length)
+        throw Error('잘못된 레이드 장비');
+    const items = Object.values(loadout);
+    const nextId = Math.max(...items.map((item) => Number(item.id.slice(1)))) + 1;
+    const equipped = Object.fromEntries(Object.keys(SLOT).map((slot) => [slot, loadout[slot].id]));
+    validateProfile({
+        items, nextId, equipped, nextRun: 1, seed: 1,
+        clears: Array(LOOT.tiers).fill(0), run: null, lastResult: null,
+    });
+    return computeProfile(loadout);
 }
 function computeProfile(loadout) {
     const sum = Object.fromEntries(Object.keys(STAT).map((k) => [k, 0]));

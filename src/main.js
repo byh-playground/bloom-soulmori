@@ -29,7 +29,8 @@ const artLab = !preview && ['R1', 'R2', 'R3', 'R4'].includes(query.get('scene'))
 const laboratory = preview || artLab;
 const guestProfile = laboratory ? null : createGuestProfile({ gameCode: 'soulmori', locale: 'ko' });
 const healthMeta = document.querySelector('meta[name="soulmori-multiplayer-health"]');
-const healthUrl = healthMeta?.content.trim();
+const localRelay = ['localhost', '127.0.0.1'].includes(location.hostname) ? query.get('relay') : null;
+const healthUrl = localRelay || healthMeta?.content.trim();
 function guestLabel() {
     const { nickname, displayId } = guestProfile.get();
     return nickname + (formatGuestDisplayTag(displayId) ?? '');
@@ -308,7 +309,7 @@ function renderMenu() {
         demoFrame = null;
     }
     const pending = p.run
-        ? `<div class="panel"><b>진행 중인 던전 ${p.run.tier}단계</b><p class="helptext">이어 도전하면 같은 시도 번호로 전투 처음부터 시작합니다.</p><div class="detail-actions"><button data-resume class="primary">이어 도전</button><button data-abandon>도전 포기</button></div></div>`
+        ? `<div class="panel"><b>진행 중인 던전 ${p.run.tier}단계</b><p class="helptext">${p.run.mode === 'online' ? '기존 온라인 채널에 다시 연결합니다.' : '이어 도전하면 같은 시도 번호로 전투 처음부터 시작합니다.'}</p><div class="detail-actions"><button data-resume class="primary">이어 도전</button><button data-abandon>도전 포기</button></div></div>`
         : '';
     if (path === '/dungeons') {
         const t = tierInfo(menuState.tier);
@@ -368,10 +369,7 @@ function renderMenu() {
     }
 }
 async function checkRaidEntry() {
-    const entry = await resolveRaidEntry({ healthUrl });
-    // The online simulation adapter must be installed before configuring a live endpoint.
-    if (entry.mode === 'online') throw Error('온라인 전투 연결을 준비 중입니다.');
-    return entry;
+    return resolveRaidEntry({ healthUrl });
 }
 async function startAttempt(tier) {
     if (entryPending) return;
@@ -380,9 +378,9 @@ async function startAttempt(tier) {
     showStatus('서버 상태 확인 중…', true);
     renderMenu();
     try {
-        await checkRaidEntry();
+        const entry = await checkRaidEntry();
         if (routeNow() !== from) return;
-        const run = await mutate((p) => beginRun(p, tier));
+        const run = await mutate((p) => beginRun(p, tier, entry.mode));
         routeTo('/raid/' + run.id);
     } finally {
         entryPending = false;
@@ -594,8 +592,8 @@ async function retryProductRaid() {
     if (entryPending) return;
     entryPending = true;
     try {
-        await checkRaidEntry();
-        const run = await mutate((p) => beginRun(p, dungeonTier));
+        const entry = await checkRaidEntry();
+        const run = await mutate((p) => beginRun(p, dungeonTier, entry.mode));
         routeTo('/raid/' + run.id, true);
     } finally {
         entryPending = false;
@@ -604,15 +602,15 @@ async function retryProductRaid() {
 
 try {
     if (appMode !== 'menu') {
-        if (activeRun) {
-            document.querySelector('.raid-label small').textContent = '로컬 레이드 · 서버 미연결';
-        }
+        if (activeRun?.mode === 'online' && !healthUrl)
+            throw Error('온라인 서버 설정이 없습니다. 도전을 종료한 뒤 다시 입장해 주세요.');
         const { mountRaid } = await import('./raid/mount-raid.js');
         await mountRaid({
             launchSeed,
             launchProfile,
             dungeonTier,
             activeRun,
+            onlineConfig: activeRun?.mode === 'online' ? { healthUrl, guest: guestProfile.get() } : null,
             preview,
             appMode,
             routeTo,
