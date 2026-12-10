@@ -26,3 +26,12 @@ npm run check:worker
 3. 실제 배포된 HTTPS 주소의 `/health`가 `{"protocol":"soulmori-raid-1","available":true}`인지 확인한다. WSS 경로는 `/multiplayer`다. 확인된 주소만 `index.html`의 `soulmori-multiplayer-health` meta content에 넣는다. 임의 주소를 넣지 않는다.
 4. 후보 페이지에서 브라우저 두 개의 공개 서버 합류·퇴장·복구를 검수하고 URL 설정 PR을 머지한 후 GitHub Pages를 확인한다. 배포 전에는 meta가 비어 있어 로컬 폴백으로 동작한다.
 5. 공개 배포 결과와 실제 접속 수치, 채널 배정, Cloudflare 비용/한도, 모바일 실기 성능은 별도 검수로 기록한다. 치트 방지 서버 검증 및 영속 세계 저장은 이번 범위가 아니다.
+
+## 개발 검수 기록
+
+- 기준: v0.1.1 후보 커밋 `ffd305e5fb806833fa07edd5833df32ca1e89acb`, [Actions 실행](https://github.com/byh-playground/bloom-soulmori/actions/runs/48553697203).
+- 정적 검사·테스트 7/7·Pages 빌드 PASS. 실제 Node WebSocket으로 중도 합류, 입력 확정, 동일 채널 재접속, 퇴장, 비가용 폴백과 8→9번째 채널 배정을 확인했다.
+- 실제 Chromium 2개, localhost, 480×320 창, SwiftShader 및 개발용 5 FPS 표시 상한(논리 틱 독립). 신규 입장: 7번 권위 틱 체크포인트와 18개 확정 배치, 두 브라우저의 137번째 권위 틱(전투 411틱) 전체 체크포인트 일치 및 보스 HP 15,440. 단절 후 동일 참가자 복원: 263번째 권위 틱 전체 체크포인트 일치, 보스 HP 14,068. 고의 퇴장 후 나머지 전투 유지 PASS. 시드는 서버 생성값이며 이 검수는 성능·실기 측정이 아니다.
+- Worker dry-run PASS, 번들 303.96 KiB / gzip 73.88 KiB, Durable Object binding 확인. 실제 Cloudflare 배포·공개 멀티 연결·8인 실기 부하·독립 검수자 검토는 미실행이다.
+- 보상 저장은 기존 원자적 시도 티켓을 유지한다. 온라인 보상 자격은 본인/소유 영혼 피해 기여 및 미탈락으로 정했다. 온라인 보스 완주 후 보상 지급/중복 거절의 전체 브라우저 장시간 시나리오는 별도 검수 대상이다.
+- 일회성 브라우저 검수 도구 및 포맷 진단 명령은 제거했다. 반복 가능한 WebSocket 채널 검수는 `npm test`에 유지한다.
