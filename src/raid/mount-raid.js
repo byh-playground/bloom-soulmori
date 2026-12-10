@@ -2757,11 +2757,12 @@ export async function mountRaid({
     }
 
     function advanceSimulation(input = neutralInput) {
-        const commands = [
-            { playerId: localPlayerId, payload: Uint8Array.of(input[0], input[1], 0) },
-        ];
-        if (input[2])
-            commands.push({ playerId: localPlayerId, payload: Uint8Array.of(128, 128, 1) });
+        const movement = Uint8Array.of(input[0], input[1], 0);
+        const commands = [{ playerId: localPlayerId, payload: movement }];
+        if (input[2]) {
+            const dash = Uint8Array.of(128, 128, 1);
+            commands.push({ playerId: localPlayerId, payload: dash });
+        }
         advanceRaidTick(commands);
     }
 
@@ -2849,10 +2850,8 @@ export async function mountRaid({
                     const pull = toward(w.group.position, collector.root.position);
                     if (nearestDistance > 0.0001) {
                         const speed = collector.dashRemaining > 0 ? 15.0 : 8.5;
-                        w.group.position.addScaledVector(
-                            pull,
-                            Math.min(1, (dt * speed) / nearestDistance),
-                        );
+                        const fraction = Math.min(1, (dt * speed) / nearestDistance);
+                        w.group.position.addScaledVector(pull, fraction);
                     }
                 }
                 if (planarDistance(collector.root.position, w.group.position) <= pickupRadius) {
