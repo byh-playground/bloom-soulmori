@@ -32,6 +32,35 @@ export class RaidParticipant {
         return (this.#y - 128) / 127;
     }
 
+    snapshot() {
+        return {
+            profile: { ...this.#profile },
+            phase: this.#phase,
+            revives: this.#revivesRemaining,
+            deaths: this.#deaths,
+            x: this.#x,
+            y: this.#y,
+        };
+    }
+    static restore(state) {
+        if (!state || !['alive', 'reviving', 'eliminated'].includes(state.phase) ||
+            !Number.isInteger(state.revives) || state.revives < 0 || state.revives > DUNGEON.maxRevives ||
+            !Number.isInteger(state.deaths) || state.deaths < 0 || state.deaths > DUNGEON.maxRevives + 1 ||
+            ![state.x, state.y].every((axis) => Number.isInteger(axis) && axis >= 1 && axis <= 255)) {
+            throw Error('잘못된 참가자 상태');
+        }
+        const participant = new RaidParticipant(state.profile);
+        participant.#phase = state.phase;
+        participant.#revivesRemaining = state.revives;
+        participant.#deaths = state.deaths;
+        participant.#x = state.x;
+        participant.#y = state.y;
+        return participant;
+    }
+    neutralize() {
+        this.#x = this.#y = 128;
+    }
+
     // Held and edge commands are applied in the host's confirmed sequence.
     // Dash does not overwrite the preceding held direction.
     applyInput(payload) {
@@ -75,7 +104,11 @@ export class RaidParticipant {
 export function applyRaidCommands(players, commands, onDash) {
     for (const { playerId, payload } of commands) {
         const body = players.get(playerId);
-        if (body && body.participant.applyInput(payload)) onDash(body);
+        if (!body || body.offline) continue;
+        if (!(payload instanceof Uint8Array) || payload.length !== 3 || !payload[0] ||
+            !payload[1] || payload[2] > 1 ||
+            (payload[2] && (payload[0] !== 128 || payload[1] !== 128))) continue;
+        if (body.participant.applyInput(payload)) onDash(body);
     }
 }
 
