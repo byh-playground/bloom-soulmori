@@ -1,13 +1,14 @@
 {
     "name": "bloom-soulmori",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "private": true,
     "type": "module",
     "scripts": {
         "test": "node --test test/*.test.js",
         "build:pages": "node scripts/build-pages.mjs",
-        "check": "node qa-format.mjs && prettier --check index.html src server .github/workflows scripts test package.json gamekit.lock.json bloom-game.json eslint.config.js && eslint src server && npm test && node qa-online-browser.mjs",
-        "serve:multiplayer": "node server/local.js"
+        "check": "node qa-format.mjs && prettier --check index.html src server .github/workflows scripts test package.json gamekit.lock.json bloom-game.json eslint.config.js && eslint src server && npm test && node qa-online-browser.mjs && npm run check:worker",
+        "serve:multiplayer": "node server/local.js",
+        "check:worker": "npx --yes wrangler@4.171.0 deploy --dry-run --outdir /tmp/soulmori-worker-check"
     },
     "devDependencies": {
         "eslint": "10.13.0",

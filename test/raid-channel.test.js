@@ -11,7 +11,7 @@ async function until(condition, message, timeout = 10000) {
     assert(condition(), message);
 }
 
-test('real WebSocket late admission, same confirmed commands and leave', async () => {
+test('real WebSocket late admission, same confirmed commands, recovery and leave', async () => {
     const server = await startLocalRelay({ port: 0 });
     const originalDocument = globalThis.document;
     globalThis.document = new EventTarget();
@@ -102,6 +102,13 @@ test('real WebSocket late admission, same confirmed commands and leave', async (
         );
         assert.deepEqual(a.players, b.players);
         const bId = b.id;
+        const beforeResume = a.conn.tick;
+        b.conn.suspend();
+        await until(() => a.players[bId]?.online === false, 'offline admission');
+        await until(() => b.conn.ready && a.players[bId]?.online === true, 'same channel resume');
+        assert.equal(b.id, bId);
+        assert.equal(b.players[bId].dash, 1);
+        assert(a.conn.tick > beforeResume);
         const beforeLeave = a.conn.tick;
         b.conn.close();
         await until(() => !a.players[bId], 'confirmed departure');
@@ -114,5 +121,35 @@ test('real WebSocket late admission, same confirmed commands and leave', async (
         await server.close();
         if (originalDocument === undefined) delete globalThis.document;
         else globalThis.document = originalDocument;
+    }
+});
+
+test('channel directory fills one channel before assigning the next', async () => {
+    const server = await startLocalRelay({ port: 0 });
+    const sockets = [];
+    try {
+        const routes = [];
+        for (let i = 0; i < 9; i++) {
+            const socket = new WebSocket(server.url.replace('http:', 'ws:') + '/multiplayer?tier=2');
+            sockets.push(socket);
+            const welcome = await new Promise((resolve, reject) => {
+                const timer = setTimeout(() => reject(Error('Seat reservation timeout')), 4000);
+                socket.addEventListener('error', () => {
+                    clearTimeout(timer);
+                    reject(Error('WebSocket seat reservation failed'));
+                }, { once: true });
+                socket.addEventListener('message', (event) => {
+                    clearTimeout(timer);
+                    resolve(JSON.parse(event.data));
+                }, { once: true });
+            });
+            assert.equal(welcome.type, 'welcome');
+            routes.push(welcome.channel);
+        }
+        assert.equal(new Set(routes.slice(0, 8)).size, 1);
+        assert.notEqual(routes[0], routes[8]);
+    } finally {
+        for (const socket of sockets) socket.close();
+        await server.close();
     }
 });

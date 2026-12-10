@@ -626,7 +626,9 @@ export async function mountRaid({
     function damageBoss(dmg, hitPos, attacker, isScatter = false) {
         if (raid.status !== 'playing' || boss.hp <= 0) return;
         const damage = Math.round(dmg * (boss.state === 'DOWN' ? 1.35 : 1));
+        const dealt = Math.min(boss.hp, damage);
         boss.hp = Math.max(0, boss.hp - damage);
+        attacker.participant.contribute(dealt);
         if (boss.state !== 'DOWN') {
             boss.staggerDamage = Math.min(
                 boss.maxHp * COMBAT.stagger.fraction,
@@ -706,7 +708,12 @@ export async function mountRaid({
     }
 
     // End the dungeon rather than respawning the boss in the same attempt.
-    const localResult = () => (player.participant.phase === 'eliminated' ? 'failed' : raid.status);
+    function localResult() {
+        if (player.participant.phase === 'eliminated') return 'failed';
+        if (onlineConfig && raid.status === 'cleared' && player.participant.damage <= 0)
+            return 'failed';
+        return raid.status;
+    }
     function finishRaid(status) {
         if (raid.status !== 'playing') return;
         raid.status = status;
@@ -783,6 +790,7 @@ export async function mountRaid({
         }
         if (onlineConfig && !onlineReady) return;
         document.getElementById('raid-result').hidden = false;
+        online?.close();
         if (activeRun) {
             if (!rewardSaved) persistRaidReward();
             document.getElementById('result-gear').focus();

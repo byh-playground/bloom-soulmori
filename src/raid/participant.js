@@ -6,6 +6,7 @@ export class RaidParticipant {
     #phase = 'alive';
     #revivesRemaining = DUNGEON.maxRevives;
     #deaths = 0;
+    #damage = 0;
     #x = 128;
     #y = 128;
     #profile;
@@ -25,6 +26,12 @@ export class RaidParticipant {
     get deaths() {
         return this.#deaths;
     }
+    get damage() {
+        return this.#damage;
+    }
+    contribute(damage) {
+        if (Number.isFinite(damage) && damage > 0) this.#damage += damage;
+    }
     get moveX() {
         return (this.#x - 128) / 127;
     }
@@ -38,6 +45,7 @@ export class RaidParticipant {
             phase: this.#phase,
             revives: this.#revivesRemaining,
             deaths: this.#deaths,
+            damage: this.#damage,
             x: this.#x,
             y: this.#y,
         };
@@ -60,6 +68,8 @@ export class RaidParticipant {
         participant.#phase = state.phase;
         participant.#revivesRemaining = state.revives;
         participant.#deaths = state.deaths;
+        if (!Number.isFinite(state.damage) || state.damage < 0) throw Error('잘못된 기여도');
+        participant.#damage = state.damage;
         participant.#x = state.x;
         participant.#y = state.y;
         return participant;
