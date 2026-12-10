@@ -28,7 +28,8 @@ const preview = query.get('preview') === '1';
 const artLab = !preview && ['R1', 'R2', 'R3', 'R4'].includes(query.get('scene'));
 const laboratory = preview || artLab;
 const guestProfile = laboratory ? null : createGuestProfile({ gameCode: 'soulmori', locale: 'ko' });
-const healthUrl = document.querySelector('meta[name="soulmori-multiplayer-health"]')?.content.trim();
+const healthUrl = document.querySelector('meta[name="soulmori-multiplayer-health"]')?.content
+    .trim();
 function guestLabel() {
     const { nickname, displayId } = guestProfile.get();
     return nickname + (formatGuestDisplayTag(displayId) ?? '');
@@ -511,7 +512,9 @@ if (appMode === 'menu') {
         try {
             guestProfile.setNickname(nicknameField.value);
         } catch {
-            nicknameField.setCustomValidity('16자 이내의 글자, 숫자, 공백, 하이픈, 밑줄을 사용해 주세요.');
+            nicknameField.setCustomValidity(
+                '16자 이내의 글자, 숫자, 공백, 하이픈, 밑줄을 사용해 주세요.',
+            );
             nicknameField.reportValidity();
             return;
         }
