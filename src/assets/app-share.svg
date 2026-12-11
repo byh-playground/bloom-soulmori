@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+    <defs>
+        <linearGradient id="sky" x2="0" y2="1">
+            <stop stop-color="#192b27"/>
+            <stop offset="1" stop-color="#385140"/>
+        </linearGradient>
+    </defs>
+    <path d="M0 0h1200v630H0z" fill="url(#sky)"/>
+    <path d="m0 630 300-240 250 141 154-110 496 209Z" fill="#1a2f28"/>
+    <circle cx="930" cy="306" r="188" fill="#263e33" stroke="#c9a962" stroke-width="8"/>
+    <path d="m930 162 89 100-89 147-88-147Z" fill="#a59df1" stroke="#e9e3ff" stroke-width="12" stroke-linejoin="round"/>
+    <path d="m930 162 0 247-88-147Z" fill="#6868b2"/>
+    <path d="M842 262h177m-89-100v247" fill="none" stroke="#e9e3ff" stroke-width="8"/>
+    <text x="90" y="326" fill="#f8ead0" font-family="sans-serif" font-weight="800" font-size="94" letter-spacing="5">SOULMORI</text>
+    <path d="M96 377h210" stroke="#c9a962" stroke-width="6"/>
+</svg>

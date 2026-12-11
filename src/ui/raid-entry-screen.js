@@ -33,6 +33,7 @@ export function raidEntryHome({
         <nav class="home-tools" aria-label="보조 메뉴">
             <button type="button" data-nav="/equipment">장비</button>
             ${canForge ? '<button type="button" data-nav="/forge">계승 강화</button>' : ''}
+            <button type="button" data-install-app hidden>앱 설치</button>
             <details class="home-more"><summary aria-label="게임 정보">더보기</summary><div><span>v${version}</span><a href="?scene=R3">그래픽 실험실</a></div></details>
         </nav>
     </section>`;
