@@ -8,7 +8,14 @@ import {
     DT,
 } from './rules.js';
 import { RaidParticipant, applyRaidCommands, raidExhausted } from './participant.js';
-import { restorePose, restoreUnit, restoreBoss, RAID_CHECKPOINT_CAPTURE } from './checkpoint.js';
+import {
+    BOSS_POSES,
+    UNIT_POSES,
+    restorePose,
+    restoreUnit,
+    restoreBoss,
+    RAID_CHECKPOINT_CAPTURE,
+} from './checkpoint.js';
 import { createRaidConnection } from './online-client.js';
 import { createConfirmedRaidSettlement } from './settlement.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
@@ -28,7 +35,7 @@ import { createLoop, FramePacer } from '../vendor/gamekit/simloop.js';
 import { ActionState, createDOMInput } from '../vendor/gamekit/input.js';
 import { createRaidInput, neutralRaidInput } from './raid-input.js';
 import { SeededPRNG, statelessRandom } from '../vendor/gamekit/deterministic.js';
-import { RenderStats, warmUp } from '../vendor/gamekit/three-kit.js';
+import { createPoseCorrection, RenderStats, warmUp } from '../vendor/gamekit/three-kit.js';
 import { ObjectPool } from '../vendor/gamekit/object-pool.js';
 import {
     BASE,
@@ -3464,6 +3471,9 @@ export async function mountRaid({
         const presentationTracks = [];
         const appliedPoses = [];
         let displayedFrame = 0;
+        let actorPoseTracks = new WeakMap();
+        let poseCorrectionPending = false;
+        const appliedPoseCorrections = [];
         let positionTracks = new WeakMap();
         const beforeRollback = [];
         const appliedPositions = [];
@@ -3520,6 +3530,7 @@ export async function mountRaid({
                 resetVisualCorrections();
                 return;
             }
+            poseCorrectionPending = true;
             let localMoved = false;
             for (const track of beforeRollback) {
                 if (track.node.position.equals(track.before)) continue;
@@ -3536,6 +3547,8 @@ export async function mountRaid({
         }
 
         function resetVisualCorrections() {
+            actorPoseTracks = new WeakMap();
+            poseCorrectionPending = false;
             positionTracks = new WeakMap();
             beforeRollback.length = 0;
             for (const track of flashTracks) {
@@ -3565,6 +3578,64 @@ export async function mountRaid({
             if (target.equals(track.shown)) return;
             target.copy(track.shown);
             appliedPositions.push(track);
+        }
+
+        function applyActorPoseCorrection(node, position, alive, now) {
+            if (!node.visible) return;
+            let track = actorPoseTracks.get(node);
+            if (!track) {
+                track = {
+                    node,
+                    frame: -1,
+                    alive,
+                    shown: {
+                        position: new THREE.Vector3(),
+                        quaternion: new THREE.Quaternion(),
+                        scale: new THREE.Vector3(),
+                    },
+                    restore: {},
+                    correction: null,
+                    endTime: -Infinity,
+                };
+                actorPoseTracks.set(node, track);
+            }
+            const continuous = track.frame === displayedFrame - 1 && track.alive === alive;
+            if (!continuous) {
+                track.correction?.reset();
+                track.endTime = -Infinity;
+            } else if (poseCorrectionPending) {
+                track.correction ??= createPoseCorrection(THREE, {
+                    durationMs: ROLLBACK_BLEND_MS,
+                    position,
+                });
+                track.endTime = track.correction.correct(track.shown, node, now)
+                    ? now + ROLLBACK_BLEND_MS
+                    : -Infinity;
+            }
+            if (now < track.endTime) {
+                captureRaidRenderPose(track.restore, node);
+                if (track.correction.apply(node, now)) appliedPoseCorrections.push(track);
+            }
+            track.shown.position.copy(node.position);
+            track.shown.quaternion.copy(node.quaternion);
+            track.shown.scale.copy(node.scale);
+            track.frame = displayedFrame;
+            track.alive = alive;
+        }
+
+        function applyActorPoseCorrections(now) {
+            if (boss.root.visible) {
+                const alive = boss.hp > 0;
+                for (const part of BOSS_POSES)
+                    applyActorPoseCorrection(boss[part], part !== 'root', alive, now);
+            }
+            for (const unit of units) {
+                if (!unit.root.visible || !unit.rig.visible) continue;
+                const alive = unit.hp > 0;
+                for (const part of UNIT_POSES)
+                    applyActorPoseCorrection(unit[part], part !== 'root', alive, now);
+            }
+            poseCorrectionPending = false;
         }
 
         function applyBossFlashCorrection(now) {
@@ -3803,6 +3874,7 @@ export async function mountRaid({
                 }
                 displayedFrame++;
                 visitPositions((node, alive) => applyPositionCorrection(node, alive, now));
+                applyActorPoseCorrections(now);
                 applyBossFlashCorrection(now);
                 renderRaid({
                     frameTimeMs: now,
@@ -3813,6 +3885,9 @@ export async function mountRaid({
                 });
                 syncNames();
             } finally {
+                for (const track of appliedPoseCorrections)
+                    applyRaidRenderPose(track.node, track.restore);
+                appliedPoseCorrections.length = 0;
                 for (const track of appliedPositions) track.node.position.copy(track.restore);
                 appliedPositions.length = 0;
                 for (const track of appliedFlashes) {
