@@ -21,6 +21,7 @@ import {
 import { createRaidConnection } from './online-client.js';
 import { createConfirmedRaidSettlement } from './settlement.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
+import { createArcherPresentation } from './archer-presentation.js';
 import {
     RaidRenderPose,
     applyRaidRenderPose,
@@ -28,6 +29,7 @@ import {
     RAID_RENDER_MIN_HZ,
     sampleArrowArc,
 } from './render-presentation.js';
+import { createArrowPresentation } from './arrow-presentation.js';
 import { parseGuestProfile, formatGuestDisplayTag } from '../vendor/gamekit/transport.js';
 import { CorrectionOffset } from '../vendor/gamekit/multiplayer.js';
 import * as THREE from 'three';
@@ -205,6 +207,13 @@ export async function mountRaid({
     // 3. FLOATING SKY-ISLE RUINS & CLOUDS
     // ==========================================
     const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const archerPresentation = createArcherPresentation(THREE, {
+        scene,
+        geometry: boxGeo,
+        maxArchers: RAID_NETWORK_SETTINGS.capacity * (DUNGEON.maxRevives + 2),
+        inferPack,
+        createMaterial: artLandscape.createMaterial,
+    });
     function disposeMesh(mesh) {
         mesh.material?.dispose();
     }
@@ -968,6 +977,7 @@ export async function mountRaid({
     let nextUnitId = 100;
 
     function createArcher(opts) {
+        const { makePart } = archerPresentation;
         const { isPlayer = false, isUserSoul = false, x, z, styleIdx = 0, participant } = opts;
         const profile = participant.profile;
         const hp = isUserSoul ? DUNGEON.soulHp : profile.hp;
@@ -990,38 +1000,38 @@ export async function mountRaid({
               }
             : {};
 
-        const legL = makeBox(0.28, 0.38, 0.32, isUserSoul ? 0x8b5cf6 : 0x1e293b, spiritOpts);
+        const legL = makePart(0.28, 0.38, 0.32, isUserSoul ? 0x8b5cf6 : 0x1e293b, spiritOpts);
         legL.position.set(-0.2, 0.19, 0);
-        const legR = makeBox(0.28, 0.38, 0.32, isUserSoul ? 0x8b5cf6 : 0x1e293b, spiritOpts);
+        const legR = makePart(0.28, 0.38, 0.32, isUserSoul ? 0x8b5cf6 : 0x1e293b, spiritOpts);
         legR.position.set(0.2, 0.19, 0);
 
-        const body = makeBox(0.76, 0.68, 0.66, tunicColor, spiritOpts);
+        const body = makePart(0.76, 0.68, 0.66, tunicColor, spiritOpts);
         body.position.y = 0.68;
 
-        const quiver = makeBox(0.36, 0.68, 0.28, isUserSoul ? 0x6d28d9 : 0x78350f, spiritOpts);
+        const quiver = makePart(0.36, 0.68, 0.28, isUserSoul ? 0x6d28d9 : 0x78350f, spiritOpts);
         quiver.position.set(-0.1, 0.85, -0.42);
         quiver.rotation.z = -0.25;
-        const fletch1 = makeBox(0.14, 0.22, 0.14, 0xfef08a, {
+        const fletch1 = makePart(0.14, 0.22, 0.14, 0xfef08a, {
             emissive: 0xfde047,
             emissiveIntensity: 0.5,
             ...spiritOpts,
         });
         fletch1.position.set(-0.2, 1.25, -0.42);
-        const fletch2 = makeBox(0.14, 0.22, 0.14, 0x38bdf8, {
+        const fletch2 = makePart(0.14, 0.22, 0.14, 0x38bdf8, {
             emissive: 0x0284c7,
             emissiveIntensity: 0.5,
             ...spiritOpts,
         });
         fletch2.position.set(-0.05, 1.22, -0.42);
 
-        const head = makeBox(0.84, 0.76, 0.84, isUserSoul ? 0xe9d5ff : 0xffedd5, spiritOpts);
+        const head = makePart(0.84, 0.76, 0.84, isUserSoul ? 0xe9d5ff : 0xffedd5, spiritOpts);
         head.position.y = 1.4;
-        const eyeL = makeBox(0.12, 0.18, 0.08, 0x0f172a, spiritOpts);
+        const eyeL = makePart(0.12, 0.18, 0.08, 0x0f172a, spiritOpts);
         eyeL.position.set(-0.2, 1.38, 0.43);
         const eyeR = eyeL.clone();
         eyeR.position.x = 0.2;
 
-        const hood = makeBox(
+        const hood = makePart(
             0.94,
             0.34,
             0.94,
@@ -1029,7 +1039,7 @@ export async function mountRaid({
             spiritOpts,
         );
         hood.position.y = 1.82;
-        const feather = makeBox(0.14, 0.45, 0.24, isPlayer || isUserSoul ? 0xfde047 : 0xf8fafc, {
+        const feather = makePart(0.14, 0.45, 0.24, isPlayer || isUserSoul ? 0xfde047 : 0xf8fafc, {
             emissive: 0xfde047,
             emissiveIntensity: isPlayer || isUserSoul ? 0.6 : 0,
             ...spiritOpts,
@@ -1041,22 +1051,22 @@ export async function mountRaid({
         bowPivot.position.set(0, 0.92, 0.52);
 
         const bowWood = isPlayer || isUserSoul ? 0xfde047 : 0xb45309;
-        const grip = makeBox(0.14, 0.46, 0.16, bowWood, spiritOpts);
-        const limbTop = makeBox(0.12, 0.52, 0.14, bowWood, spiritOpts);
+        const grip = makePart(0.14, 0.46, 0.16, bowWood, spiritOpts);
+        const limbTop = makePart(0.12, 0.52, 0.14, bowWood, spiritOpts);
         limbTop.position.set(0, 0.42, -0.14);
         limbTop.rotation.x = -0.48;
-        const limbBot = makeBox(0.12, 0.52, 0.14, bowWood, spiritOpts);
+        const limbBot = makePart(0.12, 0.52, 0.14, bowWood, spiritOpts);
         limbBot.position.set(0, -0.42, -0.14);
         limbBot.rotation.x = 0.48;
 
-        const bowString = makeBox(0.04, 1.32, 0.04, 0xe0f2fe, {
+        const bowString = makePart(0.04, 1.32, 0.04, 0xe0f2fe, {
             emissive: 0x7dd3fc,
             emissiveIntensity: 0.9,
             ...spiritOpts,
         });
         bowString.position.set(0, 0, -0.28);
 
-        const nockedArrow = makeBox(0.08, 0.08, 0.95, 0xfef08a, {
+        const nockedArrow = makePart(0.08, 0.08, 0.95, 0xfef08a, {
             emissive: 0xfde047,
             emissiveIntensity: 0.8,
             ...spiritOpts,
@@ -1065,10 +1075,10 @@ export async function mountRaid({
 
         bowPivot.add(grip, limbTop, limbBot, bowString, nockedArrow);
 
-        const armL = makeBox(0.24, 0.48, 0.28, tunicColor, spiritOpts);
+        const armL = makePart(0.24, 0.48, 0.28, tunicColor, spiritOpts);
         armL.position.set(-0.46, 0.82, 0.22);
         armL.rotation.x = -0.6;
-        const armR = makeBox(0.24, 0.48, 0.28, tunicColor, spiritOpts);
+        const armR = makePart(0.24, 0.48, 0.28, tunicColor, spiritOpts);
         armR.position.set(0.46, 0.82, 0.1);
 
         const rig = new THREE.Group();
@@ -1089,20 +1099,20 @@ export async function mountRaid({
             bowPivot,
         );
         if (!isUserSoul) {
-            const trim = makeBox(0.76, 0.1, 0.68, 0x715137);
+            const trim = makePart(0.76, 0.1, 0.68, 0x715137);
             trim.position.y = 0.5;
-            const buckle = makeBox(0.18, 0.13, 0.045, 0xd9b36b);
+            const buckle = makePart(0.18, 0.13, 0.045, 0xd9b36b);
             buckle.position.set(0, 0.5, 0.355);
-            const scarf = makeBox(0.67, 0.1, 0.7, 0x204e68);
+            const scarf = makePart(0.67, 0.1, 0.7, 0x204e68);
             scarf.position.y = 0.98;
-            const hatBrim = makeBox(1.0, 0.1, 0.99, 0x21536c);
+            const hatBrim = makePart(1.0, 0.1, 0.99, 0x21536c);
             hatBrim.position.y = 1.68;
-            const hatTrim = makeBox(0.94, 0.065, 0.96, 0xd1a85a);
+            const hatTrim = makePart(0.94, 0.065, 0.96, 0xd1a85a);
             hatTrim.position.y = 1.85;
             rig.add(trim, buckle, scarf, hatBrim, hatTrim);
         }
         root.add(rig);
-        scene.add(root);
+        archerPresentation.register(root);
 
         return {
             isPlayer,
@@ -1369,7 +1379,6 @@ export async function mountRaid({
     let player = onlineConfig ? placeholder() : joinPlayer(localPlayerId, launchProfile, 0, 12.0);
     function setLocalBody(body) {
         if (player.id === -1 && player !== body) {
-            scene.remove(player.root);
             disposeGroup(player.root);
         }
         player = body;
@@ -1399,6 +1408,7 @@ export async function mountRaid({
     }
 
     const arrowFlights = new WeakMap();
+    const arrowPresentation = createArrowPresentation(THREE, scene, makeBox);
     function arrowProgress(arrow) {
         return clamp(arrow.age / arrow.flightTime, 0, 1);
     }
@@ -1413,55 +1423,12 @@ export async function mountRaid({
         const arcHeight = clamp(0.65 + dist * 0.24 + (isScatter ? 0.25 : 0), 0.7, 5.2);
 
         const group = new THREE.Group();
-        const shaftColor = shooter.isUserSoul ? 0xc4b5fd : isScatter ? 0xfde047 : 0xfef9c3;
-        const shaftEmissive = shooter.isUserSoul ? 0x8b5cf6 : isScatter ? 0xf59e0b : 0x38bdf8;
-
-        const shaft = makeBox(
-            isScatter ? 0.12 : 0.08,
-            isScatter ? 0.12 : 0.08,
-            isScatter ? 1.15 : 0.95,
-            shaftColor,
-            {
-                emissive: shaftEmissive,
-                emissiveIntensity: isScatter ? 1.2 : 0.75,
-                castShadow: false,
-                receiveShadow: false,
-            },
-        );
-        const tip = makeBox(
-            isScatter ? 0.18 : 0.13,
-            isScatter ? 0.18 : 0.13,
-            0.24,
-            isScatter ? 0xffffff : 0x7dd3fc,
-            {
-                emissive: 0x38bdf8,
-                emissiveIntensity: 1.0,
-                castShadow: false,
-                receiveShadow: false,
-            },
-        );
-        tip.position.z = 0.52;
-        group.add(shaft, tip);
         group.position.copy(startPos);
         scene.add(group);
-
-        const trailGeo = new THREE.BufferGeometry().setFromPoints([
-            startPos.clone(),
-            startPos.clone(),
-        ]);
-        const trailMat = new THREE.LineBasicMaterial({
-            color: shooter.isUserSoul ? 0xc4b5fd : isScatter ? 0xfde047 : 0x7dd3fc,
-            transparent: true,
-            opacity: shooter.isPlayer || shooter.isUserSoul ? (isScatter ? 0.9 : 0.65) : 0.28,
-        });
-        const trail = new THREE.Line(trailGeo, trailMat);
-        trail.frustumCulled = false;
-        scene.add(trail);
 
         const arrow = {
             shooter,
             group,
-            trail,
             start: startPos.clone(),
             end: endPos.clone(),
             age: 0,
@@ -2874,7 +2841,6 @@ export async function mountRaid({
     }
 
     function clearEntity(unit) {
-        scene.remove(unit.root);
         disposeGroup(unit.root);
     }
 
@@ -2885,10 +2851,7 @@ export async function mountRaid({
         for (let i = arrows.length - 1; i >= 0; i--) {
             const arrow = arrows[i];
             if (!owned.has(arrow.shooter)) continue;
-            scene.remove(arrow.group, arrow.trail);
-            disposeGroup(arrow.group);
-            arrow.trail.geometry.dispose();
-            arrow.trail.material.dispose();
+            scene.remove(arrow.group);
             arrows.splice(i, 1);
         }
         for (let i = soulWisps.length - 1; i >= 0; i--) {
@@ -3067,10 +3030,7 @@ export async function mountRaid({
             }
             for (const arrow of oldArrows) {
                 if (!arrow) continue;
-                scene.remove(arrow.group, arrow.trail);
-                disposeGroup(arrow.group);
-                arrow.trail.geometry.dispose();
-                arrow.trail.material.dispose();
+                scene.remove(arrow.group);
             }
             for (const saved of data.wisps) {
                 const soul = byId.get(saved.soulId);
@@ -3137,10 +3097,6 @@ export async function mountRaid({
             if (t >= 1) {
                 resolveArrowImpact(ar);
                 scene.remove(ar.group);
-                disposeGroup(ar.group);
-                scene.remove(ar.trail);
-                ar.trail.geometry.dispose();
-                ar.trail.material.dispose();
                 arrows.splice(i, 1);
                 if (raid.status !== 'playing') return;
             }
@@ -3377,19 +3333,14 @@ export async function mountRaid({
     debugStats.hidden = !debug;
     let lastStatsAt = -1000;
     let demoAnnounced = false;
-    const arrowTail = new THREE.Vector3();
     const paintLocal = new FramePacer({ minHz: RAID_RENDER_MIN_HZ });
+    function renderFlyingArrows(camera, presentedFlight) {
+        arrowPresentation.render(arrows, camera, arrowProgress, presentedFlight);
+    }
     function renderRaid({ frameTimeMs, presentedFlight }) {
-        for (const arrow of arrows) {
-            const progress = presentedFlight?.(arrow) ?? arrowProgress(arrow);
-            const tail = sampleArrowArc(arrowTail, arrow, Math.max(0, progress - 0.24));
-            const head = arrow.group.position;
-            const positions = arrow.trail.geometry.attributes.position;
-            positions.setXYZ(0, tail.x, tail.y, tail.z);
-            positions.setXYZ(1, head.x, head.y, head.z);
-            positions.needsUpdate = true;
-        }
+        renderFlyingArrows(camera, presentedFlight);
         stats.begin();
+        archerPresentation.render(units, camera);
         artLandscape.update(frameTimeMs / 1000);
         artPost.render(
             scene,
@@ -3925,6 +3876,7 @@ export async function mountRaid({
             sunLight.position.add(target);
             fillLight.position.copy(camera.position);
             fillLight.target.position.copy(target);
+            archerPresentation.render(units, camera);
             warmUp(renderer, scene, camera);
             debrisBatch.count = 0;
             loading.hidden = true;
@@ -3954,6 +3906,7 @@ export async function mountRaid({
             }
             requestAnimationFrame(artFrame);
         } else {
+            archerPresentation.render(units, camera);
             warmUp(renderer, scene, camera);
             debrisBatch.count = 0;
             loading.hidden = Boolean(!onlineConfig);
@@ -3986,6 +3939,8 @@ export async function mountRaid({
                     aa: artPost.aaLabel,
                 });
                 const draw = () => {
+                    renderFlyingArrows(camera);
+                    archerPresentation.render(units, camera);
                     artLandscape.update(simTimeMs / 1000);
                     artPost.render(
                         scene,

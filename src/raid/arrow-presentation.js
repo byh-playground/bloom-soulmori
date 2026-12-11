@@ -1,0 +1,190 @@
+import { sampleArrowArc } from './render-presentation.js';
+
+// Room for a 2,048-arrow checkpoint and the live overlap of 30 seven-unit rosters.
+const ARROW_CAPACITY = 8192;
+const TRAIL_WINDOW = 0.24;
+
+export function createArrowPresentation(THREE, scene, makeBox) {
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    const matrix = new THREE.Matrix4();
+    const projectileStyles = [
+        {
+            name: 'normal',
+            width: 0.08,
+            length: 0.95,
+            color: 0xfef9c3,
+            glow: 0x38bdf8,
+            strength: 0.75,
+        },
+        {
+            name: 'scatter',
+            width: 0.12,
+            length: 1.15,
+            color: 0xfde047,
+            glow: 0xf59e0b,
+            strength: 1.2,
+        },
+        {
+            name: 'soul',
+            width: 0.08,
+            length: 0.95,
+            color: 0xc4b5fd,
+            glow: 0x8b5cf6,
+            strength: 0.75,
+        },
+        {
+            name: 'soul scatter',
+            width: 0.12,
+            length: 1.15,
+            color: 0xc4b5fd,
+            glow: 0x8b5cf6,
+            strength: 1.2,
+        },
+    ];
+
+    function layer(name, width, length, color, emissive, emissiveIntensity, z = 0) {
+        const box = makeBox(width, width, length, color, {
+            emissive,
+            emissiveIntensity,
+            castShadow: false,
+            receiveShadow: false,
+        });
+        box.position.z = z;
+        box.updateMatrix();
+        const mesh = new THREE.InstancedMesh(box.geometry, box.material, ARROW_CAPACITY);
+        mesh.name = name;
+        mesh.castShadow = box.castShadow;
+        mesh.receiveShadow = box.receiveShadow;
+        mesh.frustumCulled = false;
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.setMatrixAt(0, zero);
+        mesh.count = 1;
+        mesh.visible = false;
+        scene.add(mesh);
+        return { mesh, matrix: box.matrix, count: 0 };
+    }
+
+    const shafts = projectileStyles.map(({ name, width, length, color, glow, strength }) =>
+        layer('Raid Arrow Shaft ' + name, width, length, color, glow, strength),
+    );
+    const tips = [
+        layer('Raid Arrow Tip normal', 0.13, 0.24, 0x7dd3fc, 0x38bdf8, 1, 0.52),
+        layer('Raid Arrow Tip scatter', 0.18, 0.24, 0xffffff, 0x38bdf8, 1, 0.52),
+    ];
+    const layers = [...shafts, ...tips];
+
+    const positions = new THREE.BufferAttribute(new Float32Array(ARROW_CAPACITY * 6), 3).setUsage(
+        THREE.DynamicDrawUsage,
+    );
+    const colors = new THREE.BufferAttribute(new Float32Array(ARROW_CAPACITY * 8), 4).setUsage(
+        THREE.DynamicDrawUsage,
+    );
+    const trailGeometry = new THREE.BufferGeometry();
+    trailGeometry.setAttribute('position', positions);
+    trailGeometry.setAttribute('color', colors);
+    trailGeometry.setDrawRange(0, 2);
+    trailGeometry.boundingSphere = new THREE.Sphere();
+    const trails = new THREE.LineSegments(
+        trailGeometry,
+        new THREE.LineBasicMaterial({ vertexColors: true, transparent: true }),
+    );
+    trails.name = 'Raid Arrow Trails';
+    trails.frustumCulled = false;
+    trails.visible = false;
+    scene.add(trails);
+
+    const normalTrail = new THREE.Color(0x7dd3fc);
+    const scatterTrail = new THREE.Color(0xfde047);
+    const soulTrail = new THREE.Color(0xc4b5fd);
+    const cameraProjection = new THREE.Matrix4();
+    const projected = new THREE.Vector3();
+    const trailRecords = new WeakMap();
+    const orderedTrails = [];
+
+    function addBox(target, arrow) {
+        matrix.multiplyMatrices(arrow.group.matrix, target.matrix);
+        target.mesh.setMatrixAt(target.count++, matrix);
+    }
+
+    function upload(attribute, count) {
+        attribute.clearUpdateRanges();
+        attribute.addUpdateRange(0, count * attribute.itemSize);
+        attribute.needsUpdate = true;
+    }
+
+    function addTrail(arrow, progress) {
+        let record = trailRecords.get(arrow);
+        const head = arrow.group.position;
+        if (!record) {
+            const tail = sampleArrowArc(
+                new THREE.Vector3(),
+                arrow,
+                Math.max(0, progress - TRAIL_WINDOW),
+            );
+            // The independent lines sorted around their first rendered bounds.
+            const center = new THREE.Vector3(
+                (Math.fround(tail.x) + Math.fround(head.x)) * 0.5,
+                (Math.fround(tail.y) + Math.fround(head.y)) * 0.5,
+                (Math.fround(tail.z) + Math.fround(head.z)) * 0.5,
+            );
+            record = { arrow, tail, center, depth: 0 };
+            trailRecords.set(arrow, record);
+        } else {
+            sampleArrowArc(record.tail, arrow, Math.max(0, progress - TRAIL_WINDOW));
+        }
+        record.depth = projected.copy(record.center).applyMatrix4(cameraProjection).z;
+        orderedTrails.push(record);
+    }
+
+    function submitTrails() {
+        const count = orderedTrails.length;
+        trails.visible = count > 0;
+        if (!count) return;
+        orderedTrails.sort((a, b) => b.depth - a.depth || a.arrow.group.id - b.arrow.group.id);
+        trailGeometry.boundingSphere.center.copy(orderedTrails[Math.floor(count / 2)].center);
+        trailGeometry.setDrawRange(0, count * 2);
+        for (let i = 0; i < count; i++) {
+            const { arrow, tail } = orderedTrails[i];
+            const head = arrow.group.position;
+            const { isUserSoul, isPlayer } = arrow.shooter;
+            const color = isUserSoul ? soulTrail : arrow.isScatter ? scatterTrail : normalTrail;
+            const opacity = isPlayer || isUserSoul ? (arrow.isScatter ? 0.9 : 0.65) : 0.28;
+            positions.setXYZ(i * 2, tail.x, tail.y, tail.z);
+            positions.setXYZ(i * 2 + 1, head.x, head.y, head.z);
+            colors.setXYZW(i * 2, color.r, color.g, color.b, opacity);
+            colors.setXYZW(i * 2 + 1, color.r, color.g, color.b, opacity);
+        }
+        upload(positions, count * 2);
+        upload(colors, count * 2);
+    }
+
+    return {
+        render(arrows, camera, progressOf, presentedFlight) {
+            for (const target of layers) target.count = 0;
+            orderedTrails.length = 0;
+            if (arrows.length) {
+                cameraProjection.compose(camera.position, camera.quaternion, camera.scale);
+                if (camera.parent) cameraProjection.premultiply(camera.parent.matrixWorld);
+                cameraProjection
+                    .invert()
+                    .premultiply(camera.projectionMatrix)
+                    .multiply(scene.matrixWorld);
+            }
+            for (const arrow of arrows) {
+                if (arrow.group.visible) {
+                    arrow.group.updateMatrix();
+                    const scatter = arrow.isScatter ? 1 : 0;
+                    addBox(shafts[(arrow.shooter.isUserSoul ? 2 : 0) + scatter], arrow);
+                    addBox(tips[scatter], arrow);
+                }
+                addTrail(arrow, presentedFlight?.(arrow) ?? progressOf(arrow));
+            }
+            for (const { mesh, count } of layers) {
+                mesh.count = count;
+                mesh.visible = count > 0;
+                if (count) upload(mesh.instanceMatrix, count);
+            }
+            submitTrails();
+        },
+    };
+}
