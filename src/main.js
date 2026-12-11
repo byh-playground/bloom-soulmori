@@ -1,6 +1,7 @@
 import { SeededPRNG } from './vendor/gamekit/deterministic.js';
 import { createGuestProfile, formatGuestDisplayTag } from './vendor/gamekit/transport.js';
 import { resolveRaidEntry } from './raid/entry.js';
+import { raidEntryHome, setEntryFeedback } from './ui/raid-entry-screen.js';
 import { VERSION } from './version.js';
 import { createProgressSave } from './progression/storage.js';
 import {
@@ -17,7 +18,8 @@ import {
     equipItem,
     inheritance,
     inheritItem,
-    beginRun,
+    beginProgressionRun,
+    getStageProgress,
     settleRun,
     computeProfile,
     formatStat,
@@ -100,7 +102,7 @@ if (laboratory) {
         history.replaceState(
             null,
             '',
-            save.data.lastResult?.id === Number(match[1]) ? '#/result' : '#/dungeons',
+            save.data.lastResult?.id === Number(match[1]) ? '#/result' : '#/',
         );
     }
 }
@@ -109,7 +111,7 @@ const dungeonTier = activeRun?.tier || 1;
 const launchSeed = activeRun?.seed || 1209;
 
 let menuState = {
-    tier: 1,
+    tier: null,
     slot: 'weapon',
     item: null,
     page: 0,
@@ -291,9 +293,10 @@ function renderMenu() {
     }
     const p = current();
     const blocked = p.run || changedElsewhere || entryPending;
+    const { nextTier, completed } = getStageProgress(p);
     const title = {
         '/': 'SOULMORI',
-        '/dungeons': '던전 선택',
+        '/dungeons': '스테이지 선택',
         '/equipment': '장비',
         '/forge': '계승 강화',
         '/result': '전투 결과',
@@ -302,7 +305,17 @@ function renderMenu() {
     document.getElementById('app-title').textContent = title;
     shellContent.className = 'app-content' + (path === '/' ? ' home' : '');
     if (path === '/') {
-        shellContent.innerHTML = `<section class="hero" id="home-hero"><div class="hero-art">${bossEmblem}</div><button type="button" class="guest-edit" data-guest-edit aria-label="닉네임 변경"><span id="guest-label">${escapeHTML(guestLabel())}</span> ✎</button><div class="hero-copy"><small>SKY-ISLE · SOUL RAID</small><h2>SOULMORI</h2><p>영혼과 함께 거수를 정복하고, 장비를 모아 더 강해지세요.</p></div></section><div class="home-actions"><button type="button" class="primary main-play" data-nav="/dungeons"><span><span class="action-title">게임 시작</span><span class="action-sub">${p.run ? '진행 중인 도전 있음' : '천공의 석상 거수'}</span></span><b>›</b></button><div class="home-second"><button type="button" data-nav="/equipment"><span><span class="action-title">장비</span><span class="action-sub">${p.items.length}개 보유</span></span>›</button><button type="button" data-nav="/forge"><span><span class="action-title">계승 강화</span><span class="action-sub">장비 수치 계승</span></span>›</button></div><div class="home-meta"><span>정복 ${p.clears.reduce((a, b) => a + b, 0)}회 · 기록 자동 저장</span><span>v${VERSION} · <a style="border:0;background:none;padding:0;min-height:0;color:inherit" href="?scene=R3">그래픽 실험실</a></span></div></div>`;
+        shellContent.innerHTML = raidEntryHome({
+            guest: escapeHTML(guestLabel()),
+            version: VERSION,
+            nextTier,
+            completed,
+            run: p.run,
+            totalClears: p.clears.reduce((total, count) => total + count, 0),
+            canForge: p.items.some((item) => !equipped(p, item.id)),
+            blocked: changedElsewhere,
+        });
+        if (entryPending) setEntryFeedback(shellContent, true);
         syncDemo();
         return;
     }
@@ -314,16 +327,21 @@ function renderMenu() {
         ? `<div class="panel"><b>진행 중인 던전 ${p.run.tier}단계</b><p class="helptext">${p.run.mode === 'online' ? '기존 온라인 채널에 다시 연결합니다.' : '이어 도전하면 같은 시도 번호로 전투 처음부터 시작합니다.'}</p><div class="detail-actions"><button data-resume class="primary">이어 도전</button><button data-abandon>도전 포기</button></div></div>`
         : '';
     if (path === '/dungeons') {
-        const t = tierInfo(menuState.tier);
-        shellContent.innerHTML = `<div class="page">${pending}<div class="page-title"><h2>천공섬 유적</h2><small>6단계</small></div><p class="helptext" role="status">${healthUrl ? '입장 시 서버 확인' : '온라인 서버 준비 중 · 로컬 실행'}</p>${statsStrip()}<div class="dungeon-layout"><div class="panel"><div class="dungeon-grid">${Array.from(
-            { length: LOOT.tiers },
-            (_, i) => {
-                const a = tierInfo(i + 1);
-                return `<button class="tier ${menuState.tier === i + 1 ? 'selected' : ''}" data-tier="${i + 1}" aria-pressed="${menuState.tier === i + 1}"><b>${i + 1}단계</b><span>HP ${a.hp.toLocaleString('ko-KR')}</span><strong>${p.clears[i] ? `정복 ${p.clears[i]}회` : '미정복'}</strong></button>`;
-            },
-        ).join(
-            '',
-        )}</div><p class="helptext" style="margin-top:10px">권장 단계: ${Math.min(LOOT.tiers, Math.max(1, p.clears.findIndex((c) => !c) + 1 || LOOT.tiers))} · 장비와 조작 실력으로 자유롭게 도전하세요.</p></div><div class="panel"><div class="boss-preview">${bossEmblem}<div><h3>천공의 석상 거수</h3><p>난이도 ${t.tier} · ${t.scale.toFixed(2)}배 성장</p></div></div><div class="info-rows"><div class="info-row"><span>체력</span><b>${t.hp.toLocaleString('ko-KR')}</b></div><div class="info-row"><span>패턴 기본 피해</span><b>${t.damage}</b></div><div class="info-row"><span>보스 방어력</span><b>${t.armor}</b></div><div class="info-row"><span>무기 공격력 드롭</span><b>${t.attackMin} ~ ${t.attackMax}</b></div><div class="info-row"><span>정복 보상</span><b>장비 ${LOOT.count}개</b></div></div><button type="button" class="primary wide" data-enter="${t.tier}" ${blocked ? 'disabled' : ''}>${t.tier}단계 입장</button></div></div></div>`;
+        const replayable = nextTier - 1;
+        if (!replayable) {
+            shellContent.innerHTML = `<div class="page">${pending}<section class="panel replay-empty" aria-labelledby="replay-title"><span aria-hidden="true">◇</span><h2 id="replay-title" tabindex="-1">아직 다시 도전할 보스가 없어요</h2><p>첫 번째 보스를 정복하면 여기서 다시 만날 수 있어요.</p><button type="button" class="primary" data-play data-entry-action data-idle-label="${p.run ? '이어 도전' : '게임 시작'}" ${changedElsewhere ? 'disabled' : ''}><span data-entry-label>${p.run ? '이어 도전' : '게임 시작'}</span></button><span class="entry-sr-only" data-entry-live role="status"></span></section></div>`;
+            return;
+        }
+        const t = tierInfo(Math.min(menuState.tier ?? replayable, replayable));
+        menuState.tier = t.tier;
+        const options = p.clears
+            .slice(0, replayable)
+            .map((count, index) => {
+                const stage = tierInfo(index + 1);
+                return `<button type="button" class="tier ${t.tier === stage.tier ? 'selected' : ''}" data-tier="${stage.tier}" aria-pressed="${t.tier === stage.tier}"><b>${stage.tier}단계</b><strong>✓ 정복 ${count}회</strong></button>`;
+            })
+            .join('');
+        shellContent.innerHTML = `<div class="page replay-page">${pending}<div class="page-title"><h2 id="replay-title" tabindex="-1">다시 도전할 보스</h2></div><p class="helptext">이전 스테이지에 도전해도 새 레이드의 진행은 그대로예요.</p><div class="dungeon-layout"><div class="panel"><div class="dungeon-grid" role="group" aria-label="정복한 스테이지">${options}</div></div><section class="panel replay-detail" aria-labelledby="replay-boss"><div class="boss-preview">${bossEmblem}<div><h3 id="replay-boss">천공의 석상 거수</h3><p>${t.tier}단계 · 정복 시 장비 ${LOOT.count}개</p></div></div><button type="button" class="primary wide" data-enter="${t.tier}" data-entry-action data-idle-label="${t.tier}단계 다시 도전" ${blocked ? 'disabled' : ''}><span data-entry-label>${t.tier}단계 다시 도전</span></button><span class="entry-sr-only" data-entry-live role="status"></span><details class="boss-facts"><summary>보스 상세</summary><div class="info-rows"><div class="info-row"><span>체력</span><b>${t.hp.toLocaleString('ko-KR')}</b></div><div class="info-row"><span>패턴 기본 피해</span><b>${t.damage}</b></div><div class="info-row"><span>방어력</span><b>${t.armor}</b></div><div class="info-row"><span>무기 공격력 드롭</span><b>${t.attackMin} ~ ${t.attackMax}</b></div></div></details></section></div></div>`;
     } else if (path === '/equipment') {
         const list = p.items
             .filter((i) => DEFINITIONS[i.defId].slot === menuState.slot)
@@ -367,7 +385,7 @@ function renderMenu() {
                           .join('') || '<div class="empty">획득 장비 없음</div>'
                   }</div></div>`
                 : ''
-        }<button data-nav="/equipment" class="primary">장비 관리</button><button data-nav="/dungeons">다른 던전 도전</button></div>`;
+        }<button type="button" class="primary" data-play ${changedElsewhere || entryPending ? 'disabled' : ''}>${p.run ? '이어서 도전' : '게임 시작'}</button><button type="button" data-nav="/equipment">장비 관리</button><button type="button" data-nav="/dungeons">스테이지 선택</button></div>`;
     }
 }
 async function checkRaidEntry() {
@@ -377,17 +395,17 @@ async function startAttempt(tier) {
     if (entryPending) return;
     entryPending = true;
     const from = routeNow();
-    showStatus('서버 상태 확인 중…', true);
-    renderMenu();
+    const usesInlineStatus = appMode === 'menu' && setEntryFeedback(shellContent, true);
+    if (!usesInlineStatus) showStatus('레이드에 연결하는 중…', true);
     try {
         const entry = await checkRaidEntry();
         if (routeNow() !== from) return;
-        const run = await mutate((p) => beginRun(p, tier, entry.mode));
-        routeTo('/raid/' + run.id);
+        const run = await mutate((p) => beginProgressionRun(p, tier, entry.mode));
+        routeTo('/raid/' + run.id, appMode === 'raid');
     } finally {
         entryPending = false;
-        shellStatus.hidden = true;
-        if (appMode === 'menu' && routeNow() === from) renderMenu();
+        if (!usesInlineStatus) shellStatus.hidden = true;
+        if (appMode === 'menu' && routeNow() === from) setEntryFeedback(shellContent, false);
     }
 }
 async function abandonAttempt() {
@@ -428,6 +446,7 @@ if (appMode === 'menu') {
                 return;
             }
             if (b.dataset.nav) {
+                if (b.dataset.nav === '/dungeons') menuState.tier = null;
                 if (b.dataset.nav === '/equipment' && routeNow() === '/forge') {
                     menuState.item = menuState.main;
                     menuState.page = 0;
@@ -435,9 +454,16 @@ if (appMode === 'menu') {
                 routeTo(b.dataset.nav);
                 return;
             }
+            if (b.hasAttribute('data-play')) {
+                const pendingRun = current().run;
+                if (pendingRun) routeTo('/raid/' + pendingRun.id);
+                else await startAttempt();
+                return;
+            }
             if (b.dataset.tier) {
                 menuState.tier = Number(b.dataset.tier);
                 renderMenu();
+                shellContent.querySelector(`[data-tier="${menuState.tier}"]`)?.focus();
                 return;
             }
             if (b.hasAttribute('data-resume')) {
@@ -568,6 +594,8 @@ if (!laboratory) {
         const match = raidRoute(routeNow());
         if (appMode === 'menu' && !match) {
             renderMenu();
+            if (routeNow() === '/dungeons') document.getElementById('replay-title')?.focus();
+            else if (routeNow() === '/') shellContent.querySelector('.main-play')?.focus();
         } else {
             location.reload();
         }
@@ -590,16 +618,13 @@ async function completeProductRaid(status, details) {
     if (!result) throw Error('이미 종료된 도전입니다.');
     return result;
 }
-async function retryProductRaid() {
-    if (entryPending) return;
-    entryPending = true;
-    try {
-        const entry = await checkRaidEntry();
-        const run = await mutate((p) => beginRun(p, dungeonTier, entry.mode));
-        routeTo('/raid/' + run.id, true);
-    } finally {
-        entryPending = false;
-    }
+function resultRaidAction(outcome) {
+    const { nextTier } = getStageProgress(current());
+    const tier = outcome === 'failed' ? Math.min(dungeonTier, nextTier) : nextTier;
+    return { tier, label: tier === dungeonTier ? `${tier}단계 다시 도전` : `${tier}단계 도전` };
+}
+async function retryProductRaid(outcome) {
+    await startAttempt(resultRaidAction(outcome).tier);
 }
 
 try {
@@ -619,6 +644,7 @@ try {
             routeTo,
             completeProductRaid,
             retryProductRaid,
+            resultRaidAction,
             showStatus,
             readonlyTile,
             getItem: (id) => itemOf(save.data, id),

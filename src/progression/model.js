@@ -504,6 +504,17 @@ function inheritItem(p, mainId, donorId, rng) {
     p.seed = rng.state;
     return result;
 }
+function getStageProgress(p) {
+    const firstUncleared = p.clears.findIndex((count) => count === 0);
+    const completed = firstUncleared === -1;
+    const nextTier = completed ? LOOT.tiers : firstUncleared + 1;
+    return { nextTier, completed };
+}
+function beginProgressionRun(p, requestedTier, mode) {
+    const { nextTier } = getStageProgress(p);
+    if (requestedTier > nextTier) throw Error('앞선 스테이지를 먼저 정복해 주세요.');
+    return beginRun(p, requestedTier ?? nextTier, mode);
+}
 function beginRun(p, tier, mode = 'local') {
     if (!['local', 'online'].includes(mode)) throw Error('잘못된 실행 환경');
     if (!Number.isInteger(tier) || tier < 1 || tier > LOOT.tiers) throw Error('잘못된 던전 단계');
@@ -624,6 +635,8 @@ export {
     equipItem,
     inheritance,
     inheritItem,
+    getStageProgress,
+    beginProgressionRun,
     beginRun,
     settleRun,
     computeProfile,

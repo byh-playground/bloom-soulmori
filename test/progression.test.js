@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+    beginProgressionRun,
     beginRun,
+    getStageProgress,
+    LOOT,
     defaultProfile,
     equipItem,
     inheritItem,
@@ -56,4 +59,43 @@ test('inheritance consumes only the donor and preserves the target original', ()
     assert.equal(itemOf(profile, donor), undefined);
     assert.equal(itemOf(profile, main).stats.power.original, origin);
     assert.ok(itemOf(profile, main).stats.power.current >= origin);
+});
+
+test('stage progression advances only after a personal clear; reruns do not move the next boss', () => {
+    const profile = defaultProfile(42);
+    assert.deepEqual(getStageProgress(profile), { nextTier: 1, completed: false });
+    assert.throws(() => beginProgressionRun(profile, 2, 'online'), /먼저 정복/);
+    assert.equal(profile.nextRun, 1);
+    for (const outcome of ['failed', 'abandoned', 'cleared']) {
+        const run = beginProgressionRun(profile, undefined, 'online');
+        assert.equal(run.tier, 1);
+        assert.equal(run.mode, 'online');
+        settleRun(profile, run.id, outcome);
+    }
+    assert.equal(getStageProgress(profile).nextTier, 2);
+    const replay = beginProgressionRun(profile, 1, 'local');
+    assert.equal(replay.tier, 1);
+    settleRun(profile, replay.id, 'cleared');
+    assert.equal(getStageProgress(profile).nextTier, 2);
+    const second = beginProgressionRun(profile);
+    assert.equal(second.tier, 2);
+    settleRun(profile, second.id, 'cleared');
+    assert.equal(getStageProgress(profile).nextTier, 3);
+});
+
+test('legacy out-of-order clears remain and the final stage remains replayable', () => {
+    const profile = defaultProfile(42);
+    const legacy = beginRun(profile, 2);
+    settleRun(profile, legacy.id, 'cleared');
+    assert.equal(getStageProgress(profile).nextTier, 1);
+    const first = beginProgressionRun(profile);
+    settleRun(profile, first.id, 'cleared');
+    assert.equal(getStageProgress(profile).nextTier, 3);
+    for (let tier = 3; tier <= LOOT.tiers; tier++) {
+        const run = beginProgressionRun(profile);
+        assert.equal(run.tier, tier);
+        settleRun(profile, run.id, 'cleared');
+    }
+    assert.deepEqual(getStageProgress(profile), { nextTier: LOOT.tiers, completed: true });
+    assert.equal(beginProgressionRun(profile).tier, LOOT.tiers);
 });
