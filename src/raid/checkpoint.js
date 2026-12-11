@@ -1,3 +1,5 @@
+import { ByteBuffer } from '../vendor/gamekit/deterministic.js';
+
 // Gameplay checkpoint: no Three.js meshes, materials, camera or cosmetic RNG.
 const UNIT_FIELDS = [
     'hp',
@@ -108,7 +110,7 @@ function capturePoses(target, fields, captureNode) {
 function applyPoses(target, fields, values) {
     for (const field of fields) restorePose(target[field], values[field]);
 }
-export function captureUnit(unit, captureNode = capturePose) {
+export function captureUnit(unit) {
     const vectors = {};
     for (const key of UNIT_VECTORS) vectors[key] = unit[key]?.toArray() ?? null;
     return {
@@ -118,7 +120,7 @@ export function captureUnit(unit, captureNode = capturePose) {
         isUserSoul: unit.isUserSoul,
         fields: captureFields(unit, UNIT_FIELDS),
         vectors,
-        poses: capturePoses(unit, UNIT_POSES, captureNode),
+        poses: capturePoses(unit, UNIT_POSES, capturePose),
     };
 }
 export function restoreUnit(unit, data, vector) {
@@ -179,7 +181,7 @@ export function restoreBoss(boss, data, vector, createBolt) {
         restorePose(bolt.root, action.bolt.pose);
     }
 }
-export function captureArrow(arrow, captureNode = capturePose) {
+export function captureArrow(arrow) {
     return {
         shooterId: arrow.shooter.id,
         start: arrow.start.toArray(),
@@ -189,7 +191,7 @@ export function captureArrow(arrow, captureNode = capturePose) {
         arcHeight: arrow.arcHeight,
         isScatter: arrow.isScatter,
         damage: arrow.damage,
-        pose: captureNode(arrow.group),
+        pose: capturePose(arrow.group),
     };
 }
 export function captureWisp(wisp) {
@@ -200,89 +202,203 @@ export function captureWisp(wisp) {
     };
 }
 
-const POSE_COMPONENTS = 9;
-const CHECKPOINT_HEADER_BYTES = Float64Array.BYTES_PER_ELEMENT;
+export const RAID_CHECKPOINT_CAPTURE = Object.freeze({
+    boss: captureBoss,
+    unit: captureUnit,
+    arrow: captureArrow,
+    wisp: captureWisp,
+});
 
-// The local rollback history stores transforms as doubles. The wire snapshot is still
-// the ordinary V1 checkpoint, reconstructed only on restore or confirmed export.
+const UNIT_FLAGS = new Set(['lastShotScatter', 'airborne', 'emergenceCorrected', 'offline']);
+const WORD_BYTES = Float64Array.BYTES_PER_ELEMENT;
+const HEADER_BYTES = WORD_BYTES;
+const POSE_WORDS = 10;
+const MAX_UNIT_WORDS =
+    4 + UNIT_FIELDS.length + UNIT_VECTORS.length * 4 + UNIT_POSES.length * POSE_WORDS;
+const ARROW_WORDS = 12 + POSE_WORDS;
+const WISP_WORDS = 7;
+const scalar = (value) => (Number.isFinite(value) ? value + 0 : null);
+
+// Hot history rows use unquantized doubles and offsets. The confirmed wire snapshot
+// still expands into the canonical V1 JSON shape.
 export function createRaidCheckpointCodec(capture) {
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
-    let transforms = new Float64Array(128 * POSE_COMPONENTS);
+    const bytes = new ByteBuffer();
+    const emergenceKinds = [];
+    let words = new Float64Array(1024);
     let used = 0;
 
-    function packPose({ position, rotation, scale, visible }) {
-        const offset = used;
-        used += POSE_COMPONENTS;
-        if (used > transforms.length) {
-            const grown = new Float64Array(transforms.length * 2);
-            grown.set(transforms);
-            transforms = grown;
+    function reserve(count) {
+        if (used + count > words.length) {
+            const grown = new Float64Array(Math.max(used + count, words.length * 2));
+            grown.set(words);
+            words = grown;
         }
-        transforms[offset] = position.x;
-        transforms[offset + 1] = position.y;
-        transforms[offset + 2] = position.z;
-        transforms[offset + 3] = rotation.x;
-        transforms[offset + 4] = rotation.y;
-        transforms[offset + 5] = rotation.z;
-        transforms[offset + 6] = scale.x;
-        transforms[offset + 7] = scale.y;
-        transforms[offset + 8] = scale.z;
-        // A signed one-based offset stores visibility with the pose reference.
-        return visible ? offset + 1 : -(offset + 1);
     }
+
+    function writeVector({ x, y, z }) {
+        words[used++] = x;
+        words[used++] = y;
+        words[used++] = z;
+    }
+
+    function writePose({ position, rotation, scale, visible }) {
+        writeVector(position);
+        writeVector(rotation);
+        writeVector(scale);
+        words[used++] = visible;
+    }
+
+    const packedCapture = {
+        boss(boss) {
+            return captureBoss(boss, (node) => {
+                reserve(POSE_WORDS);
+                const offset = used;
+                writePose(node);
+                return offset;
+            });
+        },
+        unit(unit) {
+            reserve(MAX_UNIT_WORDS);
+            const offset = used;
+            words[used++] = unit.id;
+            words[used++] = unit.ownerId ?? NaN;
+            words[used++] = unit.isPlayer;
+            words[used++] = unit.isUserSoul;
+            for (const field of UNIT_FIELDS) {
+                const value = unit[field];
+                words[used++] =
+                    value == null
+                        ? NaN
+                        : field === 'emergenceKind'
+                          ? emergenceKinds.push(value) - 1
+                          : value;
+            }
+            for (const field of UNIT_VECTORS) {
+                const vector = unit[field];
+                words[used++] = Boolean(vector);
+                if (vector) writeVector(vector);
+            }
+            for (const field of UNIT_POSES) writePose(unit[field]);
+            return offset;
+        },
+        arrow(arrow) {
+            reserve(ARROW_WORDS);
+            const offset = used;
+            words[used++] = arrow.shooter.id;
+            writeVector(arrow.start);
+            writeVector(arrow.end);
+            words[used++] = arrow.age;
+            words[used++] = arrow.flightTime;
+            words[used++] = arrow.arcHeight;
+            words[used++] = arrow.isScatter;
+            words[used++] = arrow.damage;
+            writePose(arrow.group);
+            return offset;
+        },
+        wisp(wisp) {
+            reserve(WISP_WORDS);
+            const offset = used;
+            words[used++] = wisp.soul.id;
+            writeVector(wisp.group.position);
+            writeVector(wisp.vel);
+            return offset;
+        },
+    };
 
     return {
         save() {
             used = 0;
-            const metadata = encoder.encode(JSON.stringify(capture(packPose)));
-            const dataOffset = CHECKPOINT_HEADER_BYTES + used * Float64Array.BYTES_PER_ELEMENT;
-            const bytes = new Uint8Array(dataOffset + metadata.length);
-            new DataView(bytes.buffer).setUint32(0, used, true);
-            new Float64Array(bytes.buffer, CHECKPOINT_HEADER_BYTES, used).set(
-                transforms.subarray(0, used),
-            );
-            bytes.set(metadata, dataOffset);
-            return bytes;
+            emergenceKinds.length = 0;
+            const metadata = JSON.stringify([capture(packedCapture), emergenceKinds]);
+            const dataOffset = HEADER_BYTES + used * WORD_BYTES;
+            bytes.reset();
+            bytes.reserve(dataOffset + metadata.length * 3);
+            new DataView(bytes.bytes.buffer).setUint32(0, used, true);
+            new Float64Array(bytes.bytes.buffer, HEADER_BYTES, used).set(words.subarray(0, used));
+            const { written } = encoder.encodeInto(metadata, bytes.bytes.subarray(dataOffset));
+            bytes.length = dataOffset + written;
+            // StarRollbackReplica copies the view synchronously into its bounded history.
+            return bytes.view();
         },
-        load(bytes) {
-            const used = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(
-                0,
-                true,
+        load(snapshot) {
+            const count = new DataView(
+                snapshot.buffer,
+                snapshot.byteOffset,
+                snapshot.byteLength,
+            ).getUint32(0, true);
+            const dataOffset = HEADER_BYTES + count * WORD_BYTES;
+            const [checkpoint, kinds] = JSON.parse(decoder.decode(snapshot.subarray(dataOffset)));
+            if (!count) return checkpoint;
+            const values = new Float64Array(
+                snapshot.buffer,
+                snapshot.byteOffset + HEADER_BYTES,
+                count,
             );
-            const dataOffset = CHECKPOINT_HEADER_BYTES + used * Float64Array.BYTES_PER_ELEMENT;
-            const checkpoint = JSON.parse(decoder.decode(bytes.subarray(dataOffset)));
-            if (used === 0) return checkpoint;
+            let cursor;
+            const readScalar = () => scalar(values[cursor++]);
+            const readVector = () => [readScalar(), readScalar(), readScalar()];
 
-            const transforms = new Float64Array(
-                bytes.buffer,
-                bytes.byteOffset + CHECKPOINT_HEADER_BYTES,
-                used,
-            );
-            // Match JSON array semantics for negative zero and nonfinite numbers.
-            const scalar = (value) => (Number.isFinite(value) ? value + 0 : null);
-            const triple = (offset) => [
-                scalar(transforms[offset]),
-                scalar(transforms[offset + 1]),
-                scalar(transforms[offset + 2]),
-            ];
-            function expandPose(reference) {
-                const offset = Math.abs(reference) - 1;
+            function readPose() {
                 return {
-                    position: triple(offset),
-                    rotation: triple(offset + 3),
-                    scale: triple(offset + 6),
-                    visible: reference > 0,
+                    position: readVector(),
+                    rotation: readVector(),
+                    scale: readVector(),
+                    visible: Boolean(values[cursor++]),
                 };
             }
-            function expandPoses(poses, fields) {
-                for (const field of fields) poses[field] = expandPose(poses[field]);
+            function readBossPose(offset) {
+                cursor = offset;
+                return readPose();
             }
-            expandPoses(checkpoint.boss.poses, BOSS_POSES);
+            for (const field of BOSS_POSES) {
+                checkpoint.boss.poses[field] = readBossPose(checkpoint.boss.poses[field]);
+            }
             const bolt = checkpoint.boss.action?.bolt;
-            if (bolt) bolt.pose = expandPose(bolt.pose);
-            for (const unit of checkpoint.units) expandPoses(unit.poses, UNIT_POSES);
-            for (const arrow of checkpoint.arrows) arrow.pose = expandPose(arrow.pose);
+            if (bolt) bolt.pose = readBossPose(bolt.pose);
+            checkpoint.units = checkpoint.units.map((offset) => {
+                cursor = offset;
+                const unit = {
+                    id: readScalar(),
+                    ownerId: readScalar(),
+                    isPlayer: Boolean(values[cursor++]),
+                    isUserSoul: Boolean(values[cursor++]),
+                    fields: {},
+                    vectors: {},
+                    poses: {},
+                };
+                for (const field of UNIT_FIELDS) {
+                    const value = readScalar();
+                    unit.fields[field] =
+                        value === null || !UNIT_FLAGS.has(field) ? value : Boolean(value);
+                    if (field === 'emergenceKind' && value !== null)
+                        unit.fields[field] = kinds[value];
+                }
+                for (const field of UNIT_VECTORS) {
+                    unit.vectors[field] = values[cursor++] ? readVector() : null;
+                }
+                for (const field of UNIT_POSES) unit.poses[field] = readPose();
+                return unit;
+            });
+            checkpoint.arrows = checkpoint.arrows.map((offset) => {
+                cursor = offset;
+                return {
+                    shooterId: readScalar(),
+                    start: readVector(),
+                    end: readVector(),
+                    age: readScalar(),
+                    flightTime: readScalar(),
+                    arcHeight: readScalar(),
+                    isScatter: Boolean(values[cursor++]),
+                    damage: readScalar(),
+                    pose: readPose(),
+                };
+            });
+            checkpoint.wisps = checkpoint.wisps.map((offset) => {
+                cursor = offset;
+                return { soulId: readScalar(), position: readVector(), vel: readVector() };
+            });
             return checkpoint;
         },
     };

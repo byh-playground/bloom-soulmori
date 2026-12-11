@@ -8,16 +8,7 @@ import {
     DT,
 } from './rules.js';
 import { RaidParticipant, applyRaidCommands, raidExhausted } from './participant.js';
-import {
-    restorePose,
-    captureUnit,
-    restoreUnit,
-    captureBoss,
-    restoreBoss,
-    captureArrow,
-    captureWisp,
-    capturePose,
-} from './checkpoint.js';
+import { restorePose, restoreUnit, restoreBoss, RAID_CHECKPOINT_CAPTURE } from './checkpoint.js';
 import { createRaidConnection } from './online-client.js';
 import { createConfirmedRaidSettlement } from './settlement.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
@@ -640,6 +631,8 @@ export async function mountRaid({
     sweepWind.frustumCulled = false;
     sweepWind.visible = false;
     scene.add(sweepWind);
+    const pendingSweepWind = { dirty: false, radius: 0, middle: 0, halfAngle: 0 };
+    scene.onBeforeRender = submitSweepWind;
     scene.add(boss.root);
 
     const bossHpFill = document.getElementById('boss-hp-fill');
@@ -784,7 +777,6 @@ export async function mountRaid({
         clearBossBolt(boss.action);
         for (const bolt of bossBolts.splice(0)) {
             scene.remove(bolt.root);
-            disposeGroup(bolt.root);
         }
         telegraph.visible = false;
         sweepWind.visible = false;
@@ -1250,38 +1242,36 @@ export async function mountRaid({
         if (outward.lengthSq() < 0.0001) outward.set(1, 0, 0);
         outward.normalize();
         const baseAngle = Math.atan2(outward.z, outward.x) + ((u.id % 3) - 1) * 0.15;
-        const candidates = [];
-        for (const r of SOUL_AI.landingRings) {
-            if (r > maxDistance) continue;
-            for (let i = 0; i < SOUL_AI.landingAngles; i++) {
-                const a = baseAngle + (i * Math.PI * 2) / SOUL_AI.landingAngles;
-                const p = clampArena(
-                    new THREE.Vector3(origin.x + Math.cos(a) * r, 0, origin.z + Math.sin(a) * r),
-                );
-                if (planarDistance(p, origin) >= SOUL_AI.landingMinTravel) candidates.push(p);
-            }
+        const reservedPositions = [];
+        for (const other of units) {
+            if (other === u || other.hp <= 0) continue;
+            reservedPositions.push(
+                isSoulEmerging(other) ? other.emergenceTarget : other.root.position,
+            );
         }
-        // The origin is a valid fallback when at a corner, or during a bounded correction.
-        candidates.push(clampArena(origin.clone().setY(0)));
-        let best = candidates[0],
-            bestScore = -Infinity;
-        for (const p of candidates) {
-            const travel = planarDistance(p, origin);
-            if (travel > maxDistance + 1e-6) continue;
+        const p = new THREE.Vector3();
+        const best = new THREE.Vector3();
+        const spacing = SOUL_AI.landingSpacing;
+        const minRange = u.attackRange * SOUL_AI.rangeMinRatio;
+        const maxRange = u.attackRange * SOUL_AI.rangeMaxRatio;
+        let hasCandidate = false;
+        let bestScore = -Infinity;
+
+        function scoreCandidate(travel) {
+            if (!hasCandidate) {
+                best.copy(p);
+                hasCandidate = true;
+            }
+            if (travel > maxDistance + 1e-6) return;
             const clearance = soulLandingClearance(p, hazard);
             const range = planarDistance(p, anchor);
-            const rangePenalty = Math.max(
-                0,
-                u.attackRange * SOUL_AI.rangeMinRatio - range,
-                range - u.attackRange * SOUL_AI.rangeMaxRatio,
-            );
+            const rangePenalty = Math.max(0, minRange - range, range - maxRange);
             let crowdPenalty = 0;
-            for (const other of units) {
-                if (other === u || other.hp <= 0) continue;
-                const reserved = isSoulEmerging(other)
-                    ? other.emergenceTarget
-                    : other.root.position;
-                crowdPenalty += Math.max(0, SOUL_AI.landingSpacing - planarDistance(p, reserved));
+            for (const reserved of reservedPositions) {
+                const dx = p.x - reserved.x;
+                const dz = p.z - reserved.z;
+                if (Math.abs(dx) > spacing || Math.abs(dz) > spacing) continue;
+                crowdPenalty += Math.max(0, spacing - Math.hypot(dx, dz));
             }
             // Safe positions dominate. If none exists, choose maximum clearance, not a wall-clamped dead end.
             const score =
@@ -1292,10 +1282,29 @@ export async function mountRaid({
                 (travel < SOUL_AI.landingMinTravel ? 4 : 0);
             if (score > bestScore) {
                 bestScore = score;
-                best = p;
+                best.copy(p);
             }
         }
-        return best.clone();
+
+        const cosines = [];
+        const sines = [];
+        for (let i = 0; i < SOUL_AI.landingAngles; i++) {
+            const a = baseAngle + (i * Math.PI * 2) / SOUL_AI.landingAngles;
+            cosines.push(Math.cos(a));
+            sines.push(Math.sin(a));
+        }
+        for (const r of SOUL_AI.landingRings) {
+            if (r > maxDistance) continue;
+            for (let i = 0; i < SOUL_AI.landingAngles; i++) {
+                clampArena(p.set(origin.x + cosines[i] * r, 0, origin.z + sines[i] * r));
+                const travel = planarDistance(p, origin);
+                if (travel >= SOUL_AI.landingMinTravel) scoreCandidate(travel);
+            }
+        }
+        // Score the clamped origin last, as the fallback for corners and bounded corrections.
+        clampArena(p.copy(origin).setY(0));
+        scoreCandidate(planarDistance(p, origin));
+        return best;
     }
 
     function beginEmergence(u, kind, direction = null) {
@@ -2074,16 +2083,25 @@ export async function mountRaid({
 
     function showSweepWind(action, prevYaw, nextYaw) {
         const { middle, halfAngle } = sweptWindInterval(prevYaw, nextYaw);
+        pendingSweepWind.radius = COMBAT.bossPatterns[action.kind].radius;
+        pendingSweepWind.middle = middle;
+        pendingSweepWind.halfAngle = halfAngle;
+        pendingSweepWind.dirty = true;
+        sweepWind.position.set(boss.root.position.x, 0.12, boss.root.position.z);
+        sweepWind.visible = true;
+    }
+
+    function submitSweepWind() {
+        if (!sweepWind.visible || !pendingSweepWind.dirty) return;
         writeSweepWindVertices(
             windVertices,
-            COMBAT.bossPatterns[action.kind].radius,
-            middle,
-            halfAngle,
+            pendingSweepWind.radius,
+            pendingSweepWind.middle,
+            pendingSweepWind.halfAngle,
             WIND_SEGMENTS,
         );
         windGeometry.attributes.position.needsUpdate = true;
-        sweepWind.position.set(boss.root.position.x, 0.12, boss.root.position.z);
-        sweepWind.visible = true;
+        pendingSweepWind.dirty = false;
     }
 
     function hitSweptArms(action, prevYaw, nextYaw) {
@@ -2121,23 +2139,30 @@ export async function mountRaid({
         }
     }
 
-    // Ranged pattern: a visible arcing rune bolt, aimed once at an actual arena point.
-    // The same action.point controls the warning, projectile endpoint and hit test.
-    function launchBossBolt(action) {
-        const root = new THREE.Group();
-        const core = makeBox(0.8, 0.8, 0.8, 0x7dd3fc, {
+    // Warm the shared bolt materials at startup. Each cast still owns its own poses.
+    const bossBoltTemplate = new THREE.Group();
+    bossBoltTemplate.add(
+        makeBox(0.8, 0.8, 0.8, 0x7dd3fc, {
             emissive: 0x0284c7,
             emissiveIntensity: 2,
             castShadow: false,
-        });
-        const shell = makeBox(1.1, 1.1, 1.1, 0xfef08a, {
+        }),
+        makeBox(1.1, 1.1, 1.1, 0xfef08a, {
             transparent: true,
             opacity: 0.36,
             emissive: 0xf59e0b,
             emissiveIntensity: 1.2,
             castShadow: false,
-        });
-        root.add(core, shell);
+        }),
+    );
+    bossBoltTemplate.visible = false;
+    scene.add(bossBoltTemplate);
+
+    // The same action.point controls the warning, projectile endpoint and hit test.
+    function launchBossBolt(action) {
+        const root = bossBoltTemplate.clone();
+        root.visible = true;
+        const [core, shell] = root.children;
         const start = boss.root.position.clone().add(new THREE.Vector3(0, 4.0, 0));
         const end = action.point.clone();
         end.y = 0.15;
@@ -2154,7 +2179,6 @@ export async function mountRaid({
         const i = bossBolts.indexOf(bolt);
         if (i >= 0) bossBolts.splice(i, 1);
         scene.remove(bolt.root);
-        disposeGroup(bolt.root);
         action.bolt = null;
     }
     function moveBossBolt(action, t) {
@@ -2429,6 +2453,10 @@ export async function mountRaid({
         }
     }
 
+    const soulHeading = new THREE.Vector3();
+    const soulEndpoint = new THREE.Vector3();
+    const soulNeighbor = new THREE.Vector3();
+
     // Choose an escape direction using actual bounded endpoints; a radial vector into a
     // wall is not a valid dodge. Compare both walking and existing dash movement.
     function soulEscapeDirection(u, hazard, distance) {
@@ -2442,8 +2470,8 @@ export async function mountRaid({
             bestClearance = planarDistance(pos, hazard.center) - hazard.radius;
         for (let i = 0; i < 16; i++) {
             const a = yaw + (i * Math.PI * 2) / 16;
-            const dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-            const end = clampArena(pos.clone().addScaledVector(dir, distance));
+            const dir = soulHeading.set(Math.cos(a), 0, Math.sin(a));
+            const end = clampArena(soulEndpoint.copy(pos).addScaledVector(dir, distance));
             const moved = planarDistance(pos, end);
             const clearance = planarDistance(end, hazard.center) - hazard.radius;
             const bodyGap = planarDistance(end, boss.root.position) - COMBAT.bossRadius - 0.35;
@@ -2478,18 +2506,17 @@ export async function mountRaid({
                         Math.min(0.45, hazard.sweep && hazard.active ? 0.25 : hazard.until / 1000),
                     );
                 const walk = soulEscapeDirection(u, hazard, walkDistance);
+                // A sufficiently safe walk or a used escape cannot take the dash branch.
+                if (!(walk.clearance < SOUL_AI.dangerMargin) || u.aiEvadeCast === hazard.id) {
+                    return walk.dir;
+                }
                 const dash = soulEscapeDirection(
                     u,
                     hazard,
                     (u.dash.speed * u.dash.durationMs) / 1000,
                 );
                 // Normal movement first. A dash is not an always-on immunity or a perfect predictor.
-                if (
-                    walk.clearance < SOUL_AI.dangerMargin &&
-                    dash.clearance > walk.clearance + 0.25 &&
-                    u.aiEvadeCast !== hazard.id &&
-                    startDash(u, dash.dir)
-                ) {
+                if (dash.clearance > walk.clearance + 0.25 && startDash(u, dash.dir)) {
                     u.aiEvadeCast = hazard.id;
                     return dash.dir;
                 }
@@ -2510,13 +2537,16 @@ export async function mountRaid({
                   ? -1
                   : clamp((distance - u.preferredRange) / 2, -0.45, 0.45);
         const desired = toBoss
-            .clone()
             .multiplyScalar(radial)
             .addScaledVector(strafe, SOUL_AI.orbitStrength);
         // Local separation is steering, not teleportation. Existing physical collision remains.
         for (const other of units) {
             if (other === u || other.hp <= 0 || isSoulEmerging(other)) continue;
-            const delta = toward(other.root.position, pos);
+            const otherPos = other.root.position;
+            const dx = pos.x - otherPos.x;
+            const dz = pos.z - otherPos.z;
+            if (Math.abs(dx) > SOUL_AI.spacing || Math.abs(dz) > SOUL_AI.spacing) continue;
+            const delta = soulNeighbor.set(dx, 0, dz);
             const d = delta.length();
             if (d >= SOUL_AI.spacing) continue;
             if (d < 0.001) delta.set(Math.cos(u.id * 2.4), 0, Math.sin(u.id * 2.4));
@@ -2535,8 +2565,8 @@ export async function mountRaid({
             bestScore = -Infinity;
         for (let i = 0; i < 12; i++) {
             const a = yaw + (i * Math.PI * 2) / 12;
-            const dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-            const end = clampArena(pos.clone().addScaledVector(dir, look));
+            const dir = soulHeading.set(Math.cos(a), 0, Math.sin(a));
+            const end = clampArena(soulEndpoint.copy(pos).addScaledVector(dir, look));
             const moved = planarDistance(pos, end),
                 dist = planarDistance(end, boss.root.position);
             const danger = hazard ? planarDistance(end, hazard.center) - hazard.radius : Infinity;
@@ -2780,6 +2810,7 @@ export async function mountRaid({
     }
 
     function separateCrowd() {
+        const unitGap = 0.88;
         for (let i = 0; i < units.length; i++) {
             const a = units[i];
             if (a.hp <= 0 || a.airborne || isSoulEmerging(a)) continue;
@@ -2802,16 +2833,18 @@ export async function mountRaid({
                 if (b.hp <= 0 || b.airborne || b.dashRemaining > 0 || isSoulEmerging(b)) continue;
                 const q = b.root.position,
                     dx = q.x - p.x,
-                    dz = q.z - p.z,
-                    d = Math.hypot(dx, dz),
-                    min = 0.88;
-                if (d >= min) continue;
+                    dz = q.z - p.z;
+                if (Math.abs(dx) > unitGap || Math.abs(dz) > unitGap) continue;
+                const d = Math.hypot(dx, dz);
+                if (d >= unitGap) continue;
                 const angle = d > 1e-5 ? Math.atan2(dz, dx) : (i + j) * 2.4,
-                    push = (min - d) * 0.5;
-                p.x -= Math.cos(angle) * push;
-                p.z -= Math.sin(angle) * push;
-                q.x += Math.cos(angle) * push;
-                q.z += Math.sin(angle) * push;
+                    push = (unitGap - d) * 0.5;
+                const pushX = Math.cos(angle) * push;
+                const pushZ = Math.sin(angle) * push;
+                p.x -= pushX;
+                p.z -= pushZ;
+                q.x += pushX;
+                q.z += pushZ;
             }
         }
         for (const u of livingUnits()) {
@@ -2902,7 +2935,7 @@ export async function mountRaid({
             body.participant.neutralize();
         }
     }
-    function makeCheckpoint(captureNode = capturePose) {
+    function makeCheckpoint(format = RAID_CHECKPOINT_CAPTURE) {
         return {
             version: 1,
             simTick,
@@ -2910,16 +2943,16 @@ export async function mountRaid({
             nextUnitId,
             rng: campaignRng.state,
             raid: { ...raid },
-            boss: captureBoss(boss, captureNode),
+            boss: format.boss(boss),
             players: [...players].map(([id, body]) => ({
                 id,
                 unitId: body.id,
                 nickname: body.nickname,
                 participant: body.participant.snapshot(),
             })),
-            units: units.map((unit) => captureUnit(unit, captureNode)),
-            arrows: arrows.map((arrow) => captureArrow(arrow, captureNode)),
-            wisps: soulWisps.map(captureWisp),
+            units: units.map(format.unit),
+            arrows: arrows.map(format.arrow),
+            wisps: soulWisps.map(format.wisp),
         };
     }
     function loadCheckpoint(data, correction = false) {
@@ -2944,6 +2977,16 @@ export async function mountRaid({
         try {
             const oldUnits = new Map(units.splice(0).map((unit) => [unit.id, unit]));
             const oldArrows = arrows.splice(0);
+            const oldArrowIndices = new Map();
+            for (let i = 0; i < oldArrows.length; i++) {
+                const { shooter } = oldArrows[i];
+                let indices = oldArrowIndices.get(shooter);
+                if (!indices) {
+                    indices = [];
+                    oldArrowIndices.set(shooter, indices);
+                }
+                indices.push(i);
+            }
             const oldWisps = new Map(soulWisps.splice(0).map((wisp) => [wisp.soul.id, wisp]));
             players.clear();
             clearBossBolt(boss.action);
@@ -3007,9 +3050,10 @@ export async function mountRaid({
                     arrow.end.x === saved.end[0] &&
                     arrow.end.y === saved.end[1] &&
                     arrow.end.z === saved.end[2];
-                const at = oldArrows.findIndex(matches);
+                // Buckets preserve the old first-match order and only reuse arrows of the same body.
+                const at = oldArrowIndices.get(shooter)?.find((index) => matches(oldArrows[index]));
                 let arrow;
-                if (at >= 0) {
+                if (at !== undefined) {
                     arrow = oldArrows[at];
                     oldArrows[at] = null;
                     arrows.push(arrow);
@@ -3081,18 +3125,21 @@ export async function mountRaid({
         advanceRaidTick(commands);
     }
 
+    const arrowPreviousPosition = new THREE.Vector3();
+    const arrowArcPosition = new THREE.Vector3();
+    const arrowDirection = new THREE.Vector3();
     function advanceArrows(dt) {
         for (let i = arrows.length - 1; i >= 0; i--) {
             const ar = arrows[i];
             ar.age += dt;
             const t = arrowProgress(ar);
 
-            const prevPos = ar.group.position.clone();
-            const curPos = sampleArrowArc(new THREE.Vector3(), ar, t);
+            const prevPos = arrowPreviousPosition.copy(ar.group.position);
+            const curPos = sampleArrowArc(arrowArcPosition, ar, t);
             ar.group.position.copy(curPos);
 
-            const tangent = curPos.clone().sub(prevPos);
-            if (tangent.lengthSq() > 1e-6) ar.group.lookAt(curPos.clone().add(tangent));
+            const tangent = arrowDirection.copy(curPos).sub(prevPos);
+            if (tangent.lengthSq() > 1e-6) ar.group.lookAt(curPos.add(tangent));
 
             if (t >= 1) {
                 resolveArrowImpact(ar);
