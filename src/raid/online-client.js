@@ -1,4 +1,8 @@
-import { MultiplayerController, createRegionInputClient } from '../vendor/gamekit/multiplayer.js';
+import {
+    MultiplayerController,
+    createRegionCommandInbox,
+    createRegionInputClient,
+} from '../vendor/gamekit/multiplayer.js';
 import { matchesMultiplayerVersion } from '../vendor/gamekit/transport.js';
 import { createRaidCheckpointCodec } from './checkpoint.js';
 import {
@@ -28,6 +32,7 @@ export function createRaidConnection({
     const events = new Map();
     let socket;
     let replica;
+    let inbox;
     let world;
     let held;
     let retryHeld = false;
@@ -122,6 +127,7 @@ export function createRaidConnection({
             },
         });
         replica = world.replica;
+        inbox = createRegionCommandInbox({ replica });
         for (const event of message.events) schedule(event);
         onCredentials(credentials);
         onStart(message);
@@ -182,7 +188,10 @@ export function createRaidConnection({
             try {
                 if (typeof event.data !== 'string') {
                     const before = replica?.sealedThrough;
-                    for (const listener of listeners) listener(new Uint8Array(event.data));
+                    const bytes = new Uint8Array(event.data);
+                    if (!inbox?.receive(bytes)) {
+                        for (const listener of listeners) listener(bytes);
+                    }
                     if (replica?.sealedThrough !== before) lastTickReceivedAt = performance.now();
                     return;
                 }

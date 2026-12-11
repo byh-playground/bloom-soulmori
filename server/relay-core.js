@@ -2,7 +2,10 @@ import {
     MultiplayerController,
     createRegionInputRelay,
     createRegionBatchJournal,
+    encodeRegionCommands,
+    encodeRegionCommandSeal,
 } from '../src/vendor/gamekit/multiplayer.js';
+import { tickTime } from '../src/vendor/gamekit/deterministic.js';
 import { createChannelSeats } from '../src/vendor/gamekit/game-server.js';
 import { matchesMultiplayerVersion } from '../src/vendor/gamekit/transport.js';
 import {
@@ -11,8 +14,12 @@ import {
     RAID_COMPATIBILITY,
     RAID_VERSION_CLOSE_CODE,
     RAID_JOIN_LEAD_TICKS,
+    RAID_RESPONSE_HZ,
+    RAID_SEAL_MS,
     nextRaidSealTick,
 } from '../src/raid/network-settings.js';
+
+const responseTime = tickTime({ tickRate: RAID_RESPONSE_HZ });
 
 // Input-only room. The relay owns seats, ordered admission events, and sealed input.
 // Checkpoints are opaque client bytes (JSON text); no game simulation runs here.
@@ -32,12 +39,15 @@ export function createRaidRelay({
     const peers = new Map();
     const admissions = [];
     const events = [];
+    const commandsToSend = [];
+    const sentOpenCommands = [];
     let host = null;
     let relay = null;
     let journal = null;
     let seed = 0;
     let draining = false;
     let generation = 0;
+    let sealClock = 0;
 
     function send(peer, data) {
         const socket = peer.socket;
@@ -60,6 +70,41 @@ export function createRaidRelay({
     function broadcast(message) {
         for (const peer of peers.values()) if (peer.streaming) send(peer, message);
     }
+    function sendStream(peer, bytes) {
+        if (send(peer, bytes)) return true;
+        peer.socket?.close(1011, 'Input stream unavailable');
+        return false;
+    }
+    function broadcastStream(bytes) {
+        for (const peer of peers.values()) if (peer.streaming) sendStream(peer, bytes);
+    }
+    function flushCommands() {
+        if (!commandsToSend.length) return;
+        broadcastStream(encodeRegionCommands(host.group.epoch, commandsToSend));
+        for (const command of commandsToSend) sentOpenCommands.push(command);
+        commandsToSend.length = 0;
+    }
+    function seal() {
+        const { packet, bytes } = relay.publish(nextRaidSealTick(host.nextTick), {
+            broadcast: false,
+        });
+        journal.append(packet, bytes);
+        broadcastStream(
+            encodeRegionCommandSeal(
+                packet.epoch,
+                packet.fromTick,
+                packet.toTick,
+                packet.commands.length,
+            ),
+        );
+        let remaining = 0;
+        for (const command of sentOpenCommands) {
+            if (command.tick >= packet.toTick) sentOpenCommands[remaining++] = command;
+        }
+        sentOpenCommands.length = remaining;
+        const oldest = journal.oldestTick ?? host.nextTick;
+        while (events.length && events[0].tick < oldest) events.shift();
+    }
     function membership(type, peer, tick = host.nextTick) {
         const event = { type, playerId: peer.id, tick };
         if (type === 'join') event.meta = peer.meta;
@@ -71,6 +116,8 @@ export function createRaidRelay({
         relay?.close();
         host = relay = journal = null;
         admissions.length = events.length = 0;
+        commandsToSend.length = sentOpenCommands.length = 0;
+        sealClock = 0;
         draining = false;
         for (const peer of peers.values()) peer.admitted = false;
     }
@@ -119,6 +166,9 @@ export function createRaidRelay({
         host = network.createHost({ group });
         relay = createRegionInputRelay({
             host,
+            onReservedCommand(command) {
+                commandsToSend.push(command);
+            },
             onPeerError(_error, id) {
                 const p = [...peers.values()].find((item) => item.id === id);
                 p?.socket?.close(1011, 'Input relay error');
@@ -221,8 +271,14 @@ export function createRaidRelay({
             peer.socket.close(1013, 'Checkpoint delivery failed');
             return;
         }
+        for (const bytes of tail) if (!sendStream(peer, bytes)) return;
+        // A joining socket needs the same ordered prefix before it can receive a compact live seal.
+        if (
+            sentOpenCommands.length &&
+            !sendStream(peer, encodeRegionCommands(host.group.epoch, sentOpenCommands))
+        )
+            return;
         peer.streaming = true;
-        for (const bytes of tail) send(peer, bytes);
     }
     function receive(peer, data) {
         if (typeof data !== 'string') {
@@ -322,7 +378,7 @@ export function createRaidRelay({
                 channel: admission.channel,
             });
         },
-        pulse() {
+        pulse(due = 1) {
             for (const peer of [...peers.values()]) {
                 if (
                     peer.socket &&
@@ -341,12 +397,10 @@ export function createRaidRelay({
             for (const peer of peers.values()) {
                 if (peer.streaming && peer.activation <= host.nextTick) attach(peer);
             }
-            const { packet, bytes } = relay.publish(nextRaidSealTick(host.nextTick));
-            journal.append(packet, bytes);
-            for (const peer of peers.values())
-                if (peer.streaming && !peer.detach) send(peer, bytes);
-            const oldest = journal.oldestTick ?? host.nextTick;
-            while (events.length && events[0].tick < oldest) events.shift();
+            flushCommands();
+            for (let i = 0; i < due; i++) {
+                sealClock = responseTime.every(sealClock, RAID_SEAL_MS, seal);
+            }
         },
         close() {
             for (const peer of peers.values()) peer.socket?.close(1012, 'Room closed');
