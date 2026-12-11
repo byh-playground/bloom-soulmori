@@ -817,6 +817,9 @@ export async function mountRaid({
             rewardSaved = true;
             for (const id of ['retry-raid', 'result-gear', 'result-home'])
                 document.getElementById(id).disabled = false;
+            const resultOverlay = document.getElementById('raid-result');
+            if (!resultOverlay.hidden && document.activeElement === resultOverlay)
+                document.getElementById('retry-raid').focus();
         } catch (error) {
             state.classList.add('error');
             state.textContent =
@@ -837,7 +840,8 @@ export async function mountRaid({
         online?.close();
         if (activeRun) {
             if (!rewardSaved) persistRaidReward();
-            document.getElementById('result-gear').focus();
+            const target = document.getElementById(rewardSaved ? 'retry-raid' : 'raid-result');
+            target.focus();
         } else {
             document.getElementById('raid-reward-state').textContent =
                 '그래픽 실험실 · 저장 및 보상 없음';

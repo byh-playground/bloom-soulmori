@@ -849,31 +849,30 @@ body.menu-mode #raid-exit {
     scrollbar-color: #5e7564 transparent;
 }
 #app-shell .home {
+    --raid-paper: #f6edd1;
+    --raid-muted: #c1cdc1;
+    --raid-gold: #f1d48e;
     height: 100%;
     display: flex;
     flex-direction: column;
-    gap: 0;
-    overflow: hidden;
+    overflow: auto;
     padding: 0;
+    background: #101e1b;
 }
 .hero {
-    flex: 1;
-    min-height: 145px;
+    flex: 1 0 165px;
     position: relative;
+    isolation: isolate;
     overflow: hidden;
-    background: linear-gradient(135deg, #253b31, #5b7751 58%, #9caa79);
+    background: #26392d url('./assets/raid-entry.webp') center 47% / cover no-repeat;
 }
-.hero:before {
+.hero::before {
     content: '';
     position: absolute;
     inset: 0;
-    background: linear-gradient(
-        180deg,
-        #0e181c55 0,
-        transparent 35%,
-        #0e181d00 55%,
-        #101b17d9 100%
-    );
+    background:
+        linear-gradient(0deg, #101e1b 0%, #101e1bd1 14%, #101e1b14 52%),
+        linear-gradient(180deg, #101e1b70, transparent 30%);
     z-index: 1;
     pointer-events: none;
 }
@@ -885,108 +884,234 @@ body.menu-mode #raid-exit {
     height: 100%;
     pointer-events: none;
 }
-.hero-art {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    opacity: 0.38;
-}
-.hero-art svg {
-    width: min(54%, 350px);
-    height: 90%;
-    max-height: 240px;
-}
 #app-shell .guest-edit {
     position: absolute;
-    top: 10px;
-    right: 12px;
+    top: max(10px, env(safe-area-inset-top));
+    right: max(14px, env(safe-area-inset-right));
     z-index: 3;
-    max-width: calc(100% - 24px);
-    background: #20352bd9;
+    max-width: calc(100% - 28px);
+    background: #152720ed;
     color: #f4ebd4;
-    font-size: 12px;
+    font-size: 13px;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
 .hero-copy {
     position: absolute;
-    inset: auto 20px 18px;
+    inset: auto max(22px, calc((100% - 720px) / 2)) 16px;
     z-index: 2;
+    text-shadow: 0 2px 12px #05110d;
     pointer-events: none;
-    text-shadow: 0 2px 14px #08120e;
 }
-.hero-copy small {
-    color: #eed7a1;
-    font-weight: 700;
-    letter-spacing: 0.18em;
-    font-size: 10px;
+#app-shell .hero-copy small {
+    color: var(--raid-gold);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.24em;
 }
 .hero-copy h2 {
-    font-size: clamp(32px, 6vw, 68px);
-    line-height: 1.03;
-    letter-spacing: 0.025em;
-    margin: 5px 0 8px;
+    color: var(--raid-paper);
+    font-size: clamp(39px, 6.5vw, 70px);
+    line-height: 1.04;
+    letter-spacing: -0.07em;
+    margin: 3px 0 7px;
     font-weight: 900;
 }
 .hero-copy p {
-    font-size: clamp(12px, 1.8vw, 16px);
-    color: #ece8d7;
+    font-size: clamp(13px, 2vw, 17px);
+    color: var(--raid-paper);
 }
 .home-actions {
     flex: none;
-    width: min(100%, 780px);
+    width: min(100%, 756px);
     align-self: center;
     display: grid;
-    gap: 8px;
-    padding: 14px 20px max(14px, env(safe-area-inset-bottom));
+    gap: 9px;
+    padding: 12px max(18px, env(safe-area-inset-right)) max(9px, env(safe-area-inset-bottom))
+        max(18px, env(safe-area-inset-left));
 }
-.home-actions button {
-    width: 100%;
+.raid-target {
+    min-width: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    text-align: left;
+    gap: 10px;
+    border-left: 2px solid #b69956;
+    padding-inline-start: 11px;
+}
+#app-shell .raid-target small {
+    color: var(--raid-gold);
+    font-size: 12px;
+    font-weight: 700;
+}
+.raid-target h3 {
+    color: var(--raid-paper);
+    line-height: 1.2;
+    font-size: clamp(19px, 4.7vw, 23px);
+    font-weight: 800;
+    margin: 3px 0 0;
+}
+.raid-record,
+.raid-first-tip {
+    color: var(--raid-muted);
+    font-size: 13px;
+    line-height: 1.45;
+}
+.raid-record {
+    flex: none;
+    border: 1px solid #8b9e7185;
+    border-radius: 20px;
+    padding: 4px 8px;
 }
 .home-entry {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 8px;
-}
-.home-actions .main-play {
-    min-height: 66px;
-}
-.home-entry .stage-select .action-title {
-    font-size: 14px;
-}
-.action-title {
-    display: block;
-    font-size: 17px;
-    font-weight: 800;
-}
-.action-sub {
-    display: block;
-    font-size: 11px;
-    opacity: 0.75;
-    margin-top: 3px;
-}
-.home-meta {
-    display: flex;
-    justify-content: space-between;
     gap: 10px;
-    color: #a9b9ab;
-    font-size: 11px;
-    padding: 0 3px;
 }
-.home-second {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+#app-shell .home-entry button {
+    min-height: 58px;
+    padding-inline: 15px;
+}
+#app-shell .home-entry .main-play {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: #1c2418;
+    font-size: 17px;
+    text-align: left;
+    background: var(--raid-gold);
+    border-color: #ffe5a7;
+    box-shadow:
+        inset 0 1px 0 #fff2c9,
+        0 4px 0 #61502d;
+    transition:
+        background 120ms,
+        transform 100ms,
+        box-shadow 100ms;
+}
+#app-shell .home-entry .main-play:hover {
+    background: #ffe2a2;
+}
+#app-shell .home-entry .main-play:active {
+    transform: translateY(2px);
+    box-shadow:
+        inset 0 1px 0 #fff2c9,
+        0 1px 0 #61502d;
+}
+#app-shell .home-entry .main-play:focus-visible,
+#app-shell .home :is(a, summary):focus-visible,
+#app-shell .replay-detail summary:focus-visible,
+#raid-result button:focus-visible {
+    outline: 2px solid #ffe4a7;
+    outline-offset: 3px;
+}
+#app-shell .home-entry .stage-select {
+    background: #1d3029;
+    color: var(--raid-paper);
+    font-size: 14px;
+    font-weight: 700;
+}
+.raid-chevron {
+    font-size: 25px;
+    line-height: 1;
+    padding-inline: 3px;
+}
+[data-entry-pending] {
+    cursor: progress !important;
+}
+[data-entry-pending] .raid-chevron {
+    visibility: hidden;
+}
+[data-entry-pending] [data-entry-label]::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    vertical-align: 2px;
+    margin-inline-end: 9px;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    animation: raid-ready-pulse 340ms ease-out;
+}
+@keyframes raid-ready-pulse {
+    from {
+        transform: scale(0.65);
+        opacity: 0.6;
+    }
+    to {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+.entry-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+.home-tools {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     gap: 8px;
 }
-.home-second button {
-    min-height: 54px;
+#app-shell .home-tools :is(button, summary) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 8px 12px;
+    background: transparent;
+    border-color: transparent;
+    color: var(--raid-muted);
+    font-size: 13px;
+    cursor: pointer;
 }
+#app-shell .home-tools :is(button, summary):hover {
+    color: var(--raid-paper);
+    background: #263b31;
+}
+.home-more {
+    position: relative;
+}
+.home-more[open] > div {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    gap: 4px;
+    width: max-content;
+    padding: 8px;
+    background: #20362b;
+    color: var(--raid-paper);
+    border: 1px solid #82946d;
+    border-radius: 8px;
+}
+.replay-empty {
+    display: grid;
+    justify-items: start;
+    align-content: start;
+    gap: 12px;
+    max-width: 540px;
+}
+.replay-empty > span[aria-hidden] {
+    color: #f1d48e;
+    font-size: 24px;
+}
+.replay-detail .boss-facts {
+    margin-top: 5px;
+}
+.replay-detail .boss-facts summary {
+    min-height: 44px;
+    padding-block: 12px;
+    color: #d6dbc8;
+    cursor: pointer;
+}
+
 .page {
     max-width: 1050px;
     margin: auto;
@@ -1545,13 +1670,9 @@ body.preview-mode #mobile-controls {
         padding: 8px 12px;
     }
     .home-actions {
-        width: 100%;
-        grid-template-columns: 1.25fr 1.5fr;
+        width: min(100%, 756px);
         gap: 8px;
         padding: 8px 12px;
-    }
-    .home-actions .home-meta {
-        grid-column: 1/-1;
     }
     .home-actions .main-play {
         min-height: 52px;
@@ -1686,4 +1807,15 @@ body.preview-mode #mobile-controls {
         0 1px 3px #111,
         0 0 4px #111;
     white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #app-shell .home-entry button,
+    #app-shell [data-entry-pending] [data-entry-label]::before {
+        animation: none;
+        transition: none;
+    }
+    #app-shell .home-entry .main-play:active {
+        transform: none;
+    }
 }

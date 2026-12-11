@@ -50,7 +50,7 @@
         <div id="vignette"></div>
         <div id="hurt-overlay"></div>
         <div id="debug-stats" hidden></div>
-        <div id="loading">공중섬 유적 전장 불러오는 중…<br />Three.js · GameKit 로딩 중</div>
+        <div id="loading" role="status" aria-live="polite">천공섬으로 이동 중…</div>
 
         <div id="multiplayer-labels" aria-hidden="true"></div>
         <div id="multiplayer-status" hidden></div>
@@ -157,6 +157,7 @@
             role="dialog"
             aria-modal="true"
             aria-labelledby="raid-result-title"
+            tabindex="-1"
             hidden
         >
             <div class="result-card" data-gamekit-ui>
@@ -168,8 +169,8 @@
                 <div class="result-buttons">
                     <button id="reward-retry" class="primary" type="button" hidden>
                         보상 저장 다시 시도</button
-                    ><button id="result-gear" class="primary" type="button">장비 관리</button
-                    ><button id="retry-raid" class="menu-btn" type="button">다시 도전</button
+                    ><button id="retry-raid" class="primary" type="button">다시 도전</button
+                    ><button id="result-gear" class="menu-btn" type="button">장비 관리</button
                     ><button id="result-home" class="menu-btn" type="button">메인으로</button>
                 </div>
             </div>
