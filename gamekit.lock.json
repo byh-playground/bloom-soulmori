@@ -18,7 +18,8 @@
         },
         "three-kit": {
             "file": "three-kit.js",
-            "sha256": "ba9f09f2c22c31a4425611b71653f157a7408b2caf1c21a24eaf346014f4a2e4"
+            "sourceCommit": "c8d15751d0e45d393edb29f7e704ea096ae97816",
+            "sha256": "b34755ea940ae98a6260a49fbe86fff37b5bd79b6b2e22e0e556e582bbf2d914"
         },
         "object-pool": {
             "file": "object-pool.js",
@@ -34,7 +35,8 @@
         },
         "multiplayer": {
             "file": "multiplayer.js",
-            "sha256": "964ca6b4e7487553b02c30b769c9bde8c836da64da9a6c0c1b8c78e4c5608c03"
+            "sourceCommit": "d5db5e52429b677aae89e585ae04d4c22d0202cb",
+            "sha256": "8eeb88c623b9ff7eece8bf9664ab17da67de03aefac0a435505dcc392300398c"
         },
         "game-server": {
             "file": "game-server.js",

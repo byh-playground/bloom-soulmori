@@ -743,6 +743,7 @@ var UNSAFE = /* @__PURE__ */ new Set(["__proto__", "prototype", "constructor"]);
 var CACHE = /* @__PURE__ */ new WeakMap();
 var WRITTEN = /* @__PURE__ */ new WeakMap();
 var ARRAY_KEY = /^(0|[1-9][0-9]*)$/;
+var FLAT_SHAPES = Object.freeze([]);
 function copyRenderData(value, seen) {
   if (value === null || value === void 0 || typeof value === "string" || typeof value === "boolean") {
     return value;
@@ -901,7 +902,8 @@ function compileRenderSchema(type) {
     indices: INDICES,
     root: ROOT,
     nodes: NODES,
-    policies: POLICIES
+    policies: POLICIES,
+    flatNumeric: ROOT.list.every((node) => node.field !== void 0 && !node.discrete)
   };
   CACHE.set(type, PLAN);
   return PLAN;
@@ -910,6 +912,29 @@ function captureRenderData(plan, source, into) {
   if (!source || typeof source !== "object") {
     throw new TypeError("Render source must be an object");
   }
+  if (plan.flatNumeric) {
+    const DATA = into ?? { values: new Array(plan.fields.length), shapes: FLAT_SHAPES }, LIST = plan.root.list, CHECKED_FIELDS = checkedFields(source, plan.root);
+    for (let i = 0; i < LIST.length; i++) {
+      const NODE = LIST[i], VALUE = fieldAt(source, NODE.key, CHECKED_FIELDS, i);
+      DATA.values[NODE.field] = VALUE == null ? VALUE : finiteRenderValue(plan.fields[NODE.field], VALUE);
+    }
+    return DATA;
+  }
+  return captureStructuredRenderData(plan, source, into);
+}
+function finiteRenderValue(field, value) {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new TypeError("Render field must be finite: " + field.name);
+  }
+  if (field.code === RenderObject.CYCLE && (value < 0 || value > 1)) {
+    throw new RangeError("Render CYCLE requires 0..1: " + field.name);
+  }
+  if ((field.code === RenderObject.COUNTDOWN_MS || field.code === RenderObject.COUNTDOWN_SECONDS) && value < 0) {
+    throw new RangeError("Render countdown must be nonnegative: " + field.name);
+  }
+  return value;
+}
+function captureStructuredRenderData(plan, source, into) {
   const VALUES = into?.values ?? new Array(plan.fields.length), SHAPES = into?.shapes ?? new Array(plan.nodes.length);
   function visit(node, value) {
     if (node.field !== void 0) {
@@ -922,16 +947,7 @@ function captureRenderData(plan, source, into) {
         }
         VALUES[node.field] = copyRenderData(value);
       } else {
-        if (typeof value !== "number" || !Number.isFinite(value)) {
-          throw new TypeError("Render field must be finite: " + FIELD.name);
-        }
-        if (FIELD.code === RenderObject.CYCLE && (value < 0 || value > 1)) {
-          throw new RangeError("Render CYCLE requires 0..1: " + FIELD.name);
-        }
-        if ((FIELD.code === RenderObject.COUNTDOWN_MS || FIELD.code === RenderObject.COUNTDOWN_SECONDS) && value < 0) {
-          throw new RangeError("Render countdown must be nonnegative: " + FIELD.name);
-        }
-        VALUES[node.field] = value;
+        VALUES[node.field] = finiteRenderValue(FIELD, value);
       }
       return;
     }
@@ -1117,10 +1133,12 @@ function retireInterval(track) {
   track.history = track.spare = track.previous = void 0;
   track.sampleValues = track.sampledInterval = track.sampledFrom = track.sampledHold = void 0;
   track.movingFor = track.movingFields = track.movingWrites = void 0;
-  track.target?.values.fill(void 0);
-  track.target?.shapes.fill(void 0);
-  track.from?.fill(void 0);
-  track.initialShapes?.fill(void 0);
+  if (!track.plan?.flatNumeric) {
+    track.target?.values.fill(void 0);
+    track.target?.shapes.fill(void 0);
+    track.from?.fill(void 0);
+    track.initialShapes?.fill(void 0);
+  }
   track.heldFields?.clear();
 }
 var PresentationRuntime = class {
@@ -1684,7 +1702,7 @@ var PresentationRuntime = class {
           }
           TRACK.previous = OLD;
           TRACK.continuous = SAME && !SNAP;
-          TRACK.initialShapes = copyFields(
+          TRACK.initialShapes = PLAN.flatNumeric ? TARGET.shapes : copyFields(
             SAME && !SNAP ? OLD.target.shapes : !SNAP && INITIAL ? INITIAL.shapes : TARGET.shapes,
             TRACK.initialShapes
           );
