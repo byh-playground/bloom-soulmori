@@ -97,6 +97,13 @@ export async function mountRaid({
     const referenceArt = artMode !== 'R4',
         artMobile = matchMedia('(pointer: coarse)').matches || innerWidth < 700;
     const qualityArt = artMobile ? ART.quality.mobile : ART.quality.desktop;
+    const pixelPreview = paramsArt.get('debug') === '1' ? paramsArt.get('pixel') : null;
+    const pixelHeight =
+        referenceArt || pixelPreview === '0'
+            ? 0
+            : pixelPreview === '144'
+              ? 144
+              : ART.post.pixelHeight;
     scene.background = new THREE.Color(ART.sky);
     // Linear start distance avoids washing out the actual combat range.
     scene.fog = new THREE.Fog(
@@ -172,7 +179,7 @@ export async function mountRaid({
     scene.add(bossCoreLight);
     const artData = artWorld(artMode, artMobile),
         artLandscape = buildDiorama(THREE, renderer, scene, artData, artMobile),
-        artPost = makeDioramaPost(THREE, renderer, artMobile);
+        artPost = makeDioramaPost(THREE, renderer, artMobile, pixelHeight);
     let artPostEnabled = appMode === 'raid' || preview || paramsArt.get('post') !== '0';
     const artPostBtn = document.getElementById('art-post');
     function paintArtPost() {
