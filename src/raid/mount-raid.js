@@ -29,6 +29,7 @@ import {
     sampleArrowArc,
 } from './render-presentation.js';
 import { parseGuestProfile, formatGuestDisplayTag } from '../vendor/gamekit/transport.js';
+import { CorrectionOffset } from '../vendor/gamekit/multiplayer.js';
 import * as THREE from 'three';
 import { createLoop, FramePacer } from '../vendor/gamekit/simloop.js';
 import { ActionState, createDOMInput } from '../vendor/gamekit/input.js';
@@ -52,6 +53,10 @@ import {
     buildDiorama,
     makeDioramaPost,
 } from './diorama.js';
+
+const ROLLBACK_BLEND_MS = 100;
+const POSITION_AXES = ['x', 'y', 'z'];
+const BOSS_FLASH_INTENSITY = 0.95;
 
 export async function mountRaid({
     launchSeed,
@@ -313,7 +318,7 @@ export async function mountRaid({
             mesh.userData.origEmissiveInt = mesh.material.emissiveIntensity;
         }
         mesh.material.emissive.setHex(0xffffff);
-        mesh.material.emissiveIntensity = 0.95;
+        mesh.material.emissiveIntensity = BOSS_FLASH_INTENSITY;
         mesh.userData.flashTimer = duration;
         flashing.add(mesh);
     }
@@ -424,6 +429,7 @@ export async function mountRaid({
         el.textContent = text;
         document.body.appendChild(el);
         setTimeout(() => el.remove(), 720);
+        return el;
     }
 
     // ==========================================
@@ -688,12 +694,13 @@ export async function mountRaid({
 
         if (attacker.isPlayer || (attacker.isUserSoul && isScatter)) {
             if (attacker === player) triggerShake(isScatter ? 0.16 : 0.06);
-            spawnComicText(
+            const damagePop = spawnComicText(
                 hitPos,
                 String(damage),
                 attacker.isUserSoul ? '#c4b5fd' : isScatter ? '#fde047' : '#e0f2fe',
                 isScatter ? '18px' : '14px',
             );
+            damagePop?.classList.add('boss-hit-pop');
         }
 
         updateBossHud();
@@ -3285,7 +3292,7 @@ export async function mountRaid({
         }
     }
 
-    function resetRaidEffects() {
+    function resetRaidEffects(continueBossHits) {
         for (const effect of shockwaves.splice(0)) {
             scene.remove(effect.mesh);
             disposeMesh(effect.mesh);
@@ -3302,7 +3309,18 @@ export async function mountRaid({
         }
         flashing.clear();
         hurtFlash = screenShake = 0;
-        for (const pop of document.querySelectorAll('.comic-pop')) pop.remove();
+        for (const pop of document.querySelectorAll('.comic-pop')) {
+            if (!continueBossHits || !pop.classList.contains('boss-hit-pop')) {
+                pop.remove();
+            } else if (!pop.dataset.rollbackFading) {
+                pop.dataset.rollbackFading = '1';
+                const fade = pop.animate([{ opacity: 0 }], {
+                    duration: ROLLBACK_BLEND_MS,
+                    fill: 'forwards',
+                });
+                fade.onfinish = () => pop.remove();
+            }
+        }
     }
     function refreshRaidAfterCorrection() {
         phaseTag.textContent = boss.phase2 ? '· 천공 코어 노출' : '· 고대 갑주';
@@ -3430,6 +3448,138 @@ export async function mountRaid({
         let capturedCheckpoint = null;
         const poseTracks = new WeakMap();
         const appliedPoses = [];
+        let displayedFrame = 0;
+        let positionTracks = new WeakMap();
+        const beforeRollback = [];
+        const appliedPositions = [];
+        const flashTracks = [chestMain, boss.coreMesh].map((mesh) => ({
+            mesh,
+            correction: new CorrectionOffset({ durationMs: ROLLBACK_BLEND_MS }),
+            color: new THREE.Color(),
+            intensity: 0,
+            shown: 0,
+            fading: false,
+            pending: false,
+        }));
+        const appliedFlashes = [];
+
+        function visitPositions(visit) {
+            visit(camera, player.hp > 0);
+            visit(playerRing, player.hp > 0);
+            visit(boss.root, boss.hp > 0);
+            for (const unit of units) visit(unit.root, unit.hp > 0);
+        }
+
+        function positionTrack(node) {
+            let track = positionTracks.get(node);
+            if (!track) {
+                track = {
+                    node,
+                    frame: -1,
+                    shown: new THREE.Vector3(),
+                    before: new THREE.Vector3(),
+                    restore: new THREE.Vector3(),
+                    pending: false,
+                    continuity: false,
+                    offsets: POSITION_AXES.map(
+                        () => new CorrectionOffset({ durationMs: ROLLBACK_BLEND_MS }),
+                    ),
+                };
+                positionTracks.set(node, track);
+            }
+            return track;
+        }
+
+        function rememberRollbackPositions() {
+            beforeRollback.length = 0;
+            visitPositions((node) => {
+                const track = positionTracks.get(node);
+                if (track?.frame !== displayedFrame) return;
+                track.before.copy(node.position);
+                beforeRollback.push(track);
+            });
+        }
+
+        function markVisualCorrection(event) {
+            if (event.type !== 'reconciled') {
+                resetVisualCorrections();
+                return;
+            }
+            let localMoved = false;
+            for (const track of beforeRollback) {
+                if (track.node.position.equals(track.before)) continue;
+                track.pending = true;
+                if (track.node === player.root) localMoved = true;
+            }
+            if (localMoved) {
+                positionTrack(camera).pending = true;
+                positionTrack(playerRing).pending = true;
+            }
+            for (const track of flashTracks) {
+                if (track.shown > 0 && !track.fading) track.pending = true;
+            }
+        }
+
+        function resetVisualCorrections() {
+            positionTracks = new WeakMap();
+            beforeRollback.length = 0;
+            for (const track of flashTracks) {
+                track.correction.reset();
+                track.shown = 0;
+                track.pending = track.fading = false;
+            }
+        }
+
+        function applyPositionCorrection(node, alive, now) {
+            const track = positionTrack(node);
+            const continuity = node.visible ? (alive ? 'alive' : 'down') : 'hidden';
+            const followsPrevious =
+                track.frame === displayedFrame - 1 && track.continuity === continuity;
+            const target = node.position;
+            track.restore.copy(target);
+            for (let i = 0; i < POSITION_AXES.length; i++) {
+                const axis = POSITION_AXES[i];
+                const offset = track.offsets[i];
+                if (!followsPrevious) offset.reset();
+                else if (track.pending) offset.correct(track.shown[axis], target[axis], now);
+                track.shown[axis] = offset.sample(target[axis], now);
+            }
+            track.pending = false;
+            track.frame = displayedFrame;
+            track.continuity = continuity;
+            if (target.equals(track.shown)) return;
+            target.copy(track.shown);
+            appliedPositions.push(track);
+        }
+
+        function applyBossFlashCorrection(now) {
+            for (const track of flashTracks) {
+                if (flashing.has(track.mesh)) {
+                    track.correction.reset();
+                    track.shown = 1;
+                    track.pending = track.fading = false;
+                    continue;
+                }
+                if (track.pending) track.correction.correct(track.shown, 0, now);
+                track.pending = false;
+                const strength = track.correction.sample(0, now);
+                track.shown = strength;
+                track.fading = strength > 0;
+                if (!track.fading) continue;
+                const material = track.mesh.material;
+                track.color.copy(material.emissive);
+                track.intensity = material.emissiveIntensity;
+                const base = track.intensity * (1 - strength);
+                const flash = BOSS_FLASH_INTENSITY * strength;
+                material.emissive.setRGB(
+                    track.color.r * base + flash,
+                    track.color.g * base + flash,
+                    track.color.b * base + flash,
+                );
+                material.emissiveIntensity = 1;
+                appliedFlashes.push(track);
+            }
+        }
         function poseNodes() {
             return [
                 camera,
@@ -3568,6 +3718,7 @@ export async function mountRaid({
                 }
             },
             onStart(message) {
+                resetVisualCorrections();
                 if (message.snapshot) loadCheckpoint(JSON.parse(message.snapshot));
                 else campaignRng.state = message.seed;
                 revision++;
@@ -3578,6 +3729,7 @@ export async function mountRaid({
             },
             onCheckpoint: makeCheckpoint,
             onRestore(snapshot) {
+                rememberRollbackPositions();
                 replayingRaid = true;
                 try {
                     loadCheckpoint(snapshot, true);
@@ -3599,8 +3751,9 @@ export async function mountRaid({
             onConfirmedBoundary(boundary) {
                 settlement.observe(raid, boundary, settlementFacts);
             },
-            onCorrection() {
-                resetRaidEffects();
+            onCorrection(event) {
+                markVisualCorrection(event);
+                resetRaidEffects(event.type === 'reconciled');
                 refreshRaidAfterCorrection();
                 revision++;
                 sequence = 0;
@@ -3642,6 +3795,9 @@ export async function mountRaid({
                         applyRaidRenderPose(node, pose);
                     }
                 }
+                displayedFrame++;
+                visitPositions((node, alive) => applyPositionCorrection(node, alive, now));
+                applyBossFlashCorrection(now);
                 renderRaid({
                     frameTimeMs: now,
                     presentedFlight: (arrow) => {
@@ -3651,6 +3807,13 @@ export async function mountRaid({
                 });
                 syncNames();
             } finally {
+                for (const track of appliedPositions) track.node.position.copy(track.restore);
+                appliedPositions.length = 0;
+                for (const track of appliedFlashes) {
+                    track.mesh.material.emissive.copy(track.color);
+                    track.mesh.material.emissiveIntensity = track.intensity;
+                }
+                appliedFlashes.length = 0;
                 for (const track of appliedPoses) applyRaidRenderPose(track.node, track.restore);
                 appliedPoses.length = 0;
             }

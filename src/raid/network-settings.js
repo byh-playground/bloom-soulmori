@@ -8,11 +8,11 @@ export function nextRaidSealTick(nextTick) {
 }
 
 export const RAID_NETWORK_SETTINGS = Object.freeze({
-    protocol: 'soulmori-raid-3',
+    protocol: 'soulmori-raid-4',
     tickRate: RAID_COMBAT_TPS,
     topology: 'star-command',
     profile: 'interpolated',
-    capacity: 8,
+    capacity: 30,
     playout: Object.freeze({ maxSteps: 8, budgetMs: 10 }),
     rollback: Object.freeze({
         windowTicks: 12,

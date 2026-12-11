@@ -3,6 +3,7 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startLocalRelay } from '../server/local.js';
 import { createRaidConnection } from '../src/raid/online-client.js';
+import { RAID_NETWORK_SETTINGS } from '../src/raid/network-settings.js';
 import { resolveRaidEntry } from '../src/raid/entry.js';
 
 const workerEndpoint = process.env.SOULMORI_WORKER_TEST_URL;
@@ -146,7 +147,8 @@ test('channel directory fills one channel before assigning the next', async () =
     const sockets = [];
     try {
         const routes = [];
-        for (let i = 0; i < 9; i++) {
+        const { capacity } = RAID_NETWORK_SETTINGS;
+        for (let i = 0; i <= capacity; i++) {
             const socket = new WebSocket(server.url.replace(/^http/, 'ws') + '/multiplayer?tier=2');
             sockets.push(socket);
             const welcome = await new Promise((resolve, reject) => {
@@ -171,8 +173,8 @@ test('channel directory fills one channel before assigning the next', async () =
             assert.equal(welcome.type, 'welcome');
             routes.push(welcome.channel);
         }
-        assert.equal(new Set(routes.slice(0, 8)).size, 1);
-        assert.notEqual(routes[0], routes[8]);
+        assert.equal(new Set(routes.slice(0, capacity)).size, 1);
+        assert.notEqual(routes[0], routes[capacity]);
     } finally {
         for (const socket of sockets) socket.close();
         await server.close();
