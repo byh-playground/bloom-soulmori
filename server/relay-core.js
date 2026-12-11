@@ -4,9 +4,12 @@ import {
     createRegionBatchJournal,
 } from '../src/vendor/gamekit/multiplayer.js';
 import { createChannelSeats } from '../src/vendor/gamekit/game-server.js';
+import { matchesMultiplayerVersion } from '../src/vendor/gamekit/transport.js';
 import {
     RAID_NETWORK_SETTINGS,
     RAID_CHANNELS,
+    RAID_COMPATIBILITY,
+    RAID_VERSION_CLOSE_CODE,
     RAID_JOIN_LEAD_TICKS,
     nextRaidSealTick,
 } from '../src/raid/network-settings.js';
@@ -230,8 +233,11 @@ export function createRaidRelay({
         if (data.length > RAID_CHANNELS.snapshotBytes * 2) throw Error('Frame too large');
         const message = JSON.parse(data);
         if (message.type === 'hello' && !peer.streaming && !peer.waiting) {
-            if (message.protocol !== network.settings.protocol || draining)
-                throw Error('Room unavailable');
+            if (!matchesMultiplayerVersion(RAID_COMPATIBILITY, message)) {
+                peer.socket.close(RAID_VERSION_CLOSE_CODE, 'Version mismatch');
+                return;
+            }
+            if (draining) throw Error('Room unavailable');
             if (!peer.admitted) {
                 if (!message.meta || JSON.stringify(message.meta).length > 8192)
                     throw Error('Invalid participant metadata');
@@ -308,7 +314,13 @@ export function createRaidRelay({
                     remove(peer, peer.admitted);
             });
             socket.addEventListener('error', () => socket.close(1011, 'Connection error'));
-            send(peer, { type: 'welcome', playerId: peer.id, ticket, channel: admission.channel });
+            send(peer, {
+                type: 'welcome',
+                ...RAID_COMPATIBILITY,
+                playerId: peer.id,
+                ticket,
+                channel: admission.channel,
+            });
         },
         pulse() {
             for (const peer of [...peers.values()]) {

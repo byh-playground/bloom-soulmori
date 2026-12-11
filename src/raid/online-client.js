@@ -1,6 +1,13 @@
 import { MultiplayerController, createRegionInputClient } from '../vendor/gamekit/multiplayer.js';
+import { matchesMultiplayerVersion } from '../vendor/gamekit/transport.js';
 import { createRaidCheckpointCodec } from './checkpoint.js';
-import { RAID_NETWORK_SETTINGS, RAID_CHANNELS } from './network-settings.js';
+import {
+    RAID_NETWORK_SETTINGS,
+    RAID_CHANNELS,
+    RAID_COMPATIBILITY,
+    RAID_VERSION_CLOSE_CODE,
+    RAID_VERSION_MISMATCH,
+} from './network-settings.js';
 
 export function createRaidConnection({
     healthUrl,
@@ -181,10 +188,14 @@ export function createRaidConnection({
                 }
                 const message = JSON.parse(event.data);
                 if (message.type === 'welcome') {
+                    if (!matchesMultiplayerVersion(RAID_COMPATIBILITY, message)) {
+                        fail(RAID_VERSION_MISMATCH);
+                        return;
+                    }
                     localId = message.playerId;
                     credentials = { channel: message.channel, ticket: message.ticket };
                     onWelcome(localId);
-                    control({ type: 'hello', protocol: controller.settings.protocol, meta });
+                    control({ type: 'hello', ...RAID_COMPATIBILITY, meta });
                 } else if (message.type === 'start') {
                     start(message);
                 } else if (message.type === 'membership') {
@@ -207,6 +218,10 @@ export function createRaidConnection({
         current.addEventListener('close', (event) => {
             lastClose = { code: event.code, reason: event.reason };
             if (socket !== current || closed) return;
+            if (event.code === RAID_VERSION_CLOSE_CODE) {
+                fail(RAID_VERSION_MISMATCH);
+                return;
+            }
             clearTimeout(timeout);
             connected = ready = false;
             input?.close();

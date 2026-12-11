@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startLocalRelay } from '../server/local.js';
 import { createRaidConnection } from '../src/raid/online-client.js';
-import { RAID_NETWORK_SETTINGS } from '../src/raid/network-settings.js';
+import {
+    RAID_NETWORK_SETTINGS,
+    RAID_COMPATIBILITY,
+    RAID_VERSION_CLOSE_CODE,
+    RAID_VERSION_MISMATCH,
+} from '../src/raid/network-settings.js';
 import { resolveRaidEntry } from '../src/raid/entry.js';
 
 const workerEndpoint = process.env.SOULMORI_WORKER_TEST_URL;
@@ -19,6 +25,43 @@ async function until(condition, message, timeout = 10000) {
     while (!condition() && Date.now() < end) await delay(10);
     assert(condition(), message);
 }
+
+test('online entry rejects stale and missing game versions at health and WebSocket admission', async () => {
+    const server = await relayForTest();
+    try {
+        for (const version of ['0.0.0', undefined]) {
+            const compatibility = { ...RAID_COMPATIBILITY, version };
+            await assert.rejects(
+                resolveRaidEntry({
+                    healthUrl: server.url + '/health',
+                    fetchImpl: async () => Response.json({ ...compatibility, available: false }),
+                }),
+                { message: RAID_VERSION_MISMATCH },
+            );
+
+            const socket = new WebSocket(server.url.replace(/^http/, 'ws') + '/multiplayer?tier=6');
+            try {
+                const [event] = await once(socket, 'message', {
+                    signal: AbortSignal.timeout(5000),
+                });
+                const welcome = JSON.parse(event.data);
+                assert.equal(welcome.type, 'welcome');
+                assert.equal(welcome.version, RAID_COMPATIBILITY.version);
+                const closed = once(socket, 'close', { signal: AbortSignal.timeout(5000) });
+                const received = [];
+                socket.addEventListener('message', (message) => received.push(message.data));
+                socket.send(JSON.stringify({ type: 'hello', ...compatibility, meta: {} }));
+                const [closeEvent] = await closed;
+                assert.equal(closeEvent.code, RAID_VERSION_CLOSE_CODE);
+                assert.deepEqual(received, []);
+            } finally {
+                socket.close();
+            }
+        }
+    } finally {
+        await server.close();
+    }
+});
 
 test('real WebSocket late admission, same confirmed commands, recovery and leave', async () => {
     const server = await relayForTest();

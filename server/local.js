@@ -4,11 +4,7 @@ import { resolve, extname, dirname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createChannelDirectory, createRelayRuntime } from '../src/vendor/gamekit/game-server.js';
-import {
-    RAID_NETWORK_SETTINGS,
-    RAID_CHANNELS,
-    RAID_SEAL_TPS,
-} from '../src/raid/network-settings.js';
+import { RAID_CHANNELS, RAID_COMPATIBILITY, RAID_SEAL_TPS } from '../src/raid/network-settings.js';
 import { createRaidRelay } from './relay-core.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -97,7 +93,7 @@ export async function startLocalRelay({
                 'Access-Control-Allow-Origin': '*',
                 'Cache-Control': 'no-store',
             });
-            res.end(JSON.stringify({ protocol: RAID_NETWORK_SETTINGS.protocol, available }));
+            res.end(JSON.stringify({ ...RAID_COMPATIBILITY, available }));
             return;
         }
         try {

@@ -1,6 +1,6 @@
 # 소울모리 멀티 서버 배포
 
-이 브랜치의 Worker 배포는 [30 TPS 검수판](#30-tps-검수판)을 따른다. 아래 v0.1.2와 v0.1.1 절은 기존 운영 환경의 기록이다.
+30 TPS 레이드 배포는 [30 TPS 전환](#30-tps-전환)을 따른다. v0.1.2와 v0.1.1 절은 이전 배포 기록이다.
 
 ## 롤백 운영 전환 (v0.1.2 기록)
 
@@ -64,13 +64,13 @@ Worker 소켓은 바이너리 입력을 `ArrayBuffer`로 받도록 지정한다.
 - Cloudflare Worker: [`soulmori-relay`](https://soulmori-relay.byh-playground.workers.dev/health), 버전 `18e7d901-cb39-4027-ae9e-91dcb85a32d6`. 전용 SQLite Durable Object `SOULMORI_ROOM` (`SoulmoriRoom`, 마이그레이션 `v1`), 기존 게임 Worker 변경 없음.
 - 공개 `/health`와 실제 WSS 검수 통과: 중도 합류, 입력 확정, 동일 채널 재접속, 퇴장, 8인 충원 후 9번째 참가자의 다음 채널 배정. 부하·모바일 실기 측정은 별도다.
 
-## 30 TPS 검수판
+## 30 TPS 전환
 
-기존 Pages와 v1/v2 Worker는 유지한다. 이 브랜치는 후보 GameKit 번들을 포함하므로 정식 SDK pin으로 교체하기 전에는 `build:pages`의 체크섬 검사를 통과하지 않으며, 해시 검사를 끄지 않는다.
+Pages는 게임 클라이언트를 게시한다. 별도 `soulmori-raid4-relay` Worker는 레이드 상태 확인과 WSS 중계를 제공한다. GameKit 배포물은 `gamekit.lock.json`에 고정하고 `build:pages`에서 SHA-256을 검사한다.
 
 1. 별도 작업 디렉터리에서 PR 브랜치를 열어 `npm ci`와 `npm run check`를 실행한다. 변경을 커밋하고 원격 PR 브랜치에 푸시한다.
 2. `npx --yes wrangler@4.171.0 deploy --config wrangler.preview.toml --dry-run`으로 검수용 Worker 이름과 SQLite DO를 확인한다. 기존 네이버 Cloudflare 로그인으로 `--dry-run`을 빼고 검수용 Worker를 배포한다. Worker의 `/health`와 `/multiplayer`를 확인한다.
-3. PR 브랜치의 게임을 `npm run serve:multiplayer`로 실행한다. localhost 주소의 `relay` 쿼리에 검수 Worker의 절대 `/health` URL을 넣고 온라인 레이드에 입장한다. 공개 클라이언트는 GitHub Pages의 정식 SDK 검사와 게시 절차를 따른다.
+3. `/health`의 `protocol`과 `version`을 확인한다. 클라이언트도 같은 두 값을 기대하며 불일치 시 신규 입장과 재접속을 막는다. GitHub Pages 배포와 Worker 배포 순서가 달라도 다른 버전끼리 한 방에서 전투를 시작할 수 없다. localhost에서는 `relay` 쿼리로 해당 Worker를 검수할 수 있다.
 4. 조작 시 서버 응답 전 첫 전투 단계의 상태와 첫 화면 반영을 비교한다. 이동·대시·해제, 늦은 대시의 위치·충돌·피격 되감기, 같은 확정 틱의 2인 상태, 재접속, 폴백, 보상 1회를 확인한다. 전투 TPS, 입력 IPS, 렌더 FPS, 서버 확정 전송률과 입력 지연은 따로 적는다.
 
 - [이전 8인 검수용 중계 상태](https://soulmori-instant-relay.byh-playground.workers.dev/health) · 프로토콜 `soulmori-raid-3`.
