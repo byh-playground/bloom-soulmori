@@ -1,5 +1,13 @@
 import { MultiplayerController, createRegionInputClient } from '../vendor/gamekit/multiplayer.js';
-import { RAID_NETWORK_SETTINGS, RAID_CHANNELS } from './network-settings.js';
+import { matchesMultiplayerVersion } from '../vendor/gamekit/transport.js';
+import { createRaidCheckpointCodec } from './checkpoint.js';
+import {
+    RAID_NETWORK_SETTINGS,
+    RAID_CHANNELS,
+    RAID_COMPATIBILITY,
+    RAID_VERSION_CLOSE_CODE,
+    RAID_VERSION_MISMATCH,
+} from './network-settings.js';
 
 export function createRaidConnection({
     healthUrl,
@@ -24,8 +32,7 @@ export function createRaidConnection({
     let held;
     let retryHeld = false;
     let lastHeldAttempt = -1;
-    const encoder = new TextEncoder();
-    const decoder = new TextDecoder();
+    const checkpointCodec = createRaidCheckpointCodec(onCheckpoint);
     let input;
     let localId;
     let credentials = resumeCredentials;
@@ -94,8 +101,9 @@ export function createRaidConnection({
             allowPartialFirstBatch: true,
             localPlayerId: localId,
             adapter: {
-                save: () => encoder.encode(JSON.stringify(onCheckpoint())),
-                load: (bytes) => onRestore(JSON.parse(decoder.decode(bytes))),
+                reuseHistoryBuffers: true,
+                save: checkpointCodec.save,
+                load: (bytes) => onRestore(checkpointCodec.load(bytes)),
                 step({ tick, commands, resimulating, predicted }) {
                     onTick(commands, {
                         tick,
@@ -180,10 +188,14 @@ export function createRaidConnection({
                 }
                 const message = JSON.parse(event.data);
                 if (message.type === 'welcome') {
+                    if (!matchesMultiplayerVersion(RAID_COMPATIBILITY, message)) {
+                        fail(RAID_VERSION_MISMATCH);
+                        return;
+                    }
                     localId = message.playerId;
                     credentials = { channel: message.channel, ticket: message.ticket };
                     onWelcome(localId);
-                    control({ type: 'hello', protocol: controller.settings.protocol, meta });
+                    control({ type: 'hello', ...RAID_COMPATIBILITY, meta });
                 } else if (message.type === 'start') {
                     start(message);
                 } else if (message.type === 'membership') {
@@ -194,7 +206,7 @@ export function createRaidConnection({
                         type: 'checkpoint',
                         id: message.id,
                         tick: checkpoint.tick,
-                        snapshot: decoder.decode(checkpoint.bytes),
+                        snapshot: JSON.stringify(checkpointCodec.load(checkpoint.bytes)),
                     });
                 } else if (message.type === 'pong') {
                     rttMs = performance.now() - message.at;
@@ -206,6 +218,10 @@ export function createRaidConnection({
         current.addEventListener('close', (event) => {
             lastClose = { code: event.code, reason: event.reason };
             if (socket !== current || closed) return;
+            if (event.code === RAID_VERSION_CLOSE_CODE) {
+                fail(RAID_VERSION_MISMATCH);
+                return;
+            }
             clearTimeout(timeout);
             connected = ready = false;
             input?.close();
@@ -227,6 +243,10 @@ export function createRaidConnection({
             retryTimer = setTimeout(() => open(true), 400);
         }
     });
+    function canPrime() {
+        return replica.tick > activation && replica.sealedThrough - replica.tick <= 1;
+    }
+
     function submit(payload) {
         if (!ready || !input || !world) return false;
         const next = ++sequence;
@@ -304,14 +324,14 @@ export function createRaidConnection({
                     now,
                     replica: world,
                     onApplied,
-                    recovering: !ready,
+                    recovering: !ready && !canPrime(),
                 });
                 if (world.confirmedBoundary > before) onConfirmedBoundary(world.confirmedBoundary);
             } catch (error) {
                 fail('전투 동기화 오류: ' + error.message);
                 return 0;
             }
-            if (!ready && replica.tick > activation && replica.sealedThrough - replica.tick <= 1) {
+            if (!ready && canPrime() && world.primed) {
                 ready = true;
                 reconnecting = false;
                 clearTimeout(timeout);
@@ -331,7 +351,7 @@ export function createRaidConnection({
         },
         saveConfirmed() {
             const checkpoint = world.saveConfirmed();
-            return JSON.parse(decoder.decode(checkpoint.bytes));
+            return checkpointCodec.load(checkpoint.bytes);
         },
         finish() {
             control({ type: 'finished' });

@@ -1,19 +1,31 @@
+import { VERSION } from '../version.js';
+
+// Two relay batches carry three combat ticks; the game advances at 30 TPS.
+export const RAID_COMBAT_TPS = 30;
+export const RAID_SEAL_TPS = 20;
+export const RAID_JOIN_LEAD_TICKS = 3;
+export function nextRaidSealTick(nextTick) {
+    const priorBatch = Math.ceil((nextTick * RAID_SEAL_TPS) / RAID_COMBAT_TPS);
+    return Math.floor(((priorBatch + 1) * RAID_COMBAT_TPS) / RAID_SEAL_TPS);
+}
+
 export const RAID_NETWORK_SETTINGS = Object.freeze({
-    protocol: 'soulmori-raid-2',
-    tickRate: 20,
+    protocol: 'soulmori-raid-4',
+    tickRate: RAID_COMBAT_TPS,
     topology: 'star-command',
     profile: 'interpolated',
-    capacity: 8,
+    capacity: 30,
     playout: Object.freeze({ maxSteps: 8, budgetMs: 10 }),
     rollback: Object.freeze({
-        windowTicks: 7,
-        reservationLeadTicks: 5,
+        windowTicks: 12,
+        reservationLeadTicks: 8,
+        primeHeadroomTicks: 9,
         maxHistoryBytes: 8 * 1024 * 1024,
     }),
     inputLimits: Object.freeze({
         inputDelayTicks: 0,
-        maxBufferedTicks: 256,
-        reservationWindowTicks: 8,
+        maxBufferedTicks: 384,
+        reservationWindowTicks: 15,
         maxPayloadBytes: 3,
         maxPlayers: 256,
     }),
@@ -25,5 +37,12 @@ export const RAID_CHANNELS = Object.freeze({
     reservationMs: 12000,
     joinTimeoutMs: 18000,
     snapshotBytes: 2 * 1024 * 1024,
-    journalTicks: 240,
+    journalTicks: RAID_COMBAT_TPS * 12,
 });
+export const RAID_COMPATIBILITY = Object.freeze({
+    protocol: RAID_NETWORK_SETTINGS.protocol,
+    version: VERSION,
+});
+export const RAID_VERSION_CLOSE_CODE = 4409;
+export const RAID_VERSION_MISMATCH =
+    '게임과 서버 버전이 다릅니다. 업데이트가 끝난 뒤 다시 시도해 주세요.';

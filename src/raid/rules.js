@@ -1,7 +1,8 @@
 import { BASE } from '../progression/model.js';
 import { tickTime } from '../vendor/gamekit/deterministic.js';
+import { RAID_COMBAT_TPS } from './network-settings.js';
 
-const RUNTIME = Object.freeze({ tickRate: 60, maxCatchupSteps: 5, inputSize: 3 });
+const RUNTIME = Object.freeze({ tickRate: RAID_COMBAT_TPS, maxCatchupSteps: 5, inputSize: 3 });
 const time = tickTime({ tickRate: RUNTIME.tickRate });
 const DT = time.stepMs / 1000;
 

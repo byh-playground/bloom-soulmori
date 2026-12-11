@@ -1,8 +1,8 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "version": "v0.67.49",
-    "sourceCommit": "6492eccf5e98435a4d02f97976780bf746b50e74",
-    "distCommit": "7dc687eaf0fbc629f1acebb730ea8b4d4f9cb48f",
+    "version": "v0.67.51",
+    "sourceCommit": "343a5a3cba137865659fe5c2fc341026276839ca",
+    "distCommit": "8f6ccf746873fb469bde15090be30408e16bda17",
     "modules": {
         "simloop": {
             "file": "simloop.js",
@@ -14,11 +14,11 @@
         },
         "deterministic": {
             "file": "deterministic.js",
-            "sha256": "af47cba7077aaea9413a40120597215962877180f97f2e49e9f13589f0cf2fd6"
+            "sha256": "86c7a6218a2adbeb6e3abdb2b5f82a2d64b0717793194e9c789aa5595212f9b0"
         },
         "three-kit": {
             "file": "three-kit.js",
-            "sha256": "ba9f09f2c22c31a4425611b71653f157a7408b2caf1c21a24eaf346014f4a2e4"
+            "sha256": "b34755ea940ae98a6260a49fbe86fff37b5bd79b6b2e22e0e556e582bbf2d914"
         },
         "object-pool": {
             "file": "object-pool.js",
@@ -30,11 +30,11 @@
         },
         "transport": {
             "file": "transport.js",
-            "sha256": "b2e2d374b18cf7b6f9a12e398e676f884a86d8eb9251dc1d3e553ab249ad08dd"
+            "sha256": "55c5d88d196c40481aeb9184bbe36d7906e5f9ddda25b0b4f281a6c4c5f9ced4"
         },
         "multiplayer": {
             "file": "multiplayer.js",
-            "sha256": "964ca6b4e7487553b02c30b769c9bde8c836da64da9a6c0c1b8c78e4c5608c03"
+            "sha256": "17704e5fb6cdc35b3edeade76e45aa30935d0ef614c057a6e07457d9de8020c3"
         },
         "game-server": {
             "file": "game-server.js",

@@ -8,7 +8,7 @@ import { createDashRules } from '../src/raid/rules.js';
 
 test('two confirmed raid replicas preserve each participant input, equipment and lives', () => {
     const online = new MultiplayerController(RAID_NETWORK_SETTINGS);
-    assert.equal(online.settings.tickRate, 20);
+    assert.equal(online.settings.tickRate, 30);
     assert.equal(online.settings.profile, 'interpolated');
     const group = {
         id: 'raid',

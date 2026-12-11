@@ -1,7 +1,11 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createCloudflareRelayAdapter } from '../../src/vendor/gamekit/game-server-cloudflare.js';
 import { createChannelDirectory } from '../../src/vendor/gamekit/game-server.js';
-import { RAID_NETWORK_SETTINGS, RAID_CHANNELS } from '../../src/raid/network-settings.js';
+import {
+    RAID_CHANNELS,
+    RAID_COMPATIBILITY,
+    RAID_SEAL_TPS,
+} from '../../src/raid/network-settings.js';
 import { createRaidRelay } from '../relay-core.js';
 
 const enabled = (env) => env.SOULMORI_ENABLED !== '0';
@@ -13,13 +17,13 @@ const count = (env) =>
 const stub = (env, name) =>
     env.SOULMORI_ROOM.get(env.SOULMORI_ROOM.idFromName(name), { locationHint: 'apac-ne' });
 const roomName = (tier, index) => 'raid-' + tier + '-' + index;
-const health = (env) => ({ protocol: RAID_NETWORK_SETTINGS.protocol, available: enabled(env) });
+const health = (env) => ({ ...RAID_COMPATIBILITY, available: enabled(env) });
 const admission = new WeakMap();
 
 const adapter = createCloudflareRelayAdapter({
     durableObjectBase: DurableObject,
     binding: 'SOULMORI_ROOM',
-    tickMs: 1000 / RAID_NETWORK_SETTINGS.tickRate,
+    tickMs: 1000 / RAID_SEAL_TPS,
     selectRoom: () => ({ name: 'health', locationHint: 'apac-ne' }),
     createCore() {
         const core = createRaidRelay();

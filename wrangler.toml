@@ -1,4 +1,4 @@
-name = "soulmori-rollback-relay"
+name = "soulmori-raid4-relay"
 main = "server/cloudflare/worker.js"
 compatibility_date = "2026-12-10"
 
