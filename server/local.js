@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { resolve, extname, dirname } from 'node:path';
+import { resolve, extname, dirname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createChannelDirectory, createRelayRuntime } from '../src/vendor/gamekit/game-server.js';
@@ -103,7 +103,7 @@ export async function startLocalRelay({
         try {
             const path = resolve(root, '.' + (url.pathname === '/' ? '/index.html' : url.pathname));
             if (
-                !path.startsWith(root + '/') ||
+                !path.startsWith(root + sep) ||
                 !/^\/(index\.html|src\/)/.test(url.pathname === '/' ? '/index.html' : url.pathname)
             )
                 throw Error('Not found');

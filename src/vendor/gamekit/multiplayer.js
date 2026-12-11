@@ -7819,7 +7819,9 @@ var StarRollbackReplica = class {
       }
       this.#lastSubmitted = sequence;
       const TICK2 = RESERVED ? REQUESTED : Math.max(this.#tick, this.#replica.sealedThrough + LEAD);
-      if (TICK2 >= this.confirmedBoundary + this.#window || TICK2 >= this.#replica.stopTick || !this.#replica.isPlayerActive(this.#playerId, TICK2)) {
+      const LIMIT = this.confirmedBoundary + this.#window;
+      const AT_LIVE_LIMIT = this.#primeHeadroomTicks > 0 && TICK2 === this.#tick && TICK2 === LIMIT;
+      if (TICK2 >= LIMIT && !AT_LIVE_LIMIT || TICK2 >= this.#replica.stopTick || !this.#replica.isPlayerActive(this.#playerId, TICK2)) {
         return true;
       }
       const ROW = this.#pending.get(TICK2) ?? [];

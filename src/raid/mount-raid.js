@@ -3403,8 +3403,7 @@ export async function mountRaid({
         },
     });
 
-    // Each canonical command tick advances one 30 Hz combat step.
-    // No input prediction, and no server-side game state.
+    // Rollback predicts one 30 Hz combat step per command tick. The relay seals input only.
     async function startOnline() {
         const key = 'soulmori-raid-session:' + activeRun.id;
         let resumeCredentials = null;

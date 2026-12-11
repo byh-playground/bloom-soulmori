@@ -94,4 +94,20 @@ test('received movement, release and dash predict on the next update; a late das
     assert.equal(a.state().x, 1);
     assert.equal(a.replica.confirmedBoundary, b.replica.confirmedBoundary);
     assert.deepEqual(a.replica.saveConfirmed().bytes, b.replica.saveConfirmed().bytes);
+
+    const predictionLimit =
+        a.replica.confirmedBoundary + RAID_NETWORK_SETTINGS.rollback.windowTicks;
+    for (let tick = a.replica.tick; tick < predictionLimit; tick++) frame();
+    assert.equal(a.replica.tick, predictionLimit);
+    assert.equal(send(Uint8Array.of(129, 128, 0)), predictionLimit);
+    frame();
+    assert.equal(a.replica.tick, predictionLimit);
+    assert.equal(a.state().held, 0);
+
+    // The next seal opens the first available live tick, without moving the request.
+    const packet = host.seal(nextRaidSealTick(host.nextTick));
+    a.replica.replica.receive(group.hostId, packet);
+    frame();
+    assert(a.replica.tick > predictionLimit);
+    assert.equal(a.state().held, 1);
 });
