@@ -68,17 +68,17 @@ Worker 소켓은 바이너리 입력을 `ArrayBuffer`로 받도록 지정한다.
 
 기존 Pages와 v1/v2 Worker는 유지한다. 이 브랜치는 후보 GameKit 번들을 포함하므로 정식 SDK pin으로 교체하기 전에는 `build:pages`의 체크섬 검사를 통과하지 않으며, 해시 검사를 끄지 않는다.
 
-1. 별도 작업 디렉터리에서 브랜치를 열어 `npm ci`와 `npm run check`를 실행한다. `node scripts/stage-preview.mjs`로 검수용 공개 정적 파일을 준비한다.
-2. `npx --yes wrangler@4.171.0 deploy --config wrangler.preview.toml --dry-run`으로 새 이름과 35개 정적 파일, SQLite DO를 확인한다. 승인된 기존 네이버 Cloudflare 로그인에서 이름 충돌이 없을 때만 같은 명령의 `--dry-run`을 제거한다. 기존 Worker, Pages, 결제·계정, 토큰은 바꾸지 않는다.
-3. 배포가 반환한 주소에서 `/health`가 `soulmori-raid-3`인지, 게임이 같은 주소의 실제 WebSocket으로 온라인 입장하는지 확인한다. 검수 링크를 먼저 전달한다.
+1. 별도 작업 디렉터리에서 PR 브랜치를 열어 `npm ci`와 `npm run check`를 실행한다. 변경을 커밋하고 원격 PR 브랜치에 푸시한다.
+2. `npx --yes wrangler@4.171.0 deploy --config wrangler.preview.toml --dry-run`으로 검수용 Worker 이름과 SQLite DO를 확인한다. 기존 네이버 Cloudflare 로그인으로 `--dry-run`을 빼고 검수용 Worker를 배포한다. Worker의 `/health`와 `/multiplayer`를 확인한다.
+3. PR 브랜치의 게임을 `npm run serve:multiplayer`로 실행한다. localhost 주소의 `relay` 쿼리에 검수 Worker의 절대 `/health` URL을 넣고 온라인 레이드에 입장한다. 공개 클라이언트는 GitHub Pages의 정식 SDK 검사와 게시 절차를 따른다.
 4. 조작 시 서버 응답 전 첫 전투 단계의 상태와 첫 화면 반영을 비교한다. 이동·대시·해제, 늦은 대시의 위치·충돌·피격 되감기, 같은 확정 틱의 2인 상태, 재접속, 폴백, 보상 1회를 확인한다. 전투 TPS, 입력 IPS, 렌더 FPS, 서버 확정 전송률과 입력 지연은 따로 적는다.
 
-- [검수판 플레이](https://soulmori-instant-relay.byh-playground.workers.dev/) · Worker 배포 `5a8c59af-9a7f-41b4-90a6-a6f8446a6ecd` · 프로토콜 `soulmori-raid-3`.
+- [검수용 중계 상태](https://soulmori-instant-relay.byh-playground.workers.dev/health) · 프로토콜 `soulmori-raid-3`.
 - [GameKit 후보 커밋](https://github.com/byh-playground/bloom-gamekit/commit/784b33873c30d3661005e049f6c040d98849f930)에서 공식 빌드로 만든 `multiplayer.js`를 사용했다. SHA-256 `5acacd37ecefe9f2d80ec266ac996341c90587666f2738946532018a67c1c0f7`. 예측 창 끝에서 받은 입력도 보관하고 해당 틱이 열리면 적용한다.
 
 ### 공개 Worker와 실기 입력
 
-Windows Chrome 159.0.8154.58, GTX 1660 Ti(D3D11), 960×640에서 1단계 온라인 레이드에 입장했다. 입력 시작은 Chrome 키 이벤트, 전투 반영은 로컬 전투 틱 실행 완료, 화면 반영은 해당 렌더 프레임의 Chrome 컴포지터 표시 시각으로 측정했다.
+Worker 배포 `5a8c59af-9a7f-41b4-90a6-a6f8446a6ecd`에서 측정했다. Windows Chrome 159.0.8154.58, GTX 1660 Ti(D3D11), 960×640에서 1단계 온라인 레이드에 입장했다. 입력 시작은 Chrome 키 이벤트, 전투 반영은 로컬 전투 틱 실행 완료, 화면 반영은 해당 렌더 프레임의 Chrome 컴포지터 표시 시각으로 측정했다.
 
 | 지표 | 6.91초 실측 |
 | --- | ---: |
