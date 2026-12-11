@@ -1,4 +1,5 @@
 import { MultiplayerController, createRegionInputClient } from '../vendor/gamekit/multiplayer.js';
+import { createRaidCheckpointCodec } from './checkpoint.js';
 import { RAID_NETWORK_SETTINGS, RAID_CHANNELS } from './network-settings.js';
 
 export function createRaidConnection({
@@ -24,8 +25,7 @@ export function createRaidConnection({
     let held;
     let retryHeld = false;
     let lastHeldAttempt = -1;
-    const encoder = new TextEncoder();
-    const decoder = new TextDecoder();
+    const checkpointCodec = createRaidCheckpointCodec(onCheckpoint);
     let input;
     let localId;
     let credentials = resumeCredentials;
@@ -94,8 +94,8 @@ export function createRaidConnection({
             allowPartialFirstBatch: true,
             localPlayerId: localId,
             adapter: {
-                save: () => encoder.encode(JSON.stringify(onCheckpoint())),
-                load: (bytes) => onRestore(JSON.parse(decoder.decode(bytes))),
+                save: checkpointCodec.save,
+                load: (bytes) => onRestore(checkpointCodec.load(bytes)),
                 step({ tick, commands, resimulating, predicted }) {
                     onTick(commands, {
                         tick,
@@ -194,7 +194,7 @@ export function createRaidConnection({
                         type: 'checkpoint',
                         id: message.id,
                         tick: checkpoint.tick,
-                        snapshot: decoder.decode(checkpoint.bytes),
+                        snapshot: JSON.stringify(checkpointCodec.load(checkpoint.bytes)),
                     });
                 } else if (message.type === 'pong') {
                     rttMs = performance.now() - message.at;
@@ -335,7 +335,7 @@ export function createRaidConnection({
         },
         saveConfirmed() {
             const checkpoint = world.saveConfirmed();
-            return JSON.parse(decoder.decode(checkpoint.bytes));
+            return checkpointCodec.load(checkpoint.bytes);
         },
         finish() {
             control({ type: 'finished' });

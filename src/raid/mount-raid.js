@@ -16,6 +16,7 @@ import {
     restoreBoss,
     captureArrow,
     captureWisp,
+    capturePose,
 } from './checkpoint.js';
 import { createRaidConnection } from './online-client.js';
 import { createConfirmedRaidSettlement } from './settlement.js';
@@ -2931,7 +2932,7 @@ export async function mountRaid({
             body.participant.neutralize();
         }
     }
-    function makeCheckpoint() {
+    function makeCheckpoint(captureNode = capturePose) {
         return {
             version: 1,
             simTick,
@@ -2939,15 +2940,15 @@ export async function mountRaid({
             nextUnitId,
             rng: campaignRng.state,
             raid: { ...raid },
-            boss: captureBoss(boss),
+            boss: captureBoss(boss, captureNode),
             players: [...players].map(([id, body]) => ({
                 id,
                 unitId: body.id,
                 nickname: body.nickname,
                 participant: body.participant.snapshot(),
             })),
-            units: units.map(captureUnit),
-            arrows: arrows.map(captureArrow),
+            units: units.map((unit) => captureUnit(unit, captureNode)),
+            arrows: arrows.map((arrow) => captureArrow(arrow, captureNode)),
             wisps: soulWisps.map(captureWisp),
         };
     }
