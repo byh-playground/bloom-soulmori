@@ -107,6 +107,10 @@ export async function startLocalRelay({
             const body = await readFile(path);
             res.writeHead(200, {
                 'Content-Type': types[extname(path)] || 'application/octet-stream',
+                ...(extname(path) === '.html' && {
+                    'Cross-Origin-Opener-Policy': 'same-origin',
+                    'Cross-Origin-Embedder-Policy': 'require-corp',
+                }),
             });
             res.end(body);
         } catch {

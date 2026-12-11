@@ -3870,6 +3870,36 @@ function encodeRegionCommandSeal(epoch, from, to, count) {
   VIEW.setUint16(13, unsigned(count, 65535));
   return DATA;
 }
+function readCommandRows(data, view, wide, count, replica, onRow) {
+  const ROW_SIZE = wide ? WIDE_ROW_BYTES : ROW_BYTES;
+  const LIMITS = replica.limits;
+  let at = HEADER_BYTES;
+  for (let index = 0; index < count; index++) {
+    if (at + ROW_SIZE > data.length) {
+      throw new Error("Truncated stream command");
+    }
+    const TICK2 = view.getUint32(at);
+    const ORDER = view.getUint16(at + 4);
+    const PLAYER_ID = replica.playerIdAt(view.getUint16(at + 6));
+    const SEQUENCE = wide ? view.getFloat64(at + 8) : view.getUint32(at + 8);
+    const LENGTH = view.getUint16(at + ROW_SIZE - 2);
+    at += ROW_SIZE;
+    if (!LENGTH || LENGTH > LIMITS.maxPayloadBytes || at + LENGTH > data.length || !PLAYER_ID || !Number.isSafeInteger(SEQUENCE) || SEQUENCE < 0 || TICK2 - replica.tick >= LIMITS.maxBufferedTicks) {
+      throw new Error("Invalid stream command");
+    }
+    const COMMAND = {
+      tick: TICK2,
+      playerId: PLAYER_ID,
+      sequence: SEQUENCE,
+      payload: data.slice(at, at + LENGTH)
+    };
+    onRow(COMMAND, ORDER);
+    at += LENGTH;
+  }
+  if (at !== data.length) {
+    throw new Error("Unexpected stream bytes");
+  }
+}
 function createRegionCommandInbox({ replica, onCommand = () => {
 } }) {
   const BUFFERED = /* @__PURE__ */ new Map();
@@ -3886,6 +3916,32 @@ function createRegionCommandInbox({ replica, onCommand = () => {
   }
   return Object.freeze({
     discardThrough,
+    /** Read provisional copies; the ordered carrier must still deliver the original frames to receive(). */
+    receiveCommands(data, accept) {
+      const WIDE = data[0] === REGION_WIDE_COMMAND_FRAME;
+      if (!WIDE && data[0] !== REGION_COMMAND_FRAME || data.length < HEADER_BYTES) {
+        return false;
+      }
+      const VIEW = new DataView(data.buffer, data.byteOffset, data.byteLength);
+      const COUNT = VIEW.getUint16(5);
+      if (VIEW.getUint32(1) !== replica.group.epoch || !COUNT || COUNT > LIMITS.maxBufferedCommands) {
+        return false;
+      }
+      const ROWS = [];
+      try {
+        readCommandRows(data, VIEW, WIDE, COUNT, replica, (command, order) => {
+          if (command.tick >= replica.sealedThrough && order < LIMITS.maxPendingCommands) {
+            ROWS.push({ ...command, order });
+          }
+        });
+      } catch {
+        return false;
+      }
+      for (const ROW of ROWS) {
+        accept(ROW);
+      }
+      return true;
+    },
     receive(data) {
       const WIDE = data[0] === REGION_WIDE_COMMAND_FRAME;
       const COMMAND_FRAME = WIDE || data[0] === REGION_COMMAND_FRAME;
@@ -3902,44 +3958,23 @@ function createRegionCommandInbox({ replica, onCommand = () => {
         throw new Error("Region command epoch mismatch");
       }
       if (COMMAND_FRAME) {
-        const ROW_SIZE = WIDE ? WIDE_ROW_BYTES : ROW_BYTES;
         const COUNT2 = VIEW.getUint16(5);
         if (!COUNT2 || total + COUNT2 > LIMITS.maxBufferedCommands) {
           throw new Error("Region command inbox capacity");
         }
-        let at = HEADER_BYTES;
-        for (let index = 0; index < COUNT2; index++) {
-          if (at + ROW_SIZE > data.length) {
-            throw new Error("Truncated stream command");
-          }
-          const TICK2 = VIEW.getUint32(at);
-          const ORDER = VIEW.getUint16(at + 4);
-          const PLAYER_ID = replica.playerIdAt(VIEW.getUint16(at + 6));
-          const SEQUENCE = WIDE ? VIEW.getFloat64(at + 8) : VIEW.getUint32(at + 8);
-          const LENGTH = VIEW.getUint16(at + ROW_SIZE - 2);
-          at += ROW_SIZE;
-          if (!LENGTH || LENGTH > LIMITS.maxPayloadBytes || at + LENGTH > data.length || !PLAYER_ID || !Number.isSafeInteger(SEQUENCE) || SEQUENCE < 0 || TICK2 < replica.sealedThrough || TICK2 - replica.tick >= LIMITS.maxBufferedTicks) {
+        readCommandRows(data, VIEW, WIDE, COUNT2, replica, (command, order) => {
+          if (command.tick < replica.sealedThrough) {
             throw new Error("Invalid stream command");
           }
-          const ROW = BUFFERED.get(TICK2) ?? [];
-          if (ORDER !== ROW.length || ORDER >= LIMITS.maxPendingCommands) {
+          const ROW = BUFFERED.get(command.tick) ?? [];
+          if (order !== ROW.length || order >= LIMITS.maxPendingCommands) {
             throw new Error("Stream command gap");
           }
-          const COMMAND = {
-            tick: TICK2,
-            playerId: PLAYER_ID,
-            sequence: SEQUENCE,
-            payload: data.slice(at, at + LENGTH)
-          };
-          ROW.push(COMMAND);
-          BUFFERED.set(TICK2, ROW);
+          ROW.push(command);
+          BUFFERED.set(command.tick, ROW);
           total++;
-          onCommand(COMMAND);
-          at += LENGTH;
-        }
-        if (at !== data.length) {
-          throw new Error("Unexpected stream bytes");
-        }
+          onCommand(command);
+        });
         return true;
       }
       if (data.length !== SEAL_BYTES) {
@@ -7908,6 +7943,9 @@ var StarRollbackReplica = class {
   #dirtyFrom = Infinity;
   #pending = /* @__PURE__ */ new Map();
   #accepted = null;
+  #pollAcceptedCommands;
+  #acceptPolledCommand;
+  #pollingAcceptedCommands = false;
   #predicted = /* @__PURE__ */ new Map();
   #sealed = null;
   #busy = false;
@@ -7921,10 +7959,11 @@ var StarRollbackReplica = class {
     maxHistoryBytes,
     reservationLeadTicks,
     primeHeadroomTicks = 0,
+    pollAcceptedCommands,
     onEvent,
     onConfirmed
   }) {
-    if (typeof localPlayerId !== "string" || !localPlayerId.length || localPlayerId.length > 128 || typeof adapter?.save !== "function" || typeof adapter.load !== "function" || typeof adapter.step !== "function" || onEvent != null && typeof onEvent !== "function" || onConfirmed != null && typeof onConfirmed !== "function") {
+    if (typeof localPlayerId !== "string" || !localPlayerId.length || localPlayerId.length > 128 || typeof adapter?.save !== "function" || typeof adapter.load !== "function" || typeof adapter.step !== "function" || pollAcceptedCommands !== void 0 && typeof pollAcceptedCommands !== "function" || onEvent != null && typeof onEvent !== "function" || onConfirmed != null && typeof onConfirmed !== "function") {
       throw new TypeError("Star rollback requires a local ID and a deterministic save/load/step adapter");
     }
     this.#replica = createRegionInputReplica({
@@ -7944,6 +7983,10 @@ var StarRollbackReplica = class {
     this.#primeHeadroomTicks = primeHeadroomTicks;
     this.#maxHistoryBytes = maxHistoryBytes;
     this.#reuseHistoryBuffers = adapter.reuseHistoryBuffers === true;
+    this.#pollAcceptedCommands = pollAcceptedCommands;
+    if (pollAcceptedCommands) {
+      this.#acceptPolledCommand = (command) => this.#pollingAcceptedCommands && this.#stageAcceptedCommand(command);
+    }
     this.#history = this.#newHistory();
     this.#onEvent = onEvent;
     this.#onConfirmed = onConfirmed;
@@ -8032,15 +8075,18 @@ var StarRollbackReplica = class {
     }
   }
   /** Stage an ordered reservation for future speculative work without advancing or invalidating the world. */
-  receiveAcceptedCommand({ tick, playerId, sequence, payload } = {}) {
+  receiveAcceptedCommand(command) {
     this.#checkIdle();
+    return this.#stageAcceptedCommand(command);
+  }
+  #stageAcceptedCommand({ tick, playerId, sequence, payload, order } = {}) {
     const LIMITS = this.#replica.limits;
     if (this.#reservationLeadTicks === void 0 || !Number.isSafeInteger(tick) || tick < this.#replica.sealedThrough || tick >= this.#replica.stopTick || tick - this.confirmedBoundary >= LIMITS.maxBufferedTicks || !Number.isSafeInteger(sequence) || sequence < 0 || !(payload instanceof Uint8Array) || payload.length > LIMITS.maxPayloadBytes || !this.#replica.isPlayerActive(playerId, tick)) {
       return false;
     }
     const BUFFER = this.#accepted ??= { byTick: /* @__PURE__ */ new Map(), count: 0, skippedThrough: -1 };
     const COMMANDS = BUFFER.byTick.get(tick) ?? [];
-    if (tick <= BUFFER.skippedThrough || COMMANDS.some((command) => command.playerId === playerId && command.sequence === sequence)) {
+    if (tick <= BUFFER.skippedThrough || order !== void 0 && order !== COMMANDS.length || COMMANDS.some((command) => command.playerId === playerId && command.sequence === sequence)) {
       return false;
     }
     if (BUFFER.count >= LIMITS.maxBufferedCommands) {
@@ -8051,6 +8097,17 @@ var StarRollbackReplica = class {
     BUFFER.byTick.set(tick, COMMANDS);
     BUFFER.count++;
     return true;
+  }
+  #pollReplayCommands(tick) {
+    if (!this.#pollAcceptedCommands || tick < this.#replica.sealedThrough) {
+      return;
+    }
+    this.#pollingAcceptedCommands = true;
+    try {
+      this.#pollAcceptedCommands(this.#acceptPolledCommand);
+    } finally {
+      this.#pollingAcceptedCommands = false;
+    }
   }
   #predictionCommands(tick) {
     const LOCAL = this.#pending.get(tick) ?? EMPTY2;
@@ -8236,16 +8293,13 @@ var StarRollbackReplica = class {
         this.#restore(from);
         this.#history.discardBefore(BOUNDARY);
         this.#onEvent?.({ type: "rollback", from, target: TARGET });
-        replayTicks(
-          from,
-          TARGET,
-          (tick) => this.#step(
-            tick,
-            SEALED[tick - BASE]?.commands ?? this.#predictionCommands(tick),
-            tick >= BOUNDARY,
-            true
-          )
-        );
+        replayTicks(from, TARGET, (tick) => {
+          const CANONICAL = SEALED[tick - BASE]?.commands;
+          if (CANONICAL === void 0) {
+            this.#pollReplayCommands(tick);
+          }
+          this.#step(tick, CANONICAL ?? this.#predictionCommands(tick), tick >= BOUNDARY, true);
+        });
         this.#onEvent?.({ type: "reconciled", from, target: TARGET });
         changed = true;
       } else {
@@ -8966,6 +9020,7 @@ var MultiplayerController = class {
     allowPartialFirstBatch,
     localPlayerId,
     adapter,
+    pollAcceptedCommands,
     onEvent,
     onConfirmed
   } = {}) {
@@ -8984,6 +9039,7 @@ var MultiplayerController = class {
       },
       localPlayerId,
       adapter,
+      pollAcceptedCommands,
       onEvent,
       onConfirmed,
       tickMs: this.#settings.tickMs,
