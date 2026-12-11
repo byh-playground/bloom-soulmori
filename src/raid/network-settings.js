@@ -3,6 +3,8 @@ import { VERSION } from '../version.js';
 // Two relay batches carry three combat ticks; the game advances at 30 TPS.
 export const RAID_COMBAT_TPS = 30;
 export const RAID_SEAL_TPS = 20;
+export const RAID_SEAL_MS = 1000 / RAID_SEAL_TPS;
+export const RAID_RESPONSE_HZ = RAID_COMBAT_TPS * 2;
 export const RAID_JOIN_LEAD_TICKS = 3;
 export function nextRaidSealTick(nextTick) {
     const priorBatch = Math.ceil((nextTick * RAID_SEAL_TPS) / RAID_COMBAT_TPS);
@@ -10,7 +12,7 @@ export function nextRaidSealTick(nextTick) {
 }
 
 export const RAID_NETWORK_SETTINGS = Object.freeze({
-    protocol: 'soulmori-raid-4',
+    protocol: 'soulmori-raid-5',
     tickRate: RAID_COMBAT_TPS,
     topology: 'star-command',
     profile: 'interpolated',

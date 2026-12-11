@@ -16,6 +16,7 @@ await buildPwa({
     backgroundColor: '#182b26',
     startUrl: './',
     scope: './',
+    crossOriginIsolation: true,
     siteUrl: 'https://byh-playground.github.io/bloom-soulmori/',
     html: 'index.html',
     out: '.',

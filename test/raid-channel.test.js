@@ -189,35 +189,45 @@ test('channel directory fills one channel before assigning the next', async () =
     const server = await relayForTest();
     const sockets = [];
     try {
-        const routes = [];
         const { capacity } = RAID_NETWORK_SETTINGS;
-        for (let i = 0; i <= capacity; i++) {
-            const socket = new WebSocket(server.url.replace(/^http/, 'ws') + '/multiplayer?tier=2');
-            sockets.push(socket);
-            const welcome = await new Promise((resolve, reject) => {
-                const timer = setTimeout(() => reject(Error('Seat reservation timeout')), 4000);
-                socket.addEventListener(
-                    'error',
-                    () => {
-                        clearTimeout(timer);
-                        reject(Error('WebSocket seat reservation failed'));
-                    },
-                    { once: true },
-                );
-                socket.addEventListener(
-                    'message',
-                    (event) => {
-                        clearTimeout(timer);
-                        resolve(JSON.parse(event.data));
-                    },
-                    { once: true },
-                );
-            });
-            assert.equal(welcome.type, 'welcome');
-            routes.push(welcome.channel);
-        }
-        assert.equal(new Set(routes.slice(0, capacity)).size, 1);
-        assert.notEqual(routes[0], routes[capacity]);
+        const url = server.url.replace(/^http/, 'ws') + '/multiplayer?tier=2';
+        // Welcome-only seats expire. Open together so every seat is still held on remote relays.
+        const routes = await Promise.all(
+            Array.from({ length: capacity + 1 }, async () => {
+                const socket = new WebSocket(url);
+                sockets.push(socket);
+                const welcome = await new Promise((resolve, reject) => {
+                    const timer = setTimeout(() => reject(Error('Seat reservation timeout')), 4000);
+                    socket.addEventListener(
+                        'error',
+                        () => {
+                            clearTimeout(timer);
+                            reject(Error('WebSocket seat reservation failed'));
+                        },
+                        { once: true },
+                    );
+                    socket.addEventListener(
+                        'message',
+                        (event) => {
+                            clearTimeout(timer);
+                            resolve(JSON.parse(event.data));
+                        },
+                        { once: true },
+                    );
+                });
+                assert.equal(welcome.type, 'welcome');
+                return welcome.channel;
+            }),
+        );
+        assert(sockets.every((socket) => socket.readyState === WebSocket.OPEN));
+        const sizes = Array.from(
+            new Set(routes),
+            (channel) => routes.filter((route) => route === channel).length,
+        );
+        assert.deepEqual(
+            sizes.sort((a, b) => a - b),
+            [1, capacity],
+        );
     } finally {
         for (const socket of sockets) socket.close();
         await server.close();

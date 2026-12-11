@@ -1,5 +1,11 @@
-import { MultiplayerController, createRegionInputClient } from '../vendor/gamekit/multiplayer.js';
-import { matchesMultiplayerVersion } from '../vendor/gamekit/transport.js';
+import {
+    MultiplayerController,
+    createRegionCommandInbox,
+    createRegionInputClient,
+    REGION_COMMAND_FRAME,
+    REGION_WIDE_COMMAND_FRAME,
+} from '../vendor/gamekit/multiplayer.js';
+import { createWorkerWebSocket, matchesMultiplayerVersion } from '../vendor/gamekit/transport.js';
 import { createRaidCheckpointCodec } from './checkpoint.js';
 import {
     RAID_NETWORK_SETTINGS,
@@ -28,6 +34,7 @@ export function createRaidConnection({
     const events = new Map();
     let socket;
     let replica;
+    let inbox;
     let world;
     let held;
     let retryHeld = false;
@@ -94,12 +101,19 @@ export function createRaidConnection({
         held = undefined;
         retryHeld = false;
         lastHeldAttempt = -1;
+        const commandSocket = socket;
         world = controller.createRollbackReplica({
             group: message.group,
             tick: message.tick,
             admissions: message.admissions,
             allowPartialFirstBatch: true,
             localPlayerId: localId,
+            pollAcceptedCommands: commandSocket.pollEarlyFrames
+                ? (accept) =>
+                      commandSocket.pollEarlyFrames((buffer) =>
+                          inbox.receiveCommands(new Uint8Array(buffer), accept),
+                      )
+                : undefined,
             adapter: {
                 reuseHistoryBuffers: true,
                 save: checkpointCodec.save,
@@ -122,6 +136,12 @@ export function createRaidConnection({
             },
         });
         replica = world.replica;
+        inbox = createRegionCommandInbox({
+            replica,
+            onCommand(command) {
+                world.receiveAcceptedCommand(command);
+            },
+        });
         for (const event of message.events) schedule(event);
         onCredentials(credentials);
         onStart(message);
@@ -168,7 +188,10 @@ export function createRaidConnection({
             url.searchParams.set('channel', credentials.channel);
             url.searchParams.set('ticket', credentials.ticket);
         }
-        const current = new WebSocket(url);
+        const current =
+            createWorkerWebSocket(url, {
+                mirrorKinds: [REGION_COMMAND_FRAME, REGION_WIDE_COMMAND_FRAME],
+            }) ?? new WebSocket(url);
         socket = current;
         current.binaryType = 'arraybuffer';
         ready = connected = false;
@@ -182,7 +205,10 @@ export function createRaidConnection({
             try {
                 if (typeof event.data !== 'string') {
                     const before = replica?.sealedThrough;
-                    for (const listener of listeners) listener(new Uint8Array(event.data));
+                    const bytes = new Uint8Array(event.data);
+                    if (!inbox?.receive(bytes)) {
+                        for (const listener of listeners) listener(bytes);
+                    }
                     if (replica?.sealedThrough !== before) lastTickReceivedAt = performance.now();
                     return;
                 }
