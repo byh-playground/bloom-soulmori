@@ -1,4 +1,4 @@
-import { registerPwa } from './vendor/gamekit/pwa.js';
+import { preparePwaIsolationReload, registerPwa } from './vendor/gamekit/pwa.js';
 import { SeededPRNG } from './vendor/gamekit/deterministic.js';
 import { createGuestProfile, formatGuestDisplayTag } from './vendor/gamekit/transport.js';
 import { resolveRaidEntry } from './raid/entry.js';
@@ -108,7 +108,7 @@ if (!laboratory) {
             changedElsewhere = true;
             if (appMode === 'menu') {
                 showStatus('다른 탭에서 저장이 변경됐어요. 새로고침 후 계속해 주세요.', true);
-                renderMenu();
+                if (!shell.hidden) renderMenu();
             }
         });
     } catch (e) {
@@ -456,7 +456,10 @@ function confirmForge() {
     dialogReturnFocus = document.activeElement;
     dialog.showModal();
 }
-if (appMode === 'menu') {
+// Complete any isolation reload before the menu can start or resume a raid.
+const reloadingForIsolation =
+    pwa && appMode === 'menu' && save && !saveFailure && (await preparePwaIsolationReload())?.();
+if (appMode === 'menu' && !reloadingForIsolation) {
     document.getElementById('app-home').onclick = () => routeTo('/');
     shellContent.addEventListener('click', async (ev) => {
         const b = ev.target.closest('button');
@@ -629,7 +632,7 @@ if (appMode === 'menu') {
     });
     renderMenu();
 }
-if (!laboratory) {
+if (!laboratory && !reloadingForIsolation) {
     window.addEventListener('hashchange', () => {
         const dialog = document.getElementById('forge-confirm');
         if (dialog.open) dialog.close();

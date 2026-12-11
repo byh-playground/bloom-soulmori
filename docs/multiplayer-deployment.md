@@ -1,12 +1,12 @@
 # 소울모리 멀티 서버 배포
 
-현재 후보는 [60Hz 입력 확정 응답](#60hz-입력-확정-응답)을 따른다. [30 TPS 전환](#30-tps-전환)과 v0.1.2, v0.1.1 절은 이전 배포 기록이다.
+v0.3.0은 [60Hz 입력 확정 응답](#60hz-입력-확정-응답)을 따른다. [30 TPS 전환](#30-tps-전환)과 v0.1.2, v0.1.1 절은 이전 배포 기록이다.
 
 ## 60Hz 입력 확정 응답
 
 `soulmori-raid-5`는 서버가 확정한 입력의 실행 틱과 수락 순서를 60Hz로 확인해 먼저 보낸다. 30 TPS 전투와 50ms 최종 틱 마감은 유지하고, 마감에서는 범위와 명령 개수만 보낸다. 클라이언트는 기존 GameKit 명령 수신 버퍼로 전체 확정 배치를 재구성한다. 전체 배치는 합류와 재접속 저널에도 계속 사용한다. 소울모리의 예약 시퀀스 범위를 유지하기 위해 32비트를 넘는 값은 GameKit의 확장 명령 프레임에 담는다. [BLOOM A042 Rollback Netcode](https://byh-playground.github.io/bloom-reference/algorithms/)
 
-후보의 `transport.js`, `multiplayer.js`, `game-server.js`, `game-server-cloudflare.js`는 GameKit `v0.67.52` 후보 `b2d1a97`의 공식 빌드로 생성했으며 `gamekit.lock.json`에 출처와 해시를 고정했다. 나머지 모듈은 v0.67.51 공식 배포물을 사용한다. `wrangler.preview.toml`의 검수용 Worker 이름은 `soulmori-raid5-relay`다. [GameKit PR #322](https://github.com/byh-playground/bloom-gamekit/pull/322)
+런타임 모듈과 PWA 도구는 공식 GameKit v0.67.52를 사용하며 `gamekit.lock.json`에 출처와 해시를 고정한다. `wrangler.preview.toml`의 검수용 Worker `soulmori-raid5-relay`는 `/health`와 `/multiplayer`를 제공한다. GitHub Pages가 기존 Actions 워크플로로 플레이 클라이언트를 게시한다. [GameKit PR #322](https://github.com/byh-playground/bloom-gamekit/pull/322)
 
 ### 30인 응답과 트래픽 비교
 
@@ -73,7 +73,11 @@ GameKit은 먼저 받은 명령을 틱별로 보관하고, 해당 틱의 예정�
 
 같은 30인 Chrome 보스전에서 메인 스레드와 별개로 Worker 수신 시각을 기록했다. 원격 조기 명령 중 롤백 도중 아직 다시 돌리기 전인 틱에 도착한 수는 두 표본에서 각각 12/974건(1.2%), 18/975건(1.8%)이었다. 같은 Worker·공유 큐를 사용하고 틱 경계 확인만 켜고 끈 별도 표본에서 10초당 롤백은 39 → 38회와 38 → 36회였다. 렌더 제출 간격 p95는 각각 23.86 → 25.13ms, 24.62 → 25.19ms였다. 네 실행에서 Worker가 수신한 최종 마감 배치 803개 중 롤백 도중 도착한 배치는 0개였다.
 
-소울모리는 격리된 브라우저에서 GameKit Worker WebSocket을 사용한다. Worker가 수신한 원본 프레임은 계속 FIFO로 전달된다. 동기 재실행 중에는 다음 미확정 틱의 입력을 선택하기 직전에 앞선 제어 메시지를 건드리지 않고 읽을 수 있는 조기 명령을 반영한다. 이미 실행한 틱의 수정은 기존 확정 비교에서 처리한다. 로컬 릴레이의 HTML 응답에 격리 헤더가 있다. 공유 메모리를 쓸 수 없는 브라우저·호스팅 환경에서는 일반 WebSocket이 사용된다.
+소울모리는 격리된 브라우저에서 GameKit Worker WebSocket을 사용한다. Worker가 수신한 원본 프레임은 계속 FIFO로 전달된다. 동기 재실행 중에는 다음 미확정 틱의 입력을 선택하기 직전에 앞선 제어 메시지를 건드리지 않고 읽을 수 있는 조기 명령을 반영한다. 이미 실행한 틱의 수정은 기존 확정 비교에서 처리한다.
+
+GitHub Pages에서는 GameKit으로 생성한 기존 PWA 서비스 워커가 Play 문서에 COOP `same-origin`과 COEP `require-corp`를 붙인다. 격리 가능한 워커가 제어권을 얻으면 레이드 입장 전 메뉴를 열기 전에 탭당 한 번 새로고침한다. 이미 격리됐거나 레이드를 복구하는 중이면 추가 새로고침을 건너뛴다. 공유 메모리를 쓸 수 없는 경우 일반 WebSocket으로 접속한다. 로컬 릴레이에서 게임을 직접 열면 HTTP 응답의 격리 헤더가 적용된다.
+
+v0.3.0 Worker 버전 `e7261462-be11-44c3-b31f-285940773d8c`에서 버전 불일치 거절, 두 클라이언트의 입력 확정과 재접속, 30개 동시 접속 후 다음 채널 배정을 확인했다. [Worker 상태](https://soulmori-raid5-relay.byh-playground.workers.dev/health)
 
 ## 롤백 운영 전환 (v0.1.2 기록)
 
