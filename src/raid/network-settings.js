@@ -6,14 +6,14 @@ export const RAID_NETWORK_SETTINGS = Object.freeze({
     capacity: 8,
     playout: Object.freeze({ maxSteps: 8, budgetMs: 10 }),
     rollback: Object.freeze({
-        windowTicks: 3,
-        reservationLeadTicks: 1,
+        windowTicks: 7,
+        reservationLeadTicks: 5,
         maxHistoryBytes: 8 * 1024 * 1024,
     }),
     inputLimits: Object.freeze({
         inputDelayTicks: 0,
         maxBufferedTicks: 256,
-        reservationWindowTicks: 4,
+        reservationWindowTicks: 8,
         maxPayloadBytes: 3,
         maxPlayers: 256,
     }),
