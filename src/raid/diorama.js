@@ -27,6 +27,7 @@ const ART_BASE = {
         speeds: [0.12, 0.23],
     },
     post: {
+        pixelHeight: 216,
         exposure: 1.13,
         threshold: 1.65,
         bloom: 0.09,
@@ -1161,18 +1162,79 @@ function choosePostSamples(renderer, hdr, mobile) {
         ),
     );
 }
-function makeDioramaPost(THREE, renderer, mobile) {
+function makePixelGrid(THREE, targetHeight) {
+    const view = new THREE.OrthographicCamera();
+    const anchor = new THREE.Vector3();
+    const offset = new THREE.Vector2();
+    let zoom = 1;
+    let width = 1,
+        height = 1,
+        insetX = 0,
+        insetY = 0,
+        scaleX = 1,
+        scaleY = 1,
+        centerX = 0,
+        centerY = 0;
+
+    return {
+        offset,
+        get zoom() {
+            return zoom;
+        },
+        resize(outputWidth, outputHeight) {
+            zoom = Math.max(1, Math.round(outputHeight / targetHeight));
+            if (zoom === 1) return [outputWidth, outputHeight];
+
+            // One extra texel on each edge leaves room for the camera phase correction.
+            width = Math.ceil(outputWidth / zoom) + 2;
+            height = Math.ceil(outputHeight / zoom) + 2;
+            const expandedWidth = width * zoom;
+            const expandedHeight = height * zoom;
+            insetX = Math.floor((expandedWidth - outputWidth) / 2);
+            insetY = Math.floor((expandedHeight - outputHeight) / 2);
+            scaleX = outputWidth / expandedWidth;
+            scaleY = outputHeight / expandedHeight;
+            centerX = (2 * insetX + outputWidth) / expandedWidth - 1;
+            centerY = (2 * insetY + outputHeight) / expandedHeight - 1;
+            return [width, height];
+        },
+        cameraFor(camera) {
+            if (zoom === 1) return camera;
+            camera.updateMatrixWorld();
+            anchor.set(0, 0, 0).project(camera);
+            const texelX = (scaleX * anchor.x + centerX + 1) * width * 0.5;
+            const texelY = (scaleY * anchor.y + centerY + 1) * height * 0.5;
+            const shiftX = Math.floor(texelX) + 0.5 - texelX;
+            const shiftY = Math.floor(texelY) + 0.5 - texelY;
+
+            // Stabilize the world raster at a fixed texel phase, then undo that shift at output-pixel precision.
+            view.copy(camera, false);
+            const matrix = view.projectionMatrix.elements;
+            matrix[0] *= scaleX;
+            matrix[5] *= scaleY;
+            matrix[12] = matrix[12] * scaleX + centerX + (2 * shiftX) / width;
+            matrix[13] = matrix[13] * scaleY + centerY + (2 * shiftY) / height;
+            view.projectionMatrixInverse.copy(view.projectionMatrix).invert();
+            offset.set(insetX + Math.round(shiftX * zoom), insetY + Math.round(shiftY * zoom));
+            return view;
+        },
+    };
+}
+
+function makeDioramaPost(THREE, renderer, mobile, pixelHeight = 0) {
     // All offscreen passes stay linear; tone mapping and sRGB conversion occur only at final display.
     const p = ART.post;
     const hdr = renderer.extensions.has('EXT_color_buffer_float'),
         type = hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
-    const samples = choosePostSamples(renderer, hdr, mobile);
+    const pixelGrid = pixelHeight ? makePixelGrid(THREE, pixelHeight) : null;
+    const samples = pixelGrid ? 0 : choosePostSamples(renderer, hdr, mobile);
+    const filter = pixelGrid ? THREE.NearestFilter : THREE.LinearFilter;
     const rt = new THREE.WebGLRenderTarget(1, 1, {
         type,
         samples,
         depthBuffer: true,
-        minFilter: THREE.LinearFilter,
-        magFilter: THREE.LinearFilter,
+        minFilter: filter,
+        magFilter: filter,
     });
     rt.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
     rt.texture.colorSpace = THREE.LinearSRGBColorSpace;
@@ -1206,6 +1268,8 @@ function makeDioramaPost(THREE, renderer, mobile) {
             depth: { value: rt.depthTexture },
             bloomTex: { value: bloomA.texture },
             resolution: { value: new THREE.Vector2(1, 1) },
+            pixelZoom: { value: 1 },
+            pixelOffset: { value: pixelGrid?.offset ?? new THREE.Vector2() },
             nearZ: { value: 0.1 },
             farZ: { value: 240 },
             persp: { value: 0 },
@@ -1215,11 +1279,12 @@ function makeDioramaPost(THREE, renderer, mobile) {
             contrast: { value: p.contrast },
             saturation: { value: p.saturation },
             sharpen: { value: samples ? p.sharpen : 0 },
-            edgeAA: { value: samples ? 0 : 1 },
+            edgeAA: { value: pixelGrid || samples ? 0 : 1 },
             tint: { value: p.tint },
             vignette: { value: p.vignette },
         },
-        `varying vec2 v;uniform sampler2D src,depth,bloomTex;uniform vec2 resolution;uniform float nearZ,farZ,persp,focusZ,dof,bloomAmount,contrast,saturation,sharpen,edgeAA,tint,vignette;
+        `varying vec2 v;uniform sampler2D src,depth,bloomTex;uniform vec2 resolution,pixelOffset;uniform float pixelZoom,nearZ,farZ,persp,focusZ,dof,bloomAmount,contrast,saturation,sharpen,edgeAA,tint,vignette;
+  vec2 sourceUV(){return pixelZoom>1.? (floor((gl_FragCoord.xy+pixelOffset)/pixelZoom)+.5)/resolution : v;}
   float viewZ(vec2 uv){float d=texture2D(depth,uv).r;return persp>.5?nearZ*farZ/(farZ-d*(farZ-nearZ)):mix(nearZ,farZ,d);}
   float aaLuma(vec3 c){return sqrt(max(0.,dot(c,vec3(.2126,.7152,.0722))));}
   vec3 edgeColor(vec2 uv){
@@ -1241,10 +1306,10 @@ function makeDioramaPost(THREE, renderer, mobile) {
     float y=aaLuma(outer);
     return mix(center,(y<lo||y>hi)?inner:outer,.85);
   }
-  void main(){vec3 col=edgeColor(v);float z=viewZ(v),dif=z-focusZ;float coc=clamp((abs(dif)-${p.focusHalf.toFixed(1)})/(dif<0.?${p.nearRamp.toFixed(1)}:${p.farRamp.toFixed(1)}),0.,1.);float radius=dof*coc*(dif<0.?${p.nearBlur.toFixed(1)}:${p.farBlur.toFixed(1)})*resolution.y/1080.;if(radius>.35){vec3 sum=col*2.;float weight=2.;for(int i=0;i<12;i++){float a=float(i)*2.399963;vec2 ofs=vec2(cos(a),sin(a))*sqrt((float(i)+.5)/12.)*radius/resolution;vec2 uv=clamp(v+ofs,vec2(.001),vec2(.999));float q=viewZ(uv);float w=1.-.8*smoothstep(1.,6.,abs(z-q));sum+=texture2D(src,uv).rgb*w;weight+=w;}col=sum/weight;}// Depth-gated, focus-only detail contrast. Clamp correction to avoid ringing around silhouettes.
-  if(radius<.4 && sharpen>0.){vec3 avg=vec3(0.);float wt=0.;for(int j=0;j<4;j++){vec2 axis=j<2?vec2(j==0?1.:-1.,0.):vec2(0.,j==2?1.:-1.);vec2 uv=clamp(v+axis/resolution,vec2(.001),vec2(.999));float w=1.-smoothstep(.12,.7,abs(viewZ(uv)-z));avg+=texture2D(src,uv).rgb*w;wt+=w;}if(wt>0.){vec3 delta=clamp(col-avg/wt,vec3(-.10),vec3(.10));col=max(vec3(0.),col+delta*sharpen);}}
-  col+=texture2D(bloomTex,v).rgb*bloomAmount;float l=dot(col,vec3(.2126,.7152,.0722));col*=mix(vec3(1.),mix(vec3(.94,1.01,1.08),vec3(1.08,1.01,.9),smoothstep(.12,.9,l)),tint);l=dot(col,vec3(.2126,.7152,.0722));col=mix(vec3(l),col,saturation);// Luminance-only midtone contrast; preserve low-light detail and hue.
-  l=max(0.,dot(col,vec3(.2126,.7152,.0722)));float gain=1.+(contrast-1.)*smoothstep(.08,.22,l)*(1.-smoothstep(.65,2.,l));float graded=max(l*.98,(l-.18)*gain+.18);col*=l>1e-5?graded/l:1.;col*=1.-vignette*smoothstep(.23,.72,length((v-.5)*vec2(1.,.85)));gl_FragColor=vec4(col,1.);
+  void main(){vec2 uv=sourceUV();vec3 col=edgeColor(uv);float z=viewZ(uv),dif=z-focusZ;float coc=clamp((abs(dif)-${p.focusHalf.toFixed(1)})/(dif<0.?${p.nearRamp.toFixed(1)}:${p.farRamp.toFixed(1)}),0.,1.);float radius=dof*coc*(dif<0.?${p.nearBlur.toFixed(1)}:${p.farBlur.toFixed(1)})*resolution.y/1080.;if(radius>.35){vec3 sum=col*2.;float weight=2.;for(int i=0;i<12;i++){float a=float(i)*2.399963;vec2 ofs=vec2(cos(a),sin(a))*sqrt((float(i)+.5)/12.)*radius/resolution;vec2 tap=clamp(uv+ofs,vec2(.001),vec2(.999));float q=viewZ(tap);float w=1.-.8*smoothstep(1.,6.,abs(z-q));sum+=texture2D(src,tap).rgb*w;weight+=w;}col=sum/weight;}// Depth-gated, focus-only detail contrast. Clamp correction to avoid ringing around silhouettes.
+  if(radius<.4 && sharpen>0.){vec3 avg=vec3(0.);float wt=0.;for(int j=0;j<4;j++){vec2 axis=j<2?vec2(j==0?1.:-1.,0.):vec2(0.,j==2?1.:-1.);vec2 tap=clamp(uv+axis/resolution,vec2(.001),vec2(.999));float w=1.-smoothstep(.12,.7,abs(viewZ(tap)-z));avg+=texture2D(src,tap).rgb*w;wt+=w;}if(wt>0.){vec3 delta=clamp(col-avg/wt,vec3(-.10),vec3(.10));col=max(vec3(0.),col+delta*sharpen);}}
+  col+=texture2D(bloomTex,uv).rgb*bloomAmount;float l=dot(col,vec3(.2126,.7152,.0722));col*=mix(vec3(1.),mix(vec3(.94,1.01,1.08),vec3(1.08,1.01,.9),smoothstep(.12,.9,l)),tint);l=dot(col,vec3(.2126,.7152,.0722));col=mix(vec3(l),col,saturation);// Luminance-only midtone contrast; preserve low-light detail and hue.
+  l=max(0.,dot(col,vec3(.2126,.7152,.0722)));float gain=1.+(contrast-1.)*smoothstep(.08,.22,l)*(1.-smoothstep(.65,2.,l));float graded=max(l*.98,(l-.18)*gain+.18);col*=l>1e-5?graded/l:1.;col*=1.-vignette*smoothstep(.23,.72,length((uv-.5)*vec2(1.,.85)));gl_FragColor=vec4(col,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`,
@@ -1253,8 +1318,8 @@ function makeDioramaPost(THREE, renderer, mobile) {
     let quad = new THREE.Mesh(plane, output);
     quad.frustumCulled = false;
     screen.add(quad);
-    let lastW = 0,
-        lastH = 0;
+    let outputWidth = 0,
+        outputHeight = 0;
     const size = new THREE.Vector2();
     function draw(mat, target) {
         quad.material = mat;
@@ -1264,26 +1329,35 @@ function makeDioramaPost(THREE, renderer, mobile) {
     return {
         hdr,
         samples,
-        aaLabel: samples ? `MSAA ${samples}x` : 'FXAA fallback',
+        get aaLabel() {
+            if (pixelGrid) return `${rt.width}×${rt.height} · Nearest ${pixelGrid.zoom}x`;
+            return samples ? `MSAA ${samples}x` : 'FXAA fallback';
+        },
         render(scene, camera, focus, reference, enabled = true) {
-            renderer.getDrawingBufferSize(size);
-            let w = Math.max(1, Math.round(size.x * (mobile ? ART.quality.mobile.scale : 1))),
-                h = Math.max(1, Math.round(size.y * (mobile ? ART.quality.mobile.scale : 1)));
-            if (w !== lastW || h !== lastH) {
-                rt.setSize(w, h);
-                bloomA.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
-                bloomB.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
-                output.uniforms.resolution.value.set(w, h);
-                lastW = w;
-                lastH = h;
-            }
             if (!enabled) {
                 renderer.setRenderTarget(null);
                 renderer.render(scene, camera);
                 return;
             }
+            renderer.getDrawingBufferSize(size);
+            if (size.x !== outputWidth || size.y !== outputHeight) {
+                outputWidth = size.x;
+                outputHeight = size.y;
+                const scale = mobile ? ART.quality.mobile.scale : 1;
+                const [width, height] = pixelGrid
+                    ? pixelGrid.resize(Math.max(1, size.x), Math.max(1, size.y))
+                    : [
+                          Math.max(1, Math.round(size.x * scale)),
+                          Math.max(1, Math.round(size.y * scale)),
+                      ];
+                rt.setSize(width, height);
+                bloomA.setSize(Math.max(1, width >> 2), Math.max(1, height >> 2));
+                bloomB.setSize(Math.max(1, width >> 2), Math.max(1, height >> 2));
+                output.uniforms.resolution.value.set(width, height);
+                output.uniforms.pixelZoom.value = pixelGrid?.zoom ?? 1;
+            }
             renderer.setRenderTarget(rt);
-            renderer.render(scene, camera);
+            renderer.render(scene, pixelGrid ? pixelGrid.cameraFor(camera) : camera);
             if (hdr) {
                 draw(extract, bloomA);
                 blur.uniforms.src.value = bloomA.texture;
