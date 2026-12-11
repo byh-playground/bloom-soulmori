@@ -13,14 +13,20 @@ const manifest = JSON.parse(readFileSync('bloom-game.json', 'utf8'));
 if (manifest.nightly) throw new Error('Nightly is set only in a published artifact');
 const lock = JSON.parse(readFileSync('gamekit.lock.json', 'utf8'));
 if (lock.version !== GAMEKIT_VERSION) throw Error('Inconsistent GameKit version');
-for (const { file, sha256 } of Object.values(lock.modules)) {
-    const digest = createHash('sha256')
-        .update(readFileSync('src/vendor/gamekit/' + file))
-        .digest('hex');
-    if (digest !== sha256) throw Error('GameKit hash does not match: ' + file);
+for (const [directory, entries] of [
+    ['src/vendor/gamekit', lock.modules],
+    ['scripts/vendor/gamekit', lock.tools],
+]) {
+    for (const { file, sha256 } of Object.values(entries)) {
+        const digest = createHash('sha256')
+            .update(readFileSync(directory + '/' + file))
+            .digest('hex');
+        if (digest !== sha256) throw Error('GameKit hash does not match: ' + file);
+    }
 }
 mkdirSync('_site', { recursive: true });
-for (const file of ['index.html', 'src']) cpSync(file, '_site/' + file, { recursive: true });
+const publishFiles = ['index.html', 'src', 'manifest.webmanifest', 'sw.js', 'pwa'];
+for (const file of publishFiles) cpSync(file, '_site/' + file, { recursive: true });
 writeFileSync('_site/.nojekyll', '');
 writeFileSync(
     '_site/bloom-game.json',
@@ -49,7 +55,12 @@ if (manifest.stable) {
 
     const directory = '_site/stable/' + version;
     mkdirSync(directory, { recursive: true });
-    const archive = execFileSync('git', ['archive', '--format=tar', tagged, 'index.html', 'src'], {
+    const files = execFileSync('git', ['ls-tree', '--name-only', tagged, '--', ...publishFiles], {
+        encoding: 'utf8',
+    })
+        .trim()
+        .split('\n');
+    const archive = execFileSync('git', ['archive', '--format=tar', tagged, ...files], {
         maxBuffer: 8 * 1024 * 1024,
     });
     execFileSync('tar', ['-xf', '-', '-C', directory], { input: archive });

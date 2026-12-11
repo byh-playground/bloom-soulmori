@@ -25,3 +25,9 @@
 [멀티 서버 배포 및 검수](docs/multiplayer-deployment.md)
 
 [기획 및 검수 기준](docs/PRD.md) · [BLOOM GameKit](https://github.com/byh-playground/bloom-gamekit) · [BLOOM Reference](https://github.com/byh-playground/bloom-reference)
+
+## 앱 설치
+
+메인 화면 하단 **앱 설치**를 누르세요. iPhone/iPad는 Safari에서 **공유 → 홈 화면에 추가**를 선택하세요. 오프라인으로 플레이하려면 설치 후 온라인으로 다시 열어 레이드 화면까지 한 번 열어 두세요. 멀티플레이에는 연결이 필요합니다.
+
+PWA 아이콘·manifest를 바꿀 때는 `npx playwright install chromium` 후 `npm run generate:pwa`, 생성물 검사는 `npm run check:pwa`를 사용합니다.
