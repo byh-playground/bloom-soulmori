@@ -63,6 +63,7 @@ export async function mountRaid({
     routeTo,
     completeProductRaid,
     retryProductRaid,
+    resultRaidAction,
     showStatus,
     readonlyTile,
     getItem,
@@ -810,6 +811,9 @@ export async function mountRaid({
                         ? `장비 ${r.items.length}개 획득 · 저장 완료`
                         : '전투 결과 저장 완료 · 실패 보상 없음';
             }
+            document.getElementById('retry-raid').textContent = resultRaidAction(
+                facts.outcome,
+            ).label;
             rewardSaved = true;
             for (const id of ['retry-raid', 'result-gear', 'result-home'])
                 document.getElementById(id).disabled = false;
@@ -846,7 +850,7 @@ export async function mountRaid({
             if (activeRun) {
                 if (!rewardSaved) return;
                 online?.close();
-                await retryProductRaid();
+                await retryProductRaid((settlement.result ?? settlementFacts()).outcome);
             } else location.reload();
         } catch (e) {
             showStatus(e.message, true);
@@ -861,7 +865,7 @@ export async function mountRaid({
     document.getElementById('result-home').onclick = () => {
         if (!activeRun || rewardSaved) {
             online?.close();
-            routeTo('/dungeons', true);
+            routeTo('/', true);
         }
     };
     const exitRaid = document.getElementById('raid-exit');
@@ -878,7 +882,7 @@ export async function mountRaid({
                 souls: units.length - 1,
             });
             online?.close();
-            routeTo('/dungeons', true);
+            routeTo('/', true);
         } catch (e) {
             if (!online) raid.status = 'playing';
             showStatus(e.message, true);
@@ -3525,7 +3529,7 @@ export async function mountRaid({
                     const back = document.createElement('button');
                     back.type = 'button';
                     back.className = 'load-back';
-                    back.textContent = '도전 종료 후 던전 선택';
+                    back.textContent = '도전 종료 후 메인으로';
                     back.onclick = async () => {
                         try {
                             await completeProductRaid('abandoned', {});
@@ -3533,7 +3537,7 @@ export async function mountRaid({
                             showStatus(error.message, true);
                             return;
                         }
-                        routeTo('/dungeons', true);
+                        routeTo('/', true);
                     };
                     loading.append(back);
                 }

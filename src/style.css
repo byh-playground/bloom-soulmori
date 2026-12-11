@@ -949,8 +949,16 @@ body.menu-mode #raid-exit {
     justify-content: space-between;
     text-align: left;
 }
+.home-entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+}
 .home-actions .main-play {
     min-height: 66px;
+}
+.home-entry .stage-select .action-title {
+    font-size: 14px;
 }
 .action-title {
     display: block;
