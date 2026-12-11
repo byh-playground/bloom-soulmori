@@ -20,6 +20,7 @@ import { createRaidConnection } from './online-client.js';
 import { createConfirmedRaidSettlement } from './settlement.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
 import { createArcherPresentation } from './archer-presentation.js';
+import { createBossPresentation } from './boss-presentation.js';
 import {
     RaidRenderPose,
     applyRaidRenderPose,
@@ -649,8 +650,12 @@ export async function mountRaid({
     sweepWind.visible = false;
     scene.add(sweepWind);
     const pendingSweepWind = { dirty: false, radius: 0, middle: 0, halfAngle: 0 };
-    scene.onBeforeRender = submitSweepWind;
     scene.add(boss.root);
+    const submitBoss = createBossPresentation(THREE, scene, boss.root);
+    scene.onBeforeRender = () => {
+        submitSweepWind();
+        submitBoss();
+    };
 
     const bossHpFill = document.getElementById('boss-hp-fill');
     const phaseTag = document.getElementById('boss-phase-tag');
