@@ -227,6 +227,10 @@ export function createRaidConnection({
             retryTimer = setTimeout(() => open(true), 400);
         }
     });
+    function canPrime() {
+        return replica.tick > activation && replica.sealedThrough - replica.tick <= 1;
+    }
+
     function submit(payload) {
         if (!ready || !input || !world) return false;
         const next = ++sequence;
@@ -304,14 +308,14 @@ export function createRaidConnection({
                     now,
                     replica: world,
                     onApplied,
-                    recovering: !ready,
+                    recovering: !ready && !canPrime(),
                 });
                 if (world.confirmedBoundary > before) onConfirmedBoundary(world.confirmedBoundary);
             } catch (error) {
                 fail('전투 동기화 오류: ' + error.message);
                 return 0;
             }
-            if (!ready && replica.tick > activation && replica.sealedThrough - replica.tick <= 1) {
+            if (!ready && canPrime() && world.primed) {
                 ready = true;
                 reconnecting = false;
                 clearTimeout(timeout);

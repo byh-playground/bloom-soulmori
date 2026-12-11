@@ -121,10 +121,10 @@ test('real WebSocket late admission, same confirmed commands, recovery and leave
         assert.equal(b.id, bId);
         assert.equal(b.players[bId].dash, 1);
         assert(a.conn.tick > beforeResume);
-        const beforeLeave = a.conn.tick;
+        const beforeLeave = a.conn.confirmedTick;
         b.conn.close();
         await until(() => !a.players[bId], 'confirmed departure');
-        assert(a.conn.tick > beforeLeave);
+        await until(() => a.conn.confirmedTick > beforeLeave, 'survivor authority keeps advancing');
         if (!workerEndpoint) {
             server.setAvailable(false);
             assert.equal(

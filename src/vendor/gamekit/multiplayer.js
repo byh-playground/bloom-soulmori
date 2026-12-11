@@ -7709,6 +7709,7 @@ var StarRollbackReplica = class {
   #window;
   #tickMs;
   #reservationLeadTicks;
+  #primeHeadroomTicks;
   #maxHistoryBytes;
   #onEvent;
   #onConfirmed;
@@ -7731,6 +7732,7 @@ var StarRollbackReplica = class {
     tickMs,
     maxHistoryBytes,
     reservationLeadTicks,
+    primeHeadroomTicks = 0,
     onEvent,
     onConfirmed
   }) {
@@ -7751,6 +7753,7 @@ var StarRollbackReplica = class {
     this.#window = windowTicks;
     this.#tickMs = tickMs;
     this.#reservationLeadTicks = reservationLeadTicks;
+    this.#primeHeadroomTicks = primeHeadroomTicks;
     this.#maxHistoryBytes = maxHistoryBytes;
     this.#history = new StateHistory(windowTicks + 1, maxHistoryBytes);
     this.#onEvent = onEvent;
@@ -7768,6 +7771,10 @@ var StarRollbackReplica = class {
   /** Next tick of the applied canonical world (exclusive boundary). */
   get confirmedBoundary() {
     return this.#replica.tick;
+  }
+  /** True once the live world has reached its preferred execution headroom. */
+  get primed() {
+    return this.#primeHeadroomTicks === 0 || this.#tick >= this.#replica.sealedThrough + this.#primeHeadroomTicks;
   }
   get failed() {
     return this.#failed || this.#replica.failed;
@@ -8021,9 +8028,23 @@ var StarRollbackReplica = class {
         count++;
       }
       this.#sealed = null;
-      if (!recovering && count < maxSteps && (this.#replica.group.players.includes(this.#playerId) || this.#replica.isPlayerActive(this.#playerId, this.confirmedBoundary - 1)) && this.#tick >= this.#replica.sealedThrough && this.#tick < this.#replica.stopTick && this.#tick - this.confirmedBoundary < this.#window && (this.#nextPredictionAt === null || this.#nextPredictionAt <= now) && (count === 0 || nowMs() - START < budgetMs)) {
+      const CAN_PREDICT = !recovering && (this.#replica.group.players.includes(this.#playerId) || this.#replica.isPlayerActive(this.#playerId, this.confirmedBoundary - 1));
+      if (this.#primeHeadroomTicks > 0 && CAN_PREDICT) {
+        const FLOOR = Math.min(
+          this.#replica.sealedThrough + this.#primeHeadroomTicks,
+          this.confirmedBoundary + this.#window,
+          this.#replica.stopTick
+        );
+        while (this.#tick < FLOOR && this.#tick >= this.#replica.sealedThrough && count < maxSteps && (count === 0 || nowMs() - START < budgetMs)) {
+          this.#step(this.#tick, this.#pending.get(this.#tick) ?? EMPTY2, true, false);
+          changed = true;
+          count++;
+        }
+      }
+      const IMMEDIATE_INPUT = this.#primeHeadroomTicks > 0 && this.#pending.has(this.#tick);
+      if (CAN_PREDICT && count < maxSteps && this.#tick >= this.#replica.sealedThrough && this.#tick < this.#replica.stopTick && this.#tick - this.confirmedBoundary < this.#window && (IMMEDIATE_INPUT || this.#nextPredictionAt === null || this.#nextPredictionAt <= now) && (count === 0 || nowMs() - START < budgetMs)) {
         const DUE = this.#nextPredictionAt;
-        this.#nextPredictionAt = (DUE !== null && now - DUE < this.#tickMs ? DUE : now) + this.#tickMs;
+        this.#nextPredictionAt = (DUE !== null && DUE <= now && now - DUE < this.#tickMs ? DUE : now) + this.#tickMs;
         this.#step(this.#tick, this.#pending.get(this.#tick) ?? EMPTY2, true, false);
         changed = true;
         count++;
@@ -8539,7 +8560,7 @@ var MultiplayerController = class {
     }
     const MAX_BUFFERED = integer3(inputLimits.maxBufferedTicks ?? 120, "maxBufferedTicks", 1, 65536);
     if (rollback !== null && (topology !== "star-command" || typeof rollback !== "object" || Array.isArray(rollback) || Object.keys(rollback).some(
-      (key) => !["windowTicks", "maxHistoryBytes", "reservationLeadTicks"].includes(key)
+      (key) => !["windowTicks", "maxHistoryBytes", "reservationLeadTicks", "primeHeadroomTicks"].includes(key)
     ))) {
       throw new TypeError("Invalid star rollback settings");
     }
@@ -8555,10 +8576,15 @@ var MultiplayerController = class {
       1,
       Math.min(32, MAX_BUFFERED)
     );
-    if (!RESERVATION_WINDOW && rollback?.reservationLeadTicks !== void 0) {
+    if (!RESERVATION_WINDOW && (rollback?.reservationLeadTicks !== void 0 || rollback?.primeHeadroomTicks !== void 0)) {
       throw new RangeError("Reservation lead requires a reservation window");
     }
     const MAX_LEAD = Math.max(0, Math.min(RESERVATION_WINDOW - 1, ROLLBACK_WINDOW - 1));
+    const RESERVATION_LEAD = RESERVATION_WINDOW && rollback ? integer3(rollback.reservationLeadTicks ?? Math.min(1, MAX_LEAD), "reservationLeadTicks", 0, MAX_LEAD) : 0;
+    const PRIME_HEADROOM = integer3(rollback?.primeHeadroomTicks ?? 0, "primeHeadroomTicks", 0, MAX_LEAD);
+    if (PRIME_HEADROOM > 0 && PRIME_HEADROOM < RESERVATION_LEAD) {
+      throw new RangeError("Prediction headroom must cover the reservation lead");
+    }
     const MAX_STEPS = integer3(playout.maxSteps ?? Math.min(4, MAX_BUFFERED), "maxSteps", 1, MAX_BUFFERED);
     const MAX_RESERVE = MAX_BUFFERED - 1;
     const RESERVE = integer3(playout.reserveTicks ?? Math.min(1, MAX_RESERVE), "reserveTicks", 0, MAX_RESERVE);
@@ -8609,14 +8635,8 @@ var MultiplayerController = class {
       ),
       rollback: rollback === null ? null : Object.freeze({
         windowTicks: ROLLBACK_WINDOW,
-        ...RESERVATION_WINDOW ? {
-          reservationLeadTicks: integer3(
-            rollback.reservationLeadTicks ?? Math.min(1, MAX_LEAD),
-            "reservationLeadTicks",
-            0,
-            MAX_LEAD
-          )
-        } : {},
+        ...RESERVATION_WINDOW ? { reservationLeadTicks: RESERVATION_LEAD } : {},
+        primeHeadroomTicks: PRIME_HEADROOM,
         maxHistoryBytes: integer3(
           rollback.maxHistoryBytes ?? 64 * 1024 * 1024,
           "rollback maxHistoryBytes",

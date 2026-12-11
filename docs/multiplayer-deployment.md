@@ -61,3 +61,12 @@ Worker 소켓은 바이너리 입력을 `ArrayBuffer`로 받도록 지정한다.
 
 - Cloudflare Worker: [`soulmori-relay`](https://soulmori-relay.byh-playground.workers.dev/health), 버전 `18e7d901-cb39-4027-ae9e-91dcb85a32d6`. 전용 SQLite Durable Object `SOULMORI_ROOM` (`SoulmoriRoom`, 마이그레이션 `v1`), 기존 게임 Worker 변경 없음.
 - 공개 `/health`와 실제 WSS 검수 통과: 중도 합류, 입력 확정, 동일 채널 재접속, 퇴장, 8인 충원 후 9번째 참가자의 다음 채널 배정. 부하·모바일 실기 측정은 별도다.
+
+## 30 TPS 검수판 인계 (초안)
+
+기존 Pages와 v1/v2 Worker는 유지한다. 이 브랜치는 후보 GameKit 번들을 포함하므로 정식 SDK pin으로 교체하기 전에는 `build:pages`의 체크섬 검사를 통과하지 않으며, 해시 검사를 끄지 않는다.
+
+1. 별도 작업 디렉터리에서 브랜치를 열어 `npm ci`와 `npm run check`를 실행한다. `node scripts/stage-preview.mjs`로 검수용 공개 정적 파일을 준비한다.
+2. `npx --yes wrangler@4.171.0 deploy --config wrangler.preview.toml --dry-run`으로 새 이름과 35개 정적 파일, SQLite DO를 확인한다. 승인된 기존 네이버 Cloudflare 로그인에서 이름 충돌이 없을 때만 같은 명령의 `--dry-run`을 제거한다. 기존 Worker, Pages, 결제·계정, 토큰은 바꾸지 않는다.
+3. 배포가 반환한 주소에서 `/health`가 `soulmori-raid-3`인지, 게임이 같은 주소의 실제 WebSocket으로 온라인 입장하는지 확인한다. 검수 링크를 먼저 전달한다.
+4. 조작 시 서버 응답 전 첫 전투 단계의 상태와 첫 화면 반영을 비교한다. 이동·대시·해제, 늦은 대시의 위치·충돌·피격 되감기, 같은 확정 틱의 2인 상태, 재접속, 폴백, 보상 1회를 확인한다. 전투 TPS, 입력 IPS, 렌더 FPS, 서버 확정 전송률과 입력 지연은 따로 적는다.

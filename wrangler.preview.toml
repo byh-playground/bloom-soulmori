@@ -1,0 +1,19 @@
+name = "soulmori-instant-relay"
+main = "server/cloudflare/worker.js"
+compatibility_date = "2026-12-10"
+
+[vars]
+SOULMORI_ENABLED = "1"
+SOULMORI_CHANNELS = "2"
+
+[[durable_objects.bindings]]
+name = "SOULMORI_ROOM"
+class_name = "SoulmoriRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SoulmoriRoom"]
+
+[assets]
+directory = "./preview-public"
+run_worker_first = ["/health", "/multiplayer"]

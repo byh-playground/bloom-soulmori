@@ -4,7 +4,12 @@ import {
     createRegionBatchJournal,
 } from '../src/vendor/gamekit/multiplayer.js';
 import { createChannelSeats } from '../src/vendor/gamekit/game-server.js';
-import { RAID_NETWORK_SETTINGS, RAID_CHANNELS } from '../src/raid/network-settings.js';
+import {
+    RAID_NETWORK_SETTINGS,
+    RAID_CHANNELS,
+    RAID_JOIN_LEAD_TICKS,
+    nextRaidSealTick,
+} from '../src/raid/network-settings.js';
 
 // Input-only room. The relay owns seats, ordered admission events, and sealed input.
 // Checkpoints are opaque client bytes (JSON text); no game simulation runs here.
@@ -182,7 +187,7 @@ export function createRaidRelay({
             return;
         }
         const reconnect = peer.admitted;
-        const activation = host.nextTick + 2;
+        const activation = host.nextTick + RAID_JOIN_LEAD_TICKS;
         if (!reconnect) {
             if (
                 admissions.length + host.group.players.length >=
@@ -324,7 +329,7 @@ export function createRaidRelay({
             for (const peer of peers.values()) {
                 if (peer.streaming && peer.activation <= host.nextTick) attach(peer);
             }
-            const { packet, bytes } = relay.publish(host.nextTick + 1);
+            const { packet, bytes } = relay.publish(nextRaidSealTick(host.nextTick));
             journal.append(packet, bytes);
             for (const peer of peers.values())
                 if (peer.streaming && !peer.detach) send(peer, bytes);

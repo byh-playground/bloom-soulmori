@@ -4,7 +4,11 @@ import { resolve, extname, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createChannelDirectory, createRelayRuntime } from '../src/vendor/gamekit/game-server.js';
-import { RAID_NETWORK_SETTINGS, RAID_CHANNELS } from '../src/raid/network-settings.js';
+import {
+    RAID_NETWORK_SETTINGS,
+    RAID_CHANNELS,
+    RAID_SEAL_TPS,
+} from '../src/raid/network-settings.js';
 import { createRaidRelay } from './relay-core.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,7 +41,7 @@ export async function startLocalRelay({
             channels.set(
                 id,
                 createRelayRuntime({
-                    tickMs: 1000 / RAID_NETWORK_SETTINGS.tickRate,
+                    tickMs: 1000 / RAID_SEAL_TPS,
                     createCore() {
                         const core = createRaidRelay({ onDiagnostic });
                         return {

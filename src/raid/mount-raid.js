@@ -3403,7 +3403,7 @@ export async function mountRaid({
         },
     });
 
-    // The existing 60 Hz combat is stepped three times per sealed 20 TPS command tick.
+    // Each canonical command tick advances one 30 Hz combat step.
     // No input prediction, and no server-side game state.
     async function startOnline() {
         const key = 'soulmori-raid-session:' + activeRun.id;
@@ -3453,6 +3453,19 @@ export async function mountRaid({
                 ...bossBolts.flatMap((b) => [b.root, b.core, b.shell]),
                 ...soulWisps.map((w) => w.group),
             ];
+        }
+        function isLocalPose(node) {
+            return (
+                node === camera ||
+                node === playerRing ||
+                node === player.root ||
+                node === player.rig ||
+                node === player.legL ||
+                node === player.legR ||
+                node === player.armL ||
+                node === player.armR ||
+                node === player.bowPivot
+            );
         }
         function capture(now, reset = false) {
             const entities = poseNodes().map((node) => {
@@ -3561,6 +3574,7 @@ export async function mountRaid({
                 sequence = 0;
                 presentation = online.controller.createPresentation();
                 capture(performance.now(), true);
+                corrected = false;
             },
             onCheckpoint: makeCheckpoint,
             onRestore(snapshot) {
@@ -3572,12 +3586,11 @@ export async function mountRaid({
                 }
             },
             onTick(commands, { tick, membership, resimulating }) {
-                replayingRaid = resimulating || online.connection.confirmedBacklog > 4;
+                replayingRaid = resimulating || online.connection.confirmedBacklog > 6;
                 authorityTick = tick;
                 try {
                     for (const event of membership) applyMembership(event);
-                    const steps = RUNTIME.tickRate / online.controller.settings.tickRate;
-                    for (let i = 0; i < steps; i++) advanceRaidTick(i === 0 ? commands : []);
+                    advanceRaidTick(commands);
                 } finally {
                     replayingRaid = false;
                     authorityTick = null;
@@ -3619,6 +3632,8 @@ export async function mountRaid({
             try {
                 if (viewFrame) {
                     for (const node of poseNodes()) {
+                        // Our body is already the predicted simulation, not a remote interpolation sample.
+                        if (isLocalPose(node)) continue;
                         const track = poseTracks.get(node);
                         const pose = track && viewFrame.modelFor(track.source);
                         if (!pose) continue;
