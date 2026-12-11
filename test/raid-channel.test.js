@@ -48,17 +48,21 @@ test('real WebSocket late admission, same confirmed commands, recovery and leave
                     ticks = 0;
                 }
             },
-            onMembership(event) {
-                if (event.type === 'join')
-                    players[event.playerId] = { move: 0, dash: 0, online: true };
-                else if (event.type === 'leave') delete players[event.playerId];
-                else if (players[event.playerId]) {
-                    players[event.playerId].online = event.type === 'online';
-                    players[event.playerId].move = 0;
-                }
-            },
             onCheckpoint: () => ({ players, ticks }),
-            onTick(commands) {
+            onRestore(snapshot) {
+                players = snapshot.players;
+                ticks = snapshot.ticks;
+            },
+            onTick(commands, { membership }) {
+                for (const event of membership) {
+                    if (event.type === 'join')
+                        players[event.playerId] = { move: 0, dash: 0, online: true };
+                    else if (event.type === 'leave') delete players[event.playerId];
+                    else if (players[event.playerId]) {
+                        players[event.playerId].online = event.type === 'online';
+                        players[event.playerId].move = 0;
+                    }
+                }
                 for (const command of commands) {
                     const body = players[command.playerId];
                     if (!body?.online) continue;
@@ -77,7 +81,7 @@ test('real WebSocket late admission, same confirmed commands, recovery and leave
                 return id;
             },
             get players() {
-                return players;
+                return conn.ready ? conn.saveConfirmed().players : players;
             },
             get status() {
                 return status;

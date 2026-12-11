@@ -1,6 +1,16 @@
 # 소울모리 멀티 서버 배포
 
-## 구조
+## 롤백 운영 전환 (v0.1.2)
+
+- Play Pages는 기존 `main` 게시 흐름과 Stable pin을 유지한다. 신규 Worker `soulmori-rollback-relay` / `soulmori-raid-2`를 따로 올린 뒤 실제 `/health`를 확인하고 새 클라이언트에만 연결한다. 기존 `soulmori-relay` / v1 Worker를 덮어쓰지 않는다.
+- GameKit v0.67.49를 정확한 배포 커밋과 해시로 고정한다. 20 TPS 서버 확정·60 TPS 전투 유지. 예약 창 8틱·리드 5틱·예측 한도 7틱. 공개 회선에서 1틱 예약은 지연으로 거절되어 조정했다. 늦은 대시는 다른 틱으로 옮기지 않는다. 참가자별 입력과 공개 보스 전투 판정은 클라이언트에 유지한다.
+- 합류·재접속은 예측이 아닌 확정 체크포인트를 준다. 늦은 기증자용 입력 저널은 최대 240틱(20 TPS에서 12초) 및 2 MiB로 제한한다. 동일 구간의 되감기에서 그대로인 아처·투사체를 재사용한다. 뒤집힌 예측 종료는 보상이나 결과를 만들지 않는다.
+- 실제 WebSocket 2인 입력·재접속, 브라우저 게임 화면과 확정 상태, 늦은 대시 및 예측 승리 번복을 검수한 뒤 실제 공개 Worker를 체크한다. 아래 v0.1.1 기록은 당시 배포 기준이다.
+
+- 운영 Worker: [공개 상태 확인](https://soulmori-rollback-relay.byh-playground.workers.dev/health), 배포 ID `41e3571f-e318-49bd-96e2-f960a7d07935`. 공개 WSS에서 입력 확정, 중도 합류·재접속·퇴장, 9번째 참가자의 다음 채널 배정을 검수했다.
+- 이미 열려 있는 v0.1.1 탭은 기존 Worker를 계속 사용한다. 새 버전으로 새로고침하면 기존 온라인 전투는 이어지지 않는다. 같은 버전 내 재접속과 구분한다. 버전을 되돌릴 때도 같은 제약이 있다.
+
+## v0.1.1 구조
 
 - GameKit v0.67.47 고정 배포물(해시: `gamekit.lock.json`)의 MultiplayerController, RegionInputRelay, RegionBatchJournal, ChannelDirectory, ChannelSeats, RelayRuntime 및 CloudflareRelayAdapter를 사용한다.
 - 서버는 채널 자리 배정·참가 이벤트·확정 입력·불투명 체크포인트 전달만 한다. 게임 전투나 보상 로직은 없다.
@@ -34,7 +44,7 @@ Worker 소켓은 바이너리 입력을 `ArrayBuffer`로 받도록 지정한다.
 
 1. main의 검수된 커밋을 체크아웃하고 `npm ci`, `npm run check`, `npm run check:worker`를 통과한다.
 2. 사용자 Cloudflare 계정에서 `npx --yes wrangler@4.171.0 deploy`를 실행한다. `wrangler.toml`의 Durable Object binding 및 마이그레이션을 유지한다. 채널 수는 `SOULMORI_CHANNELS`, 신규 입장 허용은 `SOULMORI_ENABLED`로 관리한다.
-3. 실제 배포된 HTTPS 주소의 `/health`가 `{"protocol":"soulmori-raid-1","available":true}`인지 확인한다. WSS 경로는 `/multiplayer`다. 확인된 주소만 `index.html`의 `soulmori-multiplayer-health` meta content에 넣는다. 임의 주소를 넣지 않는다.
+3. 실제 배포된 HTTPS 주소의 `/health`가 `{"protocol":"soulmori-raid-2","available":true}`인지 확인한다. WSS 경로는 `/multiplayer`다. 확인된 주소만 `index.html`의 `soulmori-multiplayer-health` meta content에 넣는다. 임의 주소를 넣지 않는다.
 4. 후보 페이지에서 브라우저 두 개의 공개 서버 합류·퇴장·복구를 검수하고 URL 설정 PR을 머지한 후 GitHub Pages를 확인한다. 배포 전에는 meta가 비어 있어 로컬 폴백으로 동작한다.
 5. 공개 배포 결과와 실제 접속 수치, 채널 배정, Cloudflare 비용/한도, 모바일 실기 성능은 별도 검수로 기록한다. 치트 방지 서버 검증 및 영속 세계 저장은 이번 범위가 아니다.
 
@@ -47,7 +57,7 @@ Worker 소켓은 바이너리 입력을 `ArrayBuffer`로 받도록 지정한다.
 - 보상 저장은 기존 원자적 시도 티켓을 유지한다. 온라인 보상 자격은 본인/소유 영혼 피해 기여 및 미탈락으로 정했다. 온라인 보스 완주 후 보상 지급/중복 거절의 전체 브라우저 장시간 시나리오는 별도 검수 대상이다.
 - 일회성 브라우저 검수 도구 및 포맷 진단 명령은 제거했다. 반복 가능한 WebSocket 채널 검수는 `npm test`에 유지한다.
 
-## 운영 배포 기록
+## v0.1.1 운영 배포 기록
 
 - Cloudflare Worker: [`soulmori-relay`](https://soulmori-relay.byh-playground.workers.dev/health), 버전 `18e7d901-cb39-4027-ae9e-91dcb85a32d6`. 전용 SQLite Durable Object `SOULMORI_ROOM` (`SoulmoriRoom`, 마이그레이션 `v1`), 기존 게임 Worker 변경 없음.
 - 공개 `/health`와 실제 WSS 검수 통과: 중도 합류, 입력 확정, 동일 채널 재접속, 퇴장, 8인 충원 후 9번째 참가자의 다음 채널 배정. 부하·모바일 실기 측정은 별도다.
