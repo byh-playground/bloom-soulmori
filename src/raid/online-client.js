@@ -127,7 +127,12 @@ export function createRaidConnection({
             },
         });
         replica = world.replica;
-        inbox = createRegionCommandInbox({ replica });
+        inbox = createRegionCommandInbox({
+            replica,
+            onCommand(command) {
+                world.receiveAcceptedCommand(command);
+            },
+        });
         for (const event of message.events) schedule(event);
         onCredentials(credentials);
         onStart(message);

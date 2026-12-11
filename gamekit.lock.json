@@ -34,17 +34,17 @@
         },
         "multiplayer": {
             "file": "multiplayer.js",
-            "sourceCommit": "06caecbfad267a99c07def2c3d1aa73ccdd0bff7",
-            "sha256": "44b096f53f3188d5cbbcc59ffcf49b45ce055b4ee76d24d6533d86ce9084cb72"
+            "sourceCommit": "88dcc26f517dca8cdbbde19eaccf2619de8ce2f3",
+            "sha256": "f06dbc80f6cda849569070ef47a7afab2969d2e4e4978f122902aafe0b2e1f13"
         },
         "game-server": {
             "file": "game-server.js",
-            "sourceCommit": "06caecbfad267a99c07def2c3d1aa73ccdd0bff7",
+            "sourceCommit": "88dcc26f517dca8cdbbde19eaccf2619de8ce2f3",
             "sha256": "88f250769d0ca873440ccaa228557c8b3c4a3823d2115bac6465f0e44ebb1c16"
         },
         "game-server-cloudflare": {
             "file": "game-server-cloudflare.js",
-            "sourceCommit": "06caecbfad267a99c07def2c3d1aa73ccdd0bff7",
+            "sourceCommit": "88dcc26f517dca8cdbbde19eaccf2619de8ce2f3",
             "sha256": "2498eb33c6267e8b238f0d4326346ac34ffc82db3a1cce3dbc519a0bcc56a2c4"
         },
         "pwa": {

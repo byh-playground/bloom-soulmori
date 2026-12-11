@@ -7907,6 +7907,7 @@ var StarRollbackReplica = class {
   #lastSubmitted = -1;
   #dirtyFrom = Infinity;
   #pending = /* @__PURE__ */ new Map();
+  #accepted = null;
   #predicted = /* @__PURE__ */ new Map();
   #sealed = null;
   #busy = false;
@@ -8030,6 +8031,58 @@ var StarRollbackReplica = class {
       this.#busy = false;
     }
   }
+  /** Stage an ordered reservation for future speculative work without advancing or invalidating the world. */
+  receiveAcceptedCommand({ tick, playerId, sequence, payload } = {}) {
+    this.#checkIdle();
+    const LIMITS = this.#replica.limits;
+    if (this.#reservationLeadTicks === void 0 || !Number.isSafeInteger(tick) || tick < this.#replica.sealedThrough || tick >= this.#replica.stopTick || tick - this.confirmedBoundary >= LIMITS.maxBufferedTicks || !Number.isSafeInteger(sequence) || sequence < 0 || !(payload instanceof Uint8Array) || payload.length > LIMITS.maxPayloadBytes || !this.#replica.isPlayerActive(playerId, tick)) {
+      return false;
+    }
+    const BUFFER = this.#accepted ??= { byTick: /* @__PURE__ */ new Map(), count: 0, skippedThrough: -1 };
+    const COMMANDS = BUFFER.byTick.get(tick) ?? [];
+    if (tick <= BUFFER.skippedThrough || COMMANDS.some((command) => command.playerId === playerId && command.sequence === sequence)) {
+      return false;
+    }
+    if (BUFFER.count >= LIMITS.maxBufferedCommands) {
+      BUFFER.skippedThrough = tick;
+      return false;
+    }
+    COMMANDS.push({ tick, playerId, sequence, payload: Uint8Array.from(payload) });
+    BUFFER.byTick.set(tick, COMMANDS);
+    BUFFER.count++;
+    return true;
+  }
+  #predictionCommands(tick) {
+    const LOCAL = this.#pending.get(tick) ?? EMPTY2;
+    const ACCEPTED = this.#accepted?.byTick.get(tick);
+    if (!ACCEPTED) {
+      return LOCAL;
+    }
+    const COMMANDS = ACCEPTED.slice();
+    for (const COMMAND of LOCAL) {
+      if (!ACCEPTED.some(
+        (accepted) => accepted.playerId === this.#playerId && accepted.sequence === COMMAND.sequence
+      )) {
+        COMMANDS.push(COMMAND);
+      }
+    }
+    return COMMANDS;
+  }
+  #retireAccepted(boundary) {
+    const BUFFER = this.#accepted;
+    if (!BUFFER) {
+      return;
+    }
+    for (const [TICK2, COMMANDS] of BUFFER.byTick) {
+      if (TICK2 < boundary || TICK2 >= this.#replica.stopTick) {
+        BUFFER.byTick.delete(TICK2);
+        BUFFER.count -= COMMANDS.length;
+      }
+    }
+    if (BUFFER.count === 0 && BUFFER.skippedThrough < boundary) {
+      this.#accepted = null;
+    }
+  }
   /** Negative receipts cancel only the matching speculative command, never a seal. */
   rejectReservation({ sequence, tick, status } = {}) {
     this.#checkIdle();
@@ -8101,6 +8154,7 @@ var StarRollbackReplica = class {
       }
       this.#predicted.clear();
       this.#pending.clear();
+      this.#accepted = null;
       this.#dirtyFrom = Infinity;
       this.#nextPredictionAt = null;
       this.#lastFrameAt = -Infinity;
@@ -8149,7 +8203,7 @@ var StarRollbackReplica = class {
     if (!Number.isFinite(now) || now < this.#lastFrameAt) {
       throw new RangeError("Invalid star rollback frame clock");
     }
-    const RESET = recovering && (this.#tick > this.confirmedBoundary || this.#pending.size > 0);
+    const RESET = recovering && (this.#tick > this.confirmedBoundary || this.#pending.size > 0 || this.#accepted);
     const RESET_CHANGED = RESET && this.resetPrediction();
     this.#lastFrameAt = now;
     this.#busy = true;
@@ -8187,7 +8241,7 @@ var StarRollbackReplica = class {
           TARGET,
           (tick) => this.#step(
             tick,
-            SEALED[tick - BASE]?.commands ?? this.#pending.get(tick) ?? EMPTY2,
+            SEALED[tick - BASE]?.commands ?? this.#predictionCommands(tick),
             tick >= BOUNDARY,
             true
           )
@@ -8222,6 +8276,7 @@ var StarRollbackReplica = class {
         count++;
       }
       this.#sealed = null;
+      this.#retireAccepted(this.confirmedBoundary);
       const CAN_PREDICT = !recovering && (this.#replica.group.players.includes(this.#playerId) || this.#replica.isPlayerActive(this.#playerId, this.confirmedBoundary - 1));
       if (this.#primeHeadroomTicks > 0 && CAN_PREDICT) {
         const FLOOR = Math.min(
@@ -8230,7 +8285,7 @@ var StarRollbackReplica = class {
           this.#replica.stopTick
         );
         while (this.#tick < FLOOR && this.#tick >= this.#replica.sealedThrough && count < maxSteps && (count === 0 || nowMs() - START < budgetMs)) {
-          this.#step(this.#tick, this.#pending.get(this.#tick) ?? EMPTY2, true, false);
+          this.#step(this.#tick, this.#predictionCommands(this.#tick), true, false);
           changed = true;
           count++;
         }
@@ -8239,7 +8294,7 @@ var StarRollbackReplica = class {
       if (CAN_PREDICT && count < maxSteps && this.#tick >= this.#replica.sealedThrough && this.#tick < this.#replica.stopTick && this.#tick - this.confirmedBoundary < this.#window && (IMMEDIATE_INPUT || this.#nextPredictionAt === null || this.#nextPredictionAt <= now) && (count === 0 || nowMs() - START < budgetMs)) {
         const DUE = this.#nextPredictionAt;
         this.#nextPredictionAt = (DUE !== null && DUE <= now && now - DUE < this.#tickMs ? DUE : now) + this.#tickMs;
-        this.#step(this.#tick, this.#pending.get(this.#tick) ?? EMPTY2, true, false);
+        this.#step(this.#tick, this.#predictionCommands(this.#tick), true, false);
         changed = true;
         count++;
       }
