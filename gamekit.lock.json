@@ -43,6 +43,16 @@
         "game-server-cloudflare": {
             "file": "game-server-cloudflare.js",
             "sha256": "4234710a06c27dd5445efcbd593d63253550571d8599cd88c1c6aca2ad723503"
+        },
+        "pwa": {
+            "file": "pwa.js",
+            "sha256": "295b5918d9c6c92d2b973496019bb4c108dd36372ea93af55d1e5eccb4259b97"
+        }
+    },
+    "tools": {
+        "pwa-build": {
+            "file": "pwa-build.mjs",
+            "sha256": "f4f213c2bec77e4cce2c6fa64434d127b09d382f75b487c9a55750bac1bea80f"
         }
     }
 }

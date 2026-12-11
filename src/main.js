@@ -1,3 +1,4 @@
+import { registerPwa } from './vendor/gamekit/pwa.js';
 import { SeededPRNG } from './vendor/gamekit/deterministic.js';
 import { createGuestProfile, formatGuestDisplayTag } from './vendor/gamekit/transport.js';
 import { resolveRaidEntry } from './raid/entry.js';
@@ -53,6 +54,34 @@ const shell = document.getElementById('app-shell');
 const shellContent = document.getElementById('app-content');
 const shellStatus = document.getElementById('app-status');
 const shellHead = document.getElementById('app-head');
+const pwaScope = window.self === window.top && !laboratory && !query.has('debug');
+const standalone = matchMedia('(display-mode: standalone)');
+const appleMobile =
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function syncInstallButton() {
+    const button = shellContent.querySelector('[data-install-app]');
+    if (!button) return;
+    const show =
+        pwaScope &&
+        !standalone.matches &&
+        !navigator.standalone &&
+        (pwa?.installable || appleMobile);
+    if (!show && document.activeElement === button)
+        shellContent.querySelector('.main-play')?.focus();
+    button.hidden = !show;
+}
+const pwa = pwaScope
+    ? registerPwa({
+          serviceWorker: './sw.js',
+          onError: (error) => console.warn('PWA:', error.message),
+          onInstallable: syncInstallButton,
+      })
+    : null;
+if (pwa) {
+    window.addEventListener('appinstalled', syncInstallButton);
+    standalone.addEventListener('change', syncInstallButton);
+}
 const iconPaths = {
     weapon: '<path d="M10 3Q34 16 10 29M10 3V29M8 16H30M25 12L30 16L25 20"/>',
     head: '<path d="M6 25V14C6 2 26 2 26 14V25H20V17H12V25Z"/>',
@@ -316,6 +345,7 @@ function renderMenu() {
             blocked: changedElsewhere,
         });
         if (entryPending) setEntryFeedback(shellContent, true);
+        syncInstallButton();
         syncDemo();
         return;
     }
@@ -434,6 +464,20 @@ if (appMode === 'menu') {
         try {
             if (b.hasAttribute('data-reload')) {
                 location.reload();
+                return;
+            }
+            if (b.hasAttribute('data-install-app')) {
+                if (pwa?.installable) {
+                    b.disabled = true;
+                    try {
+                        await pwa.install();
+                    } finally {
+                        b.disabled = false;
+                        syncInstallButton();
+                    }
+                } else if (appleMobile) {
+                    document.getElementById('install-help').showModal();
+                }
                 return;
             }
             if (b.hasAttribute('data-guest-edit')) {
