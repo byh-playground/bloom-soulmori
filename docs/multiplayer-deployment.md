@@ -73,6 +73,8 @@ Pages는 게임 클라이언트를 게시한다. 별도 `soulmori-raid4-relay` W
 3. `/health`의 `protocol`과 `version`을 확인한다. 클라이언트도 같은 두 값을 기대하며 불일치 시 신규 입장과 재접속을 막는다. GitHub Pages 배포와 Worker 배포 순서가 달라도 다른 버전끼리 한 방에서 전투를 시작할 수 없다. localhost에서는 `relay` 쿼리로 해당 Worker를 검수할 수 있다.
 4. 조작 시 서버 응답 전 첫 전투 단계의 상태와 첫 화면 반영을 비교한다. 이동·대시·해제, 늦은 대시의 위치·충돌·피격 되감기, 같은 확정 틱의 2인 상태, 재접속, 폴백, 보상 1회를 확인한다. 전투 TPS, 입력 IPS, 렌더 FPS, 서버 확정 전송률과 입력 지연은 따로 적는다.
 
+- 소울모리 v0.2.1의 Worker는 `soulmori-raid-4`를 제공한다. 배포 ID는 `74b4d659-2be2-48c6-88a6-6f33f1b6bcd9`다. 공개 WSS에서 같은 버전의 2인 합류·입력 확정·재접속을 확인했고, 구버전과 버전 누락은 닫기 코드 `4409`로 거절됐다. [Worker 상태](https://soulmori-raid4-relay.byh-playground.workers.dev/health)
+- 공식 GameKit v0.67.51의 소스 `343a5a3`과 배포 `8f6ccf7`을 고정했다. Pages의 런타임 모듈과 PWA 빌드 도구를 포함한 번들 12개의 SHA-256을 공식 매니페스트와 대조했다. [GameKit v0.67.51](https://github.com/byh-playground/bloom-gamekit/tree/v0.67.51)
 - [이전 8인 검수용 중계 상태](https://soulmori-instant-relay.byh-playground.workers.dev/health) · 프로토콜 `soulmori-raid-3`.
 - [GameKit 후보 커밋](https://github.com/byh-playground/bloom-gamekit/commit/784b33873c30d3661005e049f6c040d98849f930)에서 공식 빌드로 만든 `multiplayer.js`를 사용했다. SHA-256 `5acacd37ecefe9f2d80ec266ac996341c90587666f2738946532018a67c1c0f7`. 예측 창 끝에서 받은 입력도 보관하고 해당 틱이 열리면 적용한다.
 
