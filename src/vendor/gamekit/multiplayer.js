@@ -1109,6 +1109,9 @@ function copyFields(values, out = []) {
   }
   return out;
 }
+function matchesLiveTrack(track, generation, plan) {
+  return track?.generation === generation && track.plan === plan && !Number.isFinite(track.removedAt);
+}
 function retireInterval(track) {
   track.source = track.model = track.path = track.pathHead = void 0;
   track.history = track.spare = track.previous = void 0;
@@ -1539,7 +1542,7 @@ var PresentationRuntime = class {
           throw new TypeError("teleport must be boolean");
         }
         const PLAN = compileRenderSchema(ENTITY.type ?? SOURCE.constructor);
-        const OLD = this.#tracks.get(ENTITY.id), PREVIEW = this.#preview.get(ENTITY.id), SAME = MODE === "continuous" && OLD && OLD.generation === GENERATION && OLD.plan === PLAN && !Number.isFinite(OLD.removedAt), REUSABLE = this.#delayMs && SAME ? OLD.spare : void 0;
+        const OLD = this.#tracks.get(ENTITY.id), PREVIEW = this.#preview.get(ENTITY.id), MATCHES = matchesLiveTrack(OLD, GENERATION, PLAN), SAME = MODE === "continuous" && MATCHES, REUSABLE = this.#delayMs && MATCHES ? OLD.spare : void 0;
         const TERMINAL = ENTITY.endTimeMs !== void 0, SAMPLE_TIME_MS = TERMINAL ? finite(ENTITY.endTimeMs, "endTimeMs") : TIME_MS;
         if (TERMINAL) {
           if (!this.#delayMs || MODE !== "continuous" || ENTITY.teleport) {
@@ -1736,7 +1739,7 @@ var PresentationRuntime = class {
         if (OLD) {
           OLD.spare = void 0;
         }
-        const RETIRED = commitInterval(TRACK, OLD, TRACK.continuous, HISTORY_LIMIT);
+        const RETIRED = commitInterval(TRACK, OLD, TRACK.continuous, HISTORY_LIMIT) ?? (CHANGED && matchesLiveTrack(OLD, TRACK.generation, TRACK.plan) ? OLD : void 0);
         if (RETIRED) {
           retireInterval(RETIRED);
         }
@@ -4339,6 +4342,16 @@ var ReplayLog = class {
 };
 
 // modules/_rollback-shared/history.js
+function assertStateBudget(next, maxBytes, snapshotBytes) {
+  if (next > maxBytes) {
+    throw Object.assign(new RangeError("state history byte budget"), {
+      code: "history-capacity",
+      requiredBytes: next,
+      maxHistoryBytes: maxBytes,
+      snapshotBytes
+    });
+  }
+}
 var StateHistory = class {
   constructor(size, maxBytes = 64 * 1024 * 1024) {
     this.slots = new Array(size);
@@ -4352,16 +4365,12 @@ var StateHistory = class {
   }
   put(state) {
     const I = state.tick % this.size, NEXT = this.byteLength - (this.slots[I]?.bytes.length ?? 0) + state.bytes.length;
-    if (NEXT > this.maxBytes) {
-      throw Object.assign(new RangeError("state history byte budget"), {
-        code: "history-capacity",
-        requiredBytes: NEXT,
-        maxHistoryBytes: this.maxBytes,
-        snapshotBytes: state.bytes.length
-      });
-    }
+    assertStateBudget(NEXT, this.maxBytes, state.bytes.length);
     this.slots[I] = state;
     this.byteLength = NEXT;
+  }
+  putCopy(tick, bytes2) {
+    this.put({ tick, bytes: Uint8Array.from(bytes2) });
   }
   discardBefore(tick) {
     for (let i = 0; i < this.size; i++) {
@@ -4378,6 +4387,62 @@ var StateHistory = class {
         this.slots[i] = void 0;
       }
     }
+  }
+};
+var ReusableStateHistory = class {
+  #history;
+  #buffers;
+  #reservedBytes = 0;
+  constructor(size, maxBytes) {
+    this.#history = new StateHistory(size, maxBytes);
+    this.#buffers = new Array(size);
+  }
+  get(tick) {
+    return this.#history.get(tick);
+  }
+  putCopy(tick, bytes2) {
+    const HISTORY = this.#history;
+    if (!this.#buffers) {
+      HISTORY.putCopy(tick, bytes2);
+      return;
+    }
+    const INDEX = tick % HISTORY.size, LENGTH = bytes2.length, LIVE_BYTES = HISTORY.byteLength - (HISTORY.slots[INDEX]?.bytes.length ?? 0) + LENGTH;
+    assertStateBudget(LIVE_BYTES, HISTORY.maxBytes, LENGTH);
+    const BUFFER = this.#buffers[INDEX];
+    if (BUFFER && BUFFER.length >= LENGTH) {
+      const RECORD = { tick, bytes: BUFFER.subarray(0, LENGTH) };
+      BUFFER.set(bytes2);
+      HISTORY.put(RECORD);
+      return;
+    }
+    const COPY = Uint8Array.from(bytes2), RESERVED = this.#reservedBytes - (BUFFER?.length ?? 0) + LENGTH;
+    if (RESERVED <= HISTORY.maxBytes) {
+      HISTORY.put({ tick, bytes: COPY });
+      this.#buffers[INDEX] = COPY;
+      this.#reservedBytes = RESERVED;
+      return;
+    }
+    const EXACT = new StateHistory(HISTORY.size, HISTORY.maxBytes);
+    for (let i = 0; i < HISTORY.size; i++) {
+      const RECORD = HISTORY.slots[i];
+      if (i !== INDEX && RECORD) {
+        if (RECORD.bytes.length === this.#buffers[i].length) {
+          EXACT.put(RECORD);
+        } else {
+          EXACT.putCopy(RECORD.tick, RECORD.bytes);
+        }
+      }
+    }
+    EXACT.put({ tick, bytes: COPY });
+    this.#history = EXACT;
+    this.#buffers = null;
+    this.#reservedBytes = 0;
+  }
+  discardBefore(tick) {
+    this.#history.discardBefore(tick);
+  }
+  invalidateAfter(tick) {
+    this.#history.invalidateAfter(tick);
   }
 };
 var CheckpointHistory = class {
@@ -7768,6 +7833,7 @@ var StarRollbackReplica = class {
   #onEvent;
   #onConfirmed;
   #history;
+  #reuseHistoryBuffers;
   #tick;
   #nextPredictionAt = null;
   #lastFrameAt = -Infinity;
@@ -7809,7 +7875,8 @@ var StarRollbackReplica = class {
     this.#reservationLeadTicks = reservationLeadTicks;
     this.#primeHeadroomTicks = primeHeadroomTicks;
     this.#maxHistoryBytes = maxHistoryBytes;
-    this.#history = new StateHistory(windowTicks + 1, maxHistoryBytes);
+    this.#reuseHistoryBuffers = adapter.reuseHistoryBuffers === true;
+    this.#history = this.#newHistory();
     this.#onEvent = onEvent;
     this.#onConfirmed = onConfirmed;
     this.#tick = this.#replica.tick;
@@ -7838,18 +7905,22 @@ var StarRollbackReplica = class {
       throw new Error("Star rollback failed or reentered");
     }
   }
-  #save() {
+  #newHistory() {
+    const HISTORY = this.#reuseHistoryBuffers ? ReusableStateHistory : StateHistory;
+    return new HISTORY(this.#window + 1, this.#maxHistoryBytes);
+  }
+  #snapshotBytes() {
     const BYTES = this.#adapter.save();
     if (!(BYTES instanceof Uint8Array) || BYTES.byteLength > this.#maxHistoryBytes) {
       throw new RangeError("Star rollback snapshot must fit the declared byte budget");
     }
-    return Uint8Array.from(BYTES);
+    return BYTES;
   }
   /** Safe for bootstrap donors. Never exports the speculative head. */
   saveConfirmed() {
     this.#checkIdle();
     const TICK2 = this.confirmedBoundary;
-    const BYTES = this.#tick === TICK2 ? this.#save() : this.#history.get(TICK2).bytes.slice();
+    const BYTES = this.#tick === TICK2 ? Uint8Array.from(this.#snapshotBytes()) : this.#history.get(TICK2).bytes.slice();
     return { tick: TICK2, bytes: BYTES };
   }
   /**
@@ -7928,7 +7999,7 @@ var StarRollbackReplica = class {
   }
   #step(tick, commands, predicted, resimulating) {
     if (predicted) {
-      this.#history.put({ tick, bytes: this.#save() });
+      this.#history.putCopy(tick, this.#snapshotBytes());
       this.#predicted.set(tick, commands);
     }
     this.#adapter.step({ tick, commands: commands.map(copyCommand), predicted, resimulating });
@@ -7959,7 +8030,7 @@ var StarRollbackReplica = class {
         this.#restore(FROM);
       }
       if (TARGET > FROM) {
-        this.#history = new StateHistory(this.#window + 1, this.#maxHistoryBytes);
+        this.#history = this.#newHistory();
       }
       this.#predicted.clear();
       this.#pending.clear();

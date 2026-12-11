@@ -94,6 +94,7 @@ export function createRaidConnection({
             allowPartialFirstBatch: true,
             localPlayerId: localId,
             adapter: {
+                reuseHistoryBuffers: true,
                 save: checkpointCodec.save,
                 load: (bytes) => onRestore(checkpointCodec.load(bytes)),
                 step({ tick, commands, resimulating, predicted }) {

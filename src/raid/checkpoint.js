@@ -226,14 +226,27 @@ export function createRaidCheckpointCodec(capture) {
     const decoder = new TextDecoder();
     const bytes = new ByteBuffer();
     const emergenceKinds = [];
-    let words = new Float64Array(1024);
+    let header;
+    let words;
     let used = 0;
+    refreshViews();
+
+    function refreshViews() {
+        // UTF-8 metadata can grow the buffer to a size that is not a multiple of one word.
+        const buffer = bytes.bytes.buffer;
+        header = new DataView(buffer);
+        words = new Float64Array(
+            buffer,
+            HEADER_BYTES,
+            Math.floor((buffer.byteLength - HEADER_BYTES) / WORD_BYTES),
+        );
+    }
 
     function reserve(count) {
         if (used + count > words.length) {
-            const grown = new Float64Array(Math.max(used + count, words.length * 2));
-            grown.set(words);
-            words = grown;
+            bytes.length = HEADER_BYTES + used * WORD_BYTES;
+            bytes.reserve(count * WORD_BYTES);
+            refreshViews();
         }
     }
 
@@ -311,12 +324,13 @@ export function createRaidCheckpointCodec(capture) {
         save() {
             used = 0;
             emergenceKinds.length = 0;
+            bytes.reset();
             const metadata = JSON.stringify([capture(packedCapture), emergenceKinds]);
             const dataOffset = HEADER_BYTES + used * WORD_BYTES;
-            bytes.reset();
-            bytes.reserve(dataOffset + metadata.length * 3);
-            new DataView(bytes.bytes.buffer).setUint32(0, used, true);
-            new Float64Array(bytes.bytes.buffer, HEADER_BYTES, used).set(words.subarray(0, used));
+            bytes.length = dataOffset;
+            bytes.reserve(metadata.length * 3);
+            if (header.buffer !== bytes.bytes.buffer) refreshViews();
+            header.setUint32(0, used, true);
             const { written } = encoder.encodeInto(metadata, bytes.bytes.subarray(dataOffset));
             bytes.length = dataOffset + written;
             // StarRollbackReplica copies the view synchronously into its bounded history.

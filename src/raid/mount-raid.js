@@ -1416,7 +1416,6 @@ export async function mountRaid({
             : null;
     }
 
-    const arrowFlights = new WeakMap();
     const arrowPresentation = createArrowPresentation(THREE, scene, makeBox);
     function arrowProgress(arrow) {
         return clamp(arrow.age / arrow.flightTime, 0, 1);
@@ -1447,7 +1446,6 @@ export async function mountRaid({
             damage,
         };
         arrows.push(arrow);
-        arrowFlights.set(group, arrow);
     }
 
     function fireBowVolley(u) {
@@ -3445,6 +3443,7 @@ export async function mountRaid({
         let requestedTick = -1;
         let capturedCheckpoint = null;
         const poseTracks = new WeakMap();
+        const presentationTracks = [];
         const appliedPoses = [];
         let displayedFrame = 0;
         let positionTracks = new WeakMap();
@@ -3578,61 +3577,54 @@ export async function mountRaid({
                 appliedFlashes.push(track);
             }
         }
-        function poseNodes() {
-            return [
-                camera,
-                playerRing,
-                boss.root,
-                boss.torso,
-                boss.leftLeg,
-                boss.rightLeg,
-                boss.leftArmPivot,
-                boss.rightArmPivot,
-                ...units.flatMap((u) => [
-                    u.root,
-                    u.rig,
-                    u.legL,
-                    u.legR,
-                    u.armL,
-                    u.armR,
-                    u.bowPivot,
-                ]),
-                ...arrows.map((a) => a.group),
-                ...bossBolts.flatMap((b) => [b.root, b.core, b.shell]),
-                ...soulWisps.map((w) => w.group),
-            ];
+        function collectPoseTrack(node, local = false, flight = 0) {
+            let track = poseTracks.get(node);
+            if (!track) {
+                track = {
+                    id: String(++poseId),
+                    generation: 0,
+                    type: RaidRenderPose,
+                    source: {},
+                    restore: {},
+                    node,
+                    local,
+                };
+                poseTracks.set(node, track);
+            }
+            track.local = local;
+            captureRaidRenderPose(track.source, node, flight);
+            presentationTracks.push(track);
         }
-        function isLocalPose(node) {
-            return (
-                node === camera ||
-                node === playerRing ||
-                node === player.root ||
-                node === player.rig ||
-                node === player.legL ||
-                node === player.legR ||
-                node === player.armL ||
-                node === player.armR ||
-                node === player.bowPivot
-            );
+        function collectPoseTracks() {
+            presentationTracks.length = 0;
+            collectPoseTrack(camera, true);
+            collectPoseTrack(playerRing, true);
+            collectPoseTrack(boss.root);
+            collectPoseTrack(boss.torso);
+            collectPoseTrack(boss.leftLeg);
+            collectPoseTrack(boss.rightLeg);
+            collectPoseTrack(boss.leftArmPivot);
+            collectPoseTrack(boss.rightArmPivot);
+            for (const unit of units) {
+                const local = unit === player;
+                collectPoseTrack(unit.root, local);
+                collectPoseTrack(unit.rig, local);
+                collectPoseTrack(unit.legL, local);
+                collectPoseTrack(unit.legR, local);
+                collectPoseTrack(unit.armL, local);
+                collectPoseTrack(unit.armR, local);
+                collectPoseTrack(unit.bowPivot, local);
+            }
+            for (const arrow of arrows) collectPoseTrack(arrow.group, false, arrowProgress(arrow));
+            for (const bolt of bossBolts) {
+                collectPoseTrack(bolt.root);
+                collectPoseTrack(bolt.core);
+                collectPoseTrack(bolt.shell);
+            }
+            for (const wisp of soulWisps) collectPoseTrack(wisp.group);
         }
         function capture(now, reset = false) {
-            const entities = poseNodes().map((node) => {
-                let track = poseTracks.get(node);
-                if (!track) {
-                    track = {
-                        id: String(++poseId),
-                        generation: 0,
-                        type: RaidRenderPose,
-                        source: {},
-                        restore: {},
-                        node,
-                    };
-                    poseTracks.set(node, track);
-                }
-                const arrow = arrowFlights.get(node);
-                captureRaidRenderPose(track.source, node, arrow ? arrowProgress(arrow) : 0);
-                return track;
-            });
+            collectPoseTracks();
             online.controller.capturePresentation(
                 presentation,
                 {
@@ -3640,7 +3632,7 @@ export async function mountRaid({
                     sequence: sequence++,
                     timeMs: online.tick * online.controller.settings.tickMs,
                     mode: reset ? 'reset' : 'continuous',
-                    entities,
+                    entities: presentationTracks,
                 },
                 now,
                 online.connection,
@@ -3755,7 +3747,6 @@ export async function mountRaid({
                 refreshRaidAfterCorrection();
                 revision++;
                 sequence = 0;
-                presentation = online.controller.createPresentation();
                 corrected = true;
             },
             onState: state,
@@ -3782,15 +3773,14 @@ export async function mountRaid({
                 online.controller.readPresentation(presentation, now, online.connection);
             try {
                 if (viewFrame) {
-                    for (const node of poseNodes()) {
+                    for (const track of presentationTracks) {
                         // Our body is already the predicted simulation, not a remote interpolation sample.
-                        if (isLocalPose(node)) continue;
-                        const track = poseTracks.get(node);
-                        const pose = track && viewFrame.modelFor(track.source);
+                        if (track.local) continue;
+                        const pose = viewFrame.modelFor(track.source);
                         if (!pose) continue;
-                        captureRaidRenderPose(track.restore, node);
+                        captureRaidRenderPose(track.restore, track.node);
                         appliedPoses.push(track);
-                        applyRaidRenderPose(node, pose);
+                        applyRaidRenderPose(track.node, pose);
                     }
                 }
                 displayedFrame++;
