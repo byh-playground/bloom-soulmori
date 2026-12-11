@@ -32,7 +32,7 @@ import * as THREE from 'three';
 import { createLoop, FramePacer } from '../vendor/gamekit/simloop.js';
 import { ActionState, createDOMInput } from '../vendor/gamekit/input.js';
 import { createRaidInput, neutralRaidInput } from './raid-input.js';
-import { SeededPRNG } from '../vendor/gamekit/deterministic.js';
+import { SeededPRNG, statelessRandom } from '../vendor/gamekit/deterministic.js';
 import { RenderStats, warmUp } from '../vendor/gamekit/three-kit.js';
 import { ObjectPool } from '../vendor/gamekit/object-pool.js';
 import {
@@ -51,6 +51,9 @@ import {
     buildDiorama,
     makeDioramaPost,
 } from './diorama.js';
+
+const SHOWCASE_SOUL_TARGET = 5;
+const SHOWCASE_EARLY_DASH_CHANCE = 0.25;
 
 export async function mountRaid({
     launchSeed,
@@ -2521,6 +2524,11 @@ export async function mountRaid({
                     walk.clearance < SOUL_AI.dangerMargin &&
                     dash.clearance > walk.clearance + 0.25 &&
                     u.aiEvadeCast !== hazard.id &&
+                    (!preview ||
+                        !u.isPlayer ||
+                        u.participant.deaths >= SHOWCASE_SOUL_TARGET ||
+                        statelessRandom(launchSeed, hazard.id) / 0x100000000 <
+                            SHOWCASE_EARLY_DASH_CHANCE) &&
                     startDash(u, dash.dir)
                 ) {
                     u.aiEvadeCast = hazard.id;
