@@ -43,7 +43,7 @@ const UNIT_VECTORS = [
     'birthOrigin',
     'emergenceTarget',
 ];
-const UNIT_POSES = [
+export const UNIT_POSES = Object.freeze([
     'root',
     'rig',
     'legL',
@@ -53,7 +53,7 @@ const UNIT_POSES = [
     'bowPivot',
     'bowString',
     'nockedArrow',
-];
+]);
 const BOSS_FIELDS = [
     'hp',
     'maxHp',
@@ -68,7 +68,7 @@ const BOSS_FIELDS = [
     'staggerCooldown',
     'downTimer',
 ];
-const BOSS_POSES = [
+export const BOSS_POSES = Object.freeze([
     'root',
     'torso',
     'head',
@@ -78,7 +78,7 @@ const BOSS_POSES = [
     'drillBit',
     'leftArmPivot',
     'coreMesh',
-];
+]);
 
 export function capturePose(node) {
     return {
