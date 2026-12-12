@@ -385,6 +385,7 @@ export function createRaidConnection({
             if (!ready && canPrime() && world.primed) {
                 ready = true;
                 reconnecting = false;
+                retryUsed = false;
                 clearTimeout(timeout);
                 state('온라인');
                 pending?.resolve();
