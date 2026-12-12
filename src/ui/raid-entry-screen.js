@@ -14,7 +14,10 @@ export function raidEntryHome({
     const eyebrow = run ? '진행 중인 레이드' : completed ? '마지막 스테이지' : '다음 레이드';
     const action = run ? '이어 도전' : '게임 시작';
     return `<section class="hero" id="home-hero" aria-labelledby="soulmori-title">
-        <button type="button" class="guest-edit" data-guest-edit aria-label="닉네임 변경"><span id="guest-label">${guest}</span> ✎</button>
+        <div class="hero-meta">
+            <span class="home-version">v${version}</span>
+            <button type="button" class="guest-edit" data-guest-edit aria-label="닉네임 변경"><span id="guest-label">${guest}</span> ✎</button>
+        </div>
         <div class="hero-copy"><small>SOULMORI</small><h2 id="soulmori-title">소울모리</h2><p>쓰러진 자리에서, 영혼과 다시 싸워라.</p></div>
     </section>
     <section class="home-actions" aria-label="레이드 입장">
@@ -34,7 +37,7 @@ export function raidEntryHome({
             <button type="button" data-nav="/equipment">장비</button>
             ${canForge ? '<button type="button" data-nav="/forge">계승 강화</button>' : ''}
             <button type="button" data-install-app hidden>앱 설치</button>
-            <details class="home-more"><summary aria-label="게임 정보">더보기</summary><div><span>v${version}</span><a href="?scene=R3">그래픽 실험실</a></div></details>
+            <details class="home-more"><summary aria-label="게임 정보">더보기</summary><div><a href="?scene=R3">그래픽 실험실</a></div></details>
         </nav>
     </section>`;
 }
