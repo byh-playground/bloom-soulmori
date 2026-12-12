@@ -98,6 +98,8 @@ export function createToad(THREE) {
                     0.47,
                 );
             box(red, side * 1.42, 1.63, -0.44, 0.28, 1.22, 3.3);
+            // Keep the bell tethered to the harness before the paws reach it.
+            box(wine, side * 1.29, 2.68, -0.825, 0.25, 1.14, 0.33);
             box(wine, side * 1.39, 1.37, -2.17, 0.245, 1.26, 0.33, 0.25);
             box(moss, side * 1.13, 1.02, -1.97, 0.71, 0.96, 0.71);
             box(red, side * 1.62, 1.64, 0.77, 0.3, 1.32, 0.76, 0, side * 0.3, side * 0.26);
@@ -135,7 +137,8 @@ export function createToad(THREE) {
         arm.position.set(side * 1.49, 1.25, 1.04);
         return arm;
     });
-    const bell = assembly(frame, 'Bell keeper / temple bell', bronze, (box, ring) => {
+    // Keep the bronze shell rigid when the soft body squashes below it.
+    const bell = assembly(root, 'Bell keeper / temple bell', bronze, (box, ring) => {
         ring(0x46251a, 0.035, 2.35, 2.38, 0.12);
         ring(brass, 0.23, 2.5, 2.36, 0.4);
         ring(gold, 0.09, 2.52, 2.47, 0.094);
@@ -201,6 +204,28 @@ export function createToad(THREE) {
     clapper.position.set(0, 0.07, 1.52);
     cube.dispose();
 
+    // Body, eyes and hind feet share a mesh. Keep the probes on their actual
+    // transform chains so diagnostics measure the paws, not a static shoulder.
+    function probe(parent, x, y, z) {
+        const node = new THREE.Object3D();
+        node.position.set(x, y, z);
+        parent.add(node);
+        return node;
+    }
+    const probes = {
+        body: probe(frame, 0, 1, -0.3),
+        head: probe(frame, 0, 2.05, 2.5),
+        armL: probe(arms[0], -0.36, -1, 0.96),
+        armR: probe(arms[1], 0.36, -1, 0.96),
+        legL: probe(frame, -2.57, 0.24, -0.02),
+        legR: probe(frame, 2.57, 0.24, -0.02),
+    };
+
+    function ease(t) {
+        const u = THREE.MathUtils.clamp(t, 0, 1);
+        return u * u * (3 - 2 * u);
+    }
+
     function animate({
         seconds = 0,
         kind,
@@ -208,33 +233,60 @@ export function createToad(THREE) {
         t = 0,
         down = false,
         dead = false,
+        downAmount = Number(down),
+        deadAmount = Number(dead),
         flash = 0,
         armor = 1,
         phase2 = false,
-    }) {
-        const sin = Math.sin;
-        const idle = sin(seconds * 3.5);
-        const wind = phase === 'WINDUP',
-            active = phase === 'ACTIVE',
-            recover = phase === 'RECOVER';
-        const prep = wind ? t * t * (3 - 2 * t) : 0;
-        const release = active ? 1 - t : 0;
-        const settle = recover ? 1 - t : 0;
+        phase2Amount = Number(phase2),
+        triumph = false,
+        windupMs = 310,
+        activeMs = 90,
+    } = {}) {
+        const awake = (1 - downAmount) * (1 - deadAmount);
+        const idle = Math.sin(seconds * 3.5) * awake;
+        const wind = phase === 'WINDUP';
+        const active = phase === 'ACTIVE';
+        const recover = phase === 'RECOVER';
         const wave = kind === 'SPIN';
         const jumping = kind === 'LEAP';
-        const toss = kind === 'BOLT';
         const stomp = kind === 'SLAM';
-        const disabled = dead || down;
-        const raise = disabled ? 0 : wave ? prep : stomp ? prep * 0.72 : 0;
-        const impact = (wave || stomp) && active ? Math.pow(release, wave ? 9 : 2) : 0;
-        const leap = jumping && active ? sin(t * Math.PI) : 0;
-        const spit = toss ? prep + release * release : 0;
-        const squash = dead
-            ? 0.64
-            : down
-              ? 0.37
-              : (jumping ? 0.31 * prep + 0.18 * settle : 0) + impact * 0.39;
-        const bounce = disabled ? 0 : 0.026 * idle + 0.13 * raise + 0.12 * leap;
+        // The bell travels down during the last part of preparation. The wave
+        // starts at activation, while a close strike lands at 38% of ACTIVE.
+        const hitMs = stomp ? activeMs * 0.38 : 0;
+        const strokeMs = (windupMs + hitMs) / 2;
+        const elapsed = wind ? t * windupMs : active ? windupMs + t * activeMs : 0;
+        const stroke = ease((elapsed - strokeMs) / strokeMs);
+        const lift = triumph ? t : ease(elapsed / strokeMs) * (1 - stroke);
+        const raise = awake * (wave ? lift : stomp ? lift * 0.72 : 0);
+        const impact =
+            awake *
+            (wave
+                ? stroke * (active ? 1 - ease(t / 0.3) : 1)
+                : stomp && !triumph
+                  ? recover
+                      ? 1 - ease(t)
+                      : stroke
+                  : 0);
+        const air = jumping && active ? t : 0;
+        const leap = Math.sin(air * Math.PI) * awake;
+        const prep = wind ? ease(t) : 0;
+        const spit = kind === 'BOLT' ? awake * (prep + (active ? 1 - ease(t) : 0)) : 0;
+        const crouch = jumping
+            ? wind
+                ? 0.31 * prep
+                : active
+                  ? 0.31 * (1 - ease(t / 0.28)) + 0.18 * ease((t - 0.8) / 0.2)
+                  : recover
+                    ? 0.18 * (1 - ease(t))
+                    : 0
+            : 0;
+        const squash =
+            0.64 * deadAmount +
+            0.37 * downAmount * (1 - deadAmount) +
+            awake * crouch +
+            impact * 0.39;
+        const bounce = 0.026 * idle + 0.13 * raise + 0.12 * leap;
         frame.scale.set(
             1 + squash * 0.18 - bounce * 0.27,
             1 - squash + bounce,
@@ -242,38 +294,52 @@ export function createToad(THREE) {
         );
         bell.position.set(
             0,
-            2.53 + raise * 0.67 + leap * 0.25 + spit * 0.13 - impact * 0.64 - (down ? 0.39 : 0),
+            2.53 +
+                raise * 0.67 +
+                leap * 0.25 +
+                spit * 0.13 -
+                impact * 0.64 -
+                0.39 * downAmount * (1 - deadAmount),
             -0.39 + 0.91 * impact,
         );
-        bell.scale.set(1 / frame.scale.x, 1 / frame.scale.y, 1 / frame.scale.z);
+        bell.position.multiply(frame.scale);
         bell.rotation.set(
             -0.2 + 0.095 * raise + 0.24 * impact - 0.19 * spit - 0.16 * leap,
             0,
-            dead ? 0.19 : down ? -0.17 : 0.02 * idle,
+            0.19 * deadAmount - 0.17 * downAmount * (1 - deadAmount) + 0.02 * idle,
         );
+        tassels.scale.y = 1 - 0.35 * deadAmount;
         tassels.rotation.x = 0.06 * idle + 0.45 * raise - 0.47 * impact + 0.25 * leap;
         clapper.rotation.x = 0.26 * idle + 0.85 * raise - 0.85 * impact;
-        const puff = disabled
-            ? 0.21
-            : 0.032 + 0.03 * idle + 0.66 * raise + 0.53 * spit + 0.21 * leap + 0.24 * impact;
+        const puff =
+            0.21 * (1 - awake) +
+            0.032 * awake +
+            0.03 * idle +
+            0.66 * raise +
+            0.53 * spit +
+            0.21 * leap +
+            0.24 * impact;
         jaw.scale.set(1 + puff * 0.14, 1 + puff * 0.13, 1 + puff * 0.24);
         for (let i = 0; i < arms.length; i++) {
             const arm = arms[i];
             arm.scale.set(1, 1 + 0.37 * raise, 1 + 0.31 * raise);
-            arm.rotation.x = -2.17 * raise - 0.77 * leap + 0.12 * impact;
+            arm.rotation.x = -2.17 * raise - 0.77 * leap;
             arm.rotation.z = sides[i] * (0.24 * raise + 0.16 * leap);
         }
-        const glow = phase2 ? 0xff7c24 : 0x64ffaf;
-        gem.color.setHex(glow).multiplyScalar(1.48 + raise + 0.21 * idle);
-        gem.visible = !dead && impact < 0.48;
+        gem.color
+            .setHex(0x64ffaf)
+            .lerp(colors.setHex(0xff7c24), phase2Amount)
+            .multiplyScalar(1.48 + raise + 0.21 * idle);
+        // Retract the clapper into the bell instead of toggling a bright mesh.
+        clapper.position.y = 0.07 + 0.48 * Math.max(impact, deadAmount);
         bronze.color.setScalar(0.68 + 0.32 * armor);
         skin.emissive.setRGB(flash * 0.91, flash * 0.8, flash * 0.58);
         bronze.emissive.setRGB(
-            flash * 0.99 + (phase2 ? 0.105 : 0) + raise * 0.12,
+            flash * 0.99 + 0.105 * phase2Amount + raise * 0.12,
             flash * 0.68 + raise * 0.04,
             flash * 0.45,
         );
     }
     animate({});
-    return { root, animate };
+    return { root, animate, probes };
 }

@@ -331,6 +331,7 @@
             ><button id="art-post" type="button">후처리 ON</button
             ><a data-style="sharp" href="?style=sharp">A 선명</a
             ><a data-style="soft" href="?style=soft">B 부드러움</a>
+            <a href="?debug=1&amp;scene=motion">모션 검수</a>
         </nav>
         <div id="art-scene-name" hidden></div>
         <script type="importmap">
@@ -341,6 +342,24 @@
             }
         </script>
 
-        <script type="module" src="./src/main.js"></script>
+        <script type="module">
+            const params = new URLSearchParams(location.search);
+            if (params.get('debug') === '1' && params.get('scene') === 'motion') {
+                const loading = document.getElementById('loading');
+                document.body.replaceChildren(loading);
+                document.title = '소울모리 · 보스 모션 검수';
+                loading.textContent = '보스 동작을 불러오는 중…';
+                try {
+                    const { openMotionLab } = await import('./src/debug/motion-lab.js');
+                    await openMotionLab();
+                    loading.remove();
+                } catch (error) {
+                    loading.textContent = '모션 검수를 열지 못했어요. ' + error.message;
+                    console.error(error);
+                }
+            } else {
+                await import('./src/main.js');
+            }
+        </script>
     </body>
 </html>
