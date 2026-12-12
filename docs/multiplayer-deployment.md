@@ -1,5 +1,9 @@
 # 소울모리 멀티 서버 배포
 
+## v0.4.3 레이드 입장
+
+제품 버전이 올라간 v0.4.3은 전용 Worker `soulmori-raid5-entry-v043-relay`로 입장한다. v0.4.2 클라이언트는 기존 v0.4.2 릴레이와 방을 사용한다. [v0.4.3 릴레이 상태](https://soulmori-raid5-entry-v043-relay.byh-playground.workers.dev/health)
+
 ## v0.4.2 레이드 입장
 
 Pages는 기존 GitHub Actions에서 게시하고 신규 Worker는 `soulmori-raid5-entry-relay`에서 `/health`와 `/multiplayer`를 제공한다. 새 릴레이를 먼저 검증한 뒤 Pages를 전환한다. [릴레이 상태](https://soulmori-raid5-entry-relay.byh-playground.workers.dev/health)

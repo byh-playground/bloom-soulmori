@@ -1,4 +1,4 @@
-name = "soulmori-raid5-entry-relay"
+name = "soulmori-raid5-entry-v043-relay"
 main = "server/cloudflare/worker.js"
 compatibility_date = "2026-12-10"
 
