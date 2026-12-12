@@ -1346,18 +1346,26 @@ function makeDioramaPost(THREE, renderer, mobile, pixelHeight = 0) {
     let actors;
     const actorConfig = { depth: rt.depthTexture, offset: pixelGrid?.offset };
     return {
-        configureActors(maxActors) {
+        configureActors(maxActors, density) {
             if (!pixelGrid) return null;
-            actors = createActorPixelLayer(THREE, renderer, maxActors, hdr, {
-                ...grade,
-                shader: 'uniform float contrast, saturation, tint, vignette;\n' + grade.shader,
-            });
+            actors = createActorPixelLayer(
+                THREE,
+                renderer,
+                maxActors,
+                hdr,
+                {
+                    ...grade,
+                    shader: 'uniform float contrast, saturation, tint, vignette;\n' + grade.shader,
+                },
+                density,
+            );
             return actors;
         },
         hdr,
         samples,
         get aaLabel() {
-            if (pixelGrid) return `${rt.width}×${rt.height} · Nearest ${pixelGrid.zoom}x`;
+            if (pixelGrid)
+                return `${rt.width}×${rt.height} · Nearest ${pixelGrid.zoom}x${actors && pixelGrid.zoom > 1 ? ` · 궁수 ${actors.outputBlock}x` : ''}`;
             return samples ? `MSAA ${samples}x` : 'FXAA fallback';
         },
         render(scene, camera, focus, reference, enabled = true, actorFrame) {
