@@ -216,6 +216,12 @@ export async function mountRaid({
     // 3. FLOATING SKY-ISLE RUINS & CLOUDS
     // ==========================================
     const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const bossPresentation = createBossPresentation(THREE, {
+        scene,
+        geometry: boxGeo,
+        createMaterial: artLandscape.createMaterial,
+        inferPack,
+    });
     const archerPresentation = createArcherPresentation(THREE, {
         scene,
         geometry: boxGeo,
@@ -502,11 +508,11 @@ export async function mountRaid({
     function buildColossusLeg(xOffset) {
         const leg = new THREE.Group();
         leg.position.set(xOffset, 2.2, 0);
-        const thigh = makeBox(1.35, 1.4, 1.35, marbleDark);
+        const thigh = bossPresentation.makePart(1.35, 1.4, 1.35, marbleDark);
         thigh.position.y = -0.5;
-        const knee = makeBox(1.45, 0.5, 1.45, goldTrim);
+        const knee = bossPresentation.makePart(1.45, 0.5, 1.45, goldTrim);
         knee.position.y = -1.2;
-        const boot = makeBox(1.65, 1.1, 2.0, marbleLight);
+        const boot = bossPresentation.makePart(1.65, 1.1, 2.0, marbleLight);
         boot.position.set(0, -1.75, 0.2);
         leg.add(thigh, knee, boot);
         return leg;
@@ -516,14 +522,14 @@ export async function mountRaid({
     boss.root.add(boss.leftLeg, boss.rightLeg);
 
     boss.torso.position.y = 3.6;
-    const chestMain = makeBox(3.8, 2.8, 2.6, marbleDark);
-    const runeBand = makeBox(3.9, 0.35, 2.7, skyRune, {
+    const chestMain = bossPresentation.makePart(3.8, 2.8, 2.6, marbleDark);
+    const runeBand = bossPresentation.makePart(3.9, 0.35, 2.7, skyRune, {
         emissive: 0x0284c7,
         emissiveIntensity: 1.2,
     });
     runeBand.position.y = 0.4;
 
-    boss.coreMesh = makeBox(1.35, 1.35, 1.35, 0x38bdf8, {
+    boss.coreMesh = bossPresentation.makePart(1.35, 1.35, 1.35, 0x38bdf8, {
         emissive: 0x0284c7,
         emissiveIntensity: 1.8,
     });
@@ -537,14 +543,14 @@ export async function mountRaid({
         { w: 2.8, h: 1.2, d: 0.8, x: 0, y: 0.3, z: -1.4, c: marbleLight },
     ];
     armorSpecs.forEach((s) => {
-        const plate = makeBox(s.w, s.h, s.d, s.c);
+        const plate = bossPresentation.makePart(s.w, s.h, s.d, s.c);
         plate.position.set(s.x, s.y, s.z);
         boss.torso.add(plate);
         boss.armorChunks.push(plate);
     });
 
     for (let i = -1; i <= 1; i++) {
-        const spike = makeBox(0.7, 1.8, 0.7, 0x7dd3fc, {
+        const spike = bossPresentation.makePart(0.7, 1.8, 0.7, 0x7dd3fc, {
             emissive: 0x0284c7,
             emissiveIntensity: 0.7,
         });
@@ -554,10 +560,13 @@ export async function mountRaid({
     }
 
     boss.head.position.set(0, 2.0, 0.35);
-    const helm = makeBox(1.8, 1.5, 1.8, marbleLight);
-    const brow = makeBox(1.9, 0.4, 1.9, goldTrim);
+    const helm = bossPresentation.makePart(1.8, 1.5, 1.8, marbleLight);
+    const brow = bossPresentation.makePart(1.9, 0.4, 1.9, goldTrim);
     brow.position.y = 0.55;
-    const eyeL = makeBox(0.45, 0.25, 0.2, 0x7dd3fc, { emissive: 0x38bdf8, emissiveIntensity: 2.0 });
+    const eyeL = bossPresentation.makePart(0.45, 0.25, 0.2, 0x7dd3fc, {
+        emissive: 0x38bdf8,
+        emissiveIntensity: 2.0,
+    });
     eyeL.position.set(-0.42, 0.1, 0.92);
     const eyeR = eyeL.clone();
     eyeR.position.x = 0.42;
@@ -565,9 +574,9 @@ export async function mountRaid({
     boss.torso.add(chestMain, runeBand, boss.coreMesh, boss.head);
 
     boss.rightArmPivot.position.set(-2.7, 0.8, 0.2);
-    const rUpperArm = makeBox(1.3, 1.6, 1.3, marbleDark);
+    const rUpperArm = bossPresentation.makePart(1.3, 1.6, 1.3, marbleDark);
     rUpperArm.position.y = -0.7;
-    const pillarCollar = makeBox(1.8, 0.7, 1.8, goldTrim);
+    const pillarCollar = bossPresentation.makePart(1.8, 0.7, 1.8, goldTrim);
     pillarCollar.position.y = -1.6;
     boss.drillBit.position.y = -2.0;
     [
@@ -577,7 +586,10 @@ export async function mountRaid({
         { w: 0.65, h: 0.75, y: -2.45, c: 0xcbd5e1 },
         { w: 0.32, h: 0.7, y: -3.1, c: 0xfbbf24 },
     ].forEach((t, idx) => {
-        const seg = makeBox(t.w, t.h, t.w, t.c, { metalness: 0.4, roughness: 0.35 });
+        const seg = bossPresentation.makePart(t.w, t.h, t.w, t.c, {
+            metalness: 0.4,
+            roughness: 0.35,
+        });
         seg.position.y = t.y;
         seg.rotation.y = idx * 0.4;
         boss.drillBit.add(seg);
@@ -587,11 +599,11 @@ export async function mountRaid({
     boss.rightArmPivot.rotation.z = -0.15;
 
     boss.leftArmPivot.position.set(2.7, 0.8, 0.2);
-    const lUpperArm = makeBox(1.25, 1.6, 1.25, marbleDark);
+    const lUpperArm = bossPresentation.makePart(1.25, 1.6, 1.25, marbleDark);
     lUpperArm.position.y = -0.7;
-    const lFist = makeBox(1.65, 1.65, 1.65, marbleLight);
+    const lFist = bossPresentation.makePart(1.65, 1.65, 1.65, marbleLight);
     lFist.position.y = -2.1;
-    const lKnuckle = makeBox(1.75, 0.45, 0.5, goldTrim);
+    const lKnuckle = bossPresentation.makePart(1.75, 0.45, 0.5, goldTrim);
     lKnuckle.position.set(0, -2.3, 0.7);
     boss.leftArmPivot.add(lUpperArm, lFist, lKnuckle);
     boss.leftArmPivot.rotation.z = 0.22;
@@ -650,11 +662,11 @@ export async function mountRaid({
     scene.add(sweepWind);
     const pendingSweepWind = { dirty: false, radius: 0, middle: 0, halfAngle: 0 };
     scene.add(boss.root);
-    const submitBoss = createBossPresentation(THREE, scene, boss.root);
+    bossPresentation.register(boss.root);
     const stuckArrows = createStuckArrowPresentation(THREE, boss.torso, makeBox);
     scene.onBeforeRender = () => {
         submitSweepWind();
-        submitBoss();
+        bossPresentation.render();
         stuckArrows.submit();
     };
 
@@ -3406,7 +3418,8 @@ export async function mountRaid({
         }
         if (debug && frameTimeMs - lastStatsAt >= 500) {
             lastStatsAt = frameTimeMs;
-            debugStats.textContent = `${GAMEKIT_VERSION} · ${RUNTIME.tickRate} TPS (설정)\n${stats.line()}\n영혼 ${units.length - 1} · 화살 ${arrows.length}\n식생·환경 인스턴스 ${artLandscape.counts.instances.toLocaleString()} · HDR ${artPost.hdr ? 'ON' : 'OFF'} · ${artPostEnabled ? artPost.aaLabel : 'Canvas AA'}`;
+            const boss = bossPresentation.getStats();
+            debugStats.textContent = `${GAMEKIT_VERSION} · ${RUNTIME.tickRate} TPS (설정)\n${stats.line()}\n보스 ${boss.instances} 인스턴스 · ${boss.batches} 묶음 · ${boss.uploads} 버퍼 갱신\n영혼 ${units.length - 1} · 화살 ${arrows.length}\n식생·환경 인스턴스 ${artLandscape.counts.instances.toLocaleString()} · HDR ${artPost.hdr ? 'ON' : 'OFF'} · ${artPostEnabled ? artPost.aaLabel : 'Canvas AA'}`;
         }
     }
     const loop = createLoop({
