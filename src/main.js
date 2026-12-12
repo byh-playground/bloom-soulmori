@@ -259,16 +259,34 @@ function statsStrip() {
         )
         .join('')}</div>`;
 }
-function slotStrip({ equipment = false } = {}) {
-    const p = current();
+function slotButton(profile, slot, compact = false) {
+    const item = itemOf(profile, profile.equipped[slot]);
+    const def = DEFINITIONS[item.defId];
+    const rarity = RARITY[item.rarity];
+    const selected = menuState.slot === slot;
+    return `<button type="button" data-slot="${slot}" class="slot-btn ${selected ? 'selected' : ''}" aria-pressed="${selected}" ${compact ? `aria-label="${SLOT[slot]} · ${escapeHTML(def.name)} 장착 중" style="--slot-rarity:${rarity.color}"` : ''}>${iconMarkup(slot, rarity.color)}<span class="slot-name">${SLOT[slot]}</span><span class="slot-item" style="color:${rarity.color}">${escapeHTML(def.name)}</span></button>`;
+}
+function slotStrip() {
+    const profile = current();
     return `<div class="slot-grid" role="group" aria-label="장비 슬롯">${Object.keys(SLOT)
-        .map((slot) => {
-            const i = itemOf(p, p.equipped[slot]),
-                d = DEFINITIONS[i.defId],
-                r = RARITY[i.rarity];
-            return `<button type="button" data-slot="${slot}" class="slot-btn ${menuState.slot === slot ? 'selected' : ''}" aria-pressed="${menuState.slot === slot}" ${equipment ? `aria-label="${SLOT[slot]} · ${d.name} 장착 중"` : ''}>${iconMarkup(slot, r.color)}<span class="slot-name">${SLOT[slot]}</span><span class="slot-item" style="color:${r.color}">${d.name}</span></button>`;
-        })
+        .map((slot) => slotButton(profile, slot))
         .join('')}</div>`;
+}
+function gearOverview(profile) {
+    const { power, hp } = computeProfile(getLoadout(profile));
+    const slots = (list) => list.map((slot) => slotButton(profile, slot, true)).join('');
+    return `<section class="gear-overview" aria-labelledby="gear-hero-title">
+        <header class="gear-overview-head"><h2 id="gear-hero-title">내 궁수</h2><span>${escapeHTML(guestLabel())}</span></header>
+        <div class="gear-paper-doll" role="group" aria-label="착용 중인 장비 슬롯">
+            <div class="gear-side-slots">${slots(['weapon', 'armor', 'accessory'])}</div>
+            <div class="gear-portrait">
+                <img src="./src/assets/gear-archer.png" width="76" height="76" alt="" draggable="false">
+            </div>
+            <div class="gear-side-slots">${slots(['head', 'boots', 'soul'])}</div>
+        </div>
+        <div class="gear-overview-stats" aria-label="현재 전투 능력치"><span>공격력 <strong>${formatStat('power', power, false)}</strong></span><span>최대 체력 <strong>${formatStat('hp', hp, false)}</strong></span></div>
+        <details class="gear-total"><summary>전체 능력치</summary>${statsStrip()}</details>
+    </section>`;
 }
 function pageItems(items, page, action, selected) {
     const size = 4,
@@ -523,10 +541,7 @@ function renderMenu() {
         menuState.item = item.id;
         if (firstReward) menuState.page = Math.floor(list.findIndex((q) => q.id === item.id) / 4);
         shellContent.innerHTML = `<div class="page gear-page">
-            <div class="gear-overview">
-                <div class="gear-overview-head"><h2>착용 중인 장비</h2><details class="gear-total"><summary>전체 능력치</summary>${statsStrip()}</details></div>
-                ${slotStrip({ equipment: true })}
-            </div>
+            ${gearOverview(p)}
             <div class="inventory-layout">${gearComparison(p, item, list.length > 1)}${gearInventory(p, list, item)}</div>
             ${returnActions}
         </div>${gearActions(p, item, blocked)}`;

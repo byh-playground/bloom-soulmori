@@ -2139,14 +2139,24 @@ body.product-raid .boss-call {
     padding-bottom: 10px;
 }
 .gear-overview {
-    padding: 11px;
     display: grid;
-    gap: 8px;
-    border: 1px solid #67829c7a;
-    border-radius: 7px;
-    background: #17283c;
+    justify-items: center;
+    gap: 7px;
+    padding: 10px 9px 2px;
+    border: 1px solid #788aa387;
+    border-radius: 11px;
+    background: radial-gradient(ellipse at 50% 45%, #2c4862 0%, #1b2e49 46%, #101b30 100%);
 }
-.gear-overview-head,
+.gear-overview-head {
+    text-align: center;
+}
+.gear-overview-head span {
+    display: block;
+    margin-top: 2px;
+    color: #bdcfe6;
+    font-size: 11px;
+    overflow-wrap: anywhere;
+}
 .gear-bag-head {
     display: flex;
     justify-content: space-between;
@@ -2159,8 +2169,40 @@ body.product-raid .boss-call {
     color: #f6e9c9;
     font-size: 16px;
 }
-.gear-overview .slot-btn {
-    min-height: 62px;
+.gear-paper-doll {
+    display: grid;
+    grid-template-columns: minmax(66px, 104px) minmax(110px, 168px) minmax(66px, 104px);
+    width: min(100%, 392px);
+    gap: clamp(5px, 2vw, 14px);
+}
+.gear-side-slots {
+    display: grid;
+    gap: 5px;
+}
+#app-shell .gear-side-slots .slot-btn {
+    min-height: 51px !important;
+    padding: 4px !important;
+    gap: 2px;
+    justify-content: center;
+    border: 1px solid color-mix(in srgb, var(--slot-rarity) 53%, #293b52);
+    border-radius: 8px;
+    box-shadow: inset 0 -2px #060c184f;
+    background: linear-gradient(#253854, #15243b);
+}
+#app-shell .gear-side-slots .slot-btn.selected {
+    border-color: #f3d18a;
+    box-shadow:
+        inset 0 0 0 1px #f3d18a,
+        inset 0 0 12px #eabb6333;
+    background: linear-gradient(#424254, #252b3d);
+}
+.gear-side-slots .slot-btn .slot-icon {
+    width: 25px;
+    height: 25px;
+}
+.gear-side-slots .slot-btn .slot-item {
+    display: block;
+    font-size: 9px;
 }
 .gear-overview .slot-icon,
 .gear-item-card .slot-icon,
@@ -2168,14 +2210,60 @@ body.product-raid .boss-call {
     background: #152238;
     border-color: #7b91a875;
 }
-.gear-total {
-    margin-left: auto;
+.gear-portrait {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(circle at 50% 44%, #7fbfe14d 0%, transparent 71%);
 }
-.gear-overview-head:has(.gear-total[open]) {
+.gear-portrait::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    width: 83%;
+    aspect-ratio: 1;
+    border: 1px solid #accde53e;
+    outline: 1px solid #accde57d;
+    outline-offset: 5px;
+    border-radius: 50%;
+}
+.gear-portrait::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    bottom: 11%;
+    width: 82%;
+    height: 13%;
+    border: 1px solid #8aaec28c;
+    border-radius: 50%;
+    background: radial-gradient(ellipse, #78a6c770, #0814275c);
+    box-shadow: 0 3px #0b1626;
+}
+.gear-portrait img {
+    width: min(120%, 176px);
+    height: auto;
+    max-width: none;
+    margin-bottom: 2%;
+    image-rendering: pixelated;
+}
+.gear-overview-stats {
+    display: flex;
     flex-wrap: wrap;
+    justify-content: center;
+    gap: 5px 13px;
+    color: #c5d5e9;
+    font-size: 12px;
 }
-.gear-total[open] {
+.gear-overview-stats strong {
+    margin-left: 3px;
+    color: #ffe6a7;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+.gear-total {
     width: 100%;
+    text-align: center;
 }
 .gear-total summary,
 .gear-effect summary {
