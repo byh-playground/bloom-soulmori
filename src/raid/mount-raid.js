@@ -23,6 +23,7 @@ import {
     restoreBoss,
     RAID_CHECKPOINT_CAPTURE,
 } from './checkpoint.js';
+import { RaidJoinError } from './entry.js';
 import { createRaidConnection } from './online-client.js';
 import { createConfirmedRaidSettlement } from './settlement.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
@@ -4062,7 +4063,11 @@ export async function mountRaid({
             debrisBatch.count = 0;
             loading.hidden = Boolean(!onlineConfig);
             if (onlineConfig) {
-                await startOnline();
+                try {
+                    await startOnline();
+                } catch (error) {
+                    throw new RaidJoinError(error.message, { cause: error });
+                }
             } else if (manualTest) {
                 // Deterministic capture uses the same simulation and rendering as an ordinary raid.
                 const snapshot = () => ({
@@ -4141,6 +4146,7 @@ export async function mountRaid({
             } else loop.start();
         }
     } catch (error) {
+        if (error instanceof RaidJoinError) throw error;
         loading.hidden = false;
         loading.textContent = '3D 렌더러 초기화 오류: ' + error.message;
         if (preview) {

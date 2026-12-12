@@ -1785,6 +1785,21 @@ body.preview-mode #mobile-controls {
     cursor: pointer;
 }
 
+.raid-load-recovery {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    max-width: 30rem;
+    line-height: 1.5;
+}
+#loading .raid-load-recovery .load-back {
+    position: static;
+}
+#loading .raid-load-recovery .load-back:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+
 .result-buttons button[hidden] {
     display: none !important;
 }

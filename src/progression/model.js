@@ -525,6 +525,15 @@ function beginRun(p, tier, mode = 'local') {
     p.run = { id: p.nextRun++, tier, seed, loadout: getLoadout(p), mode };
     return p.run;
 }
+function replaceOnlineRun(p, id, mode) {
+    const run = p.run;
+    if (!run || run.id !== id || run.mode !== 'online')
+        throw Error('같은 도전을 찾을 수 없어요. 메인에서 다시 시작해 주세요.');
+    if (!['local', 'online'].includes(mode)) throw Error('잘못된 실행 환경');
+    // This discards only the unfinished run. Preserve equipment, clears and past rewards.
+    p.run = null;
+    return beginProgressionRun(p, run.tier, mode);
+}
 function settleRun(p, id, status, details = {}) {
     if (!['cleared', 'failed', 'abandoned'].includes(status)) throw Error('결과 오류');
     if (!p.run || p.run.id !== id) return null;
@@ -637,6 +646,7 @@ export {
     inheritItem,
     getStageProgress,
     beginProgressionRun,
+    replaceOnlineRun,
     beginRun,
     settleRun,
     computeProfile,

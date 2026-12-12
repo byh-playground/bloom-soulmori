@@ -1,7 +1,7 @@
 import { preparePwaIsolationReload, registerPwa } from './vendor/gamekit/pwa.js';
 import { SeededPRNG } from './vendor/gamekit/deterministic.js';
 import { createGuestProfile, formatGuestDisplayTag } from './vendor/gamekit/transport.js';
-import { resolveRaidEntry } from './raid/entry.js';
+import { RaidJoinError, resolveRaidEntry } from './raid/entry.js';
 import { raidEntryHome, setEntryFeedback } from './ui/raid-entry-screen.js';
 import { VERSION } from './version.js';
 import { createProgressSave } from './progression/storage.js';
@@ -20,6 +20,7 @@ import {
     inheritance,
     inheritItem,
     beginProgressionRun,
+    replaceOnlineRun,
     getStageProgress,
     settleRun,
     computeProfile,
@@ -709,12 +710,41 @@ try {
         if (parent !== window) parent.postMessage({ type: 'soulmori-demo-failed' }, '*');
     } else {
         loadingEl.hidden = false;
-        loadingEl.textContent = '게임 실행 오류: ' + error.message;
-        const back = document.createElement('button');
-        back.type = 'button';
-        back.className = 'load-back';
-        back.textContent = '메인으로 돌아가기';
-        back.onclick = () => routeTo('/');
-        loadingEl.append(back);
+        const onlineJoinFailed = error instanceof RaidJoinError && activeRun?.mode === 'online';
+        const recovery = document.createElement('div');
+        recovery.className = 'raid-load-recovery';
+        const message = document.createElement('div');
+        message.setAttribute('role', 'status');
+        message.textContent = onlineJoinFailed
+            ? '이전 레이드에 연결하지 못했어요. 다시 연결하거나 같은 보스로 새 도전을 시작할 수 있어요. 장비와 완료한 스테이지는 유지돼요.'
+            : '게임 실행 오류: ' + error.message;
+        recovery.append(message);
+        loadingEl.replaceChildren(recovery);
+        const controls = [];
+        const addAction = (label, action) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'load-back';
+            button.textContent = label;
+            button.onclick = action;
+            controls.push(button);
+            recovery.append(button);
+        };
+        if (onlineJoinFailed) {
+            addAction('다시 연결', () => location.reload());
+            addAction('같은 보스로 새 도전', async () => {
+                controls.forEach((button) => (button.disabled = true));
+                message.textContent = '새 레이드 입장을 준비하는 중이에요…';
+                try {
+                    const entry = await checkRaidEntry();
+                    const run = await mutate((p) => replaceOnlineRun(p, activeRun.id, entry.mode));
+                    routeTo('/raid/' + run.id, true);
+                } catch (retryError) {
+                    message.textContent = retryError.message;
+                    controls.forEach((button) => (button.disabled = false));
+                }
+            });
+        }
+        addAction('메인으로 돌아가기', () => routeTo('/'));
     }
 }

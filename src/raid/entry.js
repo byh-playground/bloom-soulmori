@@ -5,6 +5,9 @@ import {
 
 import { RAID_COMPATIBILITY, RAID_VERSION_MISMATCH } from './network-settings.js';
 
+// The renderer can boot successfully even when a saved online session cannot rejoin.
+export class RaidJoinError extends Error {}
+
 // Only a missing or unavailable server allows local play. A compatible live server
 // must be used; incompatible versions require a matching deployment.
 export async function resolveRaidEntry({ healthUrl, fetchImpl } = {}) {

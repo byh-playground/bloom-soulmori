@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     beginProgressionRun,
+    replaceOnlineRun,
     beginRun,
     getStageProgress,
     LOOT,
@@ -98,4 +99,28 @@ test('legacy out-of-order clears remain and the final stage remains replayable',
     }
     assert.deepEqual(getStageProgress(profile), { nextTier: LOOT.tiers, completed: true });
     assert.equal(beginProgressionRun(profile).tier, LOOT.tiers);
+});
+
+test('an unresumable online attempt can be replaced without losing progress or paying old rewards', () => {
+    const profile = defaultProfile(42);
+    settleRun(profile, beginRun(profile, 1).id, 'cleared');
+    const old = beginProgressionRun(profile, 2, 'online');
+    const { items, equipped, clears, lastResult } = structuredClone(profile);
+    assert.throws(() => replaceOnlineRun(profile, old.id + 100, 'online'));
+    assert.equal(profile.run.id, old.id);
+    const next = replaceOnlineRun(profile, old.id, 'online');
+    assert.notEqual(next.id, old.id);
+    assert.equal(next.tier, old.tier);
+    assert.deepEqual(next.loadout, old.loadout);
+    assert.equal(settleRun(profile, old.id, 'cleared'), null);
+    assert.deepEqual(
+        {
+            items: profile.items,
+            equipped: profile.equipped,
+            clears: profile.clears,
+            lastResult: profile.lastResult,
+        },
+        { items, equipped, clears, lastResult },
+    );
+    validateProfile(profile);
 });
