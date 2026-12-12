@@ -4,10 +4,10 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startLocalRelay } from '../server/local.js';
 import { createRaidConnection } from '../src/raid/online-client.js';
+import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
 import {
     RAID_NETWORK_SETTINGS,
     RAID_COMPATIBILITY,
-    RAID_VERSION_CLOSE_CODE,
     RAID_VERSION_MISMATCH,
 } from '../src/raid/network-settings.js';
 import { resolveRaidEntry } from '../src/raid/entry.js';
@@ -64,7 +64,7 @@ test('online entry rejects stale and missing game versions at health and WebSock
                 socket.addEventListener('message', (message) => received.push(message.data));
                 socket.send(JSON.stringify({ type: 'hello', ...compatibility, meta: {} }));
                 const [closeEvent] = await closed;
-                assert.equal(closeEvent.code, RAID_VERSION_CLOSE_CODE);
+                assert.equal(closeEvent.code, CHANNEL_JOIN_CLOSE_CODES.versionMismatch);
                 assert.deepEqual(received, []);
             } finally {
                 socket.close();
