@@ -1,5 +1,20 @@
 import { createVoxelRig } from './voxel-rig.js';
 
+function ease(t) {
+    const u = Math.max(0, Math.min(1, t));
+    return u * u * (3 - 2 * u);
+}
+
+// Ramp the velocity at each end, then travel at a steady speed. A cubic
+// ease on the fastest slams would concentrate too much motion in one tick.
+function swing(t) {
+    const u = Math.max(0, Math.min(1, t));
+    const edge = 0.17;
+    if (u < edge) return (u * u) / (2 * edge * (1 - edge));
+    if (u > 1 - edge) return 1 - (1 - u) ** 2 / (2 * edge * (1 - edge));
+    return (u - edge / 2) / (1 - edge);
+}
+
 // The raid owns yaw and jump height. All poses below are local, facing +Z.
 export function createBear(THREE) {
     const { root, rig, joint, box, build } = createVoxelRig(THREE);
@@ -14,6 +29,9 @@ export function createBear(THREE) {
         pine = 0x407234;
     const body = joint(rig, 0, 3.15, -0.25);
     const head = joint(body, 0, 1.67, 0.98);
+    body.name = 'body';
+    head.name = 'head';
+    const probes = { body, head };
     const limbs = [];
     // Broad, low pear-shaped belly. Honey-coloured crystal seated under two stone plates.
     box(body, shade, 0, -0.27, -0.22, 4.42, 3.32, 3.48);
@@ -40,10 +58,14 @@ export function createBear(THREE) {
         box(ear, 0xdf8b3b, 0, 0, 0.58, 0.86, 0.85, 0.23);
         box(head, charcoal, s * 1.32, 0.24, 1.56, 0.37, 0.39, 0.13);
         const leg = joint(rig, s * 1.39, 0.85, 0);
+        leg.name = s === -1 ? 'legL' : 'legR';
+        probes[leg.name] = joint(leg, 0, -0.84, 0.42);
         box(leg, shade, 0, 0.28, -0.32, 1.86, 1.95, 1.95);
         box(leg, stone, 0, -0.21, 0.42, 2.08, 1.27, 2.76);
         for (const x of [-0.58, 0, 0.58]) box(leg, cream, x, -0.49, 1.85, 0.38, 0.47, 0.55);
         const arm = joint(body, s * 2.42, 0.76, 0);
+        arm.name = s === -1 ? 'armL' : 'armR';
+        probes[arm.name] = joint(arm, 0, -2.72, 1.16);
         box(arm, shade, 0, -1.08, 0, 1.7, 2.89, 1.92);
         box(arm, stone, 0, -1.98, 0, 2.34, 1.99, 2.51);
         box(arm, granite, 0, -1.63, 0.18, 2.51, 0.88, 2.21);
@@ -55,14 +77,17 @@ export function createBear(THREE) {
         plate.userData.threshold = s === -1 ? 0.8 : 0.6;
         box(plate, stone, 0, 0, 0, 1.8, 1.88, 0.78);
         box(plate, granite, 0, 0.64, 0.26, 1.78, 0.43, 0.6);
-        const shoulder = joint(arm, s * 0.21, 0, 0);
+        // The shoulder shell sits on the torso. Let the paw swing under it
+        // rather than carrying the moss cap through the chest on high lifts.
+        const shoulder = joint(body, s * 2.63, 0.76, 0);
+        shoulder.name = s === -1 ? 'shoulderL' : 'shoulderR';
         shoulder.userData.threshold = s === -1 ? 0.4 : 0.2;
         box(shoulder, granite, 0, 0, 0, 2.27, 1.62, 2.41);
         box(shoulder, pine, 0, 0.64, 0, 2.36, 0.65, 2.58);
         box(shoulder, moss, 0, 0.99, 0, 2.42, 0.49, 2.46);
         box(shoulder, lime, s * 0.4, 1.25, -0.35, 1.42, 0.35, 1.56);
         box(shoulder, moss, s * 0.61, 0.39, 1.19, 0.58, 1.12, 0.35);
-        limbs.push({ arm, leg, ear, s });
+        limbs.push({ arm, leg, ear, shoulder, s });
     }
     box(head, pine, 0, 1.59, 0, 3.01, 0.44, 2.63);
     box(head, moss, 0, 1.86, 0, 2.74, 0.46, 2.51);
@@ -90,50 +115,82 @@ export function createBear(THREE) {
         armor = 1,
         phase2 = false,
         stride = 0,
+        triumph = false,
+        windupMs = 310,
+        activeMs = 90,
+        downAmount = down ? 1 : 0,
+        deadAmount = dead ? 1 : 0,
+        phase2Amount = phase2 ? 1 : 0,
     } = {}) {
-        const wind = phase === 'WINDUP',
-            active = phase === 'ACTIVE';
-        const ready = wind ? t * t * (3 - 2 * t) : 0;
-        const recoil = phase === 'RECOVER' ? (1 - t) ** 2 : 0;
-        const breath = Math.sin(seconds * (phase2 ? 4.6 : 3.1));
+        const wind = phase === 'WINDUP';
+        const active = phase === 'ACTIVE';
+        const recover = phase === 'RECOVER';
+        const ready = wind ? ease(t) : active ? 1 : recover ? 1 - ease(t) : 0;
+        const breath = Math.sin(seconds * 3.1) * (1 + 0.15 * phase2Amount);
         const sweep = kind === 'SWEEP' || kind === 'SPIN';
-        const slam = kind === 'SLAM',
-            toss = kind === 'BOLT',
-            leap = kind === 'LEAP';
-        const follow = active ? Math.min(1, t / (slam ? 0.38 : 0.35)) : 0;
-        const lift = ready + (active ? 1 - follow : 0);
-        const impact = follow + recoil;
-        const spread = sweep ? (active ? 1 : ready + recoil) : 0;
-        const crouch = leap ? ready + recoil : 0;
-        const walk = kind || down || dead ? 0 : stride;
-        const slump = dead ? 1 : down ? 0.68 : 0;
+        const slam = kind === 'SLAM' && !triumph;
+        const toss = kind === 'BOLT';
+        const leap = kind === 'LEAP';
+        // Bear SLAM active time is only 72–108 ms. Start the downswing in
+        // the last part of the windup, reaching contact at the existing 38%
+        // hit. Elapsed time across both phases keeps speed continuous.
+        const riseEnd = 0.54;
+        const lead = (1 - riseEnd) * windupMs;
+        const elapsed = wind ? (t - riseEnd) * windupMs : lead + (active ? t : 1) * activeMs;
+        const stroke = slam
+            ? swing(elapsed / (lead + 0.38 * activeMs))
+            : toss && active
+              ? ease(t / 0.42)
+              : 0;
+        const lift = slam
+            ? (wind ? swing(t / riseEnd) : 1) * (1 - stroke)
+            : toss || triumph
+              ? ready * (recover ? 0 : 1 - stroke)
+              : 0;
+        const impact = slam || toss ? (recover ? ready : stroke) : 0;
+        const airborne = leap && active ? Math.sin(Math.PI * t) ** 2 : 0;
+        const crouch = leap ? ready * (1 - airborne) : 0;
+        const walk = stride * (1 - ready) * (1 - Math.max(deadAmount, downAmount));
+        const slump = deadAmount + (1 - deadAmount) * 0.68 * downAmount;
+        const contact = slam ? impact : 0;
+        body.position.z = -0.25 + 0.78 * contact;
         body.position.y =
-            3.15 + breath * 0.07 - 0.78 * crouch - 1.31 * slump - (slam ? 0.32 * impact : 0);
+            3.15 + breath * 0.07 * (1 - contact) - 0.59 * crouch - 1.31 * slump - 0.25 * contact;
         body.rotation.x =
             0.07 +
             0.48 * slump +
-            (slam ? 0.44 * impact - 0.23 * lift : toss ? -0.24 * lift + 0.15 * impact : 0);
+            (slam ? 0.37 * impact - 0.14 * lift : toss ? -0.2 * lift + 0.15 * impact : 0);
         head.rotation.x = -0.28 + 0.05 * breath + 0.32 * slump - 0.18 * crouch;
-        head.rotation.z = dead ? 0.31 : 0.028 * breath;
+        head.rotation.z = 0.31 * deadAmount + 0.028 * breath * (1 - deadAmount);
         flower.rotation.z = Math.sin(seconds * 4) * 0.19 + slump * 0.94;
-        for (const { arm, leg, ear, s } of limbs) {
-            leg.position.z = 0.59 * walk * s;
-            leg.position.y = 0.85 + Math.max(0, walk * s) * 0.4;
+        for (const { arm, leg, ear, shoulder, s } of limbs) {
+            leg.position.z = 0.43 * walk * s;
+            leg.position.y = 0.85 + Math.max(0, walk * s) * 0.31;
             ear.rotation.z = s * (0.11 + 0.09 * breath + slump * 0.55);
             const throwing = toss && s === -1;
-            const raised = slam || throwing;
-            arm.rotation.x = raised
-                ? -0.29 - 2.24 * lift - (throwing ? 1.22 : 1.18) * impact
-                : -0.26 + walk * s * 0.38 - (leap && active ? Math.sin(t * Math.PI) * 1.57 : 0);
+            const raised = slam || triumph || throwing;
+            const reach = raised
+                ? (throwing ? 1.98 : 1.62) * lift + (throwing ? 1.08 : 0.35) * impact
+                : 0;
+            arm.rotation.x = -0.26 + walk * s * 0.22 - reach - 1.31 * airborne;
             arm.rotation.z =
                 s *
-                (0.32 + spread * 1.25 + 0.43 * slump + 0.39 * crouch + (raised ? 0.18 * lift : 0));
-            arm.position.z = slam ? impact * 1.16 : 0;
-            arm.position.y = 0.76 + (raised ? lift * 0.23 : 0) + slump * 0.66 + crouch * 0.48;
+                (0.32 +
+                    (sweep ? ready * 1.25 : 0) +
+                    0.43 * slump +
+                    0.37 * crouch +
+                    (raised ? 0.12 * lift : 0) -
+                    (slam ? 0.17 * impact : 0));
+            arm.position.z = slam ? impact * 0.66 : 0;
+            arm.position.y = 0.76 + (raised ? lift * 0.14 : 0) + slump * 0.66 + crouch * 0.25;
+            shoulder.position.y = arm.position.y;
+            shoulder.position.z = arm.position.z * 0.62;
+            shoulder.rotation.x = 0.13 * (arm.rotation.x + 0.26);
+            shoulder.rotation.z = 0.28 * (arm.rotation.z - s * 0.32);
         }
         material.emissive.setRGB(flash * 0.95, flash * 0.74, flash * 0.43);
-        submit(armor, dead ? 0 : 0.6 + ready * 1.4 + (phase2 ? 0.8 : 0));
+        submit(armor, (1 - deadAmount) * (0.6 + ready * 1.4 + phase2Amount * 0.8));
     }
     animate();
-    return { root, animate };
+    return { root, animate, probes };
 }

@@ -1,3 +1,5 @@
+import { buildGiantRig } from './giant-rig.js';
+import { createBossMotion, readProbes, twinPose } from './boss-motion.js';
 import { normalizeLook } from '../progression/looks.js';
 import { createArcherLook } from './archer-looks.js';
 import { addArcherProps } from './archer-props.js';
@@ -560,125 +562,13 @@ export async function mountRaid({
     const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
     const toward = (a, b) => new THREE.Vector3(b.x - a.x, 0, b.z - a.z);
 
-    const marbleDark = form === 'storm' ? 0x312e81 : 0x334155;
-    const marbleLight = form === 'storm' ? 0x818cf8 : 0x64748b;
-    const goldTrim = 0xf59e0b;
-    const skyRune = 0x38bdf8;
-
-    function buildColossusLeg(xOffset) {
-        const leg = new THREE.Group();
-        leg.position.set(xOffset, 2.2, 0);
-        const thigh = bossPresentation.makePart(1.35, 1.4, 1.35, marbleDark);
-        thigh.position.y = -0.5;
-        const knee = bossPresentation.makePart(1.45, 0.5, 1.45, goldTrim);
-        knee.position.y = -1.2;
-        const boot = bossPresentation.makePart(1.65, 1.1, 2.0, marbleLight);
-        boot.position.set(0, -1.75, 0.2);
-        leg.add(thigh, knee, boot);
-        return leg;
-    }
-    boss.leftLeg = buildColossusLeg(-1.35);
-    boss.rightLeg = buildColossusLeg(1.35);
-    boss.root.add(boss.leftLeg, boss.rightLeg);
-
-    boss.torso.position.y = 3.6;
-    const chestMain = bossPresentation.makePart(3.8, 2.8, 2.6, marbleDark);
-    const runeBand = bossPresentation.makePart(3.9, 0.35, 2.7, skyRune, {
-        emissive: 0x0284c7,
-        emissiveIntensity: 1.2,
-    });
-    runeBand.position.y = 0.4;
-
-    boss.coreMesh = bossPresentation.makePart(1.35, 1.35, 1.35, 0x38bdf8, {
-        emissive: 0x0284c7,
-        emissiveIntensity: 1.8,
-    });
-    boss.coreMesh.position.set(0, 0.1, 0.95);
-
-    const armorSpecs = [
-        { w: 1.6, h: 1.5, d: 0.7, x: -0.95, y: 0.15, z: 1.35, c: marbleLight },
-        { w: 1.6, h: 1.5, d: 0.7, x: 0.95, y: 0.15, z: 1.35, c: marbleLight },
-        { w: 1.8, h: 1.5, d: 2.8, x: -2.4, y: 1.1, z: 0, c: goldTrim },
-        { w: 1.8, h: 1.5, d: 2.8, x: 2.4, y: 1.1, z: 0, c: goldTrim },
-        { w: 2.8, h: 1.2, d: 0.8, x: 0, y: 0.3, z: -1.4, c: marbleLight },
-    ];
-    armorSpecs.forEach((s) => {
-        const plate = bossPresentation.makePart(s.w, s.h, s.d, s.c);
-        plate.position.set(s.x, s.y, s.z);
-        boss.torso.add(plate);
-        boss.armorChunks.push(plate);
-    });
-
-    for (let i = -1; i <= 1; i++) {
-        const spike = bossPresentation.makePart(0.7, 1.8, 0.7, 0x7dd3fc, {
-            emissive: 0x0284c7,
-            emissiveIntensity: 0.7,
-        });
-        spike.position.set(i * 1.1, 1.7, -0.8);
-        spike.rotation.x = -0.35;
-        boss.torso.add(spike);
-    }
-
-    boss.head.position.set(0, 2.0, 0.35);
-    if (form === 'storm') {
-        // A little lantern face recessed in the storm armour.
-        const helm = bossPresentation.makePart(2.6, 2.03, 2.12, marbleLight);
-        const crown = bossPresentation.makePart(2.68, 0.26, 2.2, goldTrim);
-        crown.position.y = 0.93;
-        const visor = bossPresentation.makePart(2.4, 1.56, 0.35, 0x171731);
-        visor.position.z = 1;
-        boss.head.rotation.x = -0.23;
-        boss.head.position.y = 2.25;
-        boss.head.add(helm, crown, visor);
-        const glow = { emissive: 0x53daff, emissiveIntensity: 1.2 };
-        for (const side of [-1, 1]) {
-            const eye = bossPresentation.makePart(0.26, 0.27, 0.1, 0xa7efff, glow);
-            eye.position.set(side * 0.61, 0.14, 1.2);
-            boss.head.add(eye);
-        }
-        const mouth = bossPresentation.makePart(0.57, 0.22, 0.14, 0x93e6ff, glow);
-        mouth.position.set(0, -0.29, 1.23);
-        boss.head.add(mouth);
-    }
-    boss.torso.add(chestMain, runeBand, boss.coreMesh, boss.head);
-
-    boss.rightArmPivot.position.set(-2.7, 0.8, 0.2);
-    const rUpperArm = bossPresentation.makePart(1.3, 1.6, 1.3, marbleDark);
-    rUpperArm.position.y = -0.7;
-    const pillarCollar = bossPresentation.makePart(1.8, 0.7, 1.8, goldTrim);
-    pillarCollar.position.y = -1.6;
-    boss.drillBit.position.y = -2.0;
-    [
-        { w: 1.65, h: 0.75, y: -0.35, c: 0x64748b },
-        { w: 1.35, h: 0.75, y: -1.05, c: 0x94a3b8 },
-        { w: 1.0, h: 0.75, y: -1.75, c: 0x64748b },
-        { w: 0.65, h: 0.75, y: -2.45, c: 0xcbd5e1 },
-        { w: 0.32, h: 0.7, y: -3.1, c: 0xfbbf24 },
-    ].forEach((t, idx) => {
-        const seg = bossPresentation.makePart(t.w, t.h, t.w, t.c, {
-            metalness: 0.4,
-            roughness: 0.35,
-        });
-        seg.position.y = t.y;
-        seg.rotation.y = idx * 0.4;
-        boss.drillBit.add(seg);
-    });
-    boss.rightArmPivot.add(rUpperArm, pillarCollar, boss.drillBit);
-    boss.rightArmPivot.rotation.x = -0.35;
-    boss.rightArmPivot.rotation.z = -0.15;
-
-    boss.leftArmPivot.position.set(2.7, 0.8, 0.2);
-    const lUpperArm = bossPresentation.makePart(1.25, 1.6, 1.25, marbleDark);
-    lUpperArm.position.y = -0.7;
-    const lFist = bossPresentation.makePart(1.65, 1.65, 1.65, marbleLight);
-    lFist.position.y = -2.1;
-    const lKnuckle = bossPresentation.makePart(1.75, 0.45, 0.5, goldTrim);
-    lKnuckle.position.set(0, -2.3, 0.7);
-    boss.leftArmPivot.add(lUpperArm, lFist, lKnuckle);
-    boss.leftArmPivot.rotation.z = 0.22;
-
-    boss.torso.add(boss.rightArmPivot, boss.leftArmPivot);
-    boss.root.add(boss.torso);
+    const giant = buildGiantRig(THREE, boss, bossPresentation, form);
+    const { chestMain } = giant;
+    const motion = createBossMotion();
+    const renderBackups = (form === 'storm' ? BOSS_POSES : ['root']).map((key) => ({
+        node: boss[key],
+        pose: {},
+    }));
 
     const telegraph = new THREE.Group();
     const warning = createGroundWarning(THREE);
@@ -3136,7 +3026,50 @@ export async function mountRaid({
         if (ready) for (const body of ready) revivePlayer(body);
     }
 
+    function actionProgress(action) {
+        if (!action) return 0;
+        const pattern = action.pattern;
+        const duration =
+            action.phase === 'WINDUP'
+                ? pattern.windupMs
+                : action.phase === 'ACTIVE'
+                  ? pattern.activeMs
+                  : pattern.recoveryMs;
+        return clamp(time.elapsedMs(action.clock, duration) / duration, 0, 1);
+    }
+    function recordMotion() {
+        const a = boss.action;
+        const shot = twin && a?.volley?.[1];
+        motion.record({
+            tick: simTick,
+            seconds: simTimeMs / 1000,
+            id: a?.id ?? 0,
+            kind: a?.kind,
+            phase: a?.phase ?? 'IDLE',
+            t: actionProgress(a),
+            pattern: a?.pattern,
+            windupMs: a?.pattern.windupMs,
+            activeMs: a?.pattern.activeMs,
+            recoveryMs: a?.pattern.recoveryMs,
+            volley: a?.volley,
+            stride: boss.leftLeg.rotation.x / 0.32,
+            down: boss.state === 'DOWN',
+            dead: boss.hp <= 0,
+            phase2: boss.phase2,
+            armor: boss.armorChunks.filter((c) => c.visible).length / boss.armorChunks.length,
+            position: boss.root.position.clone(),
+            yaw: boss.root.rotation.y,
+            twin: twin && secondBoar(),
+            twinYaw: shot
+                ? Math.atan2(shot.point.x - shot.start.x, shot.point.z - shot.start.z)
+                : boss.root.rotation.y + Math.PI / 2,
+        });
+    }
     function advanceRaidTick(commands) {
+        simulateRaidTick(commands);
+        recordMotion();
+    }
+    function simulateRaidTick(commands) {
         if (raid.status !== 'playing') {
             if (!onlineConfig) advanceTerminalPresentation();
             return;
@@ -3407,6 +3340,7 @@ export async function mountRaid({
             castSequence = data.castSequence;
             campaignRng.state = data.rng;
             Object.assign(raid, data.raid);
+            recordMotion();
             telegraph.visible = false;
             sweepWind.visible = false;
             if (raid.status === 'playing' && currentSoulHazard()) showWarning(boss.action);
@@ -3595,6 +3529,7 @@ export async function mountRaid({
         for (const debris of debrisPool.splice(0)) debrisObjects.release(debris);
         syncDebrisBatch();
         for (const mesh of flashing) {
+            mesh.userData.flashTimer = 0;
             mesh.material.emissive.setHex(mesh.userData.origEmissive);
             mesh.material.emissiveIntensity = mesh.userData.origEmissiveInt;
         }
@@ -3675,7 +3610,11 @@ export async function mountRaid({
     const easeCamera = actorPixels ? createPixelMotion(THREE, actorFrame.tickMs, 3) : null;
     const dashRoll = createDashRollPresentation();
     const dashTrail = reducedMotion.matches ? null : createDashRollTrail(THREE, scene, boxGeo);
-    function drawRaidWorld(view, timeMs) {
+    let correctedFlash = 0;
+    let lastMotion = null,
+        motionFrame = 0;
+    if (debug) window.__soulmoriMotion = () => lastMotion;
+    function drawRaidWorld(view, timeMs, motionTick = simTick) {
         const ending = finaleStarted !== null ? raid.reason : null;
         const endMs = !ending
             ? 0
@@ -3700,76 +3639,10 @@ export async function mountRaid({
         const triumph = deathFx.victoryPose(ending, endMs, reduced);
         const action = ending ? null : boss.action;
         const pattern = action?.pattern;
-        const duration =
-            pattern &&
-            (action.phase === 'WINDUP'
-                ? pattern.windupMs
-                : action.phase === 'ACTIVE'
-                  ? pattern.activeMs
-                  : pattern.recoveryMs);
-        const t = duration ? clamp(time.elapsedMs(action.clock, duration) / duration, 0, 1) : 0;
+        const t = actionProgress(action);
         drawEncounter(action, pattern, t, boss.root.position);
         drawVolley(action, t);
         warning.disk.visible = !(charge && action?.kind === 'LEAP');
-        if (creature) {
-            const pose = {
-                seconds: (simTimeMs + endMs) / 1000,
-                stride: boss.leftLeg.rotation.x / 0.32,
-                kind: action?.kind,
-                phase: action?.phase,
-                t,
-                down: boss.state === 'DOWN',
-                dead: boss.hp <= 0,
-                flash: clamp(
-                    (boss.phase2 ? boss.coreMesh : chestMain).userData.flashTimer / 0.065 || 0,
-                    0,
-                    1,
-                ),
-                armor: boss.armorChunks.filter((c) => c.visible).length / boss.armorChunks.length,
-                phase2: boss.phase2,
-            };
-            if (triumph) {
-                pose.kind = 'SLAM';
-                pose.phase = 'WINDUP';
-                pose.t = triumph;
-                pose.down = false;
-                pose.flash = 0;
-            }
-            const twinCharge = twin && action?.kind === 'LEAP' && action.phase === 'ACTIVE';
-            if (twinCharge) {
-                const progress = chargeProgress(pattern, t);
-                creature.animate({ ...pose, t: progress, down: progress >= 1 });
-            } else if (twin && action?.volley && action.phase === 'ACTIVE') {
-                creature.animate({ ...pose, t: Math.min(1, t / action.volley[0].impact) });
-            } else creature.animate(pose);
-            if (twin) {
-                twin.root.position.copy(secondBoar());
-                const shot = action?.volley?.[1];
-                twin.root.rotation.y = shot
-                    ? Math.atan2(shot.point.x - shot.start.x, shot.point.z - shot.start.z)
-                    : boss.root.rotation.y + Math.PI / 2;
-                if (shot && action.phase === 'ACTIVE') {
-                    twin.animate(
-                        t < shot.launch
-                            ? { ...pose, phase: 'WINDUP', t: 1 }
-                            : { ...pose, t: (t - shot.launch) / (1 - shot.launch) },
-                    );
-                } else
-                    twin.animate(
-                        twinCharge
-                            ? {
-                                  ...pose,
-                                  t:
-                                      t * pattern.activeMs < pattern.delayMs
-                                          ? 1
-                                          : chargeProgress(pattern, t, true),
-                                  phase:
-                                      t * pattern.activeMs < pattern.delayMs ? 'WINDUP' : 'ACTIVE',
-                              }
-                            : pose,
-                    );
-            }
-        }
         if (telegraph.visible && action) {
             warning.update(action, pattern, time.remainingMs(action.clock), reducedMotion.matches);
         }
@@ -3789,6 +3662,57 @@ export async function mountRaid({
         const glow = arrow.material.emissiveIntensity;
         let localRoll = null;
         try {
+            for (const item of renderBackups) captureRaidRenderPose(item.pose, item.node);
+            const pose = motion.sample(ending ? simTick : motionTick, simTick);
+            if (!ending && !onlineConfig) {
+                boss.root.position.copy(pose.position);
+                boss.root.rotation.y = pose.yaw;
+            }
+            const hitMesh = boss.phase2 ? boss.coreMesh : chestMain;
+            pose.flash = flashing.has(hitMesh)
+                ? clamp(hitMesh.userData.flashTimer / 0.065, 0, 1)
+                : correctedFlash;
+            pose.seconds += endMs / 1000;
+            // Combat ticks stop at the result, but the collapse still has to finish.
+            if (pose.dead) pose.deadAmount = Math.min(1, pose.deadAmount + endMs / 160);
+            if (triumph)
+                Object.assign(pose, {
+                    kind: 'SLAM',
+                    phase: 'WINDUP',
+                    t: triumph,
+                    down: false,
+                    downAmount: 0,
+                    flash: 0,
+                    triumph: true,
+                });
+            const primary = twin ? twinPose(pose, false) : pose;
+            if (creature) creature.animate(primary);
+            else if (!triumph) giant.animate(pose);
+            if (twin) {
+                twin.root.position.copy(pose.twin);
+                twin.root.rotation.y = pose.twinYaw;
+                twin.animate(twinPose(pose, true));
+            }
+            if (debug) {
+                const { id, kind, phase, t, seconds, flash, armor } = primary;
+                lastMotion = {
+                    id,
+                    kind,
+                    phase,
+                    t,
+                    seconds,
+                    flash,
+                    armor,
+                    simTick,
+                    renderFrame: ++motionFrame,
+                    yaw: boss.root.rotation.y,
+                    probes: readProbes(
+                        THREE,
+                        creature?.root ?? boss.root,
+                        (creature ?? giant).probes,
+                    ),
+                };
+            }
             arrow.scale.x *= 1 + strength * 2;
             arrow.scale.y *= 1 + strength * 2;
             arrow.material.emissiveIntensity += strength * 2;
@@ -3841,6 +3765,7 @@ export async function mountRaid({
                 deathFx.returning,
             );
         } finally {
+            for (const item of renderBackups) applyRaidRenderPose(item.node, item.pose);
             deathFx.restore();
             arrow.scale.x = arrowWidth;
             arrow.scale.y = arrowHeight;
@@ -3848,7 +3773,12 @@ export async function mountRaid({
             dashRoll.restore();
         }
     }
-    function renderRaid({ frameTimeMs, presentedFlight }) {
+    function renderRaid({
+        frameTimeMs,
+        presentedFlight,
+        alpha = 1,
+        motionTick = Math.max(0, simTick - 1 + alpha),
+    }) {
         actorFrame.localRoot = player.root;
         actorFrame.time = frameTimeMs;
         let view = camera;
@@ -3858,7 +3788,7 @@ export async function mountRaid({
         }
         renderFlyingArrows(view, presentedFlight);
         stats.begin();
-        drawRaidWorld(view, frameTimeMs);
+        drawRaidWorld(view, frameTimeMs, motionTick);
         stats.end();
         if (preview && !demoAnnounced) {
             demoAnnounced = true;
@@ -4074,10 +4004,11 @@ export async function mountRaid({
         }
 
         function applyBossFlashCorrection(now) {
+            correctedFlash = 0;
             for (const track of flashTracks) {
                 if (flashing.has(track.mesh)) {
                     track.correction.reset();
-                    track.shown = 1;
+                    track.shown = clamp(track.mesh.userData.flashTimer / 0.065, 0, 1);
                     track.pending = track.fading = false;
                     continue;
                 }
@@ -4087,6 +4018,8 @@ export async function mountRaid({
                 track.shown = strength;
                 track.fading = strength > 0;
                 if (!track.fading) continue;
+                if (track.mesh === (boss.phase2 ? boss.coreMesh : chestMain))
+                    correctedFlash = strength;
                 const material = track.mesh.material;
                 track.color.copy(material.emissive);
                 track.intensity = material.emissiveIntensity;
@@ -4123,7 +4056,9 @@ export async function mountRaid({
             presentationTracks.length = 0;
             collectPoseTrack(camera, true);
             collectPoseTrack(playerRing, true);
-            collectPoseTrack(boss.root);
+            // Reuse the linearly interpolated flight channel as the rig's presentation clock.
+            collectPoseTrack(boss.root, false, simTick);
+            poseTracks.get(boss.root).source.ry = motion.get(simTick)?.yaw ?? boss.root.rotation.y;
             collectPoseTrack(boss.torso);
             collectPoseTrack(boss.leftLeg);
             collectPoseTrack(boss.rightLeg);
@@ -4352,6 +4287,8 @@ export async function mountRaid({
                 applyBossFlashCorrection(now);
                 renderRaid({
                     frameTimeMs: now,
+                    motionTick:
+                        viewFrame?.modelFor(poseTracks.get(boss.root)?.source)?.flight ?? simTick,
                     presentedFlight: (arrow) => {
                         const track = poseTracks.get(arrow.group);
                         return track && viewFrame?.modelFor(track.source)?.flight;
@@ -4427,6 +4364,7 @@ export async function mountRaid({
     resizeView();
     updateRaidHud();
     boss.stateTimer = time.start(550);
+    recordMotion();
     try {
         if (referenceArt) {
             document.body.classList.add('art-reference');

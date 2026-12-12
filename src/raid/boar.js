@@ -1,4 +1,13 @@
 import { createVoxelRig } from './voxel-rig.js';
+
+function smooth(value) {
+    const t = Math.max(0, Math.min(1, value));
+    return t * t * (3 - 2 * t);
+}
+
+// A split toe is yawed by ±0.08 before the entire leg pitches around X.
+const toeDepth = (1.04 * Math.cos(0.08) + 0.431 * Math.sin(0.08)) / 2;
+
 // Stonehorn faces +Z. Its detached pose rig drives a single opaque box batch.
 export function createBoar(THREE, silver = false) {
     const { root, rig, joint, box, build } = createVoxelRig(THREE);
@@ -18,6 +27,9 @@ export function createBoar(THREE, silver = false) {
     const back = joint(rig, 0, 2.4, 0);
     const head = joint(back, 0, 0, 1.45);
     const sprout = joint(back, 0, 1.06, -2.13);
+    const probes = { body: back };
+    back.name = 'body';
+    head.name = 'head';
     box(back, mahogany, 0, -0.05, -0.24, 3.47, 2.28, 4.55);
     box(back, chestnut, 0, 0.17, -1.76, 3.26, 2.31, 2.41, -0.09);
     box(back, rust, 0, 0.28, -2.48, 2.56, 1.71, 1.22, -0.15);
@@ -75,6 +87,11 @@ export function createBoar(THREE, silver = false) {
         for (const front of [true, false]) {
             const leg = joint(rig, s * 1.37, 1.72, front ? 1.32 : -1.92);
             legs.push({ leg, front, side: s });
+            const name = (front ? 'arm' : 'leg') + (s < 0 ? 'L' : 'R');
+            leg.name = name;
+            const foot = joint(leg, s * 0.12, -1.43, 0.22);
+            foot.name = name + 'Hoof';
+            probes[name] = foot;
             box(leg, chestnut, 0, -0.21, 0, 1.07, 1.23, 1.12, front ? -0.3 : 0.28);
             box(leg, mahogany, s * 0.11, -0.83, 0.03, 0.91, 0.83, 0.91, -0.2);
             box(leg, rust, s * 0.11, -0.93, 0.18, 1.01, 0.48, 1.09, -0.22);
@@ -131,6 +148,7 @@ export function createBoar(THREE, silver = false) {
     box(head, chestnut, 0, 0.12, 0.8, 2.18, 2.01, 1.5);
     const face = joint(head, 0, 0, 1.64);
     face.rotation.x = -0.26;
+    probes.head = face; // Measure the visible nod and sweep, not the stationary neck pivot.
     const fur = silver ? 0xa7bbd2 : 0xd88856;
     const muzzle = silver ? 0xc3cfdb : 0xe7a16d;
     const ink = 0x211925;
@@ -169,15 +187,25 @@ export function createBoar(THREE, silver = false) {
         armor = 1,
         phase2,
         stride = 0,
+        downAmount = down ? 1 : 0,
+        deadAmount = dead ? 1 : 0,
+        phase2Amount = phase2 ? 1 : 0,
+        windupMs = 310,
+        activeMs = kind === 'SLAM' ? 90 : 450,
+        triumph = false,
     } = {}) {
-        const resting = down || dead;
         const wind = phase === 'WINDUP',
             active = phase === 'ACTIVE',
             recover = phase === 'RECOVER';
-        const ready = wind ? t * t * (3 - 2 * t) : 0;
-        const settle = recover ? (1 - t) ** 2 : 0;
-        const cycle = seconds * (phase2 ? 3.7 : 2.7);
-        const breath = dead ? 0 : Math.sin(cycle);
+        const ready = wind ? smooth(t) : 0;
+        const settle = recover ? 1 - smooth(t) : 0;
+        const living = 1 - deadAmount;
+        const stagger = downAmount * living;
+        const standing = living - stagger;
+        const folded = 1 - standing;
+        // Changing frequency by multiplying absolute time skips a breath at enrage.
+        const cycle = seconds * 2.7;
+        const breath = living * Math.sin(cycle) * (1 + 0.15 * phase2Amount);
         let pitch = 0,
             nod = 0,
             yaw = 0,
@@ -185,60 +213,81 @@ export function createBoar(THREE, silver = false) {
             run = 0,
             lift = 0,
             roll = 0;
-        if (resting) {
-            crouch = dead ? 0.94 : 0.67;
-            pitch = 0.06;
-            nod = dead ? -0.14 : 0.1;
-            roll = dead ? 0.18 : 0.08;
-        } else if (kind === 'LEAP') {
-            run = active ? Math.sin(Math.PI * t) : 0;
+        if (kind === 'LEAP') {
+            run = active ? Math.sin(Math.PI * t) ** 2 : 0;
             const charge = ready + (active ? 1 : settle);
             pitch = 0.08 * charge;
             nod = 0.56 * charge;
             crouch = 0.1 * charge;
+        } else if (kind === 'SLAM' && triumph) {
+            lift = 0.85 * ready;
+            pitch = -0.38 * ready;
+            nod = -0.36 * ready;
         } else if (kind === 'SLAM') {
-            const slam = active ? Math.min(1, t / 0.38) : 0;
-            const rise = ready + (active ? 1 - slam : 0);
-            const impact = active ? slam : settle;
+            // Contact is only 27–41 ms after launch. Start descending in the last
+            // part of the windup so the front hooves do not teleport in one tick.
+            const lead = windupMs * 0.45;
+            const strike = lead + activeMs * 0.38;
+            const drop = wind
+                ? smooth((lead - (1 - t) * windupMs) / strike)
+                : active
+                  ? smooth((lead + t * activeMs) / strike)
+                  : 0;
+            const rise =
+                (wind ? smooth((t * windupMs) / (windupMs - lead)) : active ? 1 : 0) * (1 - drop);
+            const impact = drop + settle;
             lift = 0.85 * rise;
             pitch = -0.38 * rise + 0.16 * impact;
             nod = -0.36 * rise + 0.34 * impact;
             crouch = 0.16 * impact;
         } else if (kind === 'SWEEP' || kind === 'SPIN') {
-            yaw = -0.6 * ready + (active ? -0.6 + 1.15 * Math.min(1, 3 * t) : 0.55 * settle);
+            const turn = active ? smooth(t * 2) : 0;
+            const windBack = ready + (active ? 1 - turn : 0);
+            const follow = turn + settle;
+            yaw = -0.6 * windBack + 0.55 * follow;
             roll = -0.2 * yaw;
-            nod = 0.26 * ready - 0.16 * (active ? 1 : settle);
-            run = active ? 0.5 : 0;
+            nod = 0.26 * windBack - 0.16 * follow;
+            run = active ? 0.5 * Math.sin(Math.PI * t) ** 2 : 0;
         } else if (kind === 'BOLT') {
-            const toss = active ? Math.min(1, t * 5) : 0;
+            const toss = active ? smooth((t * activeMs) / Math.min(190, activeMs * 0.48)) : 0;
             const dip = ready + (active ? 1 - toss : 0);
             nod = 0.46 * dip - 0.45 * (toss + settle);
             pitch = 0.11 * dip - 0.14 * (toss + settle);
             crouch = 0.12 * dip;
         }
-        const gallop = seconds * 22;
-        const trot = resting || kind ? 0 : stride * 0.52;
+        pitch = pitch * standing + 0.06 * folded;
+        nod = nod * standing + 0.1 * stagger - 0.14 * deadAmount;
+        roll = roll * standing + 0.08 * stagger + 0.18 * deadAmount;
+        crouch = crouch * standing + 0.67 * stagger + 0.94 * deadAmount;
+        lift *= standing;
+        run *= standing;
+        const gallop = seconds * 18;
+        const trot = stride * 0.52 * standing * (active ? 0 : 1 - ready - settle);
         back.position.y =
             2.4 + breath * 0.045 - crouch + lift * 0.58 + run * Math.abs(Math.sin(gallop)) * 0.19;
         back.rotation.set(pitch, 0, roll);
-        head.rotation.set(nod + 0.033 * breath, yaw, 0);
-        sprout.rotation.z = dead ? 1.45 : 0.16 * Math.sin(cycle + 0.6) + run * 0.41;
+        head.rotation.set(nod + 0.033 * breath, yaw * standing, 0);
+        sprout.rotation.z = 1.45 * deadAmount + living * 0.16 * Math.sin(cycle + 0.6) + run * 0.41;
         for (const { leg, front, side } of legs) {
             const step = (front ? 1 : -1) * (run * Math.sin(gallop + side * 0.56) + trot * side);
             leg.rotation.x =
-                step * 0.59 - (front ? lift * 0.86 : 0) + (resting ? (front ? -0.74 : 0.74) : 0);
+                step * 0.59 - (front ? lift * 0.86 : 0) + folded * (front ? -0.74 : 0.74);
             // Project the lowest corner of the tilted split hoof onto the floor.
             const angle = leg.rotation.x;
             const contact =
                 1.43 * Math.cos(angle) +
                 0.22 * Math.sin(angle) +
                 0.27 * Math.cos(angle - 0.08) +
-                0.536 * Math.abs(Math.sin(angle - 0.08));
+                toeDepth * Math.abs(Math.sin(angle - 0.08));
             leg.position.y = contact + Math.max(0, step) * 0.24 + (front ? lift : 0);
         }
         material.emissive.setRGB(flash * 0.95, flash * 0.7, flash * 0.48);
-        submit(armor, dead ? 0 : 0.45 + (phase2 ? 0.45 : 0) + ready * 1.4 + (down ? 0.75 : 0));
+        const heat = ready + (active ? 1 - smooth(t) : 0);
+        submit(
+            armor,
+            living * (0.45 + phase2Amount * 0.45) + 1.4 * heat * standing + 0.75 * stagger,
+        );
     }
     animate();
-    return { root, animate };
+    return { root, animate, probes };
 }

@@ -235,27 +235,49 @@ export function createWyvern(THREE) {
     root.castShadow = root.receiveShadow = true;
     root.frustumCulled = false;
 
+    function ease(t) {
+        const u = THREE.MathUtils.clamp(t, 0, 1);
+        return u * u * (3 - 2 * u);
+    }
+
     // Absolute pose for every presentation frame, including seeks and rollback.
     function animate({
         seconds = 0,
         kind,
         phase,
         t = 0,
-        down,
-        dead,
+        down = false,
+        dead = false,
+        downAmount = Number(down),
+        deadAmount = Number(dead),
         flash = 0,
         armor = 1,
-        phase2,
-    }) {
-        if (dead) seconds = 0;
-        if (down || dead) phase = null;
-        const wave = Math.sin(seconds * (phase2 ? 4 : 3));
-        const u = Math.min(1, Math.max(0, t));
-        const smooth = u * u * (3 - 2 * u);
-        const prep = phase === 'WINDUP' ? smooth : phase === 'ACTIVE' ? 1 - Math.min(1, u * 4) : 0;
-        const strike =
-            phase === 'ACTIVE' ? Math.min(1, u * 4) : phase === 'RECOVER' ? 1 - smooth : 0;
-        const rest = dead ? 0.91 : down ? 0.7 : 0;
+        phase2 = false,
+        phase2Amount = Number(phase2),
+        triumph = false,
+        windupMs = 310,
+        activeMs = 90,
+    } = {}) {
+        const awake = (1 - downAmount) * (1 - deadAmount);
+        const wave = Math.sin(seconds * 3) * (1 - deadAmount);
+        const u = THREE.MathUtils.clamp(t, 0, 1);
+        const wind = phase === 'WINDUP';
+        const active = phase === 'ACTIVE';
+        const recover = phase === 'RECOVER';
+        // A single short ACTIVE tick cannot carry the full claw arc. Start its
+        // downswing during anticipation and meet the existing 38% hit instant.
+        const clawAttack = kind === 'SLAM' && !triumph;
+        const elapsed = wind ? u * windupMs : active ? windupMs + u * activeMs : 0;
+        const strokeMs = (windupMs + 0.38 * activeMs) / 2;
+        const follow = clawAttack
+            ? ease((elapsed - strokeMs) / strokeMs)
+            : active
+              ? ease(u / 0.55)
+              : 0;
+        const lifted = clawAttack ? ease(elapsed / strokeMs) : wind ? ease(u) : active ? 1 : 0;
+        const prep = awake * lifted * (1 - follow);
+        const strike = awake * (recover ? 1 - ease(u) : follow);
+        const rest = 0.91 * deadAmount + 0.7 * downAmount * (1 - deadAmount);
         const slam = kind === 'SLAM' ? strike : 0;
         const claw = kind === 'SLAM' ? prep : 0;
         const dive = kind === 'LEAP' ? strike : 0;
@@ -264,7 +286,7 @@ export function createWyvern(THREE) {
         const sweep = kind === 'SWEEP' ? strike - prep : 0;
         // The boss root already rotates through the exact swept hit arc.
         const spin = kind === 'SPIN' ? strike : 0;
-        const flying = kind === 'LEAP' && phase === 'ACTIVE' ? Math.sin(u * Math.PI) : 0;
+        const flying = kind === 'LEAP' && phase === 'ACTIVE' ? Math.sin(u * Math.PI) * awake : 0;
         // Lower the hips by the same amount the rotated legs lift the feet.
         const stance = 0.7 * rest + 0.27 * leap + 0.32 * slam;
         const ankle = limbs[0].foot.position;
@@ -281,11 +303,11 @@ export function createWyvern(THREE) {
             dive * 0.48 -
             cast * 0.25;
         head.rotation.x = -0.26 + 0.045 * wave - 0.18 * cast + 0.12 * strike - 0.22 * rest;
-        head.rotation.y = 0.09 * Math.sin(seconds * 1.7) - 0.3 * sweep;
-        tail.rotation.y = 0.24 * Math.sin(seconds * 1.75) - 0.35 * sweep;
+        head.rotation.y = 0.09 * Math.sin(seconds * 1.7) * (1 - deadAmount) - 0.3 * sweep;
+        tail.rotation.y = 0.24 * Math.sin(seconds * 1.75) * (1 - deadAmount) - 0.35 * sweep;
         tail.rotation.x = 0.09 * rest;
-        tip.rotation.y = 0.31 * Math.sin(seconds * 1.75 - 0.75);
-        tip.rotation.x = 0.11 * Math.sin(seconds * 2) + 0.3 * rest;
+        tip.rotation.y = 0.31 * Math.sin(seconds * 1.75 - 0.75) * (1 - deadAmount);
+        tip.rotation.x = 0.11 * Math.sin(seconds * 2) * (1 - deadAmount) + 0.3 * rest;
         for (const { s, arm, hand, leg, foot, wing } of limbs) {
             wing.rotation.z =
                 s *
@@ -309,8 +331,19 @@ export function createWyvern(THREE) {
             plates[i].scale.setScalar(i < Math.round(armor * plates.length) ? 1 : 0.001);
         material.emissive.setRGB(flash, flash * 0.93, flash * 0.78);
         material.emissive.g += 0.052 * cast;
-        material.emissive.b += 0.14 * cast + (phase2 ? 0.045 : 0);
+        material.emissive.b += 0.14 * cast + 0.045 * phase2Amount;
     }
     animate({});
-    return { root, animate };
+    return {
+        root,
+        animate,
+        probes: {
+            head,
+            body: chest,
+            armL: limbs[0].hand,
+            armR: limbs[1].hand,
+            legL: limbs[0].foot,
+            legR: limbs[1].foot,
+        },
+    };
 }

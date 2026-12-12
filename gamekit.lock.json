@@ -55,6 +55,10 @@
         "emotes": {
             "file": "emotes.js",
             "sha256": "fe8523ab6890156025c1e06bd98824846398ca19362be6e95d7feb16e17b3992"
+        },
+        "debug-tools": {
+            "file": "debug-tools.js",
+            "sha256": "a0856426d7602ae54cbfd98923a26a03cab39009955311b9a168d27f31019373"
         }
     },
     "tools": {
