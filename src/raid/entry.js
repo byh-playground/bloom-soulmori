@@ -3,7 +3,6 @@ import {
     createMultiplayerAvailability,
 } from '../vendor/gamekit/transport.js';
 
-import { VERSION } from '../version.js';
 import { RAID_COMPATIBILITY, RAID_VERSION_MISMATCH } from './network-settings.js';
 
 const connectionUnavailable = '온라인 레이드에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.';
@@ -24,7 +23,7 @@ export function loadRaidSession(run, healthUrl) {
     try {
         const session = JSON.parse(sessionStorage.getItem(raidSessionKey(run.id)));
         if (
-            session?.version === VERSION &&
+            session?.version === RAID_COMPATIBILITY.version &&
             session.tier === run.tier &&
             session.healthUrl === healthUrl &&
             typeof session.channel === 'string' &&
@@ -43,7 +42,12 @@ export function storeRaidSession(run, healthUrl, credentials) {
     try {
         sessionStorage.setItem(
             raidSessionKey(run.id),
-            JSON.stringify({ ...credentials, version: VERSION, tier: run.tier, healthUrl }),
+            JSON.stringify({
+                ...credentials,
+                version: RAID_COMPATIBILITY.version,
+                tier: run.tier,
+                healthUrl,
+            }),
         );
     } catch {
         // The current connection can still be played without browser session storage.

@@ -9,6 +9,7 @@ import {
 } from './raid/entry.js';
 import { raidEntryHome, setEntryFeedback } from './ui/raid-entry-screen.js';
 import { VERSION } from './version.js';
+import { RAID_COMPATIBILITY } from './raid/network-settings.js';
 import { createProgressSave } from './progression/storage.js';
 import {
     SLOT,
@@ -681,7 +682,7 @@ async function retryProductRaid(outcome) {
 
 async function launchRaid() {
     if (activeRun?.mode === 'online') {
-        if (activeRun.version !== VERSION) {
+        if (activeRun.version !== RAID_COMPATIBILITY.version) {
             await replaceActiveOnlineRun();
             return;
         }
