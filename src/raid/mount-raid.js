@@ -227,7 +227,10 @@ export async function mountRaid({
     const actorPixels =
         paramsArt.get('debug') === '1' && paramsArt.get('actorpixel') === '0'
             ? null
-            : artPost.configureActors(maxArchers);
+            : artPost.configureActors(
+                  maxArchers,
+                  paramsArt.get('debug') === '1' && paramsArt.get('actordensity') === '1' ? 1 : 2,
+              );
     if (actorPixels)
         scene.traverse((object) => {
             if (object.isLight) object.layers.enable(actorPixels.layer);

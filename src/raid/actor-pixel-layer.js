@@ -34,7 +34,7 @@ export function createPixelMotion(T, tickMs, snapDistance) {
     };
 }
 
-export function createActorPixelLayer(T, renderer, maxActors, hdr, grade) {
+export function createActorPixelLayer(T, renderer, maxActors, hdr, grade, density) {
     const target = new T.WebGLRenderTarget(1, 1, {
         type: hdr ? T.HalfFloatType : T.UnsignedByteType,
         minFilter: T.NearestFilter,
@@ -44,12 +44,14 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade) {
     target.depthTexture = new T.DepthTexture(1, 1, T.UnsignedIntType);
     target.texture.colorSpace = T.LinearSRGBColorSpace;
     const mode = { value: 0 };
-    const lowSize = { value: new T.Vector2(1, 1) };
+    const worldSize = { value: new T.Vector2(1, 1) };
+    const actorRasterSize = { value: new T.Vector2(1, 1) };
     const atlasSize = { value: new T.Vector2(1, 1) };
     const tileSize = { value: 1 };
     const worldDepth = { value: null };
     const offset = { value: null };
-    const zoom = { value: 1 };
+    const worldBlock = { value: 1 };
+    const actorBlock = { value: 1 };
     const outputSize = { value: new T.Vector2() };
     const atlasCamera = new T.OrthographicCamera();
     const screenCamera = new T.Camera();
@@ -61,6 +63,7 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade) {
     const clearColor = new T.Color();
     let columns = 0,
         rows = 0,
+        slotBudget = Math.min(4, maxActors),
         layoutScale = 0,
         viewKey = '',
         initialized = false;
@@ -81,11 +84,12 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade) {
             uniforms: {
                 atlasSize,
                 tileSize,
-                lowSize,
+                worldSize,
                 outputSize,
                 worldDepth,
                 offset,
-                zoom,
+                worldBlock,
+                actorBlock,
                 src: { value: target.texture },
                 srcDepth: { value: target.depthTexture },
                 ...grade.uniforms,
@@ -96,12 +100,12 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade) {
                 attribute vec3 destination;
                 varying float vDepth;
                 uniform vec2 outputSize;
-                uniform float zoom;
+                uniform float actorBlock;
                 void main() {
                     vCenter = tileCenter;
                     vTile = position.xy * tileSize + tileCenter;
                     vDepth = destination.z;
-                    vec2 pixel = ${clear ? 'vTile' : 'destination.xy + position.xy * tileSize * zoom'};
+                    vec2 pixel = ${clear ? 'vTile' : 'destination.xy + position.xy * tileSize * actorBlock'};
                     gl_Position = vec4(2. * pixel / ${clear ? 'atlasSize' : 'outputSize'} - 1., 0., 1.);
                 }`,
             fragmentShader: clear
@@ -109,8 +113,8 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade) {
                 void main() { gl_FragColor = vec4(0.); gl_FragDepth = 1.; }`
                 : `
                 uniform sampler2D src, srcDepth, worldDepth;
-                uniform vec2 atlasSize, lowSize, offset;
-                uniform float zoom, tileSize;
+                uniform vec2 atlasSize, worldSize, offset;
+                uniform float worldBlock, actorBlock, tileSize;
                 varying vec2 vTile, vCenter;
                 varying float vDepth;
                 ${grade.shader}
@@ -124,12 +128,12 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade) {
                     return c;
                 }
                 void main() {
-                    vec2 worldUv = (floor((gl_FragCoord.xy + offset) / zoom) + .5) / lowSize;
+                    vec2 worldUv = (floor((gl_FragCoord.xy + offset) / worldBlock) + .5) / worldSize;
                     float worldZ = texture2D(worldDepth, worldUv).r;
                     // Integrate coverage over one physical output pixel, not one coarse texel.
-                    vec2 lo = vTile - .5 / zoom;
+                    vec2 lo = vTile - .5 / actorBlock;
                     vec2 base = floor(lo);
-                    vec2 w = clamp((vTile + .5 / zoom - base - 1.) * zoom, 0., 1.);
+                    vec2 w = clamp((vTile + .5 / actorBlock - base - 1.) * actorBlock, 0., 1.);
                     float z = 1.;
                     vec4 c = tapAt(base, worldZ, z) * (1.-w.x) * (1.-w.y);
                     if(w.x > 0.) c += tapAt(base+vec2(1.,0.),worldZ,z)*w.x*(1.-w.y);
@@ -173,12 +177,15 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade) {
     return {
         mode,
         layer: ACTORS,
+        get outputBlock() {
+            return actorBlock.value;
+        },
         batchExtension: {
             key: 'raid-actor-pixel-atlas',
             inject(s) {
                 Object.assign(s.uniforms, {
                     actorPixelMode: mode,
-                    actorLowSize: lowSize,
+                    actorRasterSize,
                     actorAtlasSize: atlasSize,
                     actorTileSize: tileSize,
                 });
@@ -188,7 +195,7 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade) {
                     attribute vec2 actorTileCenter;
                     varying vec2 vActorTile;
                     uniform float actorPixelMode;
-                    uniform vec2 actorLowSize, actorAtlasSize;
+                    uniform vec2 actorRasterSize, actorAtlasSize;
                 ` +
                     s.vertexShader.replace(
                         '#include <project_vertex>',
@@ -198,7 +205,7 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade) {
                     if(actorPixelMode < -.5) gl_Position.xy = vec2(2.) * gl_Position.w;
                     if(actorPixelMode > .5) {
                         gl_Position.xy = (gl_Position.xy - actorRasterShift.xy * gl_Position.w)
-                          * actorLowSize / actorAtlasSize + (2. * actorTileCenter / actorAtlasSize - 1.) * gl_Position.w;
+                          * actorRasterSize / actorAtlasSize + (2. * actorTileCenter / actorAtlasSize - 1.) * gl_Position.w;
                         gl_Position.z -= actorRasterShift.z * gl_Position.w;
                     }
                 `,
@@ -221,21 +228,34 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade) {
         prepare(units, archer, camera, rasterCamera, config, frame) {
             list.length = 0;
             dirty.length = 0;
-            lowSize.value.set(config.width, config.height);
+            worldSize.value.set(config.width, config.height);
             outputSize.value.set(config.outWidth, config.outHeight);
             worldDepth.value = config.depth;
             offset.value = config.offset;
-            zoom.value = config.zoom;
+            worldBlock.value = config.zoom;
+            actorBlock.value = Math.max(1, Math.round(config.zoom / density));
+            // Both grids use whole output pixels. Cancel the world camera's padded
+            // viewport scale, then project into the actor tile at its own density.
+            actorRasterSize.value
+                .copy(worldSize.value)
+                .multiplyScalar(worldBlock.value / actorBlock.value);
+            let count = 0;
+            for (const { root, rig } of units) if (root.visible && rig.visible) count++;
+            // Grow in buckets so the title/solo case doesn't reserve the full raid atlas.
+            while (slotBudget < count && slotBudget < maxActors) {
+                slotBudget = Math.min(slotBudget * 2, maxActors);
+            }
             // The atlas uses compatible size on viewport changes; each slot is an odd grid so
             // the root projects to a texel center, even after a fractional world translation.
             const scale =
-                (config.outHeight / (config.zoom * (camera.top - camera.bottom))) * camera.zoom;
+                (config.outHeight / (actorBlock.value * (camera.top - camera.bottom))) *
+                camera.zoom;
             const tile = 2 * Math.ceil(radius * scale) + 3;
             const cols = Math.min(
                 Math.floor(renderer.capabilities.maxTextureSize / tile),
-                Math.ceil(Math.sqrt(maxActors)),
+                Math.ceil(Math.sqrt(slotBudget)),
             );
-            const rowCount = Math.ceil(maxActors / Math.max(1, cols));
+            const rowCount = Math.ceil(slotBudget / Math.max(1, cols));
             if (cols < 1 || rowCount * tile > renderer.capabilities.maxTextureSize) return false;
             const key = camera.quaternion
                 .toArray()
