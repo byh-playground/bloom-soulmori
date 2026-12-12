@@ -38,7 +38,16 @@ function isCharge(form, action) {
     return action?.kind === 'LEAP' && (form === 'boar' || form === 'twins');
 }
 
+const rangedAdvice = {
+    bear: '원 밖으로!',
+    boar: '옆으로 피하세요!',
+    toad: '앞뒤로 피하세요!',
+    wyvern: '옆으로 피하세요!',
+    twins: '두 원 밖으로!',
+    storm: '대각선으로!',
+};
 function attackCue(form, action, pattern, ready) {
+    if (action.kind === 'BOLT') return pattern.name + ' · ' + rangedAdvice[form];
     if (action.kind === 'LEAP') {
         if (isCharge(form, action))
             return pattern.name + (ready ? ' · 돌진에 맞춰 대시!' : ' · 경로 밖으로!');

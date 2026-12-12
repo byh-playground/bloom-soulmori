@@ -46,12 +46,12 @@ export function createGroundWarning(three) {
     disk.rotation.x = -Math.PI / 2;
     return {
         disk,
-        update(action, pattern, remaining, reduceMotion) {
+        update(action, pattern, remaining, reduceMotion, impact = 1) {
             // A leap and a bolt hit at landing. A slam hits partway through
             // the active phase. Sweeps become dangerous as rotation starts.
             const flight = pattern.turns
                 ? 0
-                : pattern.activeMs * (action.kind === 'SLAM' ? 0.38 : 1);
+                : pattern.activeMs * (action.kind === 'SLAM' ? 0.38 : impact);
             const total = pattern.windupMs + flight;
             const elapsed =
                 action.phase === 'WINDUP'
