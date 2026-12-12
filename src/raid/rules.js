@@ -153,13 +153,16 @@ function createCombatRules(tier = 1) {
     return rules;
 }
 
-const createDashRules = (profile) =>
-    Object.freeze({
-        durationMs: BASE.dashMs,
+const createDashRules = (profile, specialty) => {
+    const durationMs = Math.round(BASE.dashMs * (specialty?.duration ?? 1));
+    return Object.freeze({
+        durationMs,
         cooldownMs: profile.dashCooldown,
-        speed: profile.dashDistance / (BASE.dashMs / 1000),
-        height: 1.4,
+        speed: (profile.dashDistance * (specialty?.distance ?? 1)) / (durationMs / 1000),
+        height: 1.4 * (specialty?.height ?? 1),
+        charges: specialty?.charges ?? 1,
     });
+};
 
 // One dungeon attempt. Lives count additional body revivals, not the initial life.
 const DUNGEON = Object.freeze({

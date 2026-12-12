@@ -1,5 +1,13 @@
 import { buildGiantRig } from './giant-rig.js';
 import { createBossMotion, readProbes, twinPose } from './boss-motion.js';
+import {
+    SHOT,
+    archerSpecialty,
+    spendRoll,
+    advanceRollRefill,
+    consumeSeed,
+    seedForHit,
+} from './archer-specialties.js';
 import { normalizeLook } from '../progression/looks.js';
 import { createArcherLook } from './archer-looks.js';
 import { addArcherProps } from './archer-props.js';
@@ -1000,6 +1008,8 @@ export async function mountRaid({
         root.position.set(x, 0, z);
 
         const look = normalizeLook(profile.look);
+        const specialty = isPlayer && !preview && !referenceArt ? archerSpecialty(look) : null;
+        const dash = createDashRules(profile, specialty);
         const spiritOpts = isUserSoul
             ? {
                   transparent: true,
@@ -1034,7 +1044,8 @@ export async function mountRaid({
             id: opts.id ?? nextUnitId++,
             participant,
             offline: false,
-            dash: createDashRules(profile),
+            specialty,
+            dash,
             vel: new THREE.Vector3(),
             hp,
             maxHp: hp,
@@ -1050,7 +1061,11 @@ export async function mountRaid({
             shotCount: 0,
             recoilAnim: 0,
             lastShotScatter: false,
+            dashCharges: dash.charges,
             dashCooldown: 0,
+            dashVisualClock: 0,
+            seedClock: 0,
+            seedDamage: 0,
             dashRemaining: 0,
             dashDirection: new THREE.Vector3(0, 0, -1),
             lastMove: new THREE.Vector3(0, 0, -1),
@@ -1419,7 +1434,15 @@ export async function mountRaid({
     function arrowProgress(arrow) {
         return clamp(arrow.age / arrow.flightTime, 0, 1);
     }
-    function spawnArrowProjectile(shooter, startPos, endPos, isScatter, damage) {
+    function spawnArrowProjectile(
+        shooter,
+        startPos,
+        endPos,
+        isScatter,
+        damage,
+        shot = SHOT.normal,
+        delayMs = 0,
+    ) {
         const profile = shooter.participant.profile;
         const dist = planarDistance(startPos, endPos);
         const baseFlightTime = clamp(0.18 + dist * 0.026, 0.18, 0.62);
@@ -1431,6 +1454,8 @@ export async function mountRaid({
 
         const group = new THREE.Group();
         group.position.copy(startPos);
+        group.visible = delayMs === 0;
+        if (shot === SHOT.heavy) group.scale.set(1.55, 1.55, 1.35);
         scene.add(group);
 
         const arrow = {
@@ -1438,10 +1463,11 @@ export async function mountRaid({
             group,
             start: startPos.clone(),
             end: endPos.clone(),
-            age: 0,
-            flightTime,
+            age: -delayMs / 1000,
+            flightTime: shot === SHOT.heavy ? flightTime * 0.74 : flightTime,
             arcHeight,
             isScatter,
+            shot,
             damage,
         };
         arrows.push(arrow);
@@ -1456,7 +1482,7 @@ export async function mountRaid({
         const baseYaw = Math.atan2(dx, dz);
         u.root.rotation.y = baseYaw;
 
-        u.shotCount = (u.shotCount + 1) % COMBAT.scatterEvery;
+        u.shotCount = (u.shotCount + 1) % (u.specialty?.every ?? COMBAT.scatterEvery);
         const isScatter = u.shotCount === 0;
         if (u === player) cue(isScatter ? 'scatter' : 'shot');
         u.lastShotScatter = isScatter;
@@ -1464,7 +1490,23 @@ export async function mountRaid({
             .clone()
             .add(new THREE.Vector3(Math.sin(baseYaw) * 0.7, 1.15, Math.cos(baseYaw) * 0.7));
 
-        if (!isScatter) {
+        if (isScatter && u.specialty) {
+            const { shot, power, gapMs, attack } = u.specialty;
+            const aimDist = Math.max(0.8, dist - COMBAT.bossRadius * 0.55);
+            const land = new THREE.Vector3(
+                u.root.position.x + Math.sin(baseYaw) * aimDist,
+                1.35,
+                u.root.position.z + Math.cos(baseYaw) * aimDist,
+            );
+            spawnArrowProjectile(u, muzzle, land, true, profile.power * power, shot);
+            if (shot === SHOT.burst)
+                spawnArrowProjectile(u, muzzle, land, true, profile.power * power, shot, gapMs);
+            u.recoilAnim = 1;
+            if (u === player) {
+                spawnComicText(muzzle, attack + '!', '#fdf1ad', '17px');
+                triggerShake(shot === SHOT.heavy ? 0.18 : 0.08);
+            }
+        } else if (!isScatter) {
             const aimDist = Math.max(0.8, dist - COMBAT.bossRadius * 0.55);
             const land = new THREE.Vector3(
                 u.root.position.x + Math.sin(baseYaw) * aimDist,
@@ -1509,6 +1551,27 @@ export async function mountRaid({
         }
     }
 
+    function burstSeed(owner, pos) {
+        const raw = consumeSeed(owner);
+        if (!raw || boss.hp <= 0 || raid.status !== 'playing') return;
+        const { pen, penRatio } = owner.participant.profile;
+        const damage = mitigatedDamage(raw, tierCombat.armor, 0, pen, penRatio);
+        spawnDebris(pos, 0xa3e635, 6, 4);
+        const label = pos.clone().add(new THREE.Vector3(0, 2, 0));
+        spawnComicText(label, '씨앗 폭발!', '#d9f99d', '16px');
+        damageBoss(damage, pos, owner);
+    }
+
+    function advanceSeeds() {
+        for (const owner of players.values()) {
+            if (raid.status !== 'playing') return;
+            if (owner.seedDamage <= 0) continue;
+            owner.seedClock = time.advance(owner.seedClock);
+            if (time.done(owner.seedClock))
+                burstSeed(owner, boss.root.position.clone().add(new THREE.Vector3(0, 2, 0)));
+        }
+    }
+
     function resolveArrowImpact(ar) {
         const profile = ar.shooter.participant.profile;
         const pos = ar.end;
@@ -1524,6 +1587,16 @@ export async function mountRaid({
                     ar.shooter.maxHp,
                     ar.shooter.hp + (before - boss.hp) * profile.steal,
                 );
+            }
+            if (boss.hp > 0) {
+                const marked = seedForHit(players, ar.shooter);
+                if (marked) burstSeed(marked, pos);
+                if (ar.shot === SHOT.seed && boss.hp > 0) {
+                    const { seedMs, seedPower } = ar.shooter.specialty;
+                    ar.shooter.seedClock = time.start(seedMs);
+                    ar.shooter.seedDamage = profile.power * seedPower;
+                    spawnComicText(pos, '씨앗 부착', '#d9f99d', '15px');
+                }
             }
             if (critical && ar.shooter.isPlayer) spawnComicText(pos, '치명타!', '#fde047', '16px');
             if (!creature && !replayingRaid)
@@ -1729,7 +1802,7 @@ export async function mountRaid({
     function canStartDash(u) {
         return (
             raid.status === 'playing' &&
-            u.dashCooldown <= 0 &&
+            u.dashCharges > 0 &&
             u.dashRemaining <= 0 &&
             !u.airborne &&
             u.landing <= 0 &&
@@ -1743,7 +1816,8 @@ export async function mountRaid({
         const d = requestedDir && requestedDir.lengthSq() > 0.01 ? requestedDir : u.lastMove;
         u.dashDirection.copy(d).normalize();
         u.dashRemaining = time.start(u.dash.durationMs);
-        u.dashCooldown = time.start(u.dash.cooldownMs);
+        spendRoll(u, time);
+        u.dashVisualClock = time.start(u.dash.durationMs + DASH_ROLL_RECOVERY_MS);
         u.root.rotation.y = Math.atan2(u.dashDirection.x, u.dashDirection.z);
         if (u.isPlayer) {
             if (u === player) {
@@ -1826,6 +1900,7 @@ export async function mountRaid({
             fighters,
             souls,
             activeSouls,
+            markedSeeds: [...players.values()].filter((body) => body.seedDamage > 0).length,
             ready: (!onlineConfig || onlineReady) && canStartDash(player),
             inRange: Boolean(findBowTarget(player)),
             hasRemnants: soulWisps.some((w) => w.soul.ownerId === player.id),
@@ -1947,6 +2022,8 @@ export async function mountRaid({
 
     function resetArcherAction(u) {
         u.reviveRemaining = u.deathClock = u.dashCooldown = u.dashRemaining = u.landing = 0;
+        u.dashCharges = u.dash.charges;
+        u.dashVisualClock = 0;
         u.shotCharge = u.shotCount = 0;
         u.recoilAnim = 0;
         u.lastShotScatter = false;
@@ -2857,7 +2934,8 @@ export async function mountRaid({
             return;
         }
         u.impactProtection = time.advance(u.impactProtection);
-        u.dashCooldown = time.advance(u.dashCooldown);
+        advanceRollRefill(u, time);
+        u.dashVisualClock = time.advance(u.dashVisualClock);
         u.landing = time.advance(u.landing);
         u.recoilAnim = Math.max(0, u.recoilAnim - dt * 5.2);
         // All soul birth/recovery paths share the same non-combat materialization flight.
@@ -3081,6 +3159,7 @@ export async function mountRaid({
         for (const u of units) updateUnit(u, DT);
         separateCrowd();
         advanceArrows(DT);
+        advanceSeeds();
         if (raid.status !== 'playing') return;
         // A killing hit on the last playable tick wins. A late join restores
         // simTick from the shared checkpoint, never a new personal deadline.
@@ -3243,7 +3322,7 @@ export async function mountRaid({
                 ) {
                     oldUnits.delete(entry.id);
                     unit.participant = participant;
-                    unit.dash = createDashRules(participant.profile);
+                    unit.dash = createDashRules(participant.profile, unit.specialty);
                 } else {
                     unit = createArcher({
                         id: entry.id,
@@ -3284,6 +3363,7 @@ export async function mountRaid({
                 const matches = (arrow) =>
                     arrow?.shooter === shooter &&
                     arrow.isScatter === saved.isScatter &&
+                    arrow.shot === saved.shot &&
                     arrow.damage === saved.damage &&
                     arrow.start.x === saved.start[0] &&
                     arrow.start.y === saved.start[1] &&
@@ -3305,6 +3385,7 @@ export async function mountRaid({
                         vector(saved.end),
                         saved.isScatter,
                         saved.damage,
+                        saved.shot,
                     );
                     arrow = arrows.at(-1);
                 }
@@ -3367,6 +3448,8 @@ export async function mountRaid({
         for (let i = arrows.length - 1; i >= 0; i--) {
             const ar = arrows[i];
             ar.age += dt;
+            if (ar.age < -1e-8) continue;
+            ar.group.visible = true;
             const t = arrowProgress(ar);
 
             const prevPos = arrowPreviousPosition.copy(ar.group.position);
@@ -3646,7 +3729,7 @@ export async function mountRaid({
         if (telegraph.visible && action) {
             warning.update(action, pattern, time.remainingMs(action.clock), reducedMotion.matches);
         }
-        const charging = player.shotCount === COMBAT.scatterEvery - 1;
+        const charging = player.shotCount === (player.specialty?.every ?? COMBAT.scatterEvery) - 1;
         const release = player.lastShotScatter ? player.recoilAnim : 0;
         const draw = charging
             ? clamp(player.shotCharge / time.start(player.attackIntervalMs), 0, 1)
@@ -3727,8 +3810,8 @@ export async function mountRaid({
                     continue;
                 const active = u.dashRemaining > 0;
                 const recovery =
-                    u.dashCooldown > 0
-                        ? time.elapsedMs(u.dashCooldown, u.dash.cooldownMs) - u.dash.durationMs
+                    u.dashVisualClock > 0
+                        ? DASH_ROLL_RECOVERY_MS - time.remainingMs(u.dashVisualClock)
                         : Infinity;
                 if (active || (recovery >= 0 && recovery < DASH_ROLL_RECOVERY_MS)) {
                     const phase = dashRoll.apply(u, !active, recovery / DASH_ROLL_RECOVERY_MS);

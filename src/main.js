@@ -395,7 +395,7 @@ const gearEffectiveStats = [
     ['dashDistance', '대시 거리'],
     ['dashCooldown', '대시 재사용', 0.001, '초'],
     ['projectileSpeed', '화살 속도 보너스'],
-    ['scatter', '확산 화살 수'],
+    ['scatter', '영혼 확산 화살 수'],
     ['soulDurationMs', '영혼 지속시간', 0.001, '초'],
     ['pickup', '영혼 회수 반경'],
     ['soulDamage', '영혼 피해 배율', 1, '배'],

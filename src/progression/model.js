@@ -88,7 +88,7 @@ const STAT = Object.freeze({
     rate: stat('attack.ratePerSec', '초당 공격 횟수', 0.1, 0.3, 100, 2),
     range: stat('attack.rangeUnits', '공격 사거리', 0.3, 1, 10, 5),
     projectileSpeed: stat('projectile.speedUnitsPerSec', '화살 속도', 1, 3, 10, 15),
-    scatter: stat('projectile.count', '확산 사격 추가 화살', 1, 2, 1, 4, 'count'),
+    scatter: stat('projectile.count', '영혼 확산 사격 추가 화살', 1, 2, 1, 4, 'count'),
     pickup: stat(
         'pickup.radiusUnits',
         '영혼 회수 반경',
