@@ -40,7 +40,8 @@ function isCharge(form, action) {
 
 function attackCue(form, action, pattern, ready) {
     if (action.kind === 'LEAP') {
-        if (isCharge(form, action)) return pattern.name + ' · 옆으로 피하세요!';
+        if (isCharge(form, action))
+            return pattern.name + (ready ? ' · 돌진에 맞춰 대시!' : ' · 경로 밖으로!');
         if (form === 'wyvern' || form === 'storm') return pattern.name + ' · 착지점 밖으로!';
     }
     if (action.kind === 'SPIN' && (form === 'toad' || form === 'storm'))

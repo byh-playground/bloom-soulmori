@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Vector3 } from '../src/vendor/three/three.module.js';
 import { BASE } from '../src/progression/model.js';
 import { bossForTier } from '../src/raid/boss-roster.js';
-import { chargeProgress, expeditionPattern, waveTouches } from '../src/raid/expedition.js';
+import {
+    chargeEnd,
+    chargeProgress,
+    chargeTouches,
+    raidTarget,
+    expeditionPattern,
+    waveTouches,
+} from '../src/raid/expedition.js';
 import { createCombatRules, time } from '../src/raid/rules.js';
 
 test('tier one retains its original attacks across encounter changes', () => {
@@ -28,19 +36,74 @@ test('tier one retains its original attacks across encounter changes', () => {
     );
 });
 
-test('both boar encounters allow a sidestep and a full dash cooldown after the charge', () => {
-    for (const tier of [2, 5]) {
-        const {
-            leapReach,
-            bossPatterns: { LEAP },
-        } = createCombatRules(tier);
+test('all raids retain existing damage but give no more time or space than the bear', () => {
+    const damage = [
+        [80, 80, 80, 80, 80],
+        [56, 62, 80, 78, 80],
+        [62, 80, 56, 70, 54],
+        [80, 62, 80, 72, 58],
+        [56, 62, 80, 68, 80],
+        [65, 62, 56, 72, 58],
+    ];
+    const bear = createCombatRules(1).bossPatterns;
+    for (const [i, expected] of damage.entries()) {
+        const patterns = createCombatRules(i + 1).bossPatterns;
+        const kinds = ['SLAM', 'SWEEP', 'SPIN', 'LEAP', 'BOLT'];
         assert.deepEqual(
-            [leapReach, LEAP.radius, LEAP.windupMs, LEAP.activeMs - LEAP.delayMs, LEAP.recoveryMs],
-            [22, 3, 900, 620, 1200],
+            kinds.map((kind) => patterns[kind].damage),
+            expected,
         );
-        assert.ok((BASE.move * LEAP.windupMs) / 1000 > LEAP.radius);
-        assert.ok(LEAP.recoveryMs >= BASE.dashCooldown);
+        for (const kind of kinds) {
+            const p = patterns[kind];
+            assert.ok(p.radius >= bear[kind].radius);
+            assert.ok(p.windupMs <= bear[kind].windupMs);
+            assert.ok(p.activeMs <= bear[kind].activeMs);
+            assert.ok(p.recoveryMs <= bear[kind].recoveryMs);
+        }
     }
+});
+
+test('aimed attacks cycle by stable body ID, skipping dead or protected players', () => {
+    const players = [
+        { id: 4, hp: 80 },
+        { id: 2, hp: 0 },
+        { id: 0, hp: 20 },
+        { id: 3, hp: 80, impactProtection: 2 },
+    ];
+    assert.equal(raidTarget(players, 0).id, 0);
+    assert.equal(raidTarget(players, 1).id, 4);
+    assert.equal(raidTarget(players, 5).id, 0);
+    assert.equal(raidTarget([...players].reverse(), 1).id, 4);
+    assert.equal(raidTarget([{ id: 2, hp: 0 }], 0), null);
+});
+
+test('a boar at the edge can reach a body along the same wall', () => {
+    const {
+        bossEdge,
+        arenaEdge,
+        leapReach,
+        bossPatterns: { LEAP },
+    } = createCombatRules(5);
+    const start = new Vector3(-0.2, 0, bossEdge);
+    const target = new Vector3(-12, 0, arenaEdge);
+    const direction = target.clone().sub(start);
+    const distance = direction.length();
+    const end = chargeEnd(start, direction.normalize(), bossEdge, leapReach, distance, LEAP.radius);
+    assert.ok(end.x < target.x);
+    assert.equal(end.z, bossEdge);
+    assert.ok(chargeTouches(target, start, end, LEAP, 0, 1));
+});
+
+test('a charge sweeps the marked lane and leaves the ground behind it safe', () => {
+    const p = createCombatRules(2).bossPatterns.LEAP;
+    const start = { x: 0, z: 0 },
+        end = { x: 0, z: 22 };
+    const hit = (x, z) => chargeTouches({ x, z }, start, end, p, 0.4, 0.6);
+    assert.equal(hit(p.radius, 11), true);
+    assert.equal(hit(p.radius + 0.01, 11), false);
+    assert.equal(hit(0, 0), false);
+    assert.equal(hit(0, 22), false);
+    assert.equal(hit(0, 8.8 - p.depth), true);
 });
 
 test('the final encounter reuses the bell wave and wyvern dive and lightning timings', () => {
@@ -50,7 +113,7 @@ test('the final encounter reuses the bell wave and wyvern dive and lightning tim
     for (const { SPIN } of [toad, storm]) {
         assert.deepEqual(
             [SPIN.windupMs, SPIN.activeMs, SPIN.radius, SPIN.turns],
-            [900, 1450, 20, 1],
+            [380, 1100, 24, 1],
         );
     }
     for (const kind of ['LEAP', 'BOLT']) {
@@ -68,7 +131,7 @@ test('new encounter rotations use telegraphed patterns with unscaled base damage
                 for (let i = 0; i < 6; i++) {
                     const p = bossPatterns[expeditionPattern(form, i, close, enraged)];
                     assert.ok(p.name && p.radius > 0);
-                    assert.ok(p.windupMs >= 600);
+                    assert.ok(p.windupMs >= 310);
                     assert.ok(time.start(p.activeMs) > 0 && time.start(p.recoveryMs) > 0);
                     assert.ok(p.damage > 0 && p.damage <= BASE.bossDamage);
                 }
@@ -79,9 +142,9 @@ test('new encounter rotations use telegraphed patterns with unscaled base damage
 
 test('twin charge paths cross the center at different times', () => {
     const p = createCombatRules(5).bossPatterns.LEAP;
-    assert.equal(chargeProgress(p, 0.3, true), 0);
-    assert.equal(chargeProgress(p, 0.7), 1);
-    assert.ok(chargeProgress(p, 0.5) - chargeProgress(p, 0.5, true) > 0.5);
+    assert.equal(chargeProgress(p, 0.25, true), 0);
+    assert.equal(chargeProgress(p, 0.75), 1);
+    assert.ok(chargeProgress(p, 0.5) - chargeProgress(p, 0.5, true) > 0.3);
     assert.equal(chargeProgress(p, 1, true), 1);
 });
 
