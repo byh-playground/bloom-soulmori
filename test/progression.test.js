@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     beginProgressionRun,
-    replaceOnlineRun,
     beginRun,
     getStageProgress,
     LOOT,
@@ -106,9 +105,9 @@ test('an unresumable online attempt can be replaced without losing progress or p
     settleRun(profile, beginRun(profile, 1).id, 'cleared');
     const old = beginProgressionRun(profile, 2, 'online');
     const { items, equipped, clears, lastResult } = structuredClone(profile);
-    assert.throws(() => replaceOnlineRun(profile, old.id + 100, 'online'));
+    assert.throws(() => beginProgressionRun(profile, 2, 'online', { id: old.id + 100 }));
     assert.equal(profile.run.id, old.id);
-    const next = replaceOnlineRun(profile, old.id, 'online');
+    const next = beginProgressionRun(profile, 2, 'online', { id: old.id });
     assert.notEqual(next.id, old.id);
     assert.equal(next.tier, old.tier);
     assert.deepEqual(next.loadout, old.loadout);

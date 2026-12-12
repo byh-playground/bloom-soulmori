@@ -3,15 +3,68 @@ import {
     createMultiplayerAvailability,
 } from '../vendor/gamekit/transport.js';
 
+import { VERSION } from '../version.js';
 import { RAID_COMPATIBILITY, RAID_VERSION_MISMATCH } from './network-settings.js';
 
-// The renderer can boot successfully even when a saved online session cannot rejoin.
+const connectionUnavailable = '온라인 레이드에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.';
+
 export class RaidJoinError extends Error {}
+export class RaidSessionInvalidError extends RaidJoinError {
+    constructor(message, channel) {
+        super(message);
+        this.channel = channel;
+    }
+}
+
+function raidSessionKey(runId) {
+    return 'soulmori-raid-session:' + runId;
+}
+
+export function loadRaidSession(run, healthUrl) {
+    try {
+        const session = JSON.parse(sessionStorage.getItem(raidSessionKey(run.id)));
+        if (
+            session?.version === VERSION &&
+            session.tier === run.tier &&
+            session.healthUrl === healthUrl &&
+            typeof session.channel === 'string' &&
+            session.channel.length
+        ) {
+            const { channel, ticket } = session;
+            return { channel, ticket: typeof ticket === 'string' && ticket ? ticket : null };
+        }
+    } catch {
+        // Corrupt or unavailable session storage cannot supply a seat.
+    }
+    return null;
+}
+
+export function storeRaidSession(run, healthUrl, credentials) {
+    try {
+        sessionStorage.setItem(
+            raidSessionKey(run.id),
+            JSON.stringify({ ...credentials, version: VERSION, tier: run.tier, healthUrl }),
+        );
+    } catch {
+        // The current connection can still be played without browser session storage.
+    }
+}
+
+export function removeRaidSession(runId) {
+    try {
+        sessionStorage.removeItem(raidSessionKey(runId));
+    } catch {
+        // Session storage may be unavailable.
+    }
+}
 
 // Only a missing or unavailable server allows local play. A compatible live server
 // must be used; incompatible versions require a matching deployment.
-export async function resolveRaidEntry({ healthUrl, fetchImpl } = {}) {
-    if (!healthUrl) return { mode: 'local', reason: 'unconfigured' };
+export async function resolveRaidEntry({ healthUrl, fetchImpl, requireOnline = false } = {}) {
+    if (!healthUrl) {
+        if (requireOnline) throw new RaidJoinError(connectionUnavailable);
+        return { mode: 'local', reason: 'unconfigured' };
+    }
     const availability = createMultiplayerAvailability({
         ...RAID_COMPATIBILITY,
         probe: createHttpMultiplayerProbe({ url: healthUrl, fetchImpl }),
@@ -19,9 +72,9 @@ export async function resolveRaidEntry({ healthUrl, fetchImpl } = {}) {
     try {
         const { status, canJoin } = await availability.check();
         if (canJoin) return { mode: 'online' };
-        if (status === 'unavailable') return { mode: 'local', reason: status };
-        if (status === 'incompatible') throw Error(RAID_VERSION_MISMATCH);
-        throw Error('서버 상태를 확인하지 못했습니다. 다시 시도해 주세요.');
+        if (status === 'unavailable' && !requireOnline) return { mode: 'local', reason: status };
+        if (status === 'incompatible') throw new RaidJoinError(RAID_VERSION_MISMATCH);
+        throw new RaidJoinError(connectionUnavailable);
     } finally {
         availability.close();
     }

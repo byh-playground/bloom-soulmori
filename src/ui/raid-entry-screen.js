@@ -5,14 +5,11 @@ export function raidEntryHome({
     version,
     nextTier,
     completed,
-    run,
     totalClears,
     canForge,
     blocked,
 }) {
-    const tier = run?.tier ?? nextTier;
-    const eyebrow = run ? '진행 중인 레이드' : completed ? '마지막 스테이지' : '다음 레이드';
-    const action = run ? '이어 도전' : '게임 시작';
+    const eyebrow = completed ? '마지막 스테이지' : '다음 레이드';
     return `<section class="hero" id="home-hero" aria-labelledby="soulmori-title">
         <div class="hero-meta">
             <span class="home-version">v${version}</span>
@@ -22,13 +19,13 @@ export function raidEntryHome({
     </section>
     <section class="home-actions" aria-label="레이드 입장">
         <div class="raid-target">
-            <div><small>${eyebrow} <span>·</span> ${tier}단계</small><h3>천공의 석상 거수</h3></div>
+            <div><small>${eyebrow} <span>·</span> ${nextTier}단계</small><h3>천공의 석상 거수</h3></div>
             ${totalClears ? `<span class="raid-record">✓ 정복 ${totalClears}회</span>` : ''}
         </div>
-        ${!totalClears && !run ? '<p class="raid-first-tip">사거리 안에서는 자동으로 쏴요. 보스 공격은 대시로 피하세요.</p>' : ''}
+        ${!totalClears ? '<p class="raid-first-tip">사거리 안에서는 자동으로 쏴요. 보스 공격은 대시로 피하세요.</p>' : ''}
         <div class="home-entry">
-            <button type="button" class="primary main-play" data-play data-entry-action data-idle-label="${action}" ${blocked ? 'disabled' : ''}>
-                <span class="action-title" data-entry-label>${action}</span>${chevron}
+            <button type="button" class="primary main-play" data-play data-entry-action ${blocked ? 'disabled' : ''}>
+                <span class="action-title" data-entry-label>게임 시작</span>${chevron}
             </button>
             <button type="button" class="stage-select" data-nav="/dungeons">스테이지 선택</button>
         </div>
@@ -44,12 +41,10 @@ export function raidEntryHome({
 
 export function setEntryFeedback(root, pending) {
     const control = root.querySelector('[data-entry-action]');
-    const label = control?.querySelector('[data-entry-label]');
-    if (!control || !label) return false;
+    if (!control) return false;
     control.toggleAttribute('data-entry-pending', pending);
     control.setAttribute('aria-disabled', String(pending));
     control.setAttribute('aria-busy', String(pending));
-    label.textContent = pending ? '입장 준비 중…' : control.dataset.idleLabel;
     const status = root.querySelector('[data-entry-live]');
     if (status) status.textContent = pending ? '레이드에 연결하는 중입니다.' : '';
     return true;

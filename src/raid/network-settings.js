@@ -1,3 +1,5 @@
+import { VERSION } from '../version.js';
+
 // Two relay batches carry three combat ticks; the game advances at 30 TPS.
 export const RAID_COMBAT_TPS = 30;
 export const RAID_SEAL_TPS = 20;
@@ -41,9 +43,9 @@ export const RAID_CHANNELS = Object.freeze({
 });
 export const RAID_COMPATIBILITY = Object.freeze({
     protocol: RAID_NETWORK_SETTINGS.protocol,
-    // Incompatible dash simulation; never join a 0.3.x room.
-    version: '0.4.0',
+    version: VERSION,
 });
 export const RAID_VERSION_CLOSE_CODE = 4409;
+export const RAID_SESSION_INVALID_CLOSE_CODE = 4410;
 export const RAID_VERSION_MISMATCH =
     '게임과 서버 버전이 다릅니다. 업데이트가 끝난 뒤 다시 시도해 주세요.';

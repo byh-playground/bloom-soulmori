@@ -1,4 +1,5 @@
 import { SeededPRNG } from '../vendor/gamekit/deterministic.js';
+import { VERSION } from '../version.js';
 
 const SLOT = Object.freeze({
     weapon: '무기',
@@ -510,29 +511,25 @@ function getStageProgress(p) {
     const nextTier = completed ? LOOT.tiers : firstUncleared + 1;
     return { nextTier, completed };
 }
-function beginProgressionRun(p, requestedTier, mode) {
+function beginProgressionRun(p, requestedTier, mode, previous) {
     const { nextTier } = getStageProgress(p);
     if (requestedTier > nextTier) throw Error('앞선 스테이지를 먼저 정복해 주세요.');
-    return beginRun(p, requestedTier ?? nextTier, mode);
+    return beginRun(p, requestedTier ?? nextTier, mode, previous);
 }
-function beginRun(p, tier, mode = 'local') {
+function beginRun(p, tier, mode = 'local', { id, channel } = {}) {
     if (!['local', 'online'].includes(mode)) throw Error('잘못된 실행 환경');
     if (!Number.isInteger(tier) || tier < 1 || tier > LOOT.tiers) throw Error('잘못된 던전 단계');
-    requireMenu(p);
+    if (id === undefined) requireMenu(p);
+    else if (p.run?.id !== id) throw Error('도전이 변경됐어요. 메인에서 다시 시작해 주세요.');
     const rng = new SeededPRNG(p.seed);
     const seed = rng.nextUint32();
     p.seed = rng.state;
     p.run = { id: p.nextRun++, tier, seed, loadout: getLoadout(p), mode };
+    if (mode === 'online') {
+        p.run.version = VERSION;
+        if (channel) p.run.previousChannel = channel;
+    }
     return p.run;
-}
-function replaceOnlineRun(p, id, mode) {
-    const run = p.run;
-    if (!run || run.id !== id || run.mode !== 'online')
-        throw Error('같은 도전을 찾을 수 없어요. 메인에서 다시 시작해 주세요.');
-    if (!['local', 'online'].includes(mode)) throw Error('잘못된 실행 환경');
-    // This discards only the unfinished run. Preserve equipment, clears and past rewards.
-    p.run = null;
-    return beginProgressionRun(p, run.tier, mode);
 }
 function settleRun(p, id, status, details = {}) {
     if (!['cleared', 'failed', 'abandoned'].includes(status)) throw Error('결과 오류');
@@ -646,7 +643,6 @@ export {
     inheritItem,
     getStageProgress,
     beginProgressionRun,
-    replaceOnlineRun,
     beginRun,
     settleRun,
     computeProfile,

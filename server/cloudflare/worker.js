@@ -1,9 +1,13 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createCloudflareRelayAdapter } from '../../src/vendor/gamekit/game-server-cloudflare.js';
 import { createChannelDirectory } from '../../src/vendor/gamekit/game-server.js';
-import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../../src/raid/network-settings.js';
+import {
+    RAID_CHANNELS,
+    RAID_COMPATIBILITY,
+    RAID_SESSION_INVALID_CLOSE_CODE,
+} from '../../src/raid/network-settings.js';
 import { RAID_RELAY_CLOCK } from '../relay-clock.js';
-import { createRaidRelay } from '../relay-core.js';
+import { assignRaidSeat, createRaidRelay } from '../relay-core.js';
 
 const enabled = (env) => env.SOULMORI_ENABLED !== '0';
 const count = (env) =>
@@ -40,21 +44,24 @@ const adapter = createCloudflareRelayAdapter({
 export class SoulmoriRoom extends adapter.Room {
     directories = new Map();
 
+    async reserve(channelId, emptyBattle = false) {
+        const url = new URL('https://internal/reserve');
+        if (emptyBattle) url.searchParams.set('emptyBattle', '1');
+        const response = await stub(this.env, channelId).fetch(url, {
+            method: 'POST',
+            signal: AbortSignal.timeout(1500),
+        });
+        if (!response.ok) throw Error('Channel unavailable');
+        return response.json();
+    }
+
     directory(tier) {
         if (!this.directories.has(tier)) {
-            const env = this.env;
             const instances = Array.from({ length: count(this.env) }, (_, i) => ({
                 id: String(i),
                 maxChannels: 1,
                 open() {},
-                async reserve(channelId) {
-                    const response = await stub(env, channelId).fetch('https://internal/reserve', {
-                        method: 'POST',
-                        signal: AbortSignal.timeout(1500),
-                    });
-                    if (!response.ok) throw Error('Channel unavailable');
-                    return response.json();
-                },
+                reserve: (channelId) => this.reserve(channelId),
                 retire() {
                     return false;
                 },
@@ -77,11 +84,19 @@ export class SoulmoriRoom extends adapter.Room {
         const url = new URL(request.url);
         if (!enabled(this.env)) return new Response('Unavailable', { status: 503 });
         if (url.pathname === '/reserve' && request.method === 'POST') {
-            return Response.json(this.runtime.inspect().reserve());
+            return Response.json(
+                this.runtime.inspect().reserve({
+                    emptyBattle: url.searchParams.get('emptyBattle') === '1',
+                }),
+            );
         }
         if (url.pathname === '/assign' && request.method === 'POST') {
             return Response.json(
-                await this.directory(Number(url.searchParams.get('tier'))).assign(),
+                await assignRaidSeat(
+                    this.directory(Number(url.searchParams.get('tier'))),
+                    url.searchParams.get('previous'),
+                    (channelId, emptyBattle) => this.reserve(channelId, emptyBattle),
+                ),
             );
         }
         if (url.pathname !== '/multiplayer') return super.fetch(request);
@@ -124,13 +139,19 @@ export default {
             if (
                 !Array.from({ length: count(env) }, (_, i) => roomName(tier, i)).includes(channel)
             ) {
-                return new Response('Unknown channel', { status: 404 });
+                const [client, server] = Object.values(new WebSocketPair());
+                server.accept();
+                server.close(RAID_SESSION_INVALID_CLOSE_CODE, 'Unknown channel');
+                return new Response(null, { status: 101, webSocket: client });
             }
         } else {
-            const assigned = await stub(env, 'directory-' + tier).fetch(
-                'https://internal/assign?tier=' + tier,
-                { method: 'POST' },
-            );
+            const assignment = new URL('https://internal/assign');
+            assignment.searchParams.set('tier', String(tier));
+            const previous = url.searchParams.get('previous');
+            if (previous) assignment.searchParams.set('previous', previous);
+            const assigned = await stub(env, 'directory-' + tier).fetch(assignment, {
+                method: 'POST',
+            });
             const result = await assigned.json();
             if (result.status !== 'assigned') {
                 // A full channel is not an offline fallback.
