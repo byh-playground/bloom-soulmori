@@ -23,24 +23,6 @@ import {
 
 const responseTime = tickTime({ tickRate: RAID_RESPONSE_HZ });
 
-export async function assignRaidSeat(directory, previousChannel, reserve) {
-    await directory.ready;
-    const previous = directory.route(previousChannel);
-    if (!previous) return directory.assign();
-
-    // A channel can be reused once its previous battle has reset.
-    const alternatives = directory.list().filter((route) => route !== previous);
-    for (const route of [...alternatives, previous]) {
-        try {
-            const seat = await reserve(route.channelId, route === previous);
-            if (seat) return { status: 'assigned', route, ...seat };
-        } catch {
-            // A failed channel must not prevent assignment to another channel.
-        }
-    }
-    return { status: 'unavailable' };
-}
-
 // Input-only room. The relay owns seats, ordered admission events, and sealed input.
 // Checkpoints are opaque client bytes (JSON text); no game simulation runs here.
 export function createRaidRelay({

@@ -4,7 +4,7 @@ import { createChannelDirectory } from '../../src/vendor/gamekit/game-server.js'
 import { CHANNEL_JOIN_CLOSE_CODES } from '../../src/vendor/gamekit/transport.js';
 import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../../src/raid/network-settings.js';
 import { RAID_RELAY_CLOCK } from '../relay-clock.js';
-import { assignRaidSeat, createRaidRelay } from '../relay-core.js';
+import { createRaidRelay } from '../relay-core.js';
 
 const enabled = (env) => env.SOULMORI_ENABLED !== '0';
 const count = (env) =>
@@ -59,6 +59,7 @@ export class SoulmoriRoom extends adapter.Room {
                 maxChannels: 1,
                 open() {},
                 reserve: (channelId) => this.reserve(channelId),
+                reserveIfReset: (channelId) => this.reserve(channelId, true),
                 retire() {
                     return false;
                 },
@@ -89,11 +90,9 @@ export class SoulmoriRoom extends adapter.Room {
         }
         if (url.pathname === '/assign' && request.method === 'POST') {
             return Response.json(
-                await assignRaidSeat(
-                    this.directory(Number(url.searchParams.get('tier'))),
-                    url.searchParams.get('previous'),
-                    (channelId, emptyBattle) => this.reserve(channelId, emptyBattle),
-                ),
+                await this.directory(Number(url.searchParams.get('tier'))).assign({
+                    previousChannelId: url.searchParams.get('previous') ?? undefined,
+                }),
             );
         }
         if (url.pathname !== '/multiplayer') return super.fetch(request);

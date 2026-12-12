@@ -7,7 +7,7 @@ import { createChannelDirectory, createRelayRuntime } from '../src/vendor/gameki
 import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
 import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
 import { RAID_RELAY_CLOCK } from './relay-clock.js';
-import { assignRaidSeat, createRaidRelay } from './relay-core.js';
+import { createRaidRelay } from './relay-core.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const types = {
@@ -68,6 +68,9 @@ export async function startLocalRelay({
                 },
                 reserve(id) {
                     return runtime(id).inspect().reserve();
+                },
+                reserveIfReset(id) {
+                    return runtime(id).inspect().reserve({ emptyBattle: true });
                 },
                 retire() {
                     return false;
@@ -135,15 +138,12 @@ export async function startLocalRelay({
             let ticket = url.searchParams.get('ticket');
             const resume = Boolean(channel && ticket);
             const dir = directory(tier);
-            await dir.ready;
+            if (resume) await dir.ready;
             const knownChannel = resume && dir.route(channel);
             if (!resume) {
-                const entry = await assignRaidSeat(
-                    dir,
-                    url.searchParams.get('previous'),
-                    (channelId, emptyBattle) =>
-                        runtime(channelId).inspect().reserve({ emptyBattle }),
-                );
+                const entry = await dir.assign({
+                    previousChannelId: url.searchParams.get('previous') ?? undefined,
+                });
                 if (entry.status !== 'assigned') throw Error('Channel full');
                 channel = entry.route.channelId;
                 ticket = entry.ticket;
