@@ -30,20 +30,20 @@ const createBaseRules = () =>
         bossPatterns: {
             SLAM: {
                 name: '천공 내려찍기',
-                windupMs: 310,
-                activeMs: 90,
+                windupMs: { min: 248, max: 372 },
+                activeMs: { min: 72, max: 108 },
                 recoveryMs: 220,
-                radius: 6.5,
+                radius: { min: 5.2, max: 7.8 },
                 damage: 80,
                 knockback: 18,
                 lift: 9.2,
             },
             SWEEP: {
                 name: '강풍 휩쓸기',
-                windupMs: 360,
-                activeMs: 420,
+                windupMs: { min: 288, max: 432 },
+                activeMs: { min: 336, max: 504 },
                 recoveryMs: 240,
-                radius: 12,
+                radius: { min: 9.6, max: 14.4 },
                 damage: 80,
                 knockback: 20,
                 lift: 9.6,
@@ -51,10 +51,10 @@ const createBaseRules = () =>
             },
             SPIN: {
                 name: '회오리 돌풍',
-                windupMs: 380,
-                activeMs: 1100,
+                windupMs: { min: 304, max: 456 },
+                activeMs: { min: 880, max: 1320 },
                 recoveryMs: 280,
-                radius: 13,
+                radius: { min: 10.4, max: 15.6 },
                 damage: 80,
                 knockback: 21,
                 lift: 10.4,
@@ -62,20 +62,20 @@ const createBaseRules = () =>
             },
             LEAP: {
                 name: '거수 도약 강타',
-                windupMs: 350,
-                activeMs: 460,
+                windupMs: { min: 280, max: 420 },
+                activeMs: { min: 368, max: 552 },
                 recoveryMs: 260,
-                radius: 9.5,
+                radius: { min: 7.6, max: 11.4 },
                 damage: 80,
                 knockback: 21,
                 lift: 11.0,
             },
             BOLT: {
                 name: '천공 낙뢰탄',
-                windupMs: 650,
-                activeMs: 550,
+                windupMs: { min: 520, max: 780 },
+                activeMs: { min: 440, max: 660 },
                 recoveryMs: 260,
-                radius: 12,
+                radius: { min: 9.6, max: 14.4 },
                 damage: 80,
                 knockback: 16,
                 lift: 8.5,
@@ -103,7 +103,7 @@ function createCombatRules(tier = 1) {
         p.LEAP.name = twins ? '교차 돌진' : '돌뿔 돌진';
         // Stagger the starts inside the same total active window.
         Object.assign(p.LEAP, {
-            delayMs: twins ? 120 : 0,
+            delayMs: { min: twins ? 96 : 0, max: twins ? 144 : 0 },
             damage: twins ? 68 : 78,
             knockback: 17,
             lift: 6,
@@ -118,9 +118,15 @@ function createCombatRules(tier = 1) {
     if (form === 'toad' || form === 'storm') {
         // One continuous travelling front replaces the spinning arms.
         p.SPIN.name = form === 'toad' ? '종소리 파동' : '폭풍 파동';
-        Object.assign(p.SPIN, { radius: 24, damage: 56, knockback: 12, lift: 5 });
+        Object.assign(p.SPIN, {
+            radius: { min: 19.2, max: 28.8 },
+            // Vary travel speed as well as the distance reached by the wave.
+            activeMs: { min: 748, max: 1452 },
+            damage: 56,
+            knockback: 12,
+            lift: 5,
+        });
         p.SPIN.turns = 1;
-        p.SPIN.wave = true;
     }
     if (form === 'toad') {
         p.LEAP.damage = 70;
@@ -137,7 +143,7 @@ function createCombatRules(tier = 1) {
         p.LEAP.damage = 72;
         p.BOLT.damage = 58;
         // The previous lightning already travelled faster than the bear's throw.
-        p.BOLT.activeMs = 340;
+        p.BOLT.activeMs = { min: 272, max: 408 };
         p.SWEEP.damage = 62;
         p.LEAP.name = form === 'wyvern' ? '비룡 급강하' : '뇌전 강하';
         p.BOLT.name = '벼락 강타';

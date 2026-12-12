@@ -28,10 +28,10 @@ export function createGroundWarning(three) {
                 float filled = reduced ? progress : step(radius, front);
                 vec3 color = mix(vec3(1., .19, .012), vec3(1., .055, .008), urgency);
                 float opacity = rotating ? .06 : .18 + .20 * filled;
-                if (radius >= .94 || (variant>0. && radius>.85 && radius<.88 && !rotating)) {
+                if (radius >= .94 || (variant>0.5 && radius>.85 && radius<.88 && !rotating)) {
                     color = mix(vec3(1., .60, .036), vec3(1., .95, .68), urgency);
-                    if(variant<0.) color=mix(color,vec3(1.,.96,.24),.6);
-                    if(variant>0.) color=mix(color,vec3(1.,.26,.17),.45);
+                    if(variant<0.) color=mix(color,vec3(1.,.96,.24),-.6*variant);
+                    if(variant>0.) color=mix(color,vec3(1.,.26,.17),.45*variant);
                     opacity = rotating ? .58 : .94;
                 } else if (!reduced && !rotating && radius < front && radius > front - .048) {
                     color = vec3(1., .46, .06);
@@ -60,7 +60,7 @@ export function createGroundWarning(three) {
             progress.value = Math.min(1, Math.max(0, elapsed / total));
             rotating.value = Boolean(pattern.turns && action.phase === 'ACTIVE');
             reduced.value = reduceMotion;
-            variant.value = action.variant === 'wide' ? 1 : action.variant === 'quick' ? -1 : 0;
+            variant.value = 2 * (action.roll ?? 0.5) - 1;
         },
     };
 }

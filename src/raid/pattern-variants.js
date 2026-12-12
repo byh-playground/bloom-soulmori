@@ -1,46 +1,29 @@
 import { statelessRandom } from '../vendor/gamekit/deterministic.js';
 
-// Range, anticipation and motion are paired. Recovery, damage, knockback
-// and the number of hits remain properties of the original move.
-const variants = [
-    { id: 'quick', scale: 0.8, waveTime: 0.68 },
-    { id: 'normal', scale: 1, waveTime: 1 },
-    { id: 'wide', scale: 1.2, waveTime: 1.32 },
-];
+// One roll drives every ranged field of a cast. Exclude the immediate
+// neighbourhood of the last roll for this move without retrying the RNG.
+const MIN_ROLL_GAP = 0.15;
+export function nextRoll(seed, castId, previous) {
+    const u = statelessRandom(seed, castId) / 0x100000000;
+    if (previous == null) return u;
+    const left = Math.max(0, previous - MIN_ROLL_GAP);
+    const right = Math.min(1, previous + MIN_ROLL_GAP);
+    const offset = u * (left + 1 - right);
+    return offset < left ? offset : right + (offset - left);
+}
 
-function tune(pattern, { scale, waveTime }) {
-    if (scale === 1) return pattern;
-    const tuned = {
-        ...pattern,
-        radius: Math.round(pattern.radius * scale * 100) / 100,
-        windupMs: Math.round(pattern.windupMs * scale),
-        // A travelling wave must also change speed, not just stop farther out.
-        activeMs: Math.round(pattern.activeMs * (pattern.wave ? waveTime : scale)),
+function sample({ min, max }, roll) {
+    return min + (max - min) * roll;
+}
+
+export function resolvePattern(definition, roll) {
+    if (!Number.isFinite(roll) || roll < 0 || roll > 1) throw Error('잘못된 보스 공격 범위');
+    const p = {
+        ...definition,
+        radius: sample(definition.radius, roll),
+        windupMs: Math.round(sample(definition.windupMs, roll)),
+        activeMs: Math.round(sample(definition.activeMs, roll)),
     };
-    if (pattern.delayMs != null) tuned.delayMs = Math.round(pattern.delayMs * scale);
-    return Object.freeze(tuned);
-}
-
-export function createPatternVariants(combat) {
-    const table = Object.fromEntries(
-        Object.entries(combat.bossPatterns).map(([kind, pattern]) => [
-            kind,
-            Object.fromEntries(variants.map((v) => [v.id, tune(pattern, v)])),
-        ]),
-    );
-    function get({ kind, variant = 'normal' }) {
-        const resolved = table[kind]?.[variant];
-        if (!resolved?.windupMs) throw Error('잘못된 보스 공격 유형');
-        return resolved;
-    }
-    return { get };
-}
-
-// Each attack kind has its own shuffled bag of three. Only committed casts
-// consume a draw. Stateless selection never advances gear or critical-hit RNG.
-export function nextVariant(seed, castId, previous) {
-    const remaining = previous?.remaining || (1 << variants.length) - 1;
-    const choices = variants.filter((v, i) => remaining & (1 << i) && v.id !== previous?.last);
-    const choice = choices[statelessRandom(seed, castId) % choices.length];
-    return { last: choice.id, remaining: remaining & ~(1 << variants.indexOf(choice)) };
+    if (definition.delayMs) p.delayMs = Math.round(sample(definition.delayMs, roll));
+    return p;
 }

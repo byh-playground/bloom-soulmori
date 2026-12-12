@@ -139,12 +139,12 @@ export function captureBoss(boss, captureNode = capturePose) {
     const action = boss.action;
     return {
         fields: captureFields(boss, BOSS_FIELDS),
-        variants: { ...boss.variants },
+        lastRoll: { ...boss.lastRoll },
         poses: capturePoses(boss, BOSS_POSES, captureNode),
         armor: boss.armorChunks.map((chunk) => chunk.visible),
         action: action && {
             kind: action.kind,
-            variant: action.variant ?? 'normal',
+            roll: action.roll ?? 0.5,
             phase: action.phase,
             clock: action.clock,
             yaw: action.yaw,
@@ -166,7 +166,7 @@ export function captureBoss(boss, captureNode = capturePose) {
 }
 export function restoreBoss(boss, data, vector, createBolt) {
     applyFields(boss, BOSS_FIELDS, data.fields);
-    boss.variants = { ...data.variants };
+    boss.lastRoll = { ...data.lastRoll };
     applyPoses(boss, BOSS_POSES, data.poses);
     boss.armorChunks.forEach((chunk, index) => {
         chunk.visible = data.armor[index];

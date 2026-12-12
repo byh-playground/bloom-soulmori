@@ -1,11 +1,11 @@
 // Run with node scripts/smoke-variants.mjs. Stage five repeats one attack,
-// so different timings must come from the variant, not a different move.
+// so every comparison exercises a new roll of the same move.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { join } from 'node:path';
 import { startLocalRelay } from '../server/local.js';
-import { time } from '../src/raid/rules.js';
-import { nextVariant } from '../src/raid/pattern-variants.js';
+import { createCombatRules, time } from '../src/raid/rules.js';
+import { nextRoll } from '../src/raid/pattern-variants.js';
 import { bossForTier } from '../src/raid/boss-roster.js';
 
 const tier = 5;
@@ -64,8 +64,8 @@ async function record(page, lastCast) {
     return page.evaluate(
         async ({ tier, lastCast }) => {
             const { createCombatRules } = await import('/src/raid/rules.js');
-            const { createPatternVariants } = await import('/src/raid/pattern-variants.js');
-            const patterns = createPatternVariants(createCombatRules(tier));
+            const { resolvePattern } = await import('/src/raid/pattern-variants.js');
+            const patterns = createCombatRules(tier).bossPatterns;
             const net = window.__soulmoriOnline;
             const frames = [];
             const deadline = performance.now() + 22000;
@@ -82,12 +82,15 @@ async function record(page, lastCast) {
                 if (state.castSequence > lastCast) return frames;
                 const action = boss.action;
                 if (!action) continue;
-                const { windupMs, activeMs, recoveryMs, radius, delayMs } = patterns.get(action);
+                const { windupMs, activeMs, recoveryMs, radius, delayMs } = resolvePattern(
+                    patterns[action.kind],
+                    action.roll,
+                );
                 frames.push({
                     tick: simTick,
                     seed: boss.fields.patternSeed,
                     action,
-                    history: boss.variants,
+                    history: boss.lastRoll,
                     pattern: { windupMs, activeMs, recoveryMs, radius, delayMs },
                     hp: boss.fields.hp,
                     party: players.map(({ id, unitId, participant }) => ({
@@ -107,40 +110,40 @@ async function record(page, lastCast) {
 function checkFrames(left, right, firstCast, lastCast, ids, restored) {
     const seed = restored.boss.fields.patternSeed;
     const expected = [];
-    for (let i = 1; i <= lastCast; i++) expected[i] = nextVariant(seed, i, expected[i - 1]);
-    assert.deepEqual(
-        restored.boss.variants.LEAP,
+    for (let i = 1; i <= lastCast; i++) expected[i] = nextRoll(seed, i, expected[i - 1]);
+    assert.equal(
+        restored.boss.lastRoll.LEAP,
         expected[restored.castSequence],
-        'Invalid variant history at join',
+        'Invalid roll history at join',
     );
+    if (restored.boss.action) assert.equal(restored.boss.action.roll, restored.boss.lastRoll.LEAP);
     const peers = new Map(right.map((frame) => [frame.tick, frame]));
     const common = left.filter((frame) => peers.has(frame.tick) && frame.party.length === 2);
     const casts = new Map();
-    const timings = new Map();
     const hits = new Set();
     for (const frame of common) {
         const { tick, action, pattern, history, party } = frame;
         assert.deepEqual(
             frame,
             peers.get(tick),
-            'Confirmed variant, clock or hit diverged at tick ' + tick,
+            'Confirmed roll, clock or hit diverged at tick ' + tick,
         );
         assert.deepEqual(party.map((p) => p.id).sort(), ids);
         assert.equal(frame.seed, seed);
         assert.equal(action.kind, 'LEAP');
-        assert.deepEqual(
-            history.LEAP,
-            expected[action.id],
-            'Restored sequence diverged at ' + tick,
-        );
-        assert.equal(history.LEAP.last, action.variant);
-        assert.ok(Number.isInteger(history.LEAP.remaining));
-        const { id, variant, phase, clock } = action;
-        if (!casts.has(id)) casts.set(id, { variant, starts: {} });
+        assert.equal(history.LEAP, expected[action.id], 'Restored sequence diverged at ' + tick);
+        const { id, roll, phase, clock } = action;
+        assert.equal(history.LEAP, roll);
+        assert.ok(Number.isFinite(roll) && roll >= 0 && roll <= 1);
+        if (id > 1)
+            assert.ok(
+                Math.abs(roll - expected[id - 1]) >= 0.15 - Number.EPSILON,
+                'Consecutive charges too similar',
+            );
+        if (!casts.has(id)) casts.set(id, { roll, pattern, starts: {} });
         const cast = casts.get(id);
-        assert.equal(cast.variant, variant, 'Variant changed mid-cast');
-        if (timings.has(variant)) assert.deepEqual(pattern, timings.get(variant));
-        timings.set(variant, pattern);
+        assert.equal(cast.roll, roll, 'Roll changed mid-cast');
+        assert.deepEqual(pattern, cast.pattern, 'Pattern changed mid-cast');
         const duration = {
             WINDUP: pattern.windupMs,
             ACTIVE: pattern.activeMs,
@@ -152,30 +155,39 @@ function checkFrames(left, right, firstCast, lastCast, ids, restored) {
         assert.equal(start, cast.starts[phase], 'Phase clock drift at ' + tick);
         if (action.hitIds.some((unitId) => party.some((p) => p.unitId === unitId))) hits.add(id);
     }
-    const cycle = [];
+    const samples = [];
     for (let id = firstCast; id <= lastCast; id++) {
         const cast = casts.get(id);
         assert.ok(cast, 'No common samples for cast ' + id);
-        const { variant, starts } = cast;
-        const pattern = timings.get(variant);
-        assert.notEqual(variant, casts.get(id - 1)?.variant, 'Back-to-back identical charge');
+        const { roll, pattern, starts } = cast;
         assert.equal(starts.ACTIVE - starts.WINDUP, time.ceilTicks(pattern.windupMs));
         assert.equal(starts.RECOVER - starts.ACTIVE, time.ceilTicks(pattern.activeMs));
-        cycle.push(variant);
+        samples.push({ id, roll, ...pattern });
     }
-    assert.deepEqual([...cycle].sort(), ['normal', 'quick', 'wide']);
-    const quick = timings.get('quick'),
-        normal = timings.get('normal'),
-        wide = timings.get('wide');
-    assert.ok(quick.windupMs < normal.windupMs && normal.windupMs < wide.windupMs);
-    assert.ok(quick.radius < normal.radius && normal.radius < wide.radius);
-    assert.ok(quick.activeMs < normal.activeMs && normal.activeMs < wide.activeMs);
-    assert.ok(quick.delayMs < normal.delayMs && normal.delayMs < wide.delayMs);
+    assert.ok(new Set(samples.map((s) => s.roll)).size >= 4, 'Insufficient distinct charge rolls');
+    const ordered = [...samples].sort((a, b) => a.roll - b.roll);
+    const ranges = createCombatRules(tier).bossPatterns.LEAP;
+    for (const key of ['windupMs', 'activeMs', 'radius', 'delayMs']) {
+        const { min, max } = ranges[key];
+        for (const sample of samples) {
+            const value = min + (max - min) * sample.roll;
+            assert.equal(
+                sample[key],
+                key === 'radius' ? value : Math.round(value),
+                key + ' must follow the continuous roll',
+            );
+        }
+        // Nearby rolls may round to the same millisecond.
+        for (let i = 1; i < ordered.length; i++)
+            assert.ok(
+                ordered[i - 1][key] <= ordered[i][key],
+                key + ' decreased as the roll increased',
+            );
+        assert.ok(ordered[0][key] < ordered.at(-1)[key], key + ' never varied');
+    }
     assert.ok(hits.size > 0, 'No shared player hits');
-    console.log('Common confirmed frames', common.length, 'cycle', cycle, 'player hits on casts', [
-        ...hits,
-    ]);
-    console.table(Object.fromEntries(timings));
+    console.log('Common confirmed frames', common.length, 'player hits on casts', [...hits]);
+    console.table(samples);
 }
 
 try {
@@ -211,7 +223,7 @@ try {
     assert.ok(Number.isInteger(roomSeed));
     assert.equal(before.boss.fields.patternSeed, roomSeed);
     assert.equal(restored.boss.fields.patternSeed, roomSeed);
-    assert.ok(restored.boss.variants.LEAP.last);
+    assert.ok(Number.isFinite(restored.boss.lastRoll.LEAP));
     const joined = await b.evaluate(() => window.__soulmoriOnline.checkpoint());
     assert.equal(joined.boss.fields.patternSeed, roomSeed);
     console.log(
@@ -221,11 +233,11 @@ try {
         roomSeed,
         'late join',
         restored.simTick,
-        restored.boss.variants.LEAP,
+        restored.boss.lastRoll.LEAP,
     );
-    // Begin at the next complete group of three, even on a slow shader warmup.
-    const firstCast = Math.ceil(joined.castSequence / 3) * 3 + 1;
-    const lastCast = firstCast + 2;
+    // Skip the partial cast observed at admission and compare five full charges.
+    const firstCast = joined.castSequence + 1;
+    const lastCast = firstCast + 4;
     const [left, right] = await Promise.all([a, b].map((page) => record(page, lastCast)));
     checkFrames(left, right, firstCast, lastCast, [first, second].sort(), restored);
     assert.deepEqual(errors, []);
