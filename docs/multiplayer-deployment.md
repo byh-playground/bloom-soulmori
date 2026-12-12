@@ -1,5 +1,11 @@
 # 소울모리 멀티 서버 배포
 
+## 제품 버전과 멀티 호환 기준
+
+제품 버전은 `src/version.js`의 `VERSION`이며 메인 화면과 Pages 제품 빌드에 표시한다. 레이드 접속은 `src/raid/network-settings.js`의 `RAID_COMPATIBILITY`(프로토콜, 호환 식별자)로 검사한다. 제품 v0.3.3의 UI·구르기 연출은 시뮬레이션과 입력·스냅샷 계약을 그대로 사용하므로, 운영 릴레이의 호환 식별자 `0.3.2`와 계속 맞는다. 이는 Worker의 별도 출시 버전이 아니다.
+
+[BLOOM PM-001/PM-002](https://byh-playground.github.io/bloom-reference/rules/project-management.html#version-split)에 따라 호환되는 제품 변경은 BUGFIX, 서로 같은 전투를 실행할 수 없는 변경은 MINOR다. 제품과 호환 기준은 별도로 판단한다. Worker 내부 변경이 기존 클라이언트와 호환되면 접속 기준을 유지한다. 틱별 전투 결과·입출력·공유 체크포인트 계약이 깨지면 호환 기준을 바꾸고, 새 릴레이를 먼저 검증한 뒤 Pages를 전환한다.
+
 v0.3.2는 [롤백 관절 포즈 보정](#롤백-관절-포즈-보정)과 [60Hz 입력 확정 응답](#60hz-입력-확정-응답)을 이어받고 레이드에 3D 도트 렌더를 적용한다. v0.3.2 클라이언트는 `soulmori-raid-5`를 제공하는 별도 `soulmori-raid5-pixel-relay`에 접속한다. [v0.3.2 릴레이 상태](https://soulmori-raid5-pixel-relay.byh-playground.workers.dev/health) · [3D 도트 렌더 기준](PRD.md#그래픽과-hud)
 
 [30 TPS 전환](#30-tps-전환)과 v0.1.2, v0.1.1 절은 이전 배포 기록이다.
