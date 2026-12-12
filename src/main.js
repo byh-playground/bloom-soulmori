@@ -149,7 +149,6 @@ let menuState = {
     tier: null,
     slot: 'weapon',
     item: null,
-    page: 0,
     main: null,
     donor: null,
     donorPage: 0,
@@ -285,7 +284,6 @@ function gearOverview(profile) {
             <div class="gear-side-slots">${slots(['head', 'boots', 'soul'])}</div>
         </div>
         <div class="gear-overview-stats" aria-label="현재 전투 능력치"><span>공격력 <strong>${formatStat('power', power, false)}</strong></span><span>최대 체력 <strong>${formatStat('hp', hp, false)}</strong></span></div>
-        <details class="gear-total"><summary>전체 능력치</summary>${statsStrip()}</details>
     </section>`;
 }
 function pageItems(items, page, action, selected) {
@@ -362,8 +360,8 @@ function gearComparison(profile, selected, alternatives) {
     const focusTitle = same ? '현재 장착' : '장착하면 이렇게 바뀌어요';
     const changedEffect =
         current.defId !== selected.defId && DEFINITIONS[current.defId].effect !== def.effect;
-    return `<section class="panel gear-compare" aria-labelledby="gear-compare-title">
-        <h2 id="gear-compare-title" tabindex="-1">${focusTitle}</h2>
+    return `<section class="panel gear-compare" aria-labelledby="gear-comparison-heading">
+        <h2 id="gear-comparison-heading">${focusTitle}</h2>
         <div class="gear-compare-cards ${same ? 'gear-current-only' : ''}">${gearItemSummary(current, '장착 중')}${same ? '' : gearItemSummary(selected, '선택 장비', true)}</div>
         ${same ? `<p class="gear-hint">${alternatives ? '보관함에서 다른 장비를 고르면 바뀌는 수치만 보여줘요.' : '이 슬롯에 비교할 장비가 없어요. 레이드 보상에서 장비를 얻을 수 있어요.'}</p>` : ''}
         ${!same ? `<div class="gear-deltas" aria-label="장착 시 능력치 변화">${changes.join('') || '<p class="gear-hint">장착 후 달라지는 능력치가 없어요.</p>'}</div>` : ''}
@@ -394,15 +392,20 @@ function gearActions(profile, selected, blocked) {
         <button type="button" data-forge-main="${selected.id}" ${locked || !canForge ? 'disabled' : ''}>계승 강화</button>
     </div></div>`;
 }
+function gearSelection(profile, selected) {
+    const def = DEFINITIONS[selected.defId];
+    const same = equipped(profile, selected.id);
+    return `<div class="gear-selection">
+        <span><small>${same ? '장착 중' : '선택 장비'}</small><b>${escapeHTML(def.name)}</b></span>
+        <button type="button" id="gear-compare-title" data-gear-details="compare">${same ? '장비 상세' : '교체 비교'}</button>
+        <button type="button" data-gear-details="stats">능력치</button>
+    </div>`;
+}
 function gearInventory(profile, items, selected) {
-    const pageSize = 4;
-    const pages = Math.max(1, Math.ceil(items.length / pageSize));
-    const page = Math.max(0, Math.min(menuState.page, pages - 1));
     const rewards = new Set(gearOrigin() ? profile.lastResult.items : []);
-    return `<section class="panel gear-bag" aria-labelledby="gear-bag-title"><div class="gear-bag-head">
+    return `<section class="panel gear-bag" data-gear-slot="${menuState.slot}" aria-labelledby="gear-bag-title"><div class="gear-bag-head">
         <h2 id="gear-bag-title">${SLOT[menuState.slot]} 보관함</h2><small>${items.length}개</small></div>
-        <div class="inventory-list">${items
-            .slice(page * pageSize, (page + 1) * pageSize)
+        <div class="gear-bag-scroll" role="region" aria-label="보유 장비 목록" tabindex="0"><div class="inventory-list">${items
             .map((item) =>
                 itemTile(
                     item,
@@ -415,8 +418,7 @@ function gearInventory(profile, items, selected) {
                           : '',
                 ),
             )
-            .join('')}</div>
-        ${pages > 1 ? `<div class="paging"><button type="button" data-page-action="item" data-page="${page - 1}" ${page === 0 ? 'disabled' : ''} aria-label="이전 페이지">‹</button><span>${page + 1} / ${pages}</span><button type="button" data-page-action="item" data-page="${page + 1}" ${page + 1 === pages ? 'disabled' : ''} aria-label="다음 페이지">›</button></div>` : ''}
+            .join('')}</div></div>
     </section>`;
 }
 function syncDemo() {
@@ -539,12 +541,25 @@ function renderMenu() {
             list.find((item) => item.id === menuState.item) ??
             itemOf(p, p.equipped[menuState.slot]);
         menuState.item = item.id;
-        if (firstReward) menuState.page = Math.floor(list.findIndex((q) => q.id === item.id) / 4);
+        const previousBag = shellContent.querySelector('.gear-bag-scroll');
+        const sameBag = previousBag?.closest('.gear-bag').dataset.gearSlot === menuState.slot;
+        const scrollTop = firstReward || !sameBag ? 0 : previousBag.scrollTop;
         shellContent.innerHTML = `<div class="page gear-page">
             ${gearOverview(p)}
-            <div class="inventory-layout">${gearComparison(p, item, list.length > 1)}${gearInventory(p, list, item)}</div>
-            ${returnActions}
-        </div>${gearActions(p, item, blocked)}`;
+            ${gearSelection(p, item)}
+            ${gearInventory(p, list, item)}
+            <div class="gear-footer">${gearActions(p, item, blocked)}${returnActions}</div>
+        </div>`;
+        const bag = shellContent.querySelector('.gear-bag-scroll');
+        bag.scrollTop = scrollTop;
+        const selectedTile = bag.querySelector('[aria-pressed="true"]');
+        if (selectedTile) {
+            const viewport = bag.getBoundingClientRect();
+            const tile = selectedTile.getBoundingClientRect();
+            if (tile.top < viewport.top || tile.height >= viewport.height)
+                bag.scrollTop += tile.top - viewport.top;
+            else if (tile.bottom > viewport.bottom) bag.scrollTop += tile.bottom - viewport.bottom;
+        }
     } else if (path === '/forge') {
         let m = itemOf(p, menuState.main) || itemOf(p, p.equipped[menuState.slot]);
         menuState.main = m.id;
@@ -666,7 +681,6 @@ if (appMode === 'menu' && !reloadingForIsolation) {
                 if (b.dataset.nav === '/dungeons') menuState.tier = null;
                 if (b.dataset.nav === '/equipment' && routeNow() === '/forge') {
                     menuState.item = menuState.main;
-                    menuState.page = 0;
                 }
                 const path = b.dataset.nav;
                 const from = routeNow();
@@ -696,7 +710,7 @@ if (appMode === 'menu' && !reloadingForIsolation) {
             }
             if (b.dataset.slot) {
                 menuState.slot = b.dataset.slot;
-                menuState.page = menuState.donorPage = 0;
+                menuState.donorPage = 0;
                 menuState.item = menuState.main = current().equipped[b.dataset.slot];
                 menuState.donor = null;
                 menuState.forgeResult = null;
@@ -704,6 +718,28 @@ if (appMode === 'menu' && !reloadingForIsolation) {
                 shellContent
                     .querySelector(`[data-slot="${menuState.slot}"]`)
                     ?.focus({ preventScroll: true });
+                return;
+            }
+            if (b.dataset.gearDetails) {
+                const profile = current();
+                const selected = itemOf(profile, menuState.item);
+                const compare = b.dataset.gearDetails === 'compare';
+                gearDialog.querySelector('h3').textContent = compare
+                    ? '장비 상세 및 비교'
+                    : '현재 능력치';
+                gearDialog.querySelector('.gear-dialog-scroll').innerHTML = compare
+                    ? gearComparison(
+                          profile,
+                          selected,
+                          profile.items.some(
+                              (item) =>
+                                  item.id !== selected.id &&
+                                  DEFINITIONS[item.defId].slot === menuState.slot,
+                          ),
+                      )
+                    : statsStrip();
+                dialogReturnFocus = b;
+                gearDialog.showModal();
                 return;
             }
             if (b.dataset.item) {
@@ -715,15 +751,13 @@ if (appMode === 'menu' && !reloadingForIsolation) {
                 return;
             }
             if (b.dataset.pageAction) {
-                if (b.dataset.pageAction === 'item') menuState.page = Number(b.dataset.page);
-                else menuState.donorPage = Number(b.dataset.page);
+                menuState.donorPage = Number(b.dataset.page);
                 renderMenu();
                 return;
             }
             if (b.dataset.equip) {
                 await mutate((p) => equipItem(p, b.dataset.equip));
                 showStatus('장착 완료');
-                menuState.page = 0;
                 renderMenu();
                 document.getElementById('gear-compare-title')?.focus({ preventScroll: true });
                 return;
@@ -753,6 +787,8 @@ if (appMode === 'menu' && !reloadingForIsolation) {
             showStatus(e.message, true);
         }
     });
+    const gearDialog = document.getElementById('gear-details');
+    gearDialog.addEventListener('close', () => dialogReturnFocus?.focus({ preventScroll: true }));
     const guestDialog = document.getElementById('guest-confirm');
     const nicknameField = document.getElementById('guest-nickname');
     nicknameField.oninput = () => nicknameField.setCustomValidity('');
@@ -815,6 +851,8 @@ if (!laboratory && !reloadingForIsolation) {
     window.addEventListener('hashchange', () => {
         const dialog = document.getElementById('forge-confirm');
         if (dialog.open) dialog.close();
+        const gearDialog = document.getElementById('gear-details');
+        if (gearDialog.open) gearDialog.close();
         const guestDialog = document.getElementById('guest-confirm');
         if (guestDialog.open) guestDialog.close();
         const match = raidRoute(routeNow());
