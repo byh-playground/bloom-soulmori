@@ -77,7 +77,7 @@ body {
     display: grid;
     place-items: center;
     z-index: 20;
-    background: #1d3b66;
+    background: #1d3b66fc;
     color: #fef08a;
     text-align: center;
     font-size: 15px;

@@ -165,11 +165,11 @@ export function createRaidHud({
 
     function updateBoss(outcome, ready, eliminated) {
         const percent = (boss.hp / boss.maxHp) * 100;
-        bossHp.style.width = percent + '%';
+        bossHp.style.transform = 'scaleX(' + percent / 100 + ')';
         setText(bossPercent, Math.ceil(percent * 10) / 10 + '%');
         setText(phase, outcome === 'cleared' ? '토벌 완료' : phases[boss.phase2 ? 1 : 0]);
         const progress = Math.min(1, boss.staggerDamage / (boss.maxHp * combat.stagger.fraction));
-        stagger.style.width = progress * 100 + '%';
+        stagger.style.transform = 'scaleX(' + progress + ')';
         stagger.parentElement.setAttribute('aria-valuenow', Math.round(progress * 100));
         let intact = 0;
         armor.forEach((pip, i) => {
@@ -252,7 +252,7 @@ export function createRaidHud({
                 ? 1 - reviveMs / DUNGEON.reviveMs
                 : 0
             : player.hp / player.maxHp;
-        hp.style.width = fraction * 100 + '%';
+        hp.style.transform = 'scaleX(' + fraction + ')';
         const revives = player.participant.revivesRemaining;
         lives.forEach((pip, i) => pip.classList.toggle('active', i < revives));
         setText(lifeCount, `${revives}/${lives.length}`);

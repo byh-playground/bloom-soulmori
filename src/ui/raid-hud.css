@@ -222,8 +222,14 @@
 .boss-stagger,
 .desktop-dash {
     background: #071527;
-    border-radius: 2px;
     overflow: hidden;
+}
+/* Keep the changing fill on a stable rectangular surface. */
+#boss-hp-fill,
+#stagger-fill,
+#player-hp-bar {
+    transform-origin: left;
+    will-change: transform;
 }
 .boss-hp-track {
     height: 13px;
@@ -238,7 +244,7 @@
 }
 #boss-hp-fill {
     background: linear-gradient(#ffe5a1 0 16%, #ffab48 16% 52%, #f67a38 52% 84%, #b7462c 84%);
-    transition: width 80ms ease-out;
+    transition: transform 80ms ease-out;
 }
 .boss-guard,
 #armor-pips,

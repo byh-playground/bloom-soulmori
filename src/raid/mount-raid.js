@@ -82,7 +82,7 @@ import { createLoop, FramePacer } from '../vendor/gamekit/simloop.js';
 import { ActionState, createDOMInput } from '../vendor/gamekit/input.js';
 import { createRaidInput, neutralRaidInput } from './raid-input.js';
 import { SeededPRNG, statelessRandom } from '../vendor/gamekit/deterministic.js';
-import { createPoseCorrection, RenderStats, warmUp } from '../vendor/gamekit/three-kit.js';
+import { createPoseCorrection, RenderStats, waitForGpu } from '../vendor/gamekit/three-kit.js';
 import { ObjectPool } from '../vendor/gamekit/object-pool.js';
 import {
     BASE,
@@ -4444,6 +4444,97 @@ export async function mountRaid({
         await connected;
     }
 
+    async function prepareRaidGraphics() {
+        loading.textContent = '전장과 전투 효과를 준비하는 중…';
+        // Yield a paint for the loader and HUD before synchronous driver work.
+        if (!document.hidden)
+            await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+        const canvas = renderer.domElement;
+        canvas.style.visibility = 'hidden';
+        try {
+            const samples = referenceArt
+                ? units
+                : [
+                      createArcher({
+                          isPlayer: true,
+                          id: -2,
+                          x: 0,
+                          z: 0,
+                          participant: player.participant,
+                      }),
+                      createArcher({
+                          isUserSoul: true,
+                          id: -3,
+                          x: 1,
+                          z: 0,
+                          participant: player.participant,
+                      }),
+                  ];
+            archerPresentation.render(samples, camera);
+            const world = () => artPost.warmUpWorld(scene, camera, artPostEnabled);
+            if (referenceArt) world();
+            else {
+                // Create the stage's actual projectile buffers and landing disks
+                // without allocating a cast ID, taking a roll or advancing time.
+                const pattern = resolvePattern(COMBAT.bossPatterns.BOLT, 0.5);
+                const volley = createVolley(
+                    form,
+                    {
+                        pattern,
+                        origin: new THREE.Vector3(),
+                        point: new THREE.Vector3(0, 0, 8),
+                        yaw: 0,
+                    },
+                    COMBAT.arenaEdge,
+                );
+                drawVolley(
+                    {
+                        kind: 'BOLT',
+                        phase: 'ACTIVE',
+                        pattern,
+                        volley,
+                        clock: time.start(pattern.activeMs),
+                    },
+                    0.1,
+                );
+                try {
+                    effects.prime(world);
+                } finally {
+                    drawVolley(null, 0);
+                }
+            }
+            debrisBatch.count = 0;
+            // Submit the actual post stack (including bloom and final composite)
+            // plus both solid and transparent atlas layers behind the loader.
+            const draw = (roster) => {
+                renderer.info.reset();
+                archerPresentation.render(roster, camera);
+                artPost.render(
+                    scene,
+                    camera,
+                    player.root.position,
+                    referenceArt,
+                    artPostEnabled,
+                    referenceArt ? undefined : { ...actorFrame, units: roster },
+                );
+            };
+            draw(samples);
+            if (!referenceArt) {
+                // Replacing the atlas occupants also exercises dirty-tile clearing.
+                draw(onlineConfig ? [samples[1]] : units);
+                if (onlineConfig) renderer.clear();
+                archerPresentation.render(units, camera);
+            }
+            const ready = await waitForGpu(renderer, { timeoutMs: 5000 });
+            if (debug && !ready) console.warn('GPU 완료 신호를 확인하지 못했습니다.');
+            if (renderer.getContext().isContextLost())
+                throw Error('그래픽 장치 연결이 끊어졌어요.');
+        } finally {
+            debrisBatch.count = 0;
+            canvas.style.visibility = '';
+        }
+    }
+
     resizeView();
     updateRaidHud();
     boss.stateTimer = time.start(550);
@@ -4500,9 +4591,7 @@ export async function mountRaid({
             sunLight.position.add(target);
             fillLight.position.copy(camera.position);
             fillLight.target.position.copy(target);
-            archerPresentation.render(units, camera);
-            warmUp(renderer, scene, camera);
-            debrisBatch.count = 0;
+            await prepareRaidGraphics();
             loading.hidden = true;
             function artFrame(now) {
                 artLandscape.update(now / 1000);
@@ -4530,9 +4619,8 @@ export async function mountRaid({
             }
             requestAnimationFrame(artFrame);
         } else {
-            archerPresentation.render(units, camera);
-            warmUp(renderer, scene, camera);
-            debrisBatch.count = 0;
+            await prepareRaidGraphics();
+            if (onlineConfig) loading.textContent = '레이드에 연결하는 중…';
             loading.hidden = Boolean(!onlineConfig);
             if (!onlineConfig) enableEmotes();
             if (onlineConfig) {

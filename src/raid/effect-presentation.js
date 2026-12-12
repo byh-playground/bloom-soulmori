@@ -44,19 +44,60 @@ export function createEffectPresentation(three, renderer, scene, makeBox) {
         return mesh;
     }
 
+    // Keep two registered cores for the instanced path. Reuse them when real
+    // souls drop so removing the last wisp doesn't evict the program.
+    const spareCores = [];
     return {
+        prime(draw) {
+            const samples = new three.Group();
+            const pairs = [];
+            const rings = [];
+            try {
+                // Single draws keep references on the actual template materials.
+                samples.add(core, halo);
+                for (const { geometry, material } of Object.values(ground))
+                    samples.add(new three.Mesh(geometry, material));
+                // OrderedMeshBatch combines adjacent pairs only. Allocate them in
+                // pairs at identical depth to exercise the grouped shader as well.
+                for (let i = 0; i < 2; i++) {
+                    const wisp = this.makeWisp();
+                    pairs.push(wisp);
+                    samples.add(wisp.core, wisp.halo);
+                }
+                for (const kind of Object.keys(ground)) {
+                    for (let i = 0; i < 2; i++) {
+                        const ring = this.makeGround(kind, 0xffffff, 1);
+                        rings.push(ring);
+                        samples.add(ring);
+                    }
+                }
+                scene.add(samples);
+                draw();
+            } finally {
+                samples.removeFromParent();
+                samples.clear();
+                for (const wisp of pairs) this.removeWisp({ ...wisp, group: samples });
+                for (const ring of rings) this.removeGround(ring);
+            }
+        },
         makeWisp() {
-            const coreMesh = clonePart(core);
+            const coreMesh = spareCores.pop() ?? clonePart(core);
+            coreMesh.rotation.set(0, 0, 0);
+            coreMesh.position.set(0, 0, 0);
             const haloMesh = clonePart(halo);
             opaque.register(coreMesh, { material: core.material });
             ordered.register(haloMesh, halo.material);
             return { core: coreMesh, halo: haloMesh };
         },
         removeWisp(wisp) {
-            opaque.unregister(wisp.core);
+            if (spareCores.length < 2) spareCores.push(wisp.core);
+            else {
+                opaque.unregister(wisp.core);
+                wisp.core.material.dispose();
+            }
             ordered.unregister(wisp.halo);
             wisp.group.removeFromParent();
-            wisp.core.material.dispose();
+            wisp.core.removeFromParent();
             wisp.halo.material.dispose();
         },
         makeGround(kind, color, opacity) {
