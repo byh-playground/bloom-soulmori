@@ -11,6 +11,7 @@ await buildPwa({
     description: '쓰러진 자리에서, 영혼과 다시 싸워라.',
     lang: 'ko',
     icon: 'src/assets/app-icon.svg',
+    maskableIcon: 'src/assets/app-icon.svg',
     share: 'src/assets/app-share.svg',
     themeColor: '#182b26',
     backgroundColor: '#182b26',
