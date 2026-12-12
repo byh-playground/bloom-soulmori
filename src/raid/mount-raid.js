@@ -1371,12 +1371,6 @@ export async function mountRaid({
     }
 
     function spawnUserSoulAtPlayer(owner, deathPos, direction) {
-        // A rescue refills lives, not the army. Keep the same five identities
-        // (including fallen wisps) through every subsequent rescue.
-        let owned = 0;
-        for (const u of units) {
-            if (u.isUserSoul && u.ownerId === owner.id && ++owned >= DUNGEON.maxRevives) return;
-        }
         const soul = createArcher({
             isUserSoul: true,
             x: deathPos.x,
@@ -2019,9 +2013,13 @@ export async function mountRaid({
             if (!hasRevive && players.size === 1)
                 spawnComicText(deathPos, '전사', '#fecaca', '20px');
             if (u === player) cue('soulBorn');
-            if (hasRevive) spawnUserSoulAtPlayer(u, deathPos, direction);
-            if (!hasRevive && raidExhausted(players)) {
-                finishRaid('failed', 'eliminated');
+            if (hasRevive) {
+                spawnUserSoulAtPlayer(u, deathPos, direction);
+            } else {
+                // The main soul belongs to the fallen body. No ordinary soul
+                // from this life cycle survives into spectating or rescue.
+                removeOwnedUnits(u);
+                if (raidExhausted(players)) finishRaid('failed', 'eliminated');
             }
         } else {
             u.soulRemaining = 0;
@@ -3089,10 +3087,12 @@ export async function mountRaid({
         disposeGroup(unit.root);
     }
 
-    function removePlayer(id) {
-        const body = players.get(id);
-        if (!body) return;
-        const owned = new Set(units.filter((u) => u === body || u.ownerId === body.id));
+    function removeOwnedUnits(body, includeBody = false) {
+        const owned = new Set(
+            units.filter(
+                (u) => (includeBody && u === body) || (u.isUserSoul && u.ownerId === body.id),
+            ),
+        );
         for (let i = arrows.length - 1; i >= 0; i--) {
             const arrow = arrows[i];
             if (!owned.has(arrow.shooter)) continue;
@@ -3107,9 +3107,18 @@ export async function mountRaid({
         }
         for (let i = units.length - 1; i >= 0; i--) {
             if (!owned.has(units[i])) continue;
+            // Area attacks iterate a precomputed list. Invalidate a removed
+            // soul before a later hit in this same cast can leave a new wisp.
+            units[i].hp = 0;
             clearEntity(units[i]);
             units.splice(i, 1);
         }
+    }
+
+    function removePlayer(id) {
+        const body = players.get(id);
+        if (!body) return;
+        removeOwnedUnits(body, true);
         players.delete(id);
         if (id === localPlayerId) player = placeholder();
         if (!restoring && raidExhausted(players)) finishRaid('failed', 'eliminated');
