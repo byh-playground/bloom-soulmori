@@ -1,3 +1,4 @@
+import { createPixelMotion } from './actor-pixel-layer.js';
 import {
     createCombatRules,
     createDashRules,
@@ -222,10 +223,20 @@ export async function mountRaid({
         createMaterial: artLandscape.createMaterial,
         inferPack,
     });
+    const maxArchers = RAID_NETWORK_SETTINGS.capacity * (DUNGEON.maxRevives + 2);
+    const actorPixels =
+        paramsArt.get('debug') === '1' && paramsArt.get('actorpixel') === '0'
+            ? null
+            : artPost.configureActors(maxArchers);
+    if (actorPixels)
+        scene.traverse((object) => {
+            if (object.isLight) object.layers.enable(actorPixels.layer);
+        });
     const archerPresentation = createArcherPresentation(THREE, {
         scene,
         geometry: boxGeo,
-        maxArchers: RAID_NETWORK_SETTINGS.capacity * (DUNGEON.maxRevives + 2),
+        maxArchers,
+        pixelLayer: actorPixels,
         inferPack,
         createMaterial: artLandscape.createMaterial,
     });
@@ -3399,17 +3410,34 @@ export async function mountRaid({
     function renderFlyingArrows(camera, presentedFlight) {
         arrowPresentation.render(arrows, camera, arrowProgress, presentedFlight);
     }
+    const actorFrame = {
+        units,
+        archer: archerPresentation,
+        localRoot: null,
+        time: 0,
+        tickMs: DT * 1000,
+    };
+    const presentedCamera = actorPixels ? camera.clone() : null;
+    const easeCamera = actorPixels ? createPixelMotion(THREE, actorFrame.tickMs, 3) : null;
     function renderRaid({ frameTimeMs, presentedFlight }) {
-        renderFlyingArrows(camera, presentedFlight);
+        actorFrame.localRoot = player.root;
+        actorFrame.time = frameTimeMs;
+        let view = camera;
+        if (presentedCamera && artPostEnabled) {
+            view = presentedCamera.copy(camera, false);
+            view.position.copy(easeCamera(camera.position, frameTimeMs));
+        }
+        renderFlyingArrows(view, presentedFlight);
         stats.begin();
-        archerPresentation.render(units, camera);
+        archerPresentation.render(units, view);
         artLandscape.update(frameTimeMs / 1000);
         artPost.render(
             scene,
-            camera,
+            view,
             player.root.position.clone().add(new THREE.Vector3(0, 1.2, 0)),
             false,
             artPostEnabled,
+            actorFrame,
         );
         stats.end();
         if (preview && !demoAnnounced) {
@@ -4062,6 +4090,7 @@ export async function mountRaid({
                     aa: artPost.aaLabel,
                 });
                 const draw = () => {
+                    stats.begin();
                     renderFlyingArrows(camera);
                     archerPresentation.render(units, camera);
                     artLandscape.update(simTimeMs / 1000);
@@ -4071,7 +4100,9 @@ export async function mountRaid({
                         player.root.position.clone().add(new THREE.Vector3(0, 1.2, 0)),
                         false,
                         artPostEnabled,
+                        actorFrame,
                     );
+                    stats.end();
                 };
                 window.__soulmoriCapture = {
                     snapshot,

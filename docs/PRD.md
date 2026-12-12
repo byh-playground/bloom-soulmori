@@ -116,6 +116,7 @@ GameKit의 고정 transport(가용성 및 게스트 프로필), multiplayer(중�
 
 **#CrispSilhouette · #Pixelated3D:** 선명한 복셀 디오라마와 풀 3D 캐릭터·보스를 유지한다. 쿼터뷰, 밝은 주간 경관, 따뜻한 키 라이트와 대기 원근을 사용하되 풀·잎·얼굴의 암부와 전투 실루엣이 읽혀야 한다. 정사영 레이드와 홈 전투 시연은 216p급 3D 색상·깊이 타깃을 물리 픽셀 정수 배율의 최근접 샘플링으로 확대한다. 카메라 이동은 월드 래스터의 기준점을 고정하고 확대 단계에서 출력 픽셀 단위로 보정한다. HUD는 브라우저 출력 해상도로 표시한다. 검수용 `debug=1`에서는 `pixel=0`으로 일반 해상도, `pixel=144`로 거친 픽셀을 비교할 수 있다. [달빛 목장 구현 기준](https://github.com/byh-playground/bloom-reference/blob/41db43c/docs/game-style-reference/implementation-prompts.md#2안--달빛-목장-움직여도-안정적인-픽셀-3d)
 
+- 움직이는 로컬·원격 궁수와 영혼은 기존 GameKit 재질 배치로 고정 위상의 색·깊이 아틀라스에 그린다. 위치만 바뀌면 원화를 다시 그리지 않고 출력 화면에서 위치만 옮긴다. 포즈·피격 재질·카메라 방향이나 해상도가 바뀌면 다시 그린다. 합성은 월드 깊이와 비교하며 접촉·투사 그림자는 원래 월드에 남긴다. 30 TPS, 입력 전송·롤백, 충돌 좌표 및 보스·화살 배치는 변경하지 않는다. `debug=1&actorpixel=0`은 월드 픽셀화는 유지하고 궁수 안정화만 끄는 A/B다. [실제 게임 이식 검수](https://github.com/byh-playground/bloom-reference/blob/21c04eace0fdd17bea1b9e22a7e2e841f8762a6c/docs/game-style-reference/implementation-prompts.md#실제-게임-이식-검수)
 - 기본 선명 프리셋은 1.0 렌더 스케일, DPR 상한 PC 1.5 / 모바일 1.25다. 알베도·노멀·ORM 계열 재질 정보와 수면의 흐름·반사, 식생의 바람 표현을 보존한다.
 - 후처리는 본편에서 기본 ON이다. HDR 밝은 성분 위주 bloom(기준 threshold 1.65, strength 0.09), 깊이 기반 흐림, ACES 톤 매핑(노출 1.13)을 쓴다. 초점 영역의 선명도 보정은 기본 0.035로 제한한다. HUD는 후처리 다음에 읽히게 한다.
 - 중간 타깃의 공통 지원 샘플 수에 맞춰 PC 최대 4× / 모바일 최대 2× MSAA를 적용한다. MSAA를 쓸 수 없다면 FXAA 계열 보정으로 대체하고 샤프닝으로 계단 현상을 증폭시키지 않는다.
