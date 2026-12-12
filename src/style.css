@@ -103,6 +103,47 @@ body {
     display: none;
 }
 
+#raid-finale {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 16;
+}
+#raid-finale::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    opacity: var(--fade, 0);
+    background: radial-gradient(ellipse at 50% 48%, #13244244 8%, #091329b8 56%, #040916 95%);
+}
+#raid-finale span {
+    display: none;
+}
+#raid-finale[data-ending='timeout'] span {
+    display: block;
+    position: absolute;
+    top: 21%;
+    width: 100%;
+    text-align: center;
+    color: #ffedbf;
+    font:
+        900 clamp(18px, 4vmin, 30px) system-ui,
+        sans-serif;
+    text-shadow:
+        0 2px 0 #28141e,
+        0 0 8px #28141e;
+}
+#raid-finale[data-ending='timeout']::before {
+    background: radial-gradient(ellipse at 50% 48%, #401d244d 8%, #1f0f22cc 58%, #090614 94%);
+}
+body.raid-ending #hud,
+body.raid-ending #multiplayer-labels,
+body.raid-ending .comic-pop {
+    visibility: hidden;
+}
+.main-soul.returning svg {
+    visibility: hidden;
+}
 #hurt-overlay {
     position: fixed;
     inset: 0;

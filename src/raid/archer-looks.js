@@ -11,12 +11,13 @@ export function createArcherLook({ makePart, rig, look, isUserSoul, spiritOpts =
     const pearl = 0xe9daff;
     const violet = 0x8b5cf6;
 
-    function box(pack, color, soulColor, x, y, z, w, h, d) {
+    function box(pack, color, soulColor, x, y, z, w, h, d, tumble) {
         const part = makePart(w, h, d, isUserSoul ? soulColor : color, {
             pack,
             ...spiritOpts,
         });
         part.position.set(x, y, z);
+        if (tumble) part.userData.tumble = tumble;
         rig.add(part);
         return part;
     }
@@ -27,7 +28,7 @@ export function createArcherLook({ makePart, rig, look, isUserSoul, spiritOpts =
     const body = box('cloth', tunic, violet, 0, 0.68, 0, 0.69, 0.72, 0.57);
 
     // Offset the quiver so both arrow tips remain visible past the hood.
-    box('wood', leather, plum, -0.39, 0.7, -0.405, 0.39, 0.53, 0.28).rotation.z = 0.22;
+    box('wood', leather, plum, -0.39, 0.7, -0.405, 0.39, 0.53, 0.28, 'quiver').rotation.z = 0.22;
     for (const side of [-1, 1]) {
         box(
             'trim',
@@ -39,6 +40,7 @@ export function createArcherLook({ makePart, rig, look, isUserSoul, spiritOpts =
             0.135,
             0.27,
             0.14,
+            'quiver',
         ).rotation.z = 0.22;
     }
 
@@ -73,9 +75,9 @@ export function createArcherLook({ makePart, rig, look, isUserSoul, spiritOpts =
 
     if (sprout) {
         box('cloth', 0x6db1ff, lavender, 0, 0.755, 0.005, 1.025, 0.365, 0.7);
-        box('cloth', 0x2c55c7, violet, 0, 1.8, 0, 1.43, 0.182, 1.16);
-        box('cloth', 0x284bbb, plum, 0, 1.985, -0.025, 0.87, 0.215, 0.8);
-        box('generic', 0x76c322, violet, 0, 2.188, 0, 0.116, 0.24, 0.126);
+        box('cloth', 0x2c55c7, violet, 0, 1.8, 0, 1.43, 0.182, 1.16, 'hat');
+        box('cloth', 0x284bbb, plum, 0, 1.985, -0.025, 0.87, 0.215, 0.8, 'hat');
+        box('generic', 0x76c322, violet, 0, 2.188, 0, 0.116, 0.24, 0.126, 'hat');
         for (const side of [-1, 1]) {
             const leaf = box(
                 'generic',
@@ -87,6 +89,7 @@ export function createArcherLook({ makePart, rig, look, isUserSoul, spiritOpts =
                 0.4,
                 0.195,
                 0.235,
+                'hat',
             );
             leaf.rotation.z = side * 0.33;
             if (!isUserSoul) {
@@ -97,10 +100,22 @@ export function createArcherLook({ makePart, rig, look, isUserSoul, spiritOpts =
     } else if (bunny) {
         const cyan = 0x42e2fa;
         box('cloth', cyan, pearl, 0, 0.89, 0.035, 0.91, 0.194, 0.834);
-        box('cloth', cyan, pearl, 0.71, 0.923, -0.17, 0.784, 0.181, 0.24).rotation.y = 0.29;
+        box('cloth', cyan, pearl, 0.71, 0.923, -0.17, 0.784, 0.181, 0.24, 'scarf').rotation.y =
+            0.29;
         for (const side of [-1, 1]) {
             const height = side < 0 ? 0.58 : 0.39;
-            box('cloth', hood, lavender, side * 0.269, 1.915 + height / 2, 0, 0.295, height, 0.305);
+            box(
+                'cloth',
+                hood,
+                lavender,
+                side * 0.269,
+                1.915 + height / 2,
+                0,
+                0.295,
+                height,
+                0.305,
+                'ear',
+            );
             box(
                 'cloth',
                 0x86ebff,
@@ -111,6 +126,7 @@ export function createArcherLook({ makePart, rig, look, isUserSoul, spiritOpts =
                 0.145,
                 height - 0.102,
                 0.34,
+                'ear',
             );
         }
     } else {
@@ -128,6 +144,7 @@ export function createArcherLook({ makePart, rig, look, isUserSoul, spiritOpts =
                 0.144,
                 0.198,
                 0.155,
+                'feather',
             );
         }
     }

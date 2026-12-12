@@ -16,6 +16,7 @@ import {
 } from './expedition.js';
 import { createRaidAudio } from './audio.js';
 import { createMainSouls } from '../ui/main-souls.js';
+import { createDeathPresentation, resultDelay } from './death-presentation.js';
 import { createSoulOwners } from '../ui/soul-owners.js';
 import { createSoulTimers } from '../ui/soul-timers.js';
 import { createRaidEmotes } from '../ui/raid-emotes.js';
@@ -550,6 +551,10 @@ export async function mountRaid({
         : DEFINITIONS.starterBow;
     const raid = { status: 'playing', reason: null, resultClock: 0, finishedAt: null };
     const limitTicks = time.ceilTicks(DUNGEON.raidLimitMs);
+    const finale = document.getElementById('raid-finale');
+    let finaleStarted = null;
+    let lastFinaleFrame = 0;
+    const deathFx = createDeathPresentation(THREE, scene, camera, camOffset, boss);
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     const planarDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
     const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -858,11 +863,20 @@ export async function mountRaid({
         presentRaidResult(facts);
         online.finish();
         if (activeRun) persistRaidReward();
-        setTimeout(showRaidResult, DUNGEON.resultDelayMs);
+        setTimeout(showRaidResult, resultDelay(facts.reason));
     });
     function presentRaidResult(facts) {
         destroyEmotes();
-        cue(facts.outcome === 'cleared' ? 'clear' : 'defeat');
+        if (facts.outcome === 'cleared') cue('clear');
+        else {
+            // Online endings start only after the authoritative boundary is sealed.
+            finaleStarted = performance.now();
+            lastFinaleFrame = finaleStarted;
+            finale.dataset.ending = facts.reason;
+            document.body.classList.add('raid-ending');
+            document.querySelectorAll('.comic-pop').forEach((node) => node.remove());
+            cue(facts.reason === 'timeout' ? 'timeout' : 'wipe');
+        }
         settings.hidePopover();
         settingsToggle.hidden = true;
         resetInputs();
@@ -891,7 +905,7 @@ export async function mountRaid({
             raid.finishedAt = authorityTick;
             return;
         }
-        raid.resultClock = time.start(DUNGEON.resultDelayMs);
+        raid.resultClock = time.start(resultDelay(reason));
         presentRaidResult(settlementFacts());
         if (activeRun && !restoring) persistRaidReward();
     }
@@ -1396,7 +1410,7 @@ export async function mountRaid({
         soul.root.rotation.y = Math.atan2(direction.x, direction.z);
         beginEmergence(soul, 'born', direction);
         units.push(soul);
-        spawnSoulBurst(deathPos, owner === player ? '영혼 참전!' : null);
+        spawnSoulBurst(deathPos, null);
         return soul;
     }
 
@@ -2070,6 +2084,9 @@ export async function mountRaid({
             u.deathClock = time.start(DUNGEON.reviveMs);
             u.deathOrigin = deathPos;
             u.deathTick = simTick;
+            deathFx.fall(u, direction, units, soulWisps);
+            u.root.position.copy(deathPos);
+            u.rig.position.set(0, 0, 0);
             u.rig.scale.setScalar(1);
             u.rig.rotation.set(0, 0, 0);
             u.dashRemaining = 0;
@@ -2080,9 +2097,10 @@ export async function mountRaid({
                 triggerShake(0.55);
             }
             spawnDebris(deathPos, 0xfde047, 12, 7);
-            if (!hasRevive && players.size === 1)
-                spawnComicText(deathPos, '전사', '#fecaca', '20px');
-            if (u === player) cue('soulBorn');
+            if (u === player) {
+                cue('tumble');
+                cue(hasRevive ? 'soulBorn' : 'soulReturn');
+            }
             if (hasRevive) {
                 spawnUserSoulAtPlayer(u, deathPos, direction);
             } else {
@@ -2808,16 +2826,7 @@ export async function mountRaid({
     function updateDeathPose(u) {
         if (!u.deathOrigin || !u.root.visible) return;
         u.deathClock = time.advance(u.deathClock);
-        const t = clamp(time.elapsedMs(u.deathClock, DUNGEON.reviveMs) / DUNGEON.reviveMs, 0, 1);
-        // Quick fall and squash, followed by a visible collapse into a small remnant.
-        const fall = Math.min(1, t * 3.2),
-            shrink = clamp((t - 0.38) / 0.36, 0, 1);
-        u.root.position.copy(u.deathOrigin);
-        u.rig.rotation.x = -Math.PI * 0.5 * (1 - (1 - fall) * (1 - fall));
-        u.rig.position.y = 0.12 + 0.85 * fall;
-        u.rig.position.z = 0;
-        u.rig.scale.setScalar(Math.max(0.04, 1 - shrink));
-        if (shrink >= 1) u.root.visible = false;
+        if (time.done(u.deathClock)) u.root.visible = false;
     }
 
     function advanceEmergence(u) {
@@ -2909,7 +2918,8 @@ export async function mountRaid({
         beginEmergence(u, 'revive');
         if (!rescued) restoreOwnedSouls(u);
         else {
-            cue('soulRecover');
+            deathFx.rescue(u, simTick);
+            cue('soulRevive');
             if (u !== player) spawnComicText(u.root.position, '동료 복귀!', '#ffdb88', '17px');
         }
         spawnShockwaveRing(u.root.position, 3.1, 0xfde047);
@@ -3559,7 +3569,11 @@ export async function mountRaid({
         hurtFlash = Math.max(0, hurtFlash - dt * 3.5);
         document.getElementById('hurt-overlay').style.opacity = hurtFlash;
 
-        const followed = spectatorTarget()?.target;
+        const followDeath =
+            player.deathOrigin &&
+            !reducedMotion.matches &&
+            time.tickToMs(simTick - player.deathTick) < 1100;
+        const followed = followDeath ? null : spectatorTarget()?.target;
         const focus = (followed ?? player).root.position;
         const weight = followed ? 0.78 : 0.45;
         const focal = new THREE.Vector3(focus.x * weight, 1.5, focus.z * weight);
@@ -3606,10 +3620,7 @@ export async function mountRaid({
     function advanceTerminalPresentation() {
         if (!raid.resultClock) return;
         raid.resultClock = time.advance(raid.resultClock);
-        if (raid.status === 'failed') {
-            updateDeathPose(player);
-            for (const u of units) if (u.isUserSoul && u.hp > 0) advanceEmergence(u);
-        } else updateBoss(DT);
+        if (raid.status === 'cleared') updateBoss(DT);
         advanceEffects(DT);
         updatePresentation(DT);
         if (time.done(raid.resultClock)) showRaidResult();
@@ -3646,7 +3657,12 @@ export async function mountRaid({
     let demoAnnounced = false;
     const paintLocal = new FramePacer({ minHz: RAID_RENDER_MIN_HZ });
     function renderFlyingArrows(camera, presentedFlight) {
-        arrowPresentation.render(arrows, camera, arrowProgress, presentedFlight);
+        arrowPresentation.render(
+            finaleStarted == null ? arrows : [],
+            camera,
+            arrowProgress,
+            presentedFlight,
+        );
     }
     const actorFrame = {
         units,
@@ -3660,7 +3676,29 @@ export async function mountRaid({
     const dashRoll = createDashRollPresentation();
     const dashTrail = reducedMotion.matches ? null : createDashRollTrail(THREE, scene, boxGeo);
     function drawRaidWorld(view, timeMs) {
-        const action = boss.action;
+        const ending = finaleStarted !== null ? raid.reason : null;
+        const endMs = !ending
+            ? 0
+            : onlineConfig
+              ? Math.max(0, performance.now() - finaleStarted)
+              : time.elapsedMs(raid.resultClock, resultDelay(ending));
+        const reduced = reducedMotion.matches;
+        if (ending) {
+            const fade = clamp(endMs / resultDelay(ending), 0, 1);
+            finale.style.setProperty('--fade', String(0.13 + 0.85 * fade ** 3));
+            if (ending === 'timeout')
+                finale.firstElementChild.style.opacity = String(
+                    Math.min(1, endMs / 180, Math.max(0, (1640 - endMs) / 390)),
+                );
+            if (onlineConfig)
+                document.getElementById('hurt-overlay').style.opacity = String(
+                    hurtFlash * Math.max(0, 1 - endMs / 240),
+                );
+        }
+        const normalView = view;
+        view = deathFx.frame(view, player, simTick, ending, endMs, reduced);
+        const triumph = deathFx.victoryPose(ending, endMs, reduced);
+        const action = ending ? null : boss.action;
         const pattern = action?.pattern;
         const duration =
             pattern &&
@@ -3675,7 +3713,7 @@ export async function mountRaid({
         warning.disk.visible = !(charge && action?.kind === 'LEAP');
         if (creature) {
             const pose = {
-                seconds: simTimeMs / 1000,
+                seconds: (simTimeMs + endMs) / 1000,
                 stride: boss.leftLeg.rotation.x / 0.32,
                 kind: action?.kind,
                 phase: action?.phase,
@@ -3690,6 +3728,13 @@ export async function mountRaid({
                 armor: boss.armorChunks.filter((c) => c.visible).length / boss.armorChunks.length,
                 phase2: boss.phase2,
             };
+            if (triumph) {
+                pose.kind = 'SLAM';
+                pose.phase = 'WINDUP';
+                pose.t = triumph;
+                pose.down = false;
+                pose.flash = 0;
+            }
             const twinCharge = twin && action?.kind === 'LEAP' && action.phase === 'ACTIVE';
             if (twinCharge) {
                 const progress = chargeProgress(pattern, t);
@@ -3766,6 +3811,7 @@ export async function mountRaid({
                     if (u === player) localRoll = phase;
                 }
             }
+            deathFx.begin(players, simTick, ending, endMs, reduced);
             dashTrail?.draw(player, localRoll, timeMs);
             soulOwners.prepare(players, player, units, soulWisps);
             archerPresentation.render(units, view);
@@ -3778,15 +3824,24 @@ export async function mountRaid({
                     .add(new THREE.Vector3(0, 1.2, 0)),
                 false,
                 artPostEnabled,
-                actorFrame,
+                // Avoid resizing the per-actor atlas on every cinematic zoom frame.
+                view === normalView ? actorFrame : undefined,
             );
             pointToPlayer(view, charging, release);
             emotes?.draw(view);
             if (!preview && !referenceArt)
                 soulOwners.drawDrops(soulWisps, view, raid.status === 'playing');
             drawSoulTimers?.(units, player, view, raid.status === 'playing', soulOwners.owners);
-            drawMainSouls?.(players, player, view, raid.status === 'playing', soulOwners.owners);
+            drawMainSouls?.(
+                players,
+                player,
+                view,
+                raid.status === 'playing',
+                soulOwners.owners,
+                deathFx.returning,
+            );
         } finally {
+            deathFx.restore();
             arrow.scale.x = arrowWidth;
             arrow.scale.y = arrowHeight;
             arrow.material.emissiveIntensity = glow;
@@ -4263,6 +4318,16 @@ export async function mountRaid({
                 requestedTick = -1;
             }
             if (!online.ready || !paintOnline.accept(now)) {
+                requestAnimationFrame(frame);
+                return;
+            }
+            if (finaleStarted !== null) {
+                // The battle is over. Keep sampling the local camera and effects
+                // instead of holding the final interpolation snapshot on screen.
+                const delta = Math.max(0, now - lastFinaleFrame);
+                if (delta > 0) advanceEffects(Math.min(0.5, delta / 1000));
+                lastFinaleFrame = now;
+                renderRaid({ frameTimeMs: now });
                 requestAnimationFrame(frame);
                 return;
             }
