@@ -120,6 +120,7 @@ function createCombatRules(tier = 1) {
         p.SPIN.name = form === 'toad' ? '종소리 파동' : '폭풍 파동';
         Object.assign(p.SPIN, { radius: 24, damage: 56, knockback: 12, lift: 5 });
         p.SPIN.turns = 1;
+        p.SPIN.wave = true;
     }
     if (form === 'toad') {
         p.LEAP.damage = 70;

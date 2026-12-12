@@ -1,6 +1,7 @@
 import { normalizeLook } from '../progression/looks.js';
 import { createArcherLook } from './archer-looks.js';
 import { addArcherProps } from './archer-props.js';
+import { createPatternVariants, nextVariant } from './pattern-variants.js';
 import { bossForTier } from './boss-roster.js';
 import {
     chargeEnd,
@@ -113,6 +114,7 @@ export async function mountRaid({
 }) {
     const campaignRng = new SeededPRNG(launchSeed);
     const COMBAT = createCombatRules(dungeonTier);
+    const patterns = createPatternVariants(COMBAT);
     const encounter = bossForTier(dungeonTier);
     const { form } = encounter;
     const twins = form === 'twins';
@@ -531,6 +533,8 @@ export async function mountRaid({
         action: null,
         basicCount: 0,
         specialCount: 0,
+        patternSeed: launchSeed,
+        variants: {},
         staggerDamage: 0,
         staggerCooldown: 0,
         downTimer: 0,
@@ -721,7 +725,7 @@ export async function mountRaid({
     function secondBoar() {
         const a = boss.action;
         if (a?.kind !== 'LEAP' || a.phase !== 'ACTIVE') return twinPoint(boss.root.position);
-        const p = COMBAT.bossPatterns.LEAP;
+        const p = patterns.get(a);
         const t = time.elapsedMs(a.clock, p.activeMs) / p.activeMs;
         return twinPoint(a.origin.clone().lerp(a.point, chargeProgress(p, t, true)));
     }
@@ -1191,7 +1195,7 @@ export async function mountRaid({
     function currentSoulHazard(pos) {
         const a = boss.action;
         if (!a || a.phase === 'RECOVER' || boss.hp <= 0) return null;
-        const p = COMBAT.bossPatterns[a.kind];
+        const p = patterns.get(a);
         if (charge && a.kind === 'LEAP' && pos) {
             let center = closestLane(pos, boss.root.position, a.point);
             if (twins) {
@@ -1239,12 +1243,13 @@ export async function mountRaid({
         };
     }
 
+    const landingClearanceRadius = Math.max(
+        patterns.get({ kind: 'SWEEP', variant: 'wide' }).radius,
+        wave || charge ? 0 : patterns.get({ kind: 'SPIN', variant: 'wide' }).radius,
+    );
     function soulLandingClearance(pos, hazard) {
         if (boss.hp <= 0) return Infinity;
-        const radius =
-            wave || charge
-                ? COMBAT.bossPatterns.SWEEP.radius
-                : Math.max(COMBAT.bossPatterns.SPIN.radius, COMBAT.bossPatterns.SWEEP.radius);
+        const radius = landingClearanceRadius;
         // The next close-range cast must not catch a soul at its materialization site.
         let clearance = planarDistance(pos, nearestBody(pos)) - radius - SOUL_AI.landingMargin;
         if (charge || wave) hazard = currentSoulHazard(pos);
@@ -1903,7 +1908,7 @@ export async function mountRaid({
     }
 
     function showWarning(action) {
-        const pattern = COMBAT.bossPatterns[action.kind];
+        const pattern = patterns.get(action);
         const center = ['SLAM', 'LEAP', 'BOLT'].includes(action.kind)
             ? action.point
             : boss.root.position;
@@ -1912,10 +1917,16 @@ export async function mountRaid({
         telegraph.scale.set(pattern.radius, 1, pattern.radius);
     }
 
+    // Previewing reach must not consume a draw when a move is out of range.
+    function nextPattern(kind) {
+        const choice = nextVariant(boss.patternSeed, castSequence + 1, boss.variants[kind]);
+        return { choice, pattern: patterns.get({ kind, variant: choice.last }) };
+    }
     function beginBossPattern(kind, target, rising = false) {
         if (boss.hp <= 0) return false;
-        const p = COMBAT.bossPatterns[kind];
-        if (!p) return false;
+        const { choice, pattern: p } = nextPattern(kind);
+        const variant = choice.last;
+        boss.variants[kind] = choice;
         const origin = boss.root.position.clone();
         origin.y = 0;
         const targetPos = target
@@ -1954,6 +1965,7 @@ export async function mountRaid({
         boss.root.rotation.y = yaw;
         boss.action = {
             kind,
+            variant,
             phase: 'WINDUP',
             clock: time.start(p.windupMs),
             origin,
@@ -2128,7 +2140,7 @@ export async function mountRaid({
     }
 
     function hitBossArea(action, point, radius, tangent = 0) {
-        const p = COMBAT.bossPatterns[action.kind];
+        const p = patterns.get(action);
         for (const u of livingUnits()) {
             if (
                 action.hitIds.has(u.id) ||
@@ -2179,7 +2191,7 @@ export async function mountRaid({
 
     function showSweepWind(action, prevYaw, nextYaw) {
         const { middle, halfAngle } = sweptWindInterval(prevYaw, nextYaw);
-        pendingSweepWind.radius = COMBAT.bossPatterns[action.kind].radius;
+        pendingSweepWind.radius = patterns.get(action).radius;
         pendingSweepWind.middle = middle;
         pendingSweepWind.halfAngle = halfAngle;
         pendingSweepWind.dirty = true;
@@ -2201,7 +2213,7 @@ export async function mountRaid({
     }
 
     function hitSweptArms(action, prevYaw, nextYaw) {
-        const p = COMBAT.bossPatterns[action.kind],
+        const p = patterns.get(action),
             { middle, halfAngle } = sweptWindInterval(prevYaw, nextYaw);
         for (const u of livingUnits()) {
             if (
@@ -2288,7 +2300,7 @@ export async function mountRaid({
 
     function advanceBossPattern(dt) {
         const a = boss.action,
-            p = COMBAT.bossPatterns[a.kind];
+            p = patterns.get(a);
         const phaseMs =
             a.phase === 'WINDUP' ? p.windupMs : a.phase === 'ACTIVE' ? p.activeMs : p.recoveryMs;
         const previous = time.elapsedMs(a.clock, phaseMs);
@@ -2524,14 +2536,14 @@ export async function mountRaid({
                 // Don't spend a close attack in empty space after a moving target has escaped.
                 if (
                     (move === 'SLAM' && distance > 6.8) ||
-                    (move === 'SWEEP' && dist > COMBAT.bossPatterns.SWEEP.radius)
+                    (move === 'SWEEP' && dist > nextPattern(move).pattern.radius)
                 ) {
                     move = charge ? 'LEAP' : 'BOLT';
                 }
                 if (
                     move === 'LEAP' &&
                     !charge &&
-                    distance > COMBAT.leapReach + COMBAT.bossPatterns.LEAP.radius
+                    distance > COMBAT.leapReach + nextPattern(move).pattern.radius
                 )
                     move = 'BOLT';
                 if ((move === 'LEAP' || move === 'BOLT') && target.isPlayer)
@@ -3585,7 +3597,7 @@ export async function mountRaid({
     const dashTrail = reducedMotion.matches ? null : createDashRollTrail(THREE, scene, boxGeo);
     function drawRaidWorld(view, timeMs) {
         const action = boss.action;
-        const pattern = action && COMBAT.bossPatterns[action.kind];
+        const pattern = action && patterns.get(action);
         const duration =
             pattern &&
             (action.phase === 'WINDUP'
@@ -3635,12 +3647,7 @@ export async function mountRaid({
             }
         }
         if (telegraph.visible && action) {
-            warning.update(
-                action,
-                COMBAT.bossPatterns[action.kind],
-                time.remainingMs(action.clock),
-                reducedMotion.matches,
-            );
+            warning.update(action, pattern, time.remainingMs(action.clock), reducedMotion.matches);
         }
         const charging = player.shotCount === COMBAT.scatterEvery - 1;
         const release = player.lastShotScatter ? player.recoilAnim : 0;
@@ -4111,7 +4118,10 @@ export async function mountRaid({
             onStart(message) {
                 resetVisualCorrections();
                 if (message.snapshot) loadCheckpoint(JSON.parse(message.snapshot));
-                else campaignRng.state = message.seed;
+                else {
+                    campaignRng.state = message.seed;
+                    boss.patternSeed = message.seed;
+                }
                 revision++;
                 sequence = 0;
                 presentation = online.controller.createPresentation();

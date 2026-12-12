@@ -95,6 +95,9 @@ export function createRaidHud({
     const phase = byId('boss-phase-tag');
     const call = byId('boss-call');
     const callText = call.querySelector('span');
+    const variantTag = document.createElement('b');
+    variantTag.className = 'attack-variant';
+    callText.before(variantTag);
     const stagger = byId('stagger-fill');
     const armor = pips('armor-pips', boss.armorChunks.length);
     const shots = pips('shot-pips', combat.scatterEvery);
@@ -174,6 +177,9 @@ export function createRaidHud({
         else if (danger) message = attackCue(form, action, combat.bossPatterns[action.kind], ready);
         call.hidden = !message;
         call.classList.toggle('danger', !outcome && danger);
+        const variant = !outcome && danger ? action.variant : null;
+        setText(variantTag, variant === 'quick' ? '속공' : variant === 'wide' ? '광역' : '');
+        variantTag.classList.toggle('wide-attack', variant === 'wide');
         setText(callText, message);
         return danger;
     }

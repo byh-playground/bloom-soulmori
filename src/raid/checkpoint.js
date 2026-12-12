@@ -1,7 +1,7 @@
 import { ByteBuffer } from '../vendor/gamekit/deterministic.js';
 
 // Gameplay checkpoint: no Three.js meshes, materials, camera or cosmetic RNG.
-export const RAID_CHECKPOINT_VERSION = 3;
+export const RAID_CHECKPOINT_VERSION = 4;
 const UNIT_FIELDS = [
     'hp',
     'soulRemaining',
@@ -66,6 +66,7 @@ const BOSS_FIELDS = [
     'rangedCooldown',
     'basicCount',
     'specialCount',
+    'patternSeed',
     'staggerDamage',
     'staggerCooldown',
     'downTimer',
@@ -138,10 +139,12 @@ export function captureBoss(boss, captureNode = capturePose) {
     const action = boss.action;
     return {
         fields: captureFields(boss, BOSS_FIELDS),
+        variants: { ...boss.variants },
         poses: capturePoses(boss, BOSS_POSES, captureNode),
         armor: boss.armorChunks.map((chunk) => chunk.visible),
         action: action && {
             kind: action.kind,
+            variant: action.variant ?? 'normal',
             phase: action.phase,
             clock: action.clock,
             yaw: action.yaw,
@@ -163,6 +166,7 @@ export function captureBoss(boss, captureNode = capturePose) {
 }
 export function restoreBoss(boss, data, vector, createBolt) {
     applyFields(boss, BOSS_FIELDS, data.fields);
+    boss.variants = { ...data.variants };
     applyPoses(boss, BOSS_POSES, data.poses);
     boss.armorChunks.forEach((chunk, index) => {
         chunk.visible = data.armor[index];

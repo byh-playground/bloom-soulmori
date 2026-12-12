@@ -130,6 +130,9 @@ export function createEncounterFx(THREE, scene, { charge, twins, wave }) {
             const angle = Math.atan2(dx, dz);
             lane.rotation.set(-Math.PI / 2, angle, 0, 'YXZ');
             stripe.rotation.copy(lane.rotation);
+            stripe.material.color.setHex(
+                a.variant === 'wide' ? 0xff9580 : a.variant === 'quick' ? 0xfff78a : 0xffdb65,
+            );
             lane.position.set(start.x + dx / 2, 0.09, start.z + dz / 2);
             const width = distance < 1e-6 ? p.depth : p.radius;
             lane.scale.set(width, distance + 2 * p.depth, 1);
