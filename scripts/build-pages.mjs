@@ -1,25 +1,25 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { VERSION, GAMEKIT_VERSION } from '../src/version.js';
 import { RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
-import { matchesMultiplayerVersion } from '../src/vendor/gamekit/transport.js';
 
 if (RAID_COMPATIBILITY.version !== VERSION)
     throw Error('Pages and raid compatibility must use the same game version');
-if (process.env.SOULMORI_VERIFY_PUBLIC_RELAY === 'true') {
-    const index = readFileSync('index.html', 'utf8');
-    const healthUrl = index.match(
-        /<meta\s+name="soulmori-multiplayer-health"\s+content="([^"]+)"/u,
-    )?.[1];
-    if (!healthUrl) throw Error('Missing Soulmori raid health URL');
-    const response = await fetch(healthUrl, {
-        cache: 'no-store',
-        redirect: 'error',
-        signal: AbortSignal.timeout(6000),
-    });
-    if (!response.ok || !matchesMultiplayerVersion(RAID_COMPATIBILITY, await response.json()))
-        throw Error('Deploy the matching raid Worker before publishing Pages');
+// Publish the exact client contract to the reusable Worker job. The live check runs after deployment.
+const healthUrl = readFileSync('index.html', 'utf8').match(
+    /<meta\s+name="soulmori-multiplayer-health"\s+content="([^"]+)"/u,
+)?.[1];
+const workerName = readFileSync('wrangler.toml', 'utf8').match(/^name\s*=\s*"([a-z0-9-]+)"/mu)?.[1];
+if (!workerName || healthUrl !== 'https://' + workerName + '.byh-playground.workers.dev/health') {
+    throw Error('The Soulmori client and Wrangler must target the same Worker');
+}
+if (process.env.GITHUB_OUTPUT) {
+    const { protocol, version } = RAID_COMPATIBILITY;
+    appendFileSync(
+        process.env.GITHUB_OUTPUT,
+        ['protocol=' + protocol, 'version=' + version, 'health_url=' + healthUrl, ''].join('\n'),
+    );
 }
 
 const sha =

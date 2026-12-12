@@ -8,6 +8,7 @@
         "build:pages": "node scripts/build-pages.mjs",
         "check": "prettier --check index.html src server .github/workflows scripts test package.json gamekit.lock.json bloom-game.json eslint.config.js && eslint src server && npm test",
         "serve:multiplayer": "node server/local.js",
+        "smoke:relay": "node scripts/smoke-relay.mjs",
         "check:worker": "npx --yes wrangler@4.171.0 deploy --dry-run --outdir /tmp/soulmori-worker-check",
         "generate:pwa": "node scripts/pwa.mjs",
         "check:pwa": "node scripts/pwa.mjs --check"

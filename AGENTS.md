@@ -6,4 +6,4 @@
 - GameKit 배포 파일은 수동 수정하지 않습니다. 교체 시 정확한 태그, 커밋 및 해시를 함께 올립니다.
 - `npm ci`, `npm run check` 후 브라우저로 첫 진입과 영향받는 실제 장면을 확인합니다. PR에서 발표 버전과 검증 조건을 기록하고 별도로 배포 결과를 확인합니다.
 - 작업을 마치면 작업 브랜치에 커밋하고 원격 PR 브랜치에 푸시합니다. 배포도 원격에 반영된 커밋으로 진행합니다.
-- 공개 게임 클라이언트는 GitHub Pages에서 게시합니다. Cloudflare Worker는 `/health`와 `/multiplayer`를 제공하는 서버로 사용합니다.
+- 공개 게임 클라이언트는 GitHub Pages에서 게시합니다. Cloudflare Worker는 `/health`와 `/multiplayer`를 제공하는 서버로 사용합니다. [GameKit 공통 CI/CD](docs/multiplayer-deployment.md)가 main에서 릴레이 검증 후 Pages를 게시합니다. Cloudflare 인증은 byh-playground 조직 Actions secrets를 사용하며 게임별로 복제하지 않습니다.

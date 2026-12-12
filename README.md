@@ -22,7 +22,7 @@
 
 `npm ci && npm run serve:multiplayer`를 실행한 뒤 콘솔에 출력되는 로컬 URL을 서로 다른 브라우저 프로필에서 열면 동일 채널로 입장합니다. 정적 HTTP 서버로 열고 멀티 엔드포인트를 구성하지 않으면 로컬 폴백으로 실행됩니다. WebGL을 사용할 수 있는 최신 브라우저가 필요합니다.
 
-[멀티 서버 배포 및 검수](docs/multiplayer-deployment.md)
+[GameKit 기반 Worker 및 Pages 자동 배포](docs/multiplayer-deployment.md) · [GitHub Actions](.github/workflows/pages.yml)
 
 [기획 및 검수 기준](docs/PRD.md) · [BLOOM GameKit](https://github.com/byh-playground/bloom-gamekit) · [BLOOM Reference](https://github.com/byh-playground/bloom-reference)
 

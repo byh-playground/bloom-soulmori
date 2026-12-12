@@ -15,7 +15,11 @@ const count = (env) =>
 const stub = (env, name) =>
     env.SOULMORI_ROOM.get(env.SOULMORI_ROOM.idFromName(name), { locationHint: 'apac-ne' });
 const roomName = (tier, index) => 'raid-' + tier + '-' + index;
-const health = (env) => ({ ...RAID_COMPATIBILITY, available: enabled(env) });
+const health = (env) => ({
+    ...RAID_COMPATIBILITY,
+    available: enabled(env),
+    commit: env.BLOOM_RELAY_COMMIT,
+});
 const admission = new WeakMap();
 
 const adapter = createCloudflareRelayAdapter({
