@@ -1,4 +1,5 @@
 import { DUNGEON, time } from '../raid/rules.js';
+import { bossForTier } from '../raid/boss-roster.js';
 
 function setText(element, text) {
     if (element.textContent !== text) element.textContent = text;
@@ -33,16 +34,51 @@ const dashLabels = {
     waiting: '대기',
 };
 
-function guidance(player, inRange, hasRemnants) {
-    if (player.participant.phase === 'eliminated') return '';
-    if (player.hp <= 0) return '영혼이 남아 함께 싸워요';
-    if (hasRemnants) return '빛나는 잔해로 이동해 영혼 회수';
-    if (!inRange) return '사거리 밖 · 거수에게 다가가세요';
-    return '';
+function isCharge(form, action) {
+    return action?.kind === 'LEAP' && (form === 'boar' || form === 'twins');
+}
+
+function attackCue(form, action, pattern, ready) {
+    if (action.kind === 'LEAP') {
+        if (isCharge(form, action)) return pattern.name + ' · 옆으로 피하세요!';
+        if (form === 'wyvern' || form === 'storm') return pattern.name + ' · 착지점 밖으로!';
+    }
+    if (action.kind === 'SPIN' && (form === 'toad' || form === 'storm'))
+        return pattern.name + (ready ? ' · 파동을 뚫고 대시!' : ' · 파동 밖으로!');
+    if (action.rising) return '기상 반격 · 물러나세요!';
+    if (pattern.turns > 1) return pattern.name + ' · 멀리 벗어나세요!';
+    if (pattern.turns) return pattern.name + (ready ? ' · 스칠 때 대시!' : ' · 물러나세요!');
+    if (action.kind === 'SLAM' && ready) return pattern.name + ' · 원 밖으로 대시!';
+    return pattern.name + ' · 원 밖으로!';
+}
+
+// Only the first volley tips are remembered. The current world always decides
+// whether a movement cue is safe, including on reconnect or rollback.
+export function createRaidGuidance(firstRaid, scatterEvery) {
+    let explainBow = firstRaid;
+    let explainSoul = firstRaid;
+    return function guidance({ player, inRange, hasRemnants, souls, ready, outcome }, danger) {
+        const { participant } = player;
+        if (outcome || player.id < 0 || participant.phase === 'eliminated') return '';
+        if (souls > 0 || player.lastShotScatter) explainBow = false;
+        if (souls > 1 || (souls && player.hp > 0 && player.lastShotScatter)) explainSoul = false;
+        if (player.hp <= 0) return '내 영혼이 함께 싸워요';
+        if (hasRemnants) {
+            if (danger) return '';
+            return ready ? '영혼체에 접근 · 대시로 더 넓게 회수' : '영혼체에 다가가 회수';
+        }
+        if (!inRange) return danger ? '' : '사거리 밖 · 다가가면 자동 사격';
+        if (explainSoul && souls)
+            return `영혼이 최대 ${participant.profile.soulDurationMs / 1000}초 함께 싸워요`;
+        if (explainBow) return `이동해도 자동 사격 · ${scatterEvery}발째 확산`;
+        return '';
+    };
 }
 
 // Render the current world, including a restored checkpoint. No timers or input prediction here.
-export function createRaidHud({ boss, combat, dungeonTier, weapon, online }) {
+export function createRaidHud({ boss, combat, dungeonTier, weapon, online, firstRaid }) {
+    const { form, name, phases } = bossForTier(dungeonTier);
+    const guidance = createRaidGuidance(firstRaid, combat.scatterEvery);
     const byId = (id) => document.getElementById(id);
     const root = byId('hud');
     const bossHp = byId('boss-hp-fill');
@@ -67,17 +103,15 @@ export function createRaidHud({ boss, combat, dungeonTier, weapon, online }) {
     const caption = byId('dash-caption');
     const meter = byId('dash-meter');
     byId('player-lv-text').textContent = weapon;
+    root.querySelector('.boss-header strong').textContent = name;
     byId('raid-stage').textContent = dungeonTier + '단계';
     byId('raid-mode').textContent = online ? '연결 중' : '로컬';
 
-    function updateBoss(outcome) {
+    function updateBoss(outcome, ready) {
         const percent = (boss.hp / boss.maxHp) * 100;
         bossHp.style.width = percent + '%';
         setText(bossPercent, Math.ceil(percent * 10) / 10 + '%');
-        setText(
-            phase,
-            outcome === 'cleared' ? '토벌 완료' : boss.phase2 ? '코어 노출' : '고대 갑주',
-        );
+        setText(phase, outcome === 'cleared' ? '토벌 완료' : phases[boss.phase2 ? 1 : 0]);
         const progress = Math.min(1, boss.staggerDamage / (boss.maxHp * combat.stagger.fraction));
         stagger.style.width = progress * 100 + '%';
         stagger.parentElement.setAttribute('aria-valuenow', Math.round(progress * 100));
@@ -95,15 +129,15 @@ export function createRaidHud({ boss, combat, dungeonTier, weapon, online }) {
             (action?.phase === 'ACTIVE' &&
                 (!action.landed || combat.bossPatterns[action.kind].turns > 0));
         let message = '';
-        if (outcome) message = outcome === 'cleared' ? '거수 토벌 완료!' : '전투 종료';
+        if (outcome) message = outcome === 'cleared' ? '보스 토벌 완료!' : '전투 종료';
         else if (boss.state === 'DOWN') message = '자세 붕괴 · 집중 공격!';
-        else if (danger)
-            message = action.rising
-                ? '기상 반격 · 물러나세요!'
-                : combat.bossPatterns[action.kind].name + ' · 회피하세요!';
+        else if (isCharge(form, action) && action.phase === 'RECOVER')
+            message = '돌진 종료 · 집중 공격!';
+        else if (danger) message = attackCue(form, action, combat.bossPatterns[action.kind], ready);
         call.hidden = !message;
         call.classList.toggle('danger', !outcome && danger);
         setText(callText, message);
+        return danger;
     }
 
     function updateDash(player, ready) {
@@ -123,17 +157,9 @@ export function createRaidHud({ boss, combat, dungeonTier, weapon, online }) {
         dash.style.setProperty('--ready', width);
     }
 
-    return function render({
-        player,
-        ready,
-        inRange,
-        hasRemnants,
-        fighters,
-        activeSouls,
-        souls,
-        outcome,
-    }) {
-        updateBoss(outcome);
+    return function render(state) {
+        const { player, ready, fighters, activeSouls, souls, outcome } = state;
+        const danger = updateBoss(outcome, ready);
         updateDash(player, ready);
         const down = player.hp <= 0;
         const reviving = player.participant.phase === 'reviving';
@@ -158,11 +184,16 @@ export function createRaidHud({ boss, combat, dungeonTier, weapon, online }) {
         setText(lifeCount, `${revives}/${lives.length}`);
         const charged = player.lastShotScatter && player.shotCount === 0 && player.recoilAnim > 0.4;
         const count = charged ? shots.length : player.shotCount;
+        root.classList.toggle('scatter-ready', !down && count === shots.length - 1);
         shots.forEach((pip, i) => pip.classList.toggle('active', i < count));
         byId('shot-pips').setAttribute('aria-label', `확산 사격 ${count}/${shots.length}`);
         setText(party, online ? `${fighters}명` : `전력 ${fighters}`);
         soulCount.hidden = souls === 0;
         setText(soulCount, `영혼 ${activeSouls}/${souls}`);
-        setText(guide, outcome ? '' : guidance(player, inRange, hasRemnants));
+        guide.classList.toggle(
+            'soul-tip',
+            down || state.hasRemnants || (souls > 0 && state.inRange),
+        );
+        setText(guide, guidance(state, danger));
     };
 }

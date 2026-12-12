@@ -1,6 +1,6 @@
 # 소울모리 · SOULMORI
 
-쓰러질 때 남긴 영혼과 함께 천공의 거수에 다시 도전하는 채널형 협동 브라우저 보스 레이드입니다. 보스의 공격을 대시로 피하고, 쓰러진 영혼을 회수해 전열을 다시 세웁니다.
+쓰러질 때 남긴 영혼과 함께 이끼발 바위곰부터 폭풍의 각성 거수까지 여섯 단계에 도전하는 채널형 협동 브라우저 보스 레이드입니다. 보스의 공격을 대시로 피하고, 쓰러진 영혼을 회수해 전열을 다시 세웁니다.
 
 [브라우저에서 플레이](https://byh-playground.github.io/bloom-soulmori/) · [v0.1.0 릴리스](https://github.com/byh-playground/bloom-soulmori/releases/tag/v0.1.0)
 

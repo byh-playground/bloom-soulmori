@@ -1,5 +1,6 @@
 import { SeededPRNG } from '../vendor/gamekit/deterministic.js';
 import { RAID_COMPATIBILITY } from '../raid/network-settings.js';
+import { normalizeLook } from './looks.js';
 
 const SLOT = Object.freeze({
     weapon: '무기',
@@ -26,6 +27,7 @@ const BASE = Object.freeze({
     dashDistance: 20.5 * 0.28,
     dashCooldown: 1050,
     pickup: 2.1,
+    soulDurationMs: 10_000,
     scatter: 7,
     bossHp: 16000,
     bossDamage: 80,
@@ -343,6 +345,7 @@ function rollItem(
 }
 function defaultProfile(seed) {
     const p = {
+        look: normalizeLook(),
         nextId: 1,
         nextRun: 1,
         seed: seed >>> 0,
@@ -524,7 +527,14 @@ function beginRun(p, tier, mode = 'local', { id, channel } = {}) {
     const rng = new SeededPRNG(p.seed);
     const seed = rng.nextUint32();
     p.seed = rng.state;
-    p.run = { id: p.nextRun++, tier, seed, loadout: getLoadout(p), mode };
+    p.run = {
+        id: p.nextRun++,
+        tier,
+        seed,
+        loadout: getLoadout(p),
+        look: normalizeLook(p.look),
+        mode,
+    };
     if (mode === 'online') {
         p.run.version = RAID_COMPATIBILITY.version;
         if (channel) p.run.previousChannel = channel;
@@ -556,7 +566,7 @@ function settleRun(p, id, status, details = {}) {
     p.run = null;
     return p.lastResult;
 }
-export function validateRaidLoadout(loadout) {
+export function validateRaidLoadout(loadout, look) {
     if (!loadout || Object.keys(loadout).length !== Object.keys(SLOT).length)
         throw Error('잘못된 레이드 장비');
     const items = Object.values(loadout);
@@ -572,9 +582,9 @@ export function validateRaidLoadout(loadout) {
         run: null,
         lastResult: null,
     });
-    return computeProfile(loadout);
+    return computeProfile(loadout, look);
 }
-function computeProfile(loadout) {
+function computeProfile(loadout, look) {
     const sum = Object.fromEntries(Object.keys(STAT).map((k) => [k, 0]));
     for (const i of Object.values(loadout)) {
         const d = DEFINITIONS[i.defId];
@@ -584,6 +594,7 @@ function computeProfile(loadout) {
     const s = (k) => Math.min(sum[k], STAT[k].limit);
     const rate = cap(BASE.rate + s('rate'), BASE.rate, 4);
     return Object.freeze({
+        look: normalizeLook(look),
         power: sum.power || BASE.power,
         hp: Math.round((BASE.hp + s('hp')) * 10) / 10,
         crit: s('crit'),
@@ -607,6 +618,7 @@ function computeProfile(loadout) {
         dashDistance: BASE.dashDistance + s('dash'),
         dashCooldown: Math.round(BASE.dashCooldown / (1 + s('haste') / 100)),
         pickup: BASE.pickup + s('pickup'),
+        soulDurationMs: BASE.soulDurationMs,
         soulDamage: 1 + s('soulPower'),
     });
 }

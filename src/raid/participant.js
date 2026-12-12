@@ -1,4 +1,5 @@
 import { DUNGEON } from './rules.js';
+import { normalizeLook } from '../progression/looks.js';
 
 // Player-specific deterministic state. The scene owns the body and its visual objects;
 // the participant owns its equipment snapshot, life cycle and held input.
@@ -12,7 +13,7 @@ export class RaidParticipant {
     #profile;
 
     constructor(profile) {
-        this.#profile = Object.freeze({ ...profile });
+        this.#profile = Object.freeze({ ...profile, look: normalizeLook(profile.look) });
     }
     get profile() {
         return this.#profile;

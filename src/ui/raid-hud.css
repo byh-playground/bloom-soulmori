@@ -288,6 +288,10 @@
     transform: skew(-22deg);
     border-color: var(--gold);
 }
+.scatter-ready #shot-pips i:last-child {
+    background: #fff5ca;
+    box-shadow: 0 0 6px #ffbe43;
+}
 #player-shield:empty {
     display: none;
 }
@@ -302,6 +306,11 @@
     bottom: 0;
     background: #101f34f5;
     color: #e4f4ff;
+}
+#raid-guide.soul-tip {
+    color: #f3eaff;
+    border-color: #bca4f8;
+    background: #241e40f5;
 }
 #raid-guide:empty {
     display: none;
@@ -463,7 +472,7 @@
     .bottom-bar {
         justify-content: center;
         align-items: center;
-        height: calc(var(--stick) + 16px);
+        min-height: calc(var(--stick) + 16px);
     }
     #mori-card {
         width: min(220px, calc(100% - var(--stick) * 2 - 24px));
@@ -612,7 +621,7 @@
 @media (max-height: 480px) and (min-width: 520px) and (pointer: coarse),
     (max-height: 480px) and (min-width: 520px) and (max-width: 700px) {
     .bottom-bar {
-        height: auto;
+        min-height: 0;
         margin-bottom: 5px;
     }
     #mori-card {

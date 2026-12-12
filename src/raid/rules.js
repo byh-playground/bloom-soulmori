@@ -1,6 +1,7 @@
 import { BASE } from '../progression/model.js';
 import { tickTime } from '../vendor/gamekit/deterministic.js';
 import { RAID_COMBAT_TPS } from './network-settings.js';
+import { bossForTier } from './boss-roster.js';
 
 const RUNTIME = Object.freeze({ tickRate: RAID_COMBAT_TPS, maxCatchupSteps: 5, inputSize: 3 });
 const time = tickTime({ tickRate: RUNTIME.tickRate });
@@ -8,7 +9,7 @@ const DT = time.stepMs / 1000;
 
 const PLAYER_BASE_SPEED = 9.0;
 
-const createCombatRules = () =>
+const createGiantRules = () =>
     Object.freeze({
         bossRadius: 2.65,
         arenaEdge: 19.8,
@@ -81,6 +82,128 @@ const createCombatRules = () =>
             },
         },
     });
+
+// These values precede tier scaling in hitUnit. Each encounter owns its pattern objects.
+function createCombatRules(tier = 1) {
+    const { form } = bossForTier(tier);
+    const rules = createGiantRules();
+    const p = rules.bossPatterns;
+    if (form === 'bear') {
+        p.SLAM.name = '앞발 내려찍기';
+        p.SWEEP.name = '양발 휩쓸기';
+        p.SPIN.name = '회전 할퀴기';
+        p.LEAP.name = '바위곰 도약';
+        p.BOLT.name = '호박석 던지기';
+        return rules;
+    }
+    if (form === 'boar' || form === 'twins') {
+        const twins = form === 'twins';
+        Object.assign(p.LEAP, {
+            name: twins ? '교차 돌진' : '돌뿔 돌진',
+            windupMs: 900,
+            activeMs: twins ? 980 : 620,
+            delayMs: twins ? 360 : 0,
+            recoveryMs: 1200,
+            radius: 3,
+            damage: twins ? 68 : 78,
+            knockback: 17,
+            lift: 6,
+        });
+        Object.assign(p.SLAM, {
+            name: '앞발 구르기',
+            windupMs: 650,
+            activeMs: 140,
+            recoveryMs: 520,
+            radius: 4.5,
+            damage: 56,
+        });
+        Object.assign(p.SWEEP, {
+            name: '엄니 휘두르기',
+            windupMs: 720,
+            activeMs: 600,
+            recoveryMs: 620,
+            radius: 7,
+            damage: 62,
+        });
+        return Object.freeze({ ...rules, leapReach: 22 });
+    }
+    if (form === 'toad' || form === 'storm') {
+        Object.assign(p.SPIN, {
+            name: form === 'toad' ? '종소리 파동' : '폭풍 파동',
+            windupMs: 900,
+            activeMs: 1450,
+            recoveryMs: 850,
+            radius: 20,
+            turns: 1,
+            damage: 56,
+            knockback: 12,
+            lift: 5,
+        });
+    }
+    if (form === 'toad') {
+        Object.assign(p.LEAP, {
+            name: '두꺼비 도약',
+            windupMs: 680,
+            activeMs: 560,
+            recoveryMs: 760,
+            radius: 7.5,
+            damage: 70,
+        });
+        Object.assign(p.SLAM, {
+            name: '청동 종 내려찍기',
+            windupMs: 730,
+            activeMs: 140,
+            recoveryMs: 560,
+            radius: 5,
+            damage: 62,
+        });
+        Object.assign(p.BOLT, {
+            name: '물방울 폭탄',
+            windupMs: 720,
+            activeMs: 560,
+            recoveryMs: 540,
+            radius: 6.5,
+            damage: 54,
+        });
+    }
+    if (form === 'wyvern' || form === 'storm') {
+        if (form === 'storm') {
+            Object.assign(p.SLAM, {
+                name: '뇌전 내려찍기',
+                windupMs: 740,
+                activeMs: 160,
+                recoveryMs: 580,
+                radius: 5,
+                damage: 65,
+            });
+        }
+        Object.assign(p.LEAP, {
+            name: form === 'wyvern' ? '비룡 급강하' : '뇌전 강하',
+            windupMs: 760,
+            activeMs: 420,
+            recoveryMs: 820,
+            radius: 7,
+            damage: 72,
+        });
+        Object.assign(p.BOLT, {
+            name: '벼락 강타',
+            windupMs: 760,
+            activeMs: 340,
+            recoveryMs: 520,
+            radius: 6,
+            damage: 58,
+        });
+        Object.assign(p.SWEEP, {
+            name: form === 'wyvern' ? '날개 휩쓸기' : '폭풍 휩쓸기',
+            windupMs: 700,
+            activeMs: 640,
+            recoveryMs: 620,
+            radius: 9,
+            damage: 62,
+        });
+    }
+    return rules;
+}
 
 const createDashRules = (profile) =>
     Object.freeze({

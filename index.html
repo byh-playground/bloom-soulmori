@@ -31,6 +31,8 @@
             content="https://bloom-soulmori-gamekit.byh-playground.workers.dev/health"
         />
         <link rel="stylesheet" href="./src/style.css" />
+        <link rel="stylesheet" href="./src/ui/rewards.css" />
+        <link rel="stylesheet" href="./src/ui/archer-picker.css" />
         <link rel="stylesheet" href="./src/ui/raid-hud.css" />
     </head>
     <body>
@@ -103,7 +105,7 @@
                 </div>
                 <div class="boss-wrap">
                     <div class="boss-header">
-                        <strong>천공의 석상 거수</strong>
+                        <strong>이끼발 바위곰</strong>
                         <span id="boss-phase-tag">고대 갑주</span>
                         <b id="boss-hp-text">100%</b>
                     </div>
@@ -130,29 +132,50 @@
                         <span></span>
                     </div>
                 </div>
-                <button
-                    type="button"
-                    id="raid-exit"
-                    aria-label="던전 나가기"
-                    data-gamekit-ui
-                    hidden
-                >
-                    <svg
-                        aria-hidden="true"
-                        viewBox="0 0 20 20"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
+                <div class="raid-actions">
+                    <button
+                        type="button"
+                        id="raid-sound"
+                        aria-label="효과음"
+                        data-gamekit-ui
+                        hidden
                     >
-                        <path d="M11 3H3v14h8M7 10h11m-5-5 5 5-5 5" />
-                    </svg>
-                    나가기
-                </button>
+                        <svg
+                            aria-hidden="true"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                        >
+                            <path d="M3 9h4l5-4v14l-5-4H3Z" />
+                            <path class="sound-on" d="M15 8q4 4 0 8m3-11q7 7 0 14" />
+                            <path class="sound-off" d="m15 9 6 6m0-6-6 6" />
+                        </svg>
+                    </button>
+                    <button
+                        type="button"
+                        id="raid-exit"
+                        aria-label="던전 나가기"
+                        data-gamekit-ui
+                        hidden
+                    >
+                        <svg
+                            aria-hidden="true"
+                            viewBox="0 0 20 20"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                        >
+                            <path d="M11 3H3v14h8M7 10h11m-5-5 5 5-5 5" />
+                        </svg>
+                        나가기
+                    </button>
+                </div>
             </div>
             <div class="bottom-bar">
                 <div id="mori-card">
                     <img
-                        src="./src/assets/gear-archer.png"
+                        src="./src/assets/archer-feather.png"
                         alt=""
                         width="56"
                         height="56"

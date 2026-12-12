@@ -1,0 +1,32 @@
+.result-items button[data-reward] {
+    width: 100%;
+    cursor: pointer;
+    color: #e4edf6;
+    font-variant-numeric: tabular-nums;
+}
+.result-items [data-reward] .reward-action {
+    flex: none;
+    margin-left: auto;
+    color: #ffdc95;
+    font-size: 12px;
+    font-weight: 800;
+}
+.result-items [data-reward] .gain {
+    color: #b1e5aa;
+}
+.result-items [data-reward] .loss {
+    color: #ffbeb0;
+}
+#gear-details .detail-actions:has(.primary) {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 8px;
+}
+@media (max-width: 380px) {
+    #gear-details .gear-compare-cards:not(.gear-current-only) .slot-icon {
+        display: none;
+    }
+    #gear-details .gear-item-card small {
+        font-size: 11px;
+    }
+}
