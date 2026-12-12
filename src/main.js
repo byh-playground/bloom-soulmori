@@ -156,7 +156,7 @@ let menuState = {
     rewardSelectionApplied: null,
 };
 let busy = false,
-    entryPending = false,
+    pendingEntry = null,
     statusTimer = 0,
     demoFrame = null,
     dialogReturnFocus = null;
@@ -461,7 +461,7 @@ function renderMenu() {
         return;
     }
     const p = current();
-    const blocked = changedElsewhere || entryPending;
+    const blocked = changedElsewhere || pendingEntry !== null;
     const { nextTier, completed } = getStageProgress(p);
     const title = {
         '/': 'SOULMORI',
@@ -485,7 +485,7 @@ function renderMenu() {
             blocked: changedElsewhere,
             bossPortrait: bossEmblem,
         });
-        if (entryPending) setEntryFeedback(shellContent, true);
+        if (pendingEntry) setEntryFeedback(shellContent, true);
         syncInstallButton();
         syncDemo();
         return;
@@ -591,12 +591,14 @@ function renderMenu() {
         }<div class="result-buttons"><button type="button" class="primary" ${action ? `data-enter="${action.tier}"` : 'data-play'} data-entry-action ${blocked ? 'disabled' : ''}><span data-entry-label>${action?.label ?? '게임 시작'}</span></button><span class="entry-sr-only" data-entry-live role="status"></span><button type="button" data-nav="/equipment">장비</button><button type="button" data-nav="/">메인으로</button></div></div>`;
     }
 }
-async function prepareNewRaid(tier, previousRun, from, previousChannel) {
+async function prepareNewRaid(tier, previousRun, previousChannel) {
+    const from = routeNow();
+    const request = pendingEntry;
     const { mode } = await resolveRaidEntry({
         healthUrl,
         requireOnline: previousRun?.mode === 'online',
     });
-    if (routeNow() !== from) return null;
+    if (routeNow() !== from || pendingEntry !== request) return null;
     const run = await mutate((p) =>
         beginProgressionRun(p, tier, mode, { id: previousRun?.id, channel: previousChannel }),
     );
@@ -606,13 +608,13 @@ async function prepareNewRaid(tier, previousRun, from, previousChannel) {
 
 async function replaceActiveOnlineRun(previousChannel) {
     loadingEl.textContent = '레이드에 연결하는 중…';
-    const run = await prepareNewRaid(activeRun.tier, activeRun, routeNow(), previousChannel);
+    const run = await prepareNewRaid(activeRun.tier, activeRun, previousChannel);
     if (run) routeTo('/raid/' + run.id, true);
 }
 async function startAttempt(tier) {
-    if (entryPending) return;
-    entryPending = true;
-    const from = routeNow();
+    if (pendingEntry) return;
+    const request = Symbol('raid-entry');
+    pendingEntry = request;
     const usesInlineStatus = appMode === 'menu' && setEntryFeedback(shellContent, true);
     if (!usesInlineStatus) showStatus('레이드에 연결하는 중…', true);
     try {
@@ -621,12 +623,16 @@ async function startAttempt(tier) {
         const run =
             previousRun?.tier === targetTier
                 ? previousRun
-                : await prepareNewRaid(targetTier, previousRun, from);
-        if (run) routeTo('/raid/' + run.id, appMode === 'raid');
+                : await prepareNewRaid(targetTier, previousRun);
+        if (run && pendingEntry === request) routeTo('/raid/' + run.id, appMode === 'raid');
+    } catch (error) {
+        if (pendingEntry === request) throw error;
     } finally {
-        entryPending = false;
-        if (!usesInlineStatus) shellStatus.hidden = true;
-        if (appMode === 'menu' && routeNow() === from) setEntryFeedback(shellContent, false);
+        if (pendingEntry === request) {
+            pendingEntry = null;
+            if (usesInlineStatus) setEntryFeedback(shellContent, false);
+            else shellStatus.hidden = true;
+        }
     }
 }
 function confirmForge() {
@@ -648,7 +654,7 @@ if (appMode === 'menu' && !reloadingForIsolation) {
     document.getElementById('app-home').onclick = () => routeTo('/');
     shellContent.addEventListener('click', async (ev) => {
         const b = ev.target.closest('button');
-        if (!b || b.disabled || busy || entryPending) return;
+        if (!b || b.disabled || busy || pendingEntry) return;
         try {
             if (b.hasAttribute('data-reload')) {
                 location.reload();
@@ -846,6 +852,7 @@ if (appMode === 'menu' && !reloadingForIsolation) {
         if (routeNow() === '/') syncDemo();
     });
     renderMenu();
+    if (routeNow() === '/' && matchMedia('(pointer: fine)').matches) focusMenuHeading('/');
 }
 if (!laboratory && !reloadingForIsolation) {
     window.addEventListener('hashchange', () => {
@@ -857,6 +864,8 @@ if (!laboratory && !reloadingForIsolation) {
         if (guestDialog.open) guestDialog.close();
         const match = raidRoute(routeNow());
         if (appMode === 'menu' && !match) {
+            // A late probe must not launch a raid or clear the new screen's own pending state.
+            pendingEntry = null;
             renderMenu();
             focusMenuHeading(routeNow());
         } else {

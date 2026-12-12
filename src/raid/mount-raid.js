@@ -1,3 +1,4 @@
+import { createRaidHud } from '../ui/raid-hud.js';
 import { dashDistanceAt } from './dash-motion.js';
 import {
     createDashRollPresentation,
@@ -350,9 +351,10 @@ export async function mountRaid({
     const flashing = new Set();
     let hurtFlash = 0;
     let screenShake = 0;
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
     function triggerShake(val) {
-        if (replayingRaid) return;
+        if (replayingRaid || reducedMotion.matches) return;
         screenShake = Math.min(1.4, Math.max(screenShake, val));
     }
 
@@ -487,12 +489,6 @@ export async function mountRaid({
     const equippedWeapon = activeRun
         ? DEFINITIONS[activeRun.loadout.weapon.defId]
         : DEFINITIONS.starterBow;
-    if (appMode === 'raid')
-        document.querySelector('.raid-label small').textContent = onlineConfig
-            ? `던전 ${dungeonTier}단계 · 연결 중`
-            : `던전 ${dungeonTier}단계 · 로컬`;
-    document.getElementById('player-lv-text').textContent = equippedWeapon.name;
-    if (launchProfile.shield > 0) document.getElementById('hp-label').textContent = 'HP · 보호막';
     const raid = { status: 'playing', resultClock: 0, finishedAt: null };
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
     const planarDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -670,18 +666,6 @@ export async function mountRaid({
         effects.prepare(drawCamera);
     };
 
-    const bossHpFill = document.getElementById('boss-hp-fill');
-    const phaseTag = document.getElementById('boss-phase-tag');
-    const bossCall = document.getElementById('boss-call');
-    const armorPips = [...document.querySelectorAll('.armor-pip')];
-
-    function updateBossHud() {
-        if (replayingRaid || authorityTick !== null) return;
-        bossHpFill.style.width = `${(boss.hp / boss.maxHp) * 100}%`;
-        document.getElementById('stagger-fill').style.width =
-            `${Math.min(1, boss.staggerDamage / (boss.maxHp * COMBAT.stagger.fraction)) * 100}%`;
-    }
-
     function damageBoss(dmg, hitPos, attacker, isScatter = false) {
         if (raid.status !== 'playing' || boss.hp <= 0) return;
         const damage = Math.round(dmg * (boss.state === 'DOWN' ? 1.35 : 1));
@@ -701,7 +685,6 @@ export async function mountRaid({
         boss.armorChunks.forEach((chunk, idx) => {
             if (idx >= brokenCount || !chunk.visible) return;
             chunk.visible = false;
-            armorPips[idx]?.classList.add('broken');
             const wp = chunk.getWorldPosition(new THREE.Vector3());
             spawnDebris(wp, 0xfbbf24, 15, 11);
             spawnComicText(wp, '갑주 파쇄!', '#fde047', '21px');
@@ -710,7 +693,6 @@ export async function mountRaid({
 
         if (!boss.phase2 && boss.hp <= boss.maxHp * 0.55 && boss.hp > 0) {
             boss.phase2 = true;
-            phaseTag.textContent = '· 천공 코어 노출';
             spawnShockwaveRing(boss.root.position, 8.5, 0x38bdf8);
             spawnComicText(
                 boss.root.position.clone().add(new THREE.Vector3(0, 4.5, 0)),
@@ -740,8 +722,6 @@ export async function mountRaid({
             damagePop?.classList.add('boss-hit-pop');
         }
 
-        updateBossHud();
-
         if (boss.hp === 0) {
             boss.state = 'DEAD';
             boss.action = null;
@@ -762,8 +742,6 @@ export async function mountRaid({
                     '#fde047',
                     '28px',
                 );
-                phaseTag.textContent = '· 토벌 완료';
-                bossCall.textContent = '던전 정복 완료!';
             }
             finishRaid('cleared');
         }
@@ -794,19 +772,15 @@ export async function mountRaid({
     });
     function presentRaidResult(facts) {
         resetInputs();
-        document.getElementById('raid-exit').hidden = true;
-        if (raid.status === 'failed') bossCall.textContent = '부활 횟수를 모두 사용했습니다.';
-        else if (onlineConfig) {
-            phaseTag.textContent = '· 토벌 완료';
-            bossCall.textContent = '던전 정복 완료!';
-        }
+        exitRaid.hidden = true;
+        document.getElementById('hud').inert = true;
         document.getElementById('raid-result').dataset.outcome = facts.outcome;
         document.getElementById('raid-result-stage').textContent = `천공섬 · ${dungeonTier}단계`;
         document.getElementById('raid-result-title').textContent =
             facts.outcome === 'cleared' ? '던전 정복!' : '던전 실패';
         document.getElementById('raid-result-detail').textContent =
             `보스 체력 감소 ${Math.round(facts.damage)}%\n영혼 전력 ${facts.activeSouls} / ${facts.souls} · 남은 부활 ${facts.revives}회`;
-        updatePlayerHud();
+        updateRaidHud();
     }
     function finishRaid(status) {
         if (raid.status !== 'playing') return;
@@ -923,7 +897,10 @@ export async function mountRaid({
     exitRaid.onclick = async () => {
         if (raid.status !== 'playing' || rewardInFlight) return;
         resetInputs();
-        if (!confirm('던전을 포기하고 돌아갈까요? 보상은 지급되지 않습니다.')) return;
+        if (!confirm('던전을 포기하고 돌아갈까요? 보상은 지급되지 않습니다.')) {
+            view.focus({ preventScroll: true });
+            return;
+        }
         exitRaid.disabled = true;
         if (!online) raid.status = 'abandoned';
         try {
@@ -1572,6 +1549,7 @@ export async function mountRaid({
     const thumb = document.getElementById('stick-thumb');
     const dashButton = document.getElementById('dash-button');
     const view = renderer.domElement;
+    view.tabIndex = -1;
     const inputDevice = createDOMInput({
         target: view,
         state: actions,
@@ -1664,7 +1642,13 @@ export async function mountRaid({
     dashButton.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (raid.status === 'playing') actions.pulse('dash');
+        if (e.button === 0 && canStartDash(player)) actions.pulse('dash');
+    });
+    // Native keyboard / assistive activation has no preceding pointer press.
+    dashButton.addEventListener('click', (event) => {
+        if (event.detail !== 0 || !canStartDash(player)) return;
+        actions.pulse('dash');
+        view.focus({ preventScroll: true });
     });
     view.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -1737,17 +1721,20 @@ export async function mountRaid({
         return d;
     }
 
+    function canStartDash(u) {
+        return (
+            raid.status === 'playing' &&
+            u.dashCooldown <= 0 &&
+            u.dashRemaining <= 0 &&
+            !u.airborne &&
+            u.landing <= 0 &&
+            u.hp > 0 &&
+            !isSoulEmerging(u)
+        );
+    }
+
     function startDash(u, requestedDir = null) {
-        if (
-            raid.status !== 'playing' ||
-            u.dashCooldown > 0 ||
-            u.dashRemaining > 0 ||
-            u.airborne ||
-            u.landing > 0 ||
-            u.hp <= 0 ||
-            isSoulEmerging(u)
-        )
-            return false;
+        if (!canStartDash(u)) return false;
         const d = requestedDir && requestedDir.lengthSq() > 0.01 ? requestedDir : u.lastMove;
         u.dashDirection.copy(d).normalize();
         u.dashRemaining = time.start(u.dash.durationMs);
@@ -1766,91 +1753,41 @@ export async function mountRaid({
         u.rig.position.z = -0.9 * Math.sin(angle);
     }
 
-    const shotPips = [...document.querySelectorAll('.shot-pip')];
-    const moriCard = document.getElementById('mori-card');
-    const hpBarEl = document.getElementById('player-hp-bar');
-    const lifePips = Array.from({ length: DUNGEON.maxRevives }, () => {
-        const pip = document.createElement('i');
-        pip.className = 'life-pip';
-        document.getElementById('life-pips').appendChild(pip);
-        return pip;
+    const renderHud = createRaidHud({
+        boss,
+        combat: COMBAT,
+        dungeonTier,
+        weapon: equippedWeapon.name,
+        online: Boolean(onlineConfig),
     });
 
-    function updatePlayerHud() {
-        if (replayingRaid || authorityTick !== null) return;
-        const isSoulForm = player.hp <= 0;
-        moriCard.classList.toggle('spirit-mode', isSoulForm);
-        hpBarEl.classList.toggle('spirit', isSoulForm);
-
-        const eliminated = player.participant.phase === 'eliminated';
-        document.getElementById('hp-label').textContent = isSoulForm
-            ? '복귀'
-            : player.shieldHp > 0
-              ? 'HP · 보호막'
-              : 'HP';
-        document.getElementById('player-hp-bar').style.width = isSoulForm
-            ? `${eliminated ? 0 : (1 - clamp(time.remainingMs(player.reviveRemaining) / DUNGEON.reviveMs, 0, 1)) * 100}%`
-            : `${(player.hp / player.maxHp) * 100}%`;
-        document.getElementById('player-hp-text').textContent = isSoulForm
-            ? eliminated
-                ? '전사'
-                : `본체 복귀 ${(time.remainingMs(player.reviveRemaining) / 1000).toFixed(1)}초`
-            : `${Math.min(player.maxHp, Math.ceil(player.hp))} / ${player.maxHp}${player.shieldHp > 0 ? ` +${Math.ceil(player.shieldHp)}` : ''}`;
-
-        document.getElementById('player-status-tag').textContent = eliminated
-            ? '전사'
-            : isSoulForm
-              ? '부활 대기'
-              : player.airborne
-                ? '밀려남'
-                : player.dashRemaining > 0
-                  ? '바람 회피'
-                  : player.dashCooldown > 0
-                    ? '대시 대기'
-                    : '대시 준비';
-
-        const ready = clamp(
-            1 - time.remainingMs(player.dashCooldown) / player.dash.cooldownMs,
-            0,
-            1,
-        );
-        document.getElementById('dash-meter').style.width = `${ready * 100}%`;
-        dashButton.style.setProperty('--ready', `${ready * 100}%`);
-        const canDash =
-            raid.status === 'playing' &&
-            (!onlineConfig || onlineReady) &&
-            player.dashCooldown <= 0 &&
-            !player.airborne &&
-            player.landing <= 0 &&
-            !isSoulForm;
-        dashButton.classList.toggle('cooling', !canDash);
-        document.getElementById('dash-caption').textContent = canDash
-            ? '준비'
-            : player.dashCooldown > 0
-              ? `${(time.remainingMs(player.dashCooldown) / 1000).toFixed(1)}초`
-              : '대기';
-
-        shotPips.forEach((p, idx) => {
-            p.classList.toggle(
-                'active',
-                idx < player.shotCount ||
-                    (player.lastShotScatter && player.shotCount === 0 && player.recoilAnim > 0.4),
-            );
+    function updateRaidHud() {
+        if (preview || referenceArt || replayingRaid || authorityTick !== null) return;
+        const outcome = onlineConfig
+            ? settlement.result?.outcome
+            : raid.status === 'playing'
+              ? null
+              : raid.status;
+        let fighters = 0,
+            souls = 0,
+            activeSouls = 0;
+        for (const u of units) {
+            const active = u.hp > 0 && !isSoulEmerging(u);
+            if (onlineConfig ? u.isPlayer && !u.offline : active) fighters++;
+            if (!u.isUserSoul || u.ownerId !== player.id) continue;
+            souls++;
+            if (active) activeSouls++;
+        }
+        renderHud({
+            player,
+            outcome,
+            fighters,
+            souls,
+            activeSouls,
+            ready: (!onlineConfig || onlineReady) && canStartDash(player),
+            inRange: Boolean(findBowTarget(player)),
+            hasRemnants: soulWisps.length > 0,
         });
-
-        const activeFighters = livingUnits().length;
-        const ownedSouls = units.filter((u) => u.isUserSoul && u.ownerId === player.id);
-        const activeSouls = ownedSouls.filter((u) => u.hp > 0 && !isSoulEmerging(u)).length;
-        document.getElementById('swarm-count').textContent = onlineConfig
-            ? `${[...players.values()].filter((body) => !body.offline).length}명`
-            : `${activeFighters}`;
-        document.getElementById('soul-count').textContent =
-            `영혼 ${activeSouls}/${ownedSouls.length}`;
-        document.getElementById('life-count').textContent =
-            `${player.participant.revivesRemaining} / ${DUNGEON.maxRevives}`;
-        lifePips.forEach((pip, i) =>
-            pip.classList.toggle('active', i < player.participant.revivesRemaining),
-        );
     }
 
     // ==========================================
@@ -1922,7 +1859,6 @@ export async function mountRaid({
         };
         boss.state = 'PATTERN';
         sweepWind.visible = false;
-        bossCall.textContent = rising ? '기상 반격 · 물러나세요!' : p.name + ' · 회피하세요!';
         showWarning(boss.action, 0);
         return true;
     }
@@ -1968,7 +1904,6 @@ export async function mountRaid({
             spawnDebris(deathPos, 0xfde047, 12, 7);
             spawnComicText(deathPos, '전사', '#fecaca', '20px');
             spawnUserSoulAtPlayer(u, deathPos, direction);
-            updatePlayerHud();
             if (!hasRevive && raidExhausted(players)) {
                 finishRaid('failed');
             }
@@ -2224,7 +2159,6 @@ export async function mountRaid({
             if (time.done(a.clock)) {
                 a.phase = 'ACTIVE';
                 a.clock = time.start(p.activeMs);
-                bossCall.textContent = p.name;
                 // Keep the range boundary until the strike / rotation is over.
                 telegraph.visible = true;
                 if (a.kind === 'BOLT') launchBossBolt(a);
@@ -2293,7 +2227,6 @@ export async function mountRaid({
                 a.clock = time.start(p.recoveryMs);
                 telegraph.visible = false;
                 sweepWind.visible = false;
-                bossCall.textContent = '공격 후 빈틈';
             }
             return;
         }
@@ -2318,7 +2251,6 @@ export async function mountRaid({
                 boss.phase2 ? COMBAT.bossPhase2IdleDelayMs : COMBAT.bossIdleDelayMs,
             );
             boss.action = null;
-            bossCall.textContent = '거수가 다음 공격을 준비합니다';
         }
     }
 
@@ -2377,7 +2309,6 @@ export async function mountRaid({
             boss.downTimer = time.start(COMBAT.stagger.downMs);
             boss.staggerDamage = 0;
             telegraph.visible = false;
-            bossCall.textContent = '자세 붕괴 · 집중 공격 기회!';
             spawnComicText(
                 boss.root.position.clone().add(new THREE.Vector3(0, 3, 0)),
                 '자세 붕괴!',
@@ -2385,7 +2316,6 @@ export async function mountRaid({
                 '24px',
             );
             triggerShake(0.55);
-            updateBossHud();
             return;
         }
         if (boss.action) {
@@ -2883,7 +2813,7 @@ export async function mountRaid({
         advanceSoulRemnants(DT);
         advanceEffects(DT);
         updatePresentation(DT);
-        updatePlayerHud();
+        updateRaidHud();
     }
 
     function clearEntity(unit) {
@@ -3111,16 +3041,11 @@ export async function mountRaid({
             castSequence = data.castSequence;
             campaignRng.state = data.rng;
             Object.assign(raid, data.raid);
-            phaseTag.textContent = boss.phase2 ? '· 천공 코어 노출' : '· 고대 갑주';
-            armorPips.forEach((pip, index) =>
-                pip.classList.toggle('broken', !boss.armorChunks[index]?.visible),
-            );
             telegraph.visible = false;
             sweepWind.visible = false;
             if (boss.action && boss.action.phase !== 'RECOVER' && raid.status === 'playing')
                 showWarning(boss.action, 1);
-            updatePlayerHud();
-            updateBossHud();
+            updateRaidHud();
         } finally {
             restoring = false;
         }
@@ -3324,18 +3249,8 @@ export async function mountRaid({
         }
     }
     function refreshRaidAfterCorrection() {
-        phaseTag.textContent = boss.phase2 ? '· 천공 코어 노출' : '· 고대 갑주';
-        armorPips.forEach((pip, index) =>
-            pip.classList.toggle('broken', !boss.armorChunks[index]?.visible),
-        );
-        if (boss.action && boss.action.phase !== 'RECOVER' && raid.status === 'playing') {
-            bossCall.textContent = COMBAT.bossPatterns[boss.action.kind].name + ' · 회피하세요!';
-        } else if (raid.status === 'playing') {
-            bossCall.textContent = '거수가 다음 공격을 준비합니다';
-        }
         updatePresentation(DT);
-        updatePlayerHud();
-        updateBossHud();
+        updateRaidHud();
     }
     function advanceTerminalPresentation() {
         if (!raid.resultClock) return;
@@ -3392,9 +3307,7 @@ export async function mountRaid({
     const presentedCamera = actorPixels ? camera.clone() : null;
     const easeCamera = actorPixels ? createPixelMotion(THREE, actorFrame.tickMs, 3) : null;
     const dashRoll = createDashRollPresentation();
-    const dashTrail = matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? null
-        : createDashRollTrail(THREE, scene, boxGeo);
+    const dashTrail = reducedMotion.matches ? null : createDashRollTrail(THREE, scene, boxGeo);
     function drawRaidWorld(view, timeMs) {
         let localRoll = null;
         try {
@@ -3774,8 +3687,8 @@ export async function mountRaid({
         }
         function state(status, failed) {
             onlineReady = status === '온라인';
-            document.querySelector('.raid-label small').textContent =
-                `던전 ${dungeonTier}단계 · ${status}`;
+            document.getElementById('raid-mode').textContent = status;
+            updateRaidHud();
             if (onlineReady) {
                 loading.hidden = true;
                 resetInputs();
@@ -3856,12 +3769,16 @@ export async function mountRaid({
             onState: state,
         });
         online.controller.mountBadge(badge);
+        badge.querySelector('details').addEventListener('toggle', (event) => {
+            if (!event.target.open && badge.contains(document.activeElement)) {
+                view.focus({ preventScroll: true });
+            }
+        });
         const connected = online.connect();
         function frame(now) {
             if (online.connection.ended) return;
             online.advance(now, () => {
-                updatePlayerHud();
-                updateBossHud();
+                updateRaidHud();
                 capture(now, corrected);
                 corrected = false;
             });
@@ -3967,8 +3884,7 @@ export async function mountRaid({
     }
 
     resizeView();
-    updatePlayerHud();
-    updateBossHud();
+    updateRaidHud();
     boss.stateTimer = time.start(550);
     try {
         if (referenceArt) {
