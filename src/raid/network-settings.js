@@ -1,5 +1,3 @@
-import { VERSION } from '../version.js';
-
 // Two relay batches carry three combat ticks; the game advances at 30 TPS.
 export const RAID_COMBAT_TPS = 30;
 export const RAID_SEAL_TPS = 20;
@@ -43,7 +41,8 @@ export const RAID_CHANNELS = Object.freeze({
 });
 export const RAID_COMPATIBILITY = Object.freeze({
     protocol: RAID_NETWORK_SETTINGS.protocol,
-    version: VERSION,
+    // Incompatible dash simulation; never join a 0.3.x room.
+    version: '0.4.0',
 });
 export const RAID_VERSION_CLOSE_CODE = 4409;
 export const RAID_VERSION_MISMATCH =
