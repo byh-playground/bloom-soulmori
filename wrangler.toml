@@ -1,5 +1,6 @@
 name = "bloom-soulmori-gamekit"
 main = "server/cloudflare/worker.js"
+workers_dev = true
 compatibility_date = "2026-12-10"
 
 [vars]
