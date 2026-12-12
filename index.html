@@ -31,6 +31,7 @@
             content="https://soulmori-raid5-entry-v047-relay.byh-playground.workers.dev/health"
         />
         <link rel="stylesheet" href="./src/style.css" />
+        <link rel="stylesheet" href="./src/ui/raid-hud.css" />
     </head>
     <body>
         <div id="app-shell" data-gamekit-ui hidden>
@@ -83,7 +84,6 @@
                 </div>
             </form>
         </dialog>
-        <button type="button" id="raid-exit" data-gamekit-ui hidden>던전 나가기</button>
         <div id="canvas-container"></div>
         <div id="vignette"></div>
         <div id="hurt-overlay"></div>
@@ -91,103 +91,122 @@
         <div id="loading" role="status" aria-live="polite">천공섬으로 이동 중…</div>
 
         <div id="multiplayer-labels" aria-hidden="true"></div>
-        <div id="multiplayer-status" hidden></div>
         <div id="hud">
             <div class="top-bar">
-                <div class="raid-label">SKY-ISLE<small>영혼 집결 레이드</small></div>
-
+                <div class="raid-party">
+                    <div class="raid-label">
+                        <strong id="raid-stage">천공섬</strong>
+                        <span id="raid-mode">레이드</span>
+                        <span id="swarm-count"></span>
+                    </div>
+                    <div id="multiplayer-status" data-gamekit-ui hidden></div>
+                </div>
                 <div class="boss-wrap">
                     <div class="boss-header">
-                        천공의 석상 거수
-                        <span class="phase-tag" id="boss-phase-tag">· 고대 갑주</span>
+                        <strong>천공의 석상 거수</strong>
+                        <span id="boss-phase-tag">고대 갑주</span>
+                        <b id="boss-hp-text">100%</b>
                     </div>
-                    <div class="boss-frame">
-                        <div class="boss-hp-track">
-                            <div class="boss-hp-fill" id="boss-hp-fill"></div>
+                    <div class="boss-hp-track">
+                        <div id="boss-hp-fill"></div>
+                    </div>
+                    <div class="boss-guard">
+                        <div id="armor-pips" role="img"></div>
+                        <div
+                            class="boss-stagger"
+                            role="meter"
+                            aria-label="자세 붕괴"
+                            aria-valuemin="0"
+                            aria-valuemax="100"
+                        >
+                            <div id="stagger-fill"></div>
                         </div>
                     </div>
-                    <div class="armor-pips" id="armor-pips">
-                        <div class="armor-pip"></div>
-                        <div class="armor-pip"></div>
-                        <div class="armor-pip"></div>
-                        <div class="armor-pip"></div>
-                        <div class="armor-pip"></div>
-                    </div>
-                    <div class="boss-stagger"><div id="stagger-fill"></div></div>
-                    <div class="boss-call" id="boss-call">
-                        거수 토벌 · 영혼을 회수하며 함께 싸우세요!
-                    </div>
-                </div>
-
-                <div class="region-badge">
-                    <div style="font-size: 19px">👻</div>
-                    <div>
-                        <div class="region-count" id="swarm-count">1</div>
-                        <div class="region-label">
-                            전투 전력<span id="soul-count">영혼 0 / 0</span>
-                        </div>
+                    <div id="boss-call" hidden>
+                        <svg aria-hidden="true" viewBox="0 0 20 18">
+                            <path fill="currentColor" d="M9 1h2l9 16H0z" />
+                            <path stroke="#482111" stroke-width="2" d="M10 6v5m0 1.5v2" />
+                        </svg>
+                        <span></span>
                     </div>
                 </div>
-            </div>
-
-            <div class="bottom-bar">
-                <div class="mori-card" id="mori-card">
-                    <div class="avatar-box" id="avatar-box">
-                        <div class="avatar-hat"></div>
-                        <div class="avatar-face">
-                            <div class="avatar-eye"></div>
-                            <div class="avatar-eye"></div>
-                        </div>
-                    </div>
-                    <div class="mori-info">
-                        <div class="mori-title">
-                            <b id="player-lv-text">바람궁수</b>
-                            <span id="player-status-tag">대시 준비</span>
-                        </div>
-                        <div class="bar-line">
-                            <span id="hp-label">HP</span><span id="player-hp-text">100 / 100</span>
-                        </div>
-                        <div class="bar-bg"><div class="hp-bar" id="player-hp-bar"></div></div>
-                        <div class="shot-row">
-                            <span>사격</span>
-                            <i class="shot-pip"></i>
-                            <i class="shot-pip"></i>
-                            <i class="shot-pip"></i>
-                            <i class="shot-pip"></i>
-                            <i class="shot-pip scatter" title="5번째 공격: 확산 사격"></i>
-                        </div>
-                        <div class="life-row">
-                            <span>부활</span
-                            ><span id="life-pips" style="display: flex; gap: 3px"></span
-                            ><span id="life-count" class="life-count">5 / 5</span>
-                        </div>
-                        <div class="desktop-dash"><div id="dash-meter"></div></div>
-                    </div>
-                </div>
-
-                <div class="controls-tip">
-                    <div><kbd>WASD</kbd> 이동 · <kbd>Space</kbd> 대시 · 자동 사격</div>
-                    <div>사망하면 영혼 생성 · 빛나는 영혼 잔해에 접근해 복구</div>
-                </div>
-            </div>
-        </div>
-
-        <div class="mobile-controls" id="mobile-controls">
-            <div class="touch-stick" id="touch-stick"><div id="stick-thumb"></div></div>
-            <button type="button" id="dash-button" aria-label="대시">
-                <span class="inner"
-                    ><svg viewBox="0 0 40 40" fill="none">
-                        <path
-                            d="M7 9l11 11L7 31M20 9l11 11-11 11"
-                            stroke="currentColor"
-                            stroke-width="4"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                        /></svg
-                    ><span>대시</span><span id="dash-caption">준비</span></span
+                <button
+                    type="button"
+                    id="raid-exit"
+                    aria-label="던전 나가기"
+                    data-gamekit-ui
+                    hidden
                 >
-            </button>
-            <div class="touch-tip">자동 곡사 · 영혼 회수<br />두 손가락으로 줌</div>
+                    <svg
+                        aria-hidden="true"
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                    >
+                        <path d="M11 3H3v14h8M7 10h11m-5-5 5 5-5 5" />
+                    </svg>
+                    나가기
+                </button>
+            </div>
+            <div class="bottom-bar">
+                <div id="mori-card">
+                    <img
+                        src="./src/assets/gear-archer.png"
+                        alt=""
+                        width="56"
+                        height="56"
+                        draggable="false"
+                    />
+                    <div class="mori-info">
+                        <b id="player-lv-text"></b>
+                        <div class="bar-line">
+                            <span id="hp-label">HP</span><b id="player-hp-text"></b>
+                        </div>
+                        <div class="bar-bg"><div id="player-hp-bar"></div></div>
+                        <span id="player-shield"></span>
+                        <div class="life-row">
+                            <span>부활</span><span id="life-pips" aria-hidden="true"></span
+                            ><b id="life-count"></b>
+                        </div>
+                        <div class="shot-row" title="확산 사격까지의 진행도">
+                            <span>사격</span><span id="shot-pips" role="img"></span>
+                        </div>
+                        <div id="soul-count" hidden></div>
+                    </div>
+                </div>
+                <div id="raid-guide" role="status" aria-atomic="true"></div>
+                <div class="controls-tip">
+                    <div><kbd>WASD</kbd> 이동 <kbd>Space</kbd> 대시</div>
+                    <b id="player-status-tag"></b>
+                    <div class="desktop-dash"><div id="dash-meter"></div></div>
+                </div>
+            </div>
+
+            <div id="mobile-controls">
+                <div id="touch-stick" aria-label="이동" role="img">
+                    <div id="stick-thumb"></div>
+                </div>
+                <button
+                    type="button"
+                    id="dash-button"
+                    aria-label="대시"
+                    aria-describedby="dash-caption"
+                >
+                    <span class="inner">
+                        <svg viewBox="0 0 40 36" fill="none" aria-hidden="true">
+                            <path
+                                d="M7 7l11 11L7 29M20 7l11 11-11 11"
+                                stroke="currentColor"
+                                stroke-width="5"
+                                stroke-linecap="square"
+                                stroke-linejoin="miter"
+                            />
+                        </svg>
+                        대시<span id="dash-caption">준비</span>
+                    </span>
+                </button>
+            </div>
         </div>
 
         <div

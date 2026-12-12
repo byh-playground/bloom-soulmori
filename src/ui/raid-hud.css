@@ -1,0 +1,655 @@
+/* The HUD shares one safe rectangle. Only the controls and connection details intercept taps. */
+#hud {
+    --ink: #f1f7ff;
+    --gold: #ffdb8a;
+    --ice: #8fddff;
+    --edge: #7893ae;
+    --plate: linear-gradient(160deg, #203550f5, #0e1c2ef2);
+    --gutter: clamp(10px, 2vmin, 20px);
+    position: fixed;
+    z-index: 5;
+    inset: max(var(--gutter), env(safe-area-inset-top))
+        max(var(--gutter), env(safe-area-inset-right))
+        max(var(--gutter), env(safe-area-inset-bottom))
+        max(var(--gutter), env(safe-area-inset-left));
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.3;
+}
+.top-bar {
+    display: grid;
+    grid-template-columns: 1fr min(54%, 520px) 1fr;
+    gap: 8px;
+    align-items: start;
+}
+.raid-label,
+#raid-exit,
+.boss-wrap,
+#mori-card,
+.controls-tip,
+#raid-guide,
+#boss-call {
+    background: var(--plate);
+    border: 1px solid var(--edge);
+    border-radius: 6px;
+    box-shadow:
+        0 2px 0 #08192d,
+        inset 0 0 0 2px #0e192c,
+        0 4px 10px #04132745;
+}
+.raid-party {
+    position: relative;
+    align-self: start;
+}
+.raid-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: fit-content;
+    padding: 10px 12px;
+    white-space: nowrap;
+}
+.raid-label strong {
+    color: var(--gold);
+}
+#swarm-count {
+    padding-left: 8px;
+    border-left: 1px solid #8592a7;
+    color: var(--ice);
+}
+#multiplayer-status {
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 0;
+    width: min(320px, 90vw);
+    z-index: 1;
+    --gk-status-bg: #14263def;
+    --gk-status-font-size: 11px;
+}
+#multiplayer-status dl {
+    touch-action: pan-y;
+}
+#raid-exit {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 12px;
+    min-height: 44px;
+    justify-self: end;
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: manipulation;
+}
+#raid-exit svg,
+#boss-call svg {
+    width: 17px;
+    height: 17px;
+}
+#raid-exit:hover {
+    border-color: var(--gold);
+}
+#raid-exit:active {
+    filter: brightness(0.8);
+}
+#hud button:focus-visible {
+    outline: 3px solid var(--gold);
+    outline-offset: 3px;
+}
+
+/* Keep the warning independent of the fill and reserve the full width for its text. */
+.boss-wrap {
+    position: relative;
+    padding: 8px 14px 10px;
+    border-color: #cfb578;
+}
+.boss-header {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    white-space: nowrap;
+}
+.boss-header strong {
+    font-size: 16px;
+    font-weight: 900;
+    color: var(--gold);
+}
+#boss-phase-tag {
+    color: #b9d7f2;
+}
+#boss-hp-text {
+    margin-left: auto;
+    font-size: 15px;
+}
+.boss-hp-track,
+.bar-bg,
+.boss-stagger,
+.desktop-dash {
+    background: #071527;
+    border-radius: 2px;
+    overflow: hidden;
+}
+.boss-hp-track {
+    height: 13px;
+    margin: 5px 0 6px;
+    box-shadow: 0 0 0 2px #091222;
+}
+#boss-hp-fill,
+#player-hp-bar,
+#dash-meter,
+#stagger-fill {
+    height: 100%;
+}
+#boss-hp-fill {
+    background: linear-gradient(#ffe5a1 0 16%, #ffab48 16% 52%, #f67a38 52% 84%, #b7462c 84%);
+    transition: width 80ms ease-out;
+}
+.boss-guard,
+#armor-pips,
+#life-pips,
+#shot-pips {
+    display: flex;
+    gap: 4px;
+}
+.boss-guard {
+    gap: 9px;
+}
+#armor-pips {
+    width: 32%;
+}
+.boss-stagger {
+    flex: 1;
+}
+#stagger-fill,
+#dash-meter {
+    background: var(--ice);
+}
+#armor-pips i,
+#life-pips i,
+#shot-pips i {
+    flex: 1;
+    height: 6px;
+    background: #08172a;
+    border-radius: 1px;
+    border: 1px solid #57718d;
+}
+#armor-pips i:not(.broken),
+#life-pips i.active,
+#shot-pips i:last-child.active {
+    background: var(--gold);
+    border-color: #fff0bf;
+}
+#boss-call,
+#raid-guide {
+    position: absolute;
+    left: 50%;
+    translate: -50% 0;
+    width: max-content;
+    max-width: 100%;
+    padding: 6px 12px;
+    text-align: center;
+    font-size: 14px;
+    word-break: keep-all;
+}
+#boss-call {
+    top: calc(100% + 6px);
+    color: var(--gold);
+    font-weight: 900;
+}
+#boss-call svg {
+    display: none;
+}
+#boss-call.danger {
+    background: #491f1af5;
+    color: #fff4db;
+    border-color: #ffbc64;
+}
+#boss-call.danger svg {
+    display: inline-block;
+    color: #ffd065;
+    vertical-align: -3px;
+    margin-right: 4px;
+}
+
+/* Vital signs and action readiness stay at the bottom, away from the arena. */
+.bottom-bar {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    position: relative;
+}
+#mori-card {
+    width: 268px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+}
+#mori-card img {
+    background: radial-gradient(ellipse, #467190, #1e3452);
+    border: 1px solid #a6bed2;
+    border-radius: 4px;
+    image-rendering: pixelated;
+}
+.mori-info {
+    flex: 1;
+    display: grid;
+    gap: 4px;
+}
+#player-lv-text {
+    color: var(--gold);
+}
+.bar-line,
+.life-row,
+.shot-row,
+.controls-tip > div:first-child {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    justify-content: space-between;
+    white-space: nowrap;
+}
+#hp-label,
+#life-count {
+    color: var(--gold);
+}
+.bar-bg {
+    height: 10px;
+}
+#player-hp-bar {
+    background: linear-gradient(#cdffb3 0 20%, #79e091 20% 60%, #3ab283 60%);
+}
+.spirit-mode #player-hp-bar {
+    background: #c3a5ff;
+}
+#life-pips,
+#shot-pips {
+    flex: 1;
+}
+#life-pips i {
+    height: 9px;
+    transform: skew(-12deg);
+}
+.shot-row {
+    color: var(--ice);
+}
+#shot-pips i.active {
+    background: var(--ice);
+}
+#shot-pips i:last-child {
+    flex: 1.5;
+    transform: skew(-22deg);
+    border-color: var(--gold);
+}
+#player-shield:empty {
+    display: none;
+}
+#player-shield {
+    color: var(--ice);
+    text-align: right;
+}
+#soul-count {
+    color: #ddceff;
+}
+#raid-guide {
+    bottom: 0;
+    background: #101f34f5;
+    color: #e4f4ff;
+}
+#raid-guide:empty {
+    display: none;
+}
+.controls-tip {
+    display: grid;
+    gap: 7px;
+    padding: 10px 14px;
+}
+.controls-tip kbd {
+    border: 1px solid #7f95af;
+    background: #2c4363;
+    box-shadow: 0 2px #091726;
+    border-radius: 4px;
+    font: inherit;
+    padding: 2px 6px;
+}
+.controls-tip kbd + kbd {
+    margin-left: 10px;
+}
+#player-status-tag {
+    justify-self: end;
+    color: var(--ice);
+    font-size: 15px;
+}
+.desktop-dash {
+    height: 6px;
+}
+#mobile-controls {
+    position: absolute;
+    inset: 0;
+    display: none;
+}
+#touch-stick,
+#dash-button {
+    position: absolute;
+    width: var(--stick);
+    aspect-ratio: 1;
+    bottom: 8px;
+    left: 4px;
+    border-radius: 50%;
+    pointer-events: auto;
+    touch-action: none;
+}
+#touch-stick {
+    display: grid;
+    place-items: center;
+    border: 2px solid #bfdbf5c7;
+    background: radial-gradient(circle, #0c203569 48%, #20344bc9 50%);
+    box-shadow: 0 2px 0 #0b1c3580;
+}
+#stick-thumb {
+    width: 46%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 2px solid #e3f6ff;
+    background: linear-gradient(#95caeb, #5480a8);
+    box-shadow: 0 3px 0 #193253;
+}
+#touch-stick:active #stick-thumb {
+    background: var(--ice);
+}
+#dash-button {
+    --ready: 100%;
+    width: var(--button);
+    left: auto;
+    right: 6px;
+    bottom: calc(8px + (var(--stick) - var(--button)) / 2);
+    display: grid;
+    background: conic-gradient(var(--ice) var(--ready), #223450 var(--ready));
+    padding: 4px;
+    border: 2px solid #162641;
+    color: var(--ink);
+    box-shadow:
+        0 3px 0 #0b1a32,
+        0 4px 12px #0b1a3259;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 900;
+    cursor: pointer;
+}
+#dash-button .inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: linear-gradient(#41546e, #1c3049);
+    border: 2px solid #0e2035;
+    line-height: 1.1;
+    transition:
+        transform 100ms,
+        filter 100ms;
+}
+#dash-button svg {
+    width: 32%;
+}
+#dash-button[aria-disabled='false'] .inner {
+    background: radial-gradient(ellipse at 50% 0%, #377ac1, #1a4284 75%);
+}
+#dash-caption {
+    color: #d6f1ff;
+    font-size: 12px;
+    margin-top: 3px;
+}
+#dash-button:active .inner {
+    transform: scale(0.91);
+    filter: brightness(1.25);
+}
+#hud[data-dash='dashing'] :is(#dash-button .inner, #player-status-tag) {
+    color: var(--gold);
+}
+@media (prefers-reduced-motion: no-preference) {
+    #hud[data-dash='dashing'] :is(#dash-button svg, #player-status-tag) {
+        animation: dash-kick 200ms ease-out;
+    }
+    #hud.recharged :is(#dash-button, #player-status-tag) {
+        animation: dash-ready 250ms ease-out;
+    }
+}
+@keyframes dash-kick {
+    35% {
+        transform: translateX(4px) scale(1.13);
+    }
+}
+@keyframes dash-ready {
+    40% {
+        transform: scale(1.08);
+        filter: brightness(1.45);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #boss-hp-fill,
+    #dash-button .inner {
+        transition: none;
+    }
+    #dash-button:active .inner {
+        transform: none;
+    }
+    .comic-pop {
+        animation: none;
+        transform: translate(-50%, -12px);
+    }
+}
+@media (pointer: coarse), (max-width: 700px) {
+    #hud {
+        --stick: clamp(82px, 26vmin, 112px);
+        --button: clamp(76px, 22vmin, 96px);
+        font-size: 12px;
+    }
+    #mobile-controls {
+        display: block;
+    }
+    .controls-tip,
+    #mori-card img,
+    #player-lv-text {
+        display: none;
+    }
+    .bottom-bar {
+        justify-content: center;
+        align-items: center;
+        height: calc(var(--stick) + 16px);
+    }
+    #mori-card {
+        width: min(220px, calc(100% - var(--stick) * 2 - 24px));
+        padding: 6px 8px;
+    }
+    .bar-line {
+        flex-wrap: wrap;
+        row-gap: 0;
+    }
+    .mori-info {
+        gap: 2px;
+        min-width: 0;
+    }
+    #life-pips,
+    #shot-pips {
+        gap: 2px;
+    }
+    #life-pips i {
+        height: 7px;
+    }
+    #raid-guide {
+        bottom: calc(100% + 4px);
+        font-size: 13px;
+    }
+    #soul-count {
+        text-align: center;
+    }
+}
+@media (max-width: 960px) {
+    .raid-label {
+        font-size: 12px;
+        gap: 6px;
+        padding: 8px;
+    }
+    #swarm-count {
+        padding-left: 6px;
+    }
+    .boss-wrap {
+        padding: 6px 10px;
+    }
+    .boss-header strong,
+    #boss-hp-text {
+        font-size: 14px;
+    }
+    #boss-phase-tag {
+        font-size: 12px;
+    }
+    .boss-hp-track {
+        height: 10px;
+        margin: 4px 0;
+    }
+    #boss-call {
+        padding: 5px 9px;
+        font-size: 13px;
+    }
+}
+@media (min-width: 701px) and (max-width: 900px) and (pointer: fine) {
+    #raid-guide {
+        bottom: calc(100% + 8px);
+    }
+}
+@media (max-width: 700px) {
+    #multiplayer-status details:not([open]) .gk-status-line {
+        font-size: 0;
+        gap: 0;
+        padding: 6px 9px;
+    }
+    #multiplayer-status details:not([open]) .gk-status-line::before {
+        content: '통신 ▾';
+        font-size: 12px;
+    }
+    .top-bar {
+        grid-template-columns: 1fr min(54%, 350px) 1fr;
+    }
+    .raid-label {
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 2px 6px;
+    }
+    #swarm-count {
+        grid-column: span 2;
+        border: 0;
+        padding: 0;
+    }
+}
+@media (max-width: 539px) {
+    .top-bar {
+        grid-template-columns: 1fr auto;
+        gap: 6px;
+        align-items: center;
+    }
+    .raid-party {
+        align-self: center;
+        display: flex;
+        gap: 4px;
+        align-items: center;
+    }
+    .raid-label {
+        display: flex;
+    }
+    #swarm-count {
+        border-left: 1px solid #8391a4;
+        padding-left: 6px;
+    }
+    #multiplayer-status {
+        top: 0;
+        left: 0;
+        width: 100%;
+    }
+    #multiplayer-status summary {
+        margin-left: auto;
+        min-height: 34px;
+    }
+    #multiplayer-status details[open] {
+        width: calc(100% + 78px);
+    }
+    #multiplayer-status details[open] summary {
+        background: #132338;
+        width: 100%;
+    }
+    #raid-exit {
+        min-width: 44px;
+        padding: 0 8px;
+        gap: 5px;
+    }
+    .boss-wrap {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+}
+@media (max-height: 480px) {
+    #hud {
+        --gutter: 6px;
+    }
+    .boss-wrap {
+        padding-block: 4px;
+    }
+    #boss-call {
+        padding-block: 3px;
+    }
+    #raid-guide {
+        bottom: calc(100% + 4px);
+        padding-block: 3px;
+    }
+}
+@media (max-height: 480px) and (min-width: 520px) and (pointer: coarse),
+    (max-height: 480px) and (min-width: 520px) and (max-width: 700px) {
+    .bottom-bar {
+        height: auto;
+        margin-bottom: 5px;
+    }
+    #mori-card {
+        width: min(320px, calc(100% - var(--stick) * 2 - 24px));
+    }
+    #raid-guide {
+        left: 0;
+        translate: none;
+        width: min(150px, 25%);
+        bottom: calc(var(--stick) + 8px);
+        padding: 5px 6px;
+        font-size: 12px;
+        text-wrap: balance;
+    }
+    .mori-info {
+        grid-template-columns: 1fr 1fr;
+        column-gap: 14px;
+        align-items: center;
+    }
+    .bar-bg {
+        grid-column: 1;
+        grid-row: 2;
+    }
+    .life-row {
+        grid-column: 2;
+        grid-row: 1;
+    }
+    .shot-row {
+        grid-column: 2;
+        grid-row: 2;
+    }
+    #player-shield {
+        grid-column: 1;
+        text-align: left;
+    }
+    #soul-count {
+        grid-column: 2;
+        text-align: right;
+    }
+}
