@@ -21,7 +21,7 @@ permissions:
     contents: write
 jobs:
     tag:
-        uses: byh-playground/bloom-reference/.github/workflows/game-release-tags.yml@0381c3cc2db3cadd0824adf32fb38bef5d45c13b
+        uses: byh-playground/bloom-reference/.github/workflows/game-release-tags.yml@4ce799d17de3ebac410b28cef549a626820ca0e7
         permissions:
             contents: write
         with:
