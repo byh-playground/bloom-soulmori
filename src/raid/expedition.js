@@ -1,6 +1,6 @@
 // Derived from the same cast and world pose on every replica. No second RNG or clock.
 export function expeditionPattern(form, count, close, enraged) {
-    if (form === 'giant') return null;
+    if (form === 'bear') return null;
     if (form === 'twins') return 'LEAP';
     const moves = {
         boar: ['LEAP', close ? 'SLAM' : 'LEAP', 'LEAP', 'SWEEP'],

@@ -1,13 +1,9 @@
+import { createVoxelRig } from './voxel-rig.js';
 // Stonehorn faces +Z. Its detached pose rig drives a single opaque box batch.
 export function createBoar(THREE, silver = false) {
-    const root = new THREE.Group();
-    const rig = new THREE.Group();
+    const { root, rig, joint, box, build } = createVoxelRig(THREE);
     rig.position.z = -0.4;
-    const parts = [];
     const legs = [];
-    const color = new THREE.Color();
-    const temp = new THREE.Object3D();
-    const transform = new THREE.Matrix4();
     const sides = [-1, 1];
     const chestnut = silver ? 0x596781 : 0x983f29,
         rust = silver ? 0x879bb4 : 0xb34c2e,
@@ -18,20 +14,6 @@ export function createBoar(THREE, silver = false) {
         granite = 0x766979;
     const moss = silver ? 0x43c4bb : 0x9db926,
         leaf = silver ? 0xa1f7ee : 0xc4d733;
-
-    function joint(parent, x, y, z) {
-        const node = new THREE.Group();
-        node.position.set(x, y, z);
-        parent.add(node);
-        return node;
-    }
-    function box(node, tint, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0, glow = 0) {
-        temp.position.set(x, y, z);
-        temp.scale.set(w, h, d);
-        temp.rotation.set(rx, ry, rz);
-        temp.updateMatrix();
-        parts.push({ node, tint: new THREE.Color(tint), local: temp.matrix.clone(), glow });
-    }
 
     const back = joint(rig, 0, 2.4, 0);
     const head = joint(back, 0, 0, 1.45);
@@ -144,27 +126,30 @@ export function createBoar(THREE, silver = false) {
         plate(s * 0.68, 1.62, -0.29, 1.31, 1.29, 1.99, -s * 0.08, s === 1 ? 0.2 : 0.4);
         plate(s * 0.67, 1.28, 1.23, 1.18, 1.24, 1.27, -s * 0.19, 0);
     }
-    // A short dark muzzle, paired nostrils and a deep brow keep the face
-    // legible even when the camera looks steeply down the horn.
+    // Angle the two dots and flat mouth towards the overhead camera.
     box(head, mahogany, 0, -0.07, 0.57, 2.78, 2.4, 1.52);
     box(head, chestnut, 0, 0.12, 0.8, 2.18, 2.01, 1.5);
-    box(head, 0x4e211c, 0, -0.77, 1.28, 1.52, 0.81, 0.91);
-    box(head, 0x9b4334, 0, -0.6, 1.61, 1.26, 0.84, 0.62);
-    box(head, 0xc26456, 0, -0.56, 1.94, 1.17, 0.72, 0.28);
+    const face = joint(head, 0, 0, 1.64);
+    face.rotation.x = -0.26;
+    const fur = silver ? 0xa7bbd2 : 0xd88856;
+    const muzzle = silver ? 0xc3cfdb : 0xe7a16d;
+    const ink = 0x211925;
+    box(face, fur, 0, -0.08, -0.1, 2.49, 1.42, 0.48);
+    box(face, muzzle, 0, -0.49, 0.15, 1.27, 0.77, 0.32);
+    box(face, 0xd87f73, 0, -0.28, 0.32, 0.76, 0.34, 0.17);
+    box(face, ink, 0, -0.62, 0.34, 0.64, 0.22, 0.08);
     for (const s of sides) {
-        box(head, 0x502124, s * 0.28, -0.57, 2.09, 0.218, 0.34, 0.06);
+        box(face, ink, s * 0.8, 0.02, 0.17, 0.26, 0.26, 0.09);
+        box(face, 0xb65f56, s * 0.16, -0.28, 0.41, 0.088, 0.13, 0.03);
         box(head, mahogany, s * 1.24, 0.76, 0.63, 0.69, 0.91, 0.43, -0.28, s * 0.3, -s * 0.68);
-        box(head, rust, s * 1.34, 0.9, 0.72, 0.55, 0.64, 0.39, -0.28, s * 0.3, -s * 0.68);
-        box(head, 0x381c1b, s * 0.58, 0.04, 1.55, 0.72, 0.53, 0.2);
-        box(head, 0xffe35e, s * 0.57, 0.04, 1.666, 0.38, 0.245, 0.088, 0, 0, s * 0.22, 1);
-        box(head, chestnut, s * 0.66, 0.35, 1.56, 1.11, 0.32, 0.41, 0.19, -s * 0.2, s * 0.42);
+        box(head, rust, s * 1.34, 0.9, 0.76, 0.47, 0.56, 0.39, -0.28, s * 0.3, -s * 0.68);
         box(head, rust, s * 0.55, 0.91, 0.84, 0.36, 0.76, 1.22, -0.49, 0, -s * 0.27);
         box(head, chestnut, s * 1.18, -0.33, 0.81, 0.61, 0.97, 0.85, 0.07, s * 0.23, s * 0.4);
         // Overlapping ivory segments bend outward before curling up and back.
         box(head, 0xe9bd85, s * 0.97, -0.74, 1.64, 0.88, 0.52, 0.57, 0, -s * 0.25, -s * 0.25);
         box(head, 0xffdfa6, s * 1.42, -0.56, 1.81, 0.54, 0.87, 0.57, 0, 0, -s * 0.69);
-        box(head, 0xffedc7, s * 1.64, 0.026, 1.78, 0.46, 0.91, 0.53, -0.14);
-        box(head, 0xfff4da, s * 1.57, 0.61, 1.61, 0.36, 0.47, 0.44, -0.48, 0, s * 0.26);
+        box(head, 0xffedc7, s * 1.64, -0.09, 1.78, 0.46, 0.72, 0.53, -0.14);
+        box(head, 0xfff4da, s * 1.62, 0.36, 1.61, 0.36, 0.42, 0.44, -0.48, 0, s * 0.26);
     }
     box(head, mahogany, 0, 0.77, 1.24, 1.08, 0.92, 0.94, 0.68);
     box(head, 0xe95d08, 0, 0.94, 1.62, 0.83, 0.79, 0.84, 0.71, 0, 0, 0.7);
@@ -172,34 +157,7 @@ export function createBoar(THREE, silver = false) {
     box(head, 0xffcc18, 0, 1.73, 2.27, 0.45, 0.68, 0.46, 0.49, 0, 0, 1);
     box(head, 0xffeb66, 0, 2.06, 2.43, 0.24, 0.32, 0.29, 0.33, 0, 0, 1);
 
-    const material = new THREE.MeshStandardMaterial({ roughness: 0.86 });
-    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, parts.length);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.castShadow = mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    root.add(mesh);
-    let lastHeat = -1,
-        lastArmor = -1;
-    function submit(armor, heat) {
-        rig.updateMatrixWorld(true);
-        let count = 0;
-        for (let i = 0; i < parts.length; i++) {
-            const { node, tint, local, glow } = parts[i];
-            if (armor <= node.userData.threshold) continue;
-            transform.multiplyMatrices(node.matrixWorld, local);
-            mesh.setMatrixAt(count, transform);
-            if (lastArmor !== armor || (glow && lastHeat !== heat)) {
-                mesh.setColorAt(count, color.copy(tint).multiplyScalar(1 + glow * heat));
-            }
-            count++;
-        }
-        mesh.count = count;
-        mesh.instanceMatrix.needsUpdate = true;
-        if (lastArmor !== armor || lastHeat !== heat) mesh.instanceColor.needsUpdate = true;
-        lastHeat = heat;
-        lastArmor = armor;
-    }
-
+    const { material, submit } = build();
     function animate({
         seconds = 0,
         kind,
@@ -236,7 +194,7 @@ export function createBoar(THREE, silver = false) {
             run = active ? Math.sin(Math.PI * t) : 0;
             const charge = ready + (active ? 1 : settle);
             pitch = 0.08 * charge;
-            nod = 0.64 * charge;
+            nod = 0.56 * charge;
             crouch = 0.1 * charge;
         } else if (kind === 'SLAM') {
             const slam = active ? Math.min(1, t / 0.38) : 0;
@@ -254,7 +212,7 @@ export function createBoar(THREE, silver = false) {
         } else if (kind === 'BOLT') {
             const toss = active ? Math.min(1, t * 5) : 0;
             const dip = ready + (active ? 1 - toss : 0);
-            nod = 0.51 * dip - 0.45 * (toss + settle);
+            nod = 0.46 * dip - 0.45 * (toss + settle);
             pitch = 0.11 * dip - 0.14 * (toss + settle);
             crouch = 0.12 * dip;
         }

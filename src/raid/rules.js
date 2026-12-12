@@ -88,7 +88,14 @@ function createCombatRules(tier = 1) {
     const { form } = bossForTier(tier);
     const rules = createGiantRules();
     const p = rules.bossPatterns;
-    if (form === 'giant') return rules;
+    if (form === 'bear') {
+        p.SLAM.name = '앞발 내려찍기';
+        p.SWEEP.name = '양발 휩쓸기';
+        p.SPIN.name = '회전 할퀴기';
+        p.LEAP.name = '바위곰 도약';
+        p.BOLT.name = '호박석 던지기';
+        return rules;
+    }
     if (form === 'boar' || form === 'twins') {
         const twins = form === 'twins';
         Object.assign(p.LEAP, {

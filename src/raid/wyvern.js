@@ -82,7 +82,6 @@ export function createWyvern(THREE) {
     const hips = joint(null, 0, 1.68, 0);
     const chest = joint(hips, 0, 0.44, 0);
     const head = joint(chest, 0, 2.16, 0.93);
-    const jaw = joint(head, 0, -0.19, 0.25);
     const tail = joint(hips, 0, -0.03, -0.65);
     const tip = joint(tail, 0.96, -0.34, -1.88);
     const limbs = [];
@@ -116,14 +115,12 @@ export function createWyvern(THREE) {
             box(chest, frost, x + 0.065, y + 0.02, z + 0.54 * front, 0.2, 0.24, 0.07);
         }
     }
-    // Head, recessed mouth, tongue and hinged lower jaw.
-    box(head, blue, 0, 0.14, -0.02, 1.46, 1.05, 1.18, 0.94);
-    box(head, cobalt, 0, 0.6, -0.12, 1.28, 0.32, 0.96, 0.8);
-    box(head, 0x471934, 0, -0.24, 0.56, 1, 0.46, 0.71);
-    box(head, cobalt, 0, 0.04, 0.89, 1.28, 0.42, 1.15, 0.94);
-    box(jaw, cream, 0, -0.26, 0.64, 1.12, 0.21, 1.07, 1.03);
-    box(jaw, 0xb74c69, 0, -0.11, 0.61, 0.83, 0.12, 0.89);
-    box(jaw, 0xe98588, 0, -0.06, 0.87, 0.58, 0.07, 0.33);
+    // Keep all three facial marks on one plane for the orthographic camera.
+    box(head, cobalt, 0, 0.17, 0.05, 2.02, 1.27, 1.48, 0.98);
+    box(head, cobalt, 0, 0.86, 0.01, 1.81, 0.32, 1.27, 0.82);
+    box(head, blue, 0, -0.37, 0.08, 1.58, 0.47, 1.26, 1.21);
+    box(head, 0xa4dafa, 0, 0.11, 0.806, 1.76, 1.03, 0.22);
+    box(head, deep, 0, -0.16, 0.94, 0.46, 0.22, 0.075);
 
     beam(tail, navy, [0, 0, 0], [0.18, -0.44, -1.1], 1.02, 0.89, 0.8);
     beam(tail, blue, [0.13, -0.43, -1], [1, -0.34, -1.92], 0.85, 0.75, 0.8);
@@ -135,18 +132,11 @@ export function createWyvern(THREE) {
 
     for (const s of [-1, 1]) {
         // Face and branching lightning horns.
-        box(head, deep, 0.42 * s, 0.38, 0.59, 0.57, 0.37, 0.14);
-        box(head, 0x47faff, 0.41 * s, 0.37, 0.675, 0.41, 0.28, 0.08);
-        box(head, frost, 0.36 * s, 0.38, 0.722, 0.15, 0.22, 0.045);
-        beam(head, navy, [0.14 * s, 0.42, 0.74], [0.78 * s, 0.73, 0.49], 0.19, 0.28);
-        box(head, deep, 0.39 * s, 0.24, 1.27, 0.115, 0.063, 0.16);
-        beam(head, white, [0.43 * s, -0.13, 1.28], [0.43 * s, -0.4, 1.29], 0.16, 0.15, 0.06);
-        beam(jaw, white, [0.45 * s, -0.19, 0.73], [0.45 * s, -0.01, 0.71], 0.12, 0.12, 0.06);
-        beam(head, blue, [0.52 * s, 0.27, -0.2], [1.03 * s, 0.52, -0.73], 0.42, 0.42, 0.37);
-        beam(head, navy, [0.56 * s, -0.12, -0.22], [0.93 * s, -0.09, -0.63], 0.31, 0.38, 0.3);
-        beam(head, gold, [0.41 * s, 0.64, 0.23], [0.75 * s, 0.95, 0.04], 0.27, 0.29, 0.9);
-        beam(head, amber, [0.73 * s, 0.88, 0.04], [0.7 * s, 1.21, -0.12], 0.21, 0.24);
-        beam(head, sun, [0.69 * s, 1.19, -0.11], [1.14 * s, 1.6, -0.49], 0.25, 0.27, 0.1);
+        box(head, deep, 0.54 * s, 0.19, 0.925, 0.21, 0.21, 0.046);
+        beam(head, blue, [0.7 * s, 0.36, -0.28], [1.34 * s, 0.65, -0.57], 0.49, 0.49, 0.48);
+        beam(head, gold, [0.53 * s, 0.88, 0.15], [0.91 * s, 1.12, 0.02], 0.31, 0.35, 0.9);
+        beam(head, amber, [0.89 * s, 1.06, 0.02], [0.86 * s, 1.35, -0.09], 0.25, 0.27);
+        beam(head, sun, [0.85 * s, 1.31, -0.08], [1.28 * s, 1.63, -0.39], 0.27, 0.29, 0.24);
 
         const arm = joint(chest, s * 1.06, 1.04, 0.25);
         const hand = joint(arm, s * 0.68, -0.65, 0.35);
@@ -290,9 +280,8 @@ export function createWyvern(THREE) {
             leap * 0.25 +
             dive * 0.48 -
             cast * 0.25;
-        head.rotation.x = 0.03 * wave + cast * -0.4 + 0.12 * strike - 0.22 * rest;
+        head.rotation.x = -0.26 + 0.045 * wave - 0.18 * cast + 0.12 * strike - 0.22 * rest;
         head.rotation.y = 0.09 * Math.sin(seconds * 1.7) - 0.3 * sweep;
-        jaw.rotation.x = 0.17 + 0.05 * wave + 0.42 * prep + 0.24 * strike - 0.13 * rest;
         tail.rotation.y = 0.24 * Math.sin(seconds * 1.75) - 0.35 * sweep;
         tail.rotation.x = 0.09 * rest;
         tip.rotation.y = 0.31 * Math.sin(seconds * 1.75 - 0.75);

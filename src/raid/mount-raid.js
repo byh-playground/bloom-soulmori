@@ -596,17 +596,26 @@ export async function mountRaid({
     }
 
     boss.head.position.set(0, 2.0, 0.35);
-    const helm = bossPresentation.makePart(1.8, 1.5, 1.8, marbleLight);
-    const brow = bossPresentation.makePart(1.9, 0.4, 1.9, goldTrim);
-    brow.position.y = 0.55;
-    const eyeL = bossPresentation.makePart(0.45, 0.25, 0.2, 0x7dd3fc, {
-        emissive: 0x38bdf8,
-        emissiveIntensity: 2.0,
-    });
-    eyeL.position.set(-0.42, 0.1, 0.92);
-    const eyeR = eyeL.clone();
-    eyeR.position.x = 0.42;
-    boss.head.add(helm, brow, eyeL, eyeR);
+    if (form === 'storm') {
+        // A little lantern face recessed in the storm armour.
+        const helm = bossPresentation.makePart(2.6, 2.03, 2.12, marbleLight);
+        const crown = bossPresentation.makePart(2.68, 0.26, 2.2, goldTrim);
+        crown.position.y = 0.93;
+        const visor = bossPresentation.makePart(2.4, 1.56, 0.35, 0x171731);
+        visor.position.z = 1;
+        boss.head.rotation.x = -0.23;
+        boss.head.position.y = 2.25;
+        boss.head.add(helm, crown, visor);
+        const glow = { emissive: 0x53daff, emissiveIntensity: 1.2 };
+        for (const side of [-1, 1]) {
+            const eye = bossPresentation.makePart(0.26, 0.27, 0.1, 0xa7efff, glow);
+            eye.position.set(side * 0.61, 0.14, 1.2);
+            boss.head.add(eye);
+        }
+        const mouth = bossPresentation.makePart(0.57, 0.22, 0.14, 0x93e6ff, glow);
+        mouth.position.set(0, -0.29, 1.23);
+        boss.head.add(mouth);
+    }
     boss.torso.add(chestMain, runeBand, boss.coreMesh, boss.head);
 
     boss.rightArmPivot.position.set(-2.7, 0.8, 0.2);
@@ -677,13 +686,16 @@ export async function mountRaid({
     scene.add(sweepWind);
     const pendingSweepWind = { dirty: false, radius: 0, middle: 0, halfAngle: 0 };
     scene.add(boss.root);
-    const creatureFactory = charge
-        ? (await import('./boar.js')).createBoar
-        : form === 'toad'
-          ? (await import('./toad.js')).createToad
-          : form === 'wyvern'
-            ? (await import('./wyvern.js')).createWyvern
-            : null;
+    const creatureFactory =
+        form === 'bear'
+            ? (await import('./bear.js')).createBear
+            : charge
+              ? (await import('./boar.js')).createBoar
+              : form === 'toad'
+                ? (await import('./toad.js')).createToad
+                : form === 'wyvern'
+                  ? (await import('./wyvern.js')).createWyvern
+                  : null;
     const creature = creatureFactory?.(THREE);
     const twin = twins ? creatureFactory(THREE, true) : null;
     if (creature) {
@@ -740,17 +752,22 @@ export async function mountRaid({
             cue('break');
             const wp = chunk.getWorldPosition(new THREE.Vector3());
             spawnDebris(wp, 0xfbbf24, 15, 11);
-            spawnComicText(wp, '갑주 파쇄!', '#fde047', '21px');
+            spawnComicText(
+                wp,
+                form === 'bear' ? '이끼 갑옷 파괴!' : '갑주 파쇄!',
+                '#fde047',
+                '21px',
+            );
             triggerShake(0.5);
         });
 
         if (!boss.phase2 && boss.hp <= boss.maxHp * 0.55 && boss.hp > 0) {
             boss.phase2 = true;
-            spawnShockwaveRing(boss.root.position, 8.5, 0x38bdf8);
+            spawnShockwaveRing(boss.root.position, 8.5, form === 'bear' ? 0xffbd35 : 0x38bdf8);
             spawnComicText(
                 boss.root.position.clone().add(new THREE.Vector3(0, 4.5, 0)),
                 encounter.phases[1] + '!',
-                '#7dd3fc',
+                form === 'bear' ? '#ffda73' : '#7dd3fc',
                 '25px',
             );
             triggerShake(0.75);
@@ -1085,10 +1102,12 @@ export async function mountRaid({
 
         const head = makePart(0.84, 0.76, 0.84, isUserSoul ? 0xe9d5ff : 0xffedd5, spiritOpts);
         head.position.y = 1.4;
-        const eyeL = makePart(0.12, 0.18, 0.08, 0x0f172a, spiritOpts);
+        const eyeL = makePart(0.115, 0.115, 0.065, 0x261d34, spiritOpts);
         eyeL.position.set(-0.2, 1.38, 0.43);
         const eyeR = eyeL.clone();
         eyeR.position.x = 0.2;
+        const mouth = makePart(0.17, 0.065, 0.05, 0x432f3b, spiritOpts);
+        mouth.position.set(0, 1.23, 0.43);
 
         const hood = makePart(
             0.94,
@@ -1151,6 +1170,7 @@ export async function mountRaid({
             head,
             eyeL,
             eyeR,
+            mouth,
             hood,
             feather,
             armL,
@@ -2233,8 +2253,8 @@ export async function mountRaid({
     // Warm the shared bolt materials at startup. Each cast still owns its own poses.
     const bossBoltTemplate = new THREE.Group();
     bossBoltTemplate.add(
-        makeBox(0.8, 0.8, 0.8, 0x7dd3fc, {
-            emissive: 0x0284c7,
+        makeBox(0.8, 0.8, 0.8, form === 'bear' ? 0xffb326 : 0x7dd3fc, {
+            emissive: form === 'bear' ? 0xe36106 : 0x0284c7,
             emissiveIntensity: 2,
             castShadow: false,
         }),
@@ -2262,7 +2282,7 @@ export async function mountRaid({
         const bolt = { root, start, end, core, shell };
         bossBolts.push(bolt);
         action.bolt = bolt;
-        spawnShockwaveRing(boss.root.position, 2.5, 0x7dd3fc);
+        spawnShockwaveRing(boss.root.position, 2.5, form === 'bear' ? 0xffbd35 : 0x7dd3fc);
     }
     function clearBossBolt(action) {
         const bolt = action?.bolt;
@@ -2373,7 +2393,7 @@ export async function mountRaid({
                     clearBossBolt(a);
                     telegraph.visible = false;
                     hitBossArea(a, a.point, p.radius);
-                    spawnBossImpact(a.point, p.radius, 0x7dd3fc);
+                    spawnBossImpact(a.point, p.radius, form === 'bear' ? 0xffbd35 : 0x7dd3fc);
                     spawnDebris(a.point, 0xbae6fd, 22, 10);
                     triggerShake(0.48);
                 }
@@ -3529,6 +3549,7 @@ export async function mountRaid({
         if (creature) {
             const pose = {
                 seconds: simTimeMs / 1000,
+                stride: boss.leftLeg.rotation.x / 0.32,
                 kind: action?.kind,
                 phase: action?.phase,
                 t,

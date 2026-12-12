@@ -1,5 +1,5 @@
 const bosses = [
-    { form: 'giant', name: '천공의 석상 거수', phases: ['고대 갑주', '코어 노출'] },
+    { form: 'bear', name: '이끼발 바위곰', phases: ['이끼 갑옷', '호박석 노출'] },
     { form: 'boar', name: '돌뿔 멧돼지', phases: ['바위 갈기', '격노'] },
     { form: 'toad', name: '종지기 두꺼비', phases: ['청동 종', '종의 울림'] },
     { form: 'wyvern', name: '폭풍 비룡', phases: ['뇌운', '폭풍'] },

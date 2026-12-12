@@ -75,9 +75,11 @@ export function createToad(THREE) {
         box(sand, 0, 0.55, -1.95, 1.69, 0.72, 0.74);
         box(moss, 0, 1.74, 0.82, 3.47, 1.17, 2.64);
         box(fern, 0, 1.73, 1.74, 2.92, 0.7, 1.32);
-        box(moss, 0, 1.93, 2.11, 1.04, 0.57, 0.79);
-        box(0x251421, 0, 1.37, 1.94, 2.48, 0.33, 0.91);
-        box(0x722933, 0, 1.08, 1.87, 2.15, 0.51, 0.7);
+        box(fern, 0, 1.86, 2.11, 1.14, 0.73, 0.83);
+        box(0x171a20, 0, 1.585, 2.555, 0.72, 0.215, 0.117);
+        box(fern, 0, 1.435, 2.335, 2.28, 0.312, 0.21);
+        box(green, 0, 1.32, 1.94, 2.48, 0.33, 0.91);
+        box(cream, 0, 1.055, 1.87, 2.15, 0.51, 0.7);
         for (const side of sides) {
             // Folded rear legs, visible even from behind the bell.
             box(pine, side * 1.95, 0.84, -1, 1.38, 1.53, 1.97, 0, side * 0.18);
@@ -99,27 +101,18 @@ export function createToad(THREE) {
             box(wine, side * 1.39, 1.37, -2.17, 0.245, 1.26, 0.33, 0.25);
             box(moss, side * 1.13, 1.02, -1.97, 0.71, 0.96, 0.71);
             box(red, side * 1.62, 1.64, 0.77, 0.3, 1.32, 0.76, 0, side * 0.3, side * 0.26);
-            // The brow projects over the pupil, leaving the eye readable from above.
-            box(green, side * 1.06, 2.06, 1.29, 1.18, 0.96, 1.71);
-            box(moss, side * 1.14, 2.31, 1.51, 0.88, 0.71, 1.07);
-            box(0x173a29, side * 0.974, 2.11, 2.158, 0.99, 0.74, 0.45, 0, side * 0.15);
-            box(0xffbc05, side * 0.974, 2.11, 2.345, 0.87, 0.63, 0.45, 0, side * 0.15);
-            box(0x22150e, side * 0.87, 2.1, 2.593, 0.194, 0.48, 0.08, 0, side * 0.15);
-            box(0x325e33, side * 1.02, 2.43, 2.22, 1.33, 0.32, 0.76, 0, side * 0.18, side * 0.33);
-            box(fern, side * 1.02, 2.55, 2.246, 1.34, 0.17, 0.77, 0, side * 0.18, side * 0.33);
-            box(0x122d21, side * 0.224, 1.987, 2.516, 0.103, 0.115, 0.068);
-            box(fern, side * 1.3, 1.64, 2.03, 0.69, 0.51, 0.77, 0, side * 0.22);
-            box(cream, side * 1.43, 1.43, 2.26, 0.35, 0.44, 0.39, 0, side * 0.19, side * 0.12);
+            box(moss, side * 1.06, 2.05, 1.29, 1.18, 0.96, 1.71);
+            box(fern, side * 1.02, 2.13, 1.965, 1.04, 0.91, 1.07);
+            box(fern, side * 1.26, 1.64, 2.04, 0.78, 0.54, 0.82, 0, side * 0.22);
+            box(0x171a20, side * 0.923, 2.045, 2.547, 0.357, 0.36, 0.131);
         }
     });
     const jaw = assembly(frame, 'Bell keeper / throat', skin, (box) => {
         box(sand, 0, -0.74, 0.32, 1.99, 0.82, 1.32, 0.24);
         box(0xefc38d, 0, -0.54, 0.56, 2.39, 0.76, 1.13, 0.21);
         box(cream, 0, -0.28, 0.82, 2.69, 0.38, 0.98, 0.09);
-        box(0x9a2736, 0, -0.05, 0.78, 2.11, 0.15, 0.84);
-        box(0xef6256, 0, 0.012, 0.9, 1.56, 0.14, 0.55);
     });
-    jaw.position.set(0, 1.39, 1.18);
+    jaw.position.set(0, 1.45, 1.18);
     const arms = sides.map((side) => {
         const arm = assembly(frame, 'Bell keeper / foreleg', skin, (box) => {
             box(green, side * 0.21, -0.2, 0.06, 0.79, 0.83, 0.94, 0, 0, side * 0.36);
@@ -260,11 +253,10 @@ export function createToad(THREE) {
         );
         tassels.rotation.x = 0.06 * idle + 0.45 * raise - 0.47 * impact + 0.25 * leap;
         clapper.rotation.x = 0.26 * idle + 0.85 * raise - 0.85 * impact;
-        const open = disabled
+        const puff = disabled
             ? 0.21
             : 0.032 + 0.03 * idle + 0.66 * raise + 0.53 * spit + 0.21 * leap + 0.24 * impact;
-        jaw.position.y = 1.45 + 0.2 * open;
-        jaw.rotation.x = open;
+        jaw.scale.set(1 + puff * 0.14, 1 + puff * 0.13, 1 + puff * 0.24);
         for (let i = 0; i < arms.length; i++) {
             const arm = arms[i];
             arm.scale.set(1, 1 + 0.37 * raise, 1 + 0.31 * raise);
