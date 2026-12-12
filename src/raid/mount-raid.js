@@ -1,3 +1,4 @@
+import { createDashRollPresentation } from './dash-roll.js';
 import { createPixelMotion } from './actor-pixel-layer.js';
 import {
     createCombatRules,
@@ -3422,6 +3423,40 @@ export async function mountRaid({
     };
     const presentedCamera = actorPixels ? camera.clone() : null;
     const easeCamera = actorPixels ? createPixelMotion(THREE, actorFrame.tickMs, 3) : null;
+    const dashRoll = createDashRollPresentation();
+    function drawRaidWorld(view, timeMs) {
+        try {
+            for (const u of units) {
+                if (
+                    !u.root.visible ||
+                    !u.rig.visible ||
+                    u.hp <= 0 ||
+                    u.airborne ||
+                    isSoulEmerging(u)
+                )
+                    continue;
+                // Remote interpolation/correction may still display the last angle after
+                // the fixed-tick dash ended. Keep shaping that visible tail, not hit flips.
+                const inDashTail =
+                    u.dashCooldown > 0 &&
+                    time.elapsedMs(u.dashCooldown, u.dash.cooldownMs) <=
+                        u.dash.durationMs + ROLLBACK_BLEND_MS;
+                if (u.dashRemaining > 0 || inDashTail) dashRoll.apply(u);
+            }
+            archerPresentation.render(units, view);
+            artLandscape.update(timeMs / 1000);
+            artPost.render(
+                scene,
+                view,
+                player.root.position.clone().add(new THREE.Vector3(0, 1.2, 0)),
+                false,
+                artPostEnabled,
+                actorFrame,
+            );
+        } finally {
+            dashRoll.restore();
+        }
+    }
     function renderRaid({ frameTimeMs, presentedFlight }) {
         actorFrame.localRoot = player.root;
         actorFrame.time = frameTimeMs;
@@ -3432,16 +3467,7 @@ export async function mountRaid({
         }
         renderFlyingArrows(view, presentedFlight);
         stats.begin();
-        archerPresentation.render(units, view);
-        artLandscape.update(frameTimeMs / 1000);
-        artPost.render(
-            scene,
-            view,
-            player.root.position.clone().add(new THREE.Vector3(0, 1.2, 0)),
-            false,
-            artPostEnabled,
-            actorFrame,
-        );
+        drawRaidWorld(view, frameTimeMs);
         stats.end();
         if (preview && !demoAnnounced) {
             demoAnnounced = true;
@@ -4095,16 +4121,7 @@ export async function mountRaid({
                 const draw = () => {
                     stats.begin();
                     renderFlyingArrows(camera);
-                    archerPresentation.render(units, camera);
-                    artLandscape.update(simTimeMs / 1000);
-                    artPost.render(
-                        scene,
-                        camera,
-                        player.root.position.clone().add(new THREE.Vector3(0, 1.2, 0)),
-                        false,
-                        artPostEnabled,
-                        actorFrame,
-                    );
+                    drawRaidWorld(camera, simTimeMs);
                     stats.end();
                 };
                 window.__soulmoriCapture = {
