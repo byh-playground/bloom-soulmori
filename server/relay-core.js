@@ -14,6 +14,8 @@ import {
 import {
     RAID_NETWORK_SETTINGS,
     RAID_CHANNELS,
+    RAID_COMBAT_TPS,
+    RAID_LIMIT_MS,
     RAID_COMPATIBILITY,
     RAID_JOIN_LEAD_TICKS,
     RAID_RESPONSE_HZ,
@@ -22,6 +24,7 @@ import {
 } from '../src/raid/network-settings.js';
 
 const responseTime = tickTime({ tickRate: RAID_RESPONSE_HZ });
+const limitTicks = tickTime({ tickRate: RAID_COMBAT_TPS }).ceilTicks(RAID_LIMIT_MS);
 
 // Input-only room. The relay owns seats, ordered admission events, and sealed input.
 // Checkpoints are opaque client bytes (JSON text); no game simulation runs here.
@@ -31,13 +34,15 @@ export function createRaidRelay({
     onDiagnostic = () => {},
 } = {}) {
     const network = new MultiplayerController(RAID_NETWORK_SETTINGS);
-    const seats = createChannelSeats({
-        capacity: network.settings.capacity,
-        reconnectMs: RAID_CHANNELS.reconnectMs,
-        reservationMs: RAID_CHANNELS.reservationMs,
-        now,
-        token: uuid,
-    });
+    const makeSeats = () =>
+        createChannelSeats({
+            capacity: network.settings.capacity,
+            reconnectMs: RAID_CHANNELS.reconnectMs,
+            reservationMs: RAID_CHANNELS.reservationMs,
+            now,
+            token: uuid,
+        });
+    let seats = makeSeats();
     const peers = new Map();
     const admissions = [];
     const events = [];
@@ -47,7 +52,7 @@ export function createRaidRelay({
     let relay = null;
     let journal = null;
     let seed = 0;
-    let draining = false;
+    let drainDeadline = null;
     let generation = 0;
     let sealClock = 0;
 
@@ -114,14 +119,35 @@ export function createRaidRelay({
         broadcast({ type: 'membership', event });
         return event;
     }
+    function joinClosed() {
+        return (
+            drainDeadline !== null || (host && host.nextTick + RAID_JOIN_LEAD_TICKS >= limitTicks)
+        );
+    }
+    function rejectPending(peer) {
+        peer.waiting = null;
+        peer.socket?.close(
+            peer.admitted
+                ? CHANNEL_JOIN_CLOSE_CODES.invalidSession
+                : CHANNEL_JOIN_CLOSE_CODES.retryLater,
+            'Round ended',
+        );
+    }
+    function drain() {
+        if (drainDeadline !== null) return;
+        drainDeadline = now() + RAID_CHANNELS.reconnectMs;
+        onDiagnostic({ type: 'finished', tick: host?.nextTick });
+        for (const peer of peers.values()) if (!peer.streaming) rejectPending(peer);
+    }
     function reset() {
         relay?.close();
         host = relay = journal = null;
         admissions.length = events.length = 0;
         commandsToSend.length = sentOpenCommands.length = 0;
         sealClock = 0;
-        draining = false;
-        for (const peer of peers.values()) peer.admitted = false;
+        drainDeadline = null;
+        peers.clear();
+        seats = makeSeats();
     }
     function remove(peer, hold) {
         if (!peer.socket) return;
@@ -139,10 +165,14 @@ export function createRaidRelay({
         if (host && ![...peers.values()].some((p) => p.socket && p.streaming)) {
             // No live replica can donate a checkpoint. This is a nonpersistent room.
             for (const p of peers.values()) {
-                if (p.socket)
-                    p.socket.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'No live replica');
+                rejectPending(p);
+                p.socket = null;
             }
             reset();
+        } else if (host && !joinClosed()) {
+            for (const p of peers.values()) {
+                if (p.waiting?.donor === peer.id) requestSnapshot(p);
+            }
         }
     }
     function attach(peer) {
@@ -203,10 +233,10 @@ export function createRaidRelay({
     }
     function requestSnapshot(peer) {
         const donor = [...peers.values()].find(
-            (p) => p !== peer && p.streaming && p.socket && p.admitted,
+            (p) => p !== peer && p.streaming && p.socket?.readyState === 1 && p.admitted,
         );
         if (!donor) {
-            peer.socket?.close(1012, 'No live checkpoint donor');
+            rejectPending(peer);
             return;
         }
         peer.waiting = {
@@ -221,6 +251,7 @@ export function createRaidRelay({
             (p) => p.waiting?.id === message.id && p.waiting.donor === donor.id,
         );
         if (!peer || !host || !peer.socket) return;
+        if (joinClosed()) return rejectPending(peer);
         if (
             !Number.isSafeInteger(message.tick) ||
             message.tick < 0 ||
@@ -296,10 +327,7 @@ export function createRaidRelay({
                 peer.socket.close(CHANNEL_JOIN_CLOSE_CODES.versionMismatch, 'Version mismatch');
                 return;
             }
-            if (draining || (peer.admitted && !host)) {
-                peer.socket.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'Session expired');
-                return;
-            }
+            if (joinClosed() || (peer.admitted && !host)) return rejectPending(peer);
             if (!peer.admitted) {
                 if (!message.meta || JSON.stringify(message.meta).length > 8192)
                     throw Error('Invalid participant metadata');
@@ -314,8 +342,7 @@ export function createRaidRelay({
             remove(peer, false);
             socket.close(1000, 'Left');
         } else if (message.type === 'finished' && peer.streaming) {
-            onDiagnostic({ type: 'finished', tick: host?.nextTick });
-            draining = true;
+            drain();
         } else if (message.type === 'ping') {
             send(peer, { type: 'pong', at: message.at });
         }
@@ -325,10 +352,17 @@ export function createRaidRelay({
         get size() {
             return [...peers.values()].filter((p) => p.socket).length;
         },
-        reserve({ emptyBattle = false } = {}) {
+        occupancy() {
+            const playing = [...peers.values()].filter(
+                (p) => p.streaming && p.socket?.readyState === 1,
+            ).length;
+            return { playing, occupied: seats.size };
+        },
+        reserve({ emptyBattle = false, playingOnly = false } = {}) {
             if (
                 (emptyBattle && host) ||
-                draining ||
+                (playingOnly && !host) ||
+                joinClosed() ||
                 admissions.length >= network.settings.inputLimits.maxPlayers - 1
             )
                 return null;
@@ -346,7 +380,7 @@ export function createRaidRelay({
                 return;
             }
             let peer = resume ? peers.get(ticket) : null;
-            if (resume && (!peer?.admitted || !host || draining)) {
+            if (resume && (!peer?.admitted || !host || joinClosed())) {
                 seats.disconnect(ticket, seat.connection, { hold: false });
                 socket.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'Session expired');
                 return;
@@ -406,6 +440,15 @@ export function createRaidRelay({
                 }
             }
             if (!host) return;
+            if (host.nextTick >= limitTicks) drain();
+            if (drainDeadline !== null && now() >= drainDeadline) {
+                for (const peer of peers.values()) {
+                    peer.socket?.close(1000, 'Round ended');
+                    peer.socket = null;
+                }
+                reset();
+                return;
+            }
             for (const peer of peers.values()) {
                 if (peer.streaming && peer.activation <= host.nextTick) attach(peer);
             }
@@ -416,7 +459,6 @@ export function createRaidRelay({
         },
         close() {
             for (const peer of peers.values()) peer.socket?.close(1012, 'Room closed');
-            peers.clear();
             reset();
         },
     };

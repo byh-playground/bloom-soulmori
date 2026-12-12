@@ -19,7 +19,7 @@ relay.setAvailable(false);
 async function measure({ tier, starter, orbit }) {
     const game = window.__soulmoriCapture;
     const { tierInfo } = await import('/src/progression/model.js');
-    const { RUNTIME } = await import('/src/raid/rules.js');
+    const { RUNTIME, DUNGEON } = await import('/src/raid/rules.js');
     const tps = RUNTIME.tickRate;
     const start = game.checkpoint();
     const [x, , z] = start.boss.poses.root.position;
@@ -99,6 +99,11 @@ async function measure({ tier, starter, orbit }) {
             casts: state.castSequence,
             bodyDamage: damage,
             barsPerBody: +(damage / profile.hp / count).toFixed(2),
+            expectedSouls: deaths.reduce(
+                (n, d) =>
+                    n + Math.min(d, DUNGEON.rescueMs ? DUNGEON.maxRevives : DUNGEON.maxRevives + 1),
+                0,
+            ),
             deaths: deaths.reduce((a, b) => a + b, 0),
             victims: deaths.filter(Boolean).length,
             souls: state.units.filter((u) => u.isUserSoul).length,
@@ -214,7 +219,7 @@ try {
         for (const row of rows) {
             assert.ok(row.seconds === 20 || row.status !== 'playing');
             assert.ok(row.casts > 0);
-            assert.equal(row.deaths, row.souls);
+            assert.equal(row.expectedSouls, row.souls);
             console.log(JSON.stringify(row));
         }
         assert.deepEqual(errors, []);

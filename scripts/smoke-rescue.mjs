@@ -1,0 +1,326 @@
+// SOULMORI_CHROME=1 node scripts/smoke-rescue.mjs
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+import { startLocalRelay } from '../server/local.js';
+
+const output = join(tmpdir(), 'soulmori-rescue');
+await mkdir(output, { recursive: true });
+const relay = await startLocalRelay({ port: 0 });
+relay.setAvailable(false);
+const query = new URLSearchParams({
+    scene: 'R4',
+    tier: 1,
+    debug: 1,
+    manual: 1,
+    relay: relay.url + '/health',
+});
+const url = relay.url + '/?' + query;
+
+// Disable only boss attacks. Use real participant deaths, respawns and fixed ticks.
+async function prepare() {
+    const { time, DUNGEON } = await import('/src/raid/rules.js');
+    const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
+    const game = window.__soulmoriCapture;
+    const codec = createRaidCheckpointCodec(game.checkpoint);
+    game.join('left', undefined, -8, 8);
+    game.join('right', undefined, 8, 8);
+    const start = game.checkpoint();
+    start.boss.fields.state = 'DOWN';
+    start.boss.fields.downTimer = time.start(60000);
+    start.boss.action = null;
+    start.players[1].nickname = '달빛';
+    start.players[2].nickname = '바람';
+    game.restore(start);
+    const body = (state, id) =>
+        state.units.find((u) => u.id === state.players.find((p) => p.id === id).unitId);
+    const inspect = () => {
+        const state = game.checkpoint();
+        const local = body(state, 'local');
+        const participant = state.players.find((p) => p.id === 'local').participant;
+        return {
+            status: state.raid.status,
+            phase: participant.phase,
+            revives: participant.revives,
+            progress: participant.rescueTicks,
+            hp: local.fields.hp,
+            maxHp: local.fields.maxHp,
+            protection: local.fields.impactProtection,
+            souls: state.units
+                .filter((u) => u.isUserSoul && u.ownerId === local.id)
+                .map((u) => u.id),
+        };
+    };
+    const moveHelpers = (near) => {
+        const state = game.checkpoint();
+        const [x, , z] = body(state, 'local').poses.root.position;
+        const distance = near ? DUNGEON.rescueRadius * 0.55 : DUNGEON.rescueRadius + 1;
+        body(state, 'left').poses.root.position = [x - distance, 0, z];
+        body(state, 'right').poses.root.position = [x + distance, 0, z];
+        game.restore(state);
+    };
+    const spendRevives = (ids) => {
+        for (let i = 0; i < DUNGEON.maxRevives; i++) {
+            for (const id of ids) game.hitPlayer(id, 1000);
+            game.step(time.ceilTicks(DUNGEON.reviveMs) + time.ceilTicks(950));
+        }
+    };
+    window.rescueTest = { game, codec, inspect, moveHelpers, spendRevives, start };
+    return {
+        limit: time.ceilTicks(DUNGEON.raidLimitMs),
+        result: time.ceilTicks(DUNGEON.resultDelayMs),
+        cap: DUNGEON.maxRevives,
+        protection: time.start(950),
+    };
+}
+
+async function checkRescue(page, rules) {
+    const down = await page.evaluate(() => {
+        const { game, spendRevives, inspect } = window.rescueTest;
+        spendRevives(['local']);
+        const before = inspect();
+        game.hitPlayer('local', 1000);
+        game.step(1, [255, 128, 1]);
+        const { x, y } = game.checkpoint().players.find((p) => p.id === 'local').participant;
+        return {
+            before,
+            after: inspect(),
+            input: [x, y],
+            dash: game.snapshot().participants.find((p) => p.id === 'local').dashing,
+        };
+    });
+    assert.equal(down.before.phase, 'alive');
+    assert.equal(down.before.revives, 0);
+    assert.equal(down.before.souls.length, rules.cap);
+    assert.equal(down.after.status, 'playing');
+    assert.equal(down.after.phase, 'eliminated');
+    assert.equal(down.after.progress, 0);
+    assert.deepEqual(down.input, [128, 128]);
+    assert.equal(down.dash, false);
+    assert.deepEqual(down.after.souls, down.before.souls);
+    const spectator = page.locator('#spectator-panel');
+    const controls = page.locator('#mobile-controls');
+    const exit = page.locator('#raid-exit');
+    assert.ok(await spectator.isVisible());
+    assert.ok(await controls.isHidden());
+    assert.ok(await page.locator('.bottom-bar').isHidden());
+    assert.ok((await exit.isVisible()) && (await exit.isEnabled()));
+    const target = page.locator('#spectator-name');
+    const previous = await target.textContent();
+    await page.locator('#spectator-next').click();
+    await page.evaluate(() => window.__soulmoriCapture.step(1));
+    assert.notEqual(await target.textContent(), previous);
+    const half = await page.evaluate(() => {
+        const test = window.rescueTest;
+        test.moveHelpers(true);
+        test.game.step(30);
+        test.half = test.codec.save();
+        return test.inspect();
+    });
+    assert.equal(half.progress, 300, 'two helpers must not double the rate');
+    assert.equal(await page.locator('#rescue-percent').textContent(), '50%');
+    const ghost = page.locator('.main-soul[data-owner="mine"]:not([hidden])');
+    assert.ok(await ghost.locator('.main-soul-flag').isVisible());
+    assert.equal(
+        await ghost.locator('.main-soul-progress > i').evaluate((el) => el.style.transform),
+        'scaleX(0.5)',
+    );
+    await page.screenshot({ path: join(output, 'spectating.png') });
+    // View the same checkpoint as the helper, preserving body and soul unit IDs.
+    await page.evaluate(() => {
+        const { game, codec, half } = window.rescueTest;
+        const view = codec.load(half);
+        const mine = view.players.find((p) => p.id === 'local');
+        const helper = view.players.find((p) => p.id === 'left');
+        mine.id = 'left';
+        helper.id = 'local';
+        game.restore(view);
+    });
+    assert.ok(
+        await page
+            .locator('.main-soul[data-owner="ally"][data-near="true"] .main-soul-flag')
+            .isVisible(),
+    );
+    assert.ok(await controls.isVisible());
+    await page.screenshot({ path: join(output, 'helper.png') });
+    // The last helper disconnects while standing in range. An outside ally remains to watch.
+    const offline = await page.evaluate(() => {
+        const { game, codec, half, inspect } = window.rescueTest;
+        const state = codec.load(half);
+        const helper = state.players.find((p) => p.id === 'left');
+        const remote = state.players.find((p) => p.id === 'right');
+        state.units.find((u) => u.id === helper.unitId).fields.offline = true;
+        state.units.find((u) => u.id === remote.unitId).poses.root.position = [12, 0, 8];
+        game.restore(state);
+        game.step(10);
+        return inspect();
+    });
+    assert.equal(offline.progress, 290);
+    assert.equal(offline.status, 'playing');
+    assert.ok(await page.locator('#spectator-next').isHidden());
+    const result = await page.evaluate(() => {
+        const { game, codec, half, moveHelpers, inspect } = window.rescueTest;
+        game.restore(codec.load(half));
+        moveHelpers(false);
+        game.step(10);
+        const decay = inspect().progress;
+        moveHelpers(true);
+        game.step(31);
+        const resumed = inspect();
+        const replay = () => {
+            game.restore(codec.load(half));
+            game.step(29);
+            const penultimate = inspect();
+            game.step(1);
+            return { penultimate, returned: inspect() };
+        };
+        return { decay, resumed, first: replay(), again: replay() };
+    });
+    assert.equal(result.decay, 290);
+    assert.equal(result.resumed.phase, 'alive');
+    assert.deepEqual(result.again, result.first);
+    assert.equal(result.first.penultimate.progress, 590);
+    assert.equal(result.first.penultimate.phase, 'eliminated');
+    const returned = result.first.returned;
+    assert.equal(returned.phase, 'alive');
+    assert.equal(returned.hp, returned.maxHp);
+    assert.equal(returned.revives, 0);
+    assert.equal(returned.progress, 0);
+    assert.equal(returned.protection, rules.protection);
+    assert.deepEqual(returned.souls, down.before.souls);
+    assert.ok(await spectator.isHidden());
+    assert.ok(await controls.isVisible());
+    assert.equal(await ghost.count(), 0);
+    await page.screenshot({ path: join(output, 'rescued.png') });
+    const repeated = await page.evaluate(() => {
+        const { game, inspect, moveHelpers } = window.rescueTest;
+        game.hitPlayer('local', 1000);
+        const protectedHp = inspect().hp;
+        game.step(30);
+        game.hitPlayer('local', 1000);
+        const dead = inspect();
+        moveHelpers(true);
+        game.step(60);
+        return { protectedHp, dead, rescued: inspect() };
+    });
+    assert.equal(repeated.protectedHp, returned.maxHp);
+    assert.deepEqual(repeated.dead, down.after);
+    assert.deepEqual(repeated.rescued, returned);
+    // Exercise the actual exit button while spectating in the no-save rehearsal.
+    const third = await page.evaluate(() => {
+        const { game, moveHelpers, inspect } = window.rescueTest;
+        game.step(30);
+        game.hitPlayer('local', 1000);
+        moveHelpers(false);
+        game.step(10);
+        return inspect();
+    });
+    assert.deepEqual(third, down.after);
+    assert.ok(await spectator.isVisible());
+    await exit.click();
+    await page.locator('.main-play').waitFor();
+    console.log('Spectate, exit, progress decay, rollback and two rescues passed.');
+}
+
+async function checkTeamClear(page) {
+    const waiting = await page.evaluate(() => {
+        const { game, spendRevives, inspect } = window.rescueTest;
+        spendRevives(['local']);
+        game.hitPlayer('local', 1000);
+        game.step(1);
+        return inspect();
+    });
+    assert.equal(waiting.phase, 'eliminated');
+    assert.ok(await page.locator('#spectator-panel').isVisible());
+    const after = await page.evaluate(() => {
+        const { game, inspect } = window.rescueTest;
+        const nearVictory = game.checkpoint();
+        nearVictory.boss.fields.hp = 1;
+        game.restore(nearVictory);
+        game.step(45);
+        return inspect();
+    });
+    assert.equal(after.phase, 'eliminated');
+    assert.equal(after.status, 'cleared');
+    assert.equal(await page.locator('#raid-result').getAttribute('data-outcome'), 'cleared');
+    assert.ok(await page.locator('#spectator-panel').isHidden());
+}
+
+async function checkWipe(page) {
+    const result = await page.evaluate(() => {
+        const { game, spendRevives } = window.rescueTest;
+        spendRevives(['local', 'left', 'right']);
+        game.hitPlayer('local', 1000);
+        game.hitPlayer('left', 1000);
+        const before = game.checkpoint().raid.status;
+        game.hitPlayer('right', 1000);
+        const { status, reason } = game.checkpoint().raid;
+        return { before, status, reason };
+    });
+    assert.deepEqual(result, { before: 'playing', status: 'failed', reason: 'eliminated' });
+}
+
+async function checkTimeout(page, rules) {
+    const before = await page.evaluate((limit) => {
+        const { game, start } = window.rescueTest;
+        const fixture = structuredClone(start);
+        fixture.simTick = limit - 2;
+        game.restore(fixture);
+        return game.step(1);
+    }, rules.limit);
+    assert.equal(before.status, 'playing');
+    assert.equal(await page.locator('#raid-timer').textContent(), '00:01');
+    const after = await page.evaluate(() => {
+        const { game } = window.rescueTest;
+        game.step(1);
+        const { simTick, raid } = game.checkpoint();
+        return { tick: simTick, status: raid.status, reason: raid.reason };
+    });
+    assert.deepEqual(after, { tick: rules.limit, status: 'failed', reason: 'timeout' });
+    assert.equal(await page.locator('#raid-timer').textContent(), '00:00');
+}
+
+let browser;
+try {
+    browser = await chromium.launch(
+        process.env.SOULMORI_CHROME
+            ? {
+                  channel: 'chrome',
+                  args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'],
+              }
+            : { args: ['--enable-unsafe-swiftshader'] },
+    );
+    const page = await browser.newPage({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        serviceWorkers: 'block',
+    });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.stack || e.message));
+    page.on('console', (msg) => {
+        if (msg.type() === 'error') errors.push(msg.location().url + ' ' + msg.text());
+    });
+    await page.route(relay.url + '/pwa/icon-192.png', (route) =>
+        route.fulfill({ path: join(import.meta.dirname, '../pwa/icon-192.png') }),
+    );
+    for (const test of [checkRescue, checkTeamClear, checkWipe, checkTimeout]) {
+        await page.goto(url);
+        await page.waitForFunction(
+            () => window.__soulmoriCapture || document.querySelector('.load-back'),
+        );
+        assert.deepEqual(errors, []);
+        const rules = await page.evaluate(prepare);
+        await test(page, rules);
+        if (test !== checkRescue) {
+            await page.evaluate((n) => window.__soulmoriCapture.step(n), rules.result + 1);
+            assert.ok(await page.locator('#raid-result').isVisible());
+            console.log(test.name, 'passed');
+        }
+        assert.deepEqual(errors, []);
+    }
+} finally {
+    await browser?.close();
+    await relay.close();
+}

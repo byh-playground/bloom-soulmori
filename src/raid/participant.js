@@ -1,5 +1,9 @@
-import { DUNGEON } from './rules.js';
+import { DUNGEON, time } from './rules.js';
 import { normalizeLook } from '../progression/looks.js';
+
+// One integer unit per tick of decay, ten per tick of assistance at 30 TPS.
+const fullRescue = time.ceilTicks(DUNGEON.rescueDecayMs);
+const rescueStep = fullRescue / time.ceilTicks(DUNGEON.rescueMs);
 
 // Player-specific deterministic state. The scene owns the body and its visual objects;
 // the participant owns its equipment snapshot, life cycle and held input.
@@ -7,6 +11,7 @@ export class RaidParticipant {
     #phase = 'alive';
     #revivesRemaining = DUNGEON.maxRevives;
     #deaths = 0;
+    #rescueTicks = 0;
     #damage = 0;
     #x = 128;
     #y = 128;
@@ -23,6 +28,9 @@ export class RaidParticipant {
     }
     get revivesRemaining() {
         return this.#revivesRemaining;
+    }
+    get rescueProgress() {
+        return this.#rescueTicks / fullRescue;
     }
     get deaths() {
         return this.#deaths;
@@ -46,6 +54,7 @@ export class RaidParticipant {
             phase: this.#phase,
             revives: this.#revivesRemaining,
             deaths: this.#deaths,
+            rescueTicks: this.#rescueTicks,
             damage: this.#damage,
             x: this.#x,
             y: this.#y,
@@ -58,9 +67,13 @@ export class RaidParticipant {
             !Number.isInteger(state.revives) ||
             state.revives < 0 ||
             state.revives > DUNGEON.maxRevives ||
-            !Number.isInteger(state.deaths) ||
+            !Number.isSafeInteger(state.deaths) ||
             state.deaths < 0 ||
-            state.deaths > DUNGEON.maxRevives + 1 ||
+            !Number.isInteger(state.rescueTicks) ||
+            state.rescueTicks < 0 ||
+            state.rescueTicks > fullRescue ||
+            (state.phase !== 'eliminated' && state.rescueTicks !== 0) ||
+            (state.phase === 'eliminated' && state.revives !== 0) ||
             ![state.x, state.y].every((axis) => Number.isInteger(axis) && axis >= 1 && axis <= 255)
         ) {
             throw Error('잘못된 참가자 상태');
@@ -69,6 +82,7 @@ export class RaidParticipant {
         participant.#phase = state.phase;
         participant.#revivesRemaining = state.revives;
         participant.#deaths = state.deaths;
+        participant.#rescueTicks = state.rescueTicks;
         if (!Number.isFinite(state.damage) || state.damage < 0) throw Error('잘못된 기여도');
         participant.#damage = state.damage;
         participant.#x = state.x;
@@ -112,8 +126,20 @@ export class RaidParticipant {
         this.#x = this.#y = 128;
         return false;
     }
+    advanceRescue(assisted) {
+        if (this.#phase !== 'eliminated') return false;
+        this.#rescueTicks = assisted
+            ? Math.min(fullRescue, this.#rescueTicks + rescueStep)
+            : Math.max(0, this.#rescueTicks - 1);
+        return this.#rescueTicks === fullRescue;
+    }
     revive() {
-        if (this.#phase !== 'reviving') return false;
+        if (
+            this.#phase !== 'reviving' &&
+            !(this.#phase === 'eliminated' && this.#rescueTicks === fullRescue)
+        )
+            return false;
+        this.#rescueTicks = 0;
         this.#phase = 'alive';
         return true;
     }

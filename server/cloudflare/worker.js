@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createCloudflareRelayAdapter } from '../../src/vendor/gamekit/game-server-cloudflare.js';
-import { createChannelDirectory } from '../../src/vendor/gamekit/game-server.js';
+import { createRaidDirectory, raidRoomNames } from '../raid-directory.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../../src/vendor/gamekit/transport.js';
 import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../../src/raid/network-settings.js';
 import { RAID_RELAY_CLOCK } from '../relay-clock.js';
@@ -14,7 +14,6 @@ const count = (env) =>
     );
 const stub = (env, name) =>
     env.SOULMORI_ROOM.get(env.SOULMORI_ROOM.idFromName(name), { locationHint: 'apac-ne' });
-const roomName = (tier, index) => 'raid-' + tier + '-' + index;
 const health = (env) => ({
     ...RAID_COMPATIBILITY,
     available: enabled(env),
@@ -45,9 +44,10 @@ const adapter = createCloudflareRelayAdapter({
 export class SoulmoriRoom extends adapter.Room {
     directories = new Map();
 
-    async reserve(channelId, emptyBattle = false) {
-        const url = new URL('https://internal/reserve');
-        if (emptyBattle) url.searchParams.set('emptyBattle', '1');
+    async roomRequest(channelId, endpoint, options = {}) {
+        const url = new URL('https://internal/' + endpoint);
+        if (options.emptyBattle) url.searchParams.set('emptyBattle', '1');
+        if (options.playingOnly) url.searchParams.set('playingOnly', '1');
         const response = await stub(this.env, channelId).fetch(url, {
             method: 'POST',
             signal: AbortSignal.timeout(1500),
@@ -58,25 +58,13 @@ export class SoulmoriRoom extends adapter.Room {
 
     directory(tier) {
         if (!this.directories.has(tier)) {
-            const instances = Array.from({ length: count(this.env) }, (_, i) => ({
-                id: String(i),
-                maxChannels: 1,
-                open() {},
-                reserve: (channelId) => this.reserve(channelId),
-                reserveIfReset: (channelId) => this.reserve(channelId, true),
-                retire() {
-                    return false;
-                },
-            }));
             this.directories.set(
                 tier,
-                createChannelDirectory({
-                    instances,
-                    maxChannels: instances.length,
-                    placements: instances.map((instance, i) => ({
-                        channelId: roomName(tier, i),
-                        instanceId: instance.id,
-                    })),
+                createRaidDirectory({
+                    tier,
+                    count: count(this.env),
+                    inspect: (id) => this.roomRequest(id, 'occupancy'),
+                    reserve: (id, options) => this.roomRequest(id, 'reserve', options),
                 }),
             );
         }
@@ -85,10 +73,14 @@ export class SoulmoriRoom extends adapter.Room {
     async fetch(request) {
         const url = new URL(request.url);
         if (!enabled(this.env)) return new Response('Unavailable', { status: 503 });
+        if (url.pathname === '/occupancy' && request.method === 'POST') {
+            return Response.json(this.runtime.inspect().occupancy());
+        }
         if (url.pathname === '/reserve' && request.method === 'POST') {
             return Response.json(
                 this.runtime.inspect().reserve({
                     emptyBattle: url.searchParams.get('emptyBattle') === '1',
+                    playingOnly: url.searchParams.get('playingOnly') === '1',
                 }),
             );
         }
@@ -136,9 +128,7 @@ export default {
         let ticket = url.searchParams.get('ticket');
         const resume = Boolean(channel && ticket);
         if (resume) {
-            if (
-                !Array.from({ length: count(env) }, (_, i) => roomName(tier, i)).includes(channel)
-            ) {
+            if (!raidRoomNames(tier, count(env)).includes(channel)) {
                 const [client, server] = Object.values(new WebSocketPair());
                 server.accept();
                 server.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'Unknown channel');

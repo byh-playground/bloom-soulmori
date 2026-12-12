@@ -50,6 +50,7 @@ jobs:
             smoke_script: smoke:relay
             server_paths: |
                 server/cloudflare
+                server/raid-directory.js
                 server/relay-core.js
                 server/relay-clock.js
                 src/vendor/gamekit

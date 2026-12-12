@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { resolve, extname, dirname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { createChannelDirectory, createRelayRuntime } from '../src/vendor/gamekit/game-server.js';
+import { createRelayRuntime } from '../src/vendor/gamekit/game-server.js';
+import { createRaidDirectory } from './raid-directory.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
 import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
 import { RAID_RELAY_CLOCK } from './relay-clock.js';
@@ -60,31 +61,13 @@ export async function startLocalRelay({
     }
     function directory(tier) {
         if (!directories.has(tier)) {
-            const instances = Array.from({ length: channelCount }, (_, i) => ({
-                id: String(i),
-                maxChannels: 1,
-                open(id) {
-                    runtime(id);
-                },
-                reserve(id) {
-                    return runtime(id).inspect().reserve();
-                },
-                reserveIfReset(id) {
-                    return runtime(id).inspect().reserve({ emptyBattle: true });
-                },
-                retire() {
-                    return false;
-                },
-            }));
             directories.set(
                 tier,
-                createChannelDirectory({
-                    instances,
-                    maxChannels: instances.length,
-                    placements: instances.map((instance, i) => ({
-                        channelId: 'raid-' + tier + '-' + i,
-                        instanceId: instance.id,
-                    })),
+                createRaidDirectory({
+                    tier,
+                    count: channelCount,
+                    inspect: (id) => runtime(id).inspect().occupancy(),
+                    reserve: (id, options) => runtime(id).inspect().reserve(options),
                 }),
             );
         }
@@ -138,8 +121,7 @@ export async function startLocalRelay({
             let ticket = url.searchParams.get('ticket');
             const resume = Boolean(channel && ticket);
             const dir = directory(tier);
-            if (resume) await dir.ready;
-            const knownChannel = resume && dir.route(channel);
+            const knownChannel = resume && dir.has(channel);
             if (!resume) {
                 const entry = await dir.assign({
                     previousChannelId: url.searchParams.get('previous') ?? undefined,
