@@ -347,6 +347,7 @@ function renderMenu() {
             totalClears: p.clears.reduce((total, count) => total + count, 0),
             canForge: p.items.some((item) => !equipped(p, item.id)),
             blocked: changedElsewhere,
+            bossPortrait: bossEmblem,
         });
         if (entryPending) setEntryFeedback(shellContent, true);
         syncInstallButton();
