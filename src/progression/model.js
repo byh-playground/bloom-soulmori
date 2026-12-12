@@ -1,5 +1,5 @@
 import { SeededPRNG } from '../vendor/gamekit/deterministic.js';
-import { VERSION } from '../version.js';
+import { RAID_COMPATIBILITY } from '../raid/network-settings.js';
 
 const SLOT = Object.freeze({
     weapon: '무기',
@@ -526,7 +526,7 @@ function beginRun(p, tier, mode = 'local', { id, channel } = {}) {
     p.seed = rng.state;
     p.run = { id: p.nextRun++, tier, seed, loadout: getLoadout(p), mode };
     if (mode === 'online') {
-        p.run.version = VERSION;
+        p.run.version = RAID_COMPATIBILITY.version;
         if (channel) p.run.previousChannel = channel;
     }
     return p.run;
