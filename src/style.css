@@ -390,13 +390,7 @@ body.menu-mode #raid-exit {
     position: relative;
     isolation: isolate;
     overflow: hidden;
-    background: #527ba2 url('./assets/raid-entry.webp') center 47% / cover no-repeat;
-}
-.hero[data-look='sprout'] {
-    background-image: url('./assets/raid-entry-sprout.webp');
-}
-.hero[data-look='bunny'] {
-    background-image: url('./assets/raid-entry-bunny.webp');
+    background: #527ba2 center 47% / cover no-repeat;
 }
 .hero::before {
     content: '';

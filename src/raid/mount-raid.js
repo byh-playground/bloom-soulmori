@@ -12,6 +12,7 @@ import {
     waveTouches,
 } from './expedition.js';
 import { createRaidAudio } from './audio.js';
+import { createSoulTimers } from '../ui/soul-timers.js';
 import { createRaidHud } from '../ui/raid-hud.js';
 import { createGroundWarning } from './ground-warning.js';
 import { dashDistanceAt } from './dash-motion.js';
@@ -1422,6 +1423,8 @@ export async function mountRaid({
     // The terrain and character atlas can cover the feet in a crowded raid.
     // Keep the pointer in the existing full-resolution name layer.
     const labels = document.getElementById('multiplayer-labels');
+    const drawSoulTimers =
+        preview || referenceArt ? null : createSoulTimers(labels, new THREE.Vector3());
     const pointer = document.createElement('span');
     const pointerPoint = new THREE.Vector3();
     let revealedAt = null;
@@ -3539,6 +3542,7 @@ export async function mountRaid({
                 actorFrame,
             );
             pointToPlayer(view, charging, release);
+            drawSoulTimers?.(units, player, view, raid.status === 'playing');
         } finally {
             arrow.scale.x = arrowWidth;
             arrow.scale.y = arrowHeight;

@@ -148,9 +148,12 @@ const launchProfile = computeProfile(
     activeRun ? activeRun.loadout : getLoadout(defaultProfile(1)),
     laboratory ? query.get('look') : activeRun?.look,
 );
-// An isolated R4 rehearsal never opens a progress ticket or writes loot.
-const rehearsal = artLab && query.get('scene') === 'R4' && /^[1-6]$/.test(query.get('tier'));
-const dungeonTier = activeRun?.tier || (rehearsal ? Number(query.get('tier')) : 1);
+// Only isolated demos and R4 rehearsals accept a URL tier. Product raids use their ticket.
+const requestedTier = query.get('tier');
+const validTier = /^[1-9]\d*$/.test(requestedTier) && Number(requestedTier) <= LOOT.tiers;
+const rehearsal = artLab && query.get('scene') === 'R4' && validTier;
+const dungeonTier =
+    activeRun?.tier || ((preview || rehearsal) && validTier ? Number(requestedTier) : 1);
 const launchSeed = activeRun?.seed || 1209;
 
 let menuState = {
@@ -493,6 +496,7 @@ function gearInventory(profile, items, selected) {
             .join('')}</div></div>
     </section>`;
 }
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 function syncDemo() {
     if (demoFrame) {
         demoFrame.remove();
@@ -502,14 +506,15 @@ function syncDemo() {
         routeNow() !== '/' ||
         document.hidden ||
         query.get('preview') === '0' ||
-        matchMedia('(prefers-reduced-motion: reduce)').matches
+        reducedMotion.matches
     )
         return;
     const hero = document.getElementById('home-hero');
     if (!hero) return;
     const u = new URL(location.href);
     u.search = '?preview=1&clean=1';
-    u.searchParams.set('look', normalizeLook(current().look));
+    u.searchParams.set('tier', hero.dataset.tier);
+    u.searchParams.set('look', hero.dataset.look);
     u.hash = '';
     demoFrame = document.createElement('iframe');
     demoFrame.title = '소울모리 전투 자동 시연';
@@ -942,9 +947,8 @@ if (appMode === 'menu' && !reloadingForIsolation) {
             demoFrame = null;
         }
     });
-    document.addEventListener('visibilitychange', () => {
-        if (routeNow() === '/') syncDemo();
-    });
+    document.addEventListener('visibilitychange', syncDemo);
+    reducedMotion.addEventListener('change', syncDemo);
     renderMenu();
     if (routeNow() === '/' && matchMedia('(pointer: fine)').matches) focusMenuHeading('/');
 }
