@@ -1,8 +1,8 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "version": "v0.67.53",
-    "sourceCommit": "48397b2b465e54610f572def2a30f833735ce423",
-    "distCommit": "0033bb0d17db05ef64dd173ad75f62d159f24579",
+    "version": "v0.67.54",
+    "sourceCommit": "7d27ae441768794c7a4b13a643b0141c81d81e6a",
+    "distCommit": "f9d2b975deec5a107a9e5df1f177fe89985538b0",
     "modules": {
         "simloop": {
             "file": "simloop.js",
@@ -18,7 +18,7 @@
         },
         "three-kit": {
             "file": "three-kit.js",
-            "sha256": "337031b21ea1bd48523fe1ba868dfb7f6df6906f82157f9f0e1dbd593b886bcf"
+            "sha256": "e9736733b9f3e806e61ade64b2e9c48cefc36de7fd65166cd09cace444be57d4"
         },
         "object-pool": {
             "file": "object-pool.js",
@@ -34,7 +34,7 @@
         },
         "multiplayer": {
             "file": "multiplayer.js",
-            "sha256": "0d15ed65984232f3b306bfc15ffedb7682ce96f93e1f8f7c938cae8fded84217"
+            "sha256": "f7baaa5a8d31f841fbfb287ce5a9bd78a39a381ca9b33c3376bdabab7fe2998f"
         },
         "game-server": {
             "file": "game-server.js",
