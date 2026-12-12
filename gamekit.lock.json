@@ -1,8 +1,8 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "version": "v0.67.55",
-    "sourceCommit": "d1d2d235ddbe86b75ff89bd3b6c591be1145a701",
-    "distCommit": "fca21d89a65e92ec8fbf6e3e73136af309cab7b5",
+    "version": "v0.67.56",
+    "sourceCommit": "70c4a8fa0f3792b925c0661cd4c4625ca47eb2c2",
+    "distCommit": "53f27cf13d4a4248dd670aed1dfb0e95965c04fd",
     "modules": {
         "simloop": {
             "file": "simloop.js",
@@ -30,15 +30,15 @@
         },
         "transport": {
             "file": "transport.js",
-            "sha256": "766a4205befb4f784d91ddbbed0179df3ad27e5bd67a77bcd5284964898c03a3"
+            "sha256": "f9a50846ff8d4f2010ac6d5151632fd9a7676f8a2b6961e997815a6179e3f074"
         },
         "multiplayer": {
             "file": "multiplayer.js",
-            "sha256": "0ae789c465d000de9eeace63cadea9029c6ea788ec6f7480f3f9af4f57a84a81"
+            "sha256": "5e1e28c2a22e315da5e95661786c32ffd314393c47a3370437f95f80b47c5245"
         },
         "game-server": {
             "file": "game-server.js",
-            "sha256": "88f250769d0ca873440ccaa228557c8b3c4a3823d2115bac6465f0e44ebb1c16"
+            "sha256": "78c79b62903bf7adb9d62b08a8f6285f7814b4d31c51b2e63bc91ec27d8e413a"
         },
         "game-server-cloudflare": {
             "file": "game-server-cloudflare.js",

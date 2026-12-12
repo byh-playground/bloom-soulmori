@@ -4,6 +4,8 @@
 
 UI와 동선만 바꾼 호환 패치다. 제품 버전을 엄격히 격리하는 배포 정책에 따라, 기존 v0.4.5 Worker를 유지하고 별도의 `soulmori-raid5-entry-v046-relay`를 먼저 배포한다. [v0.4.6 릴레이 상태](https://soulmori-raid5-entry-v046-relay.byh-playground.workers.dev/health)에서 프로토콜과 버전을 확인한 뒤 Pages를 게시한다.
 
+GameKit v0.67.56의 좌석 복구 결과와 WebSocket 종료 분류를 적용했다. 좌석을 쓰는 연결이 아직 살아 있으면 재시도하도록 전달하고, 명시적으로 무효 또는 만료된 좌석은 새 입장에 사용하지 않는다. 공개 클라이언트는 동일한 종료 코드를 쓰는 운영 v0.4.6 릴레이와 연결한다. 서버 소스는 로컬 Worker에서도 검수했다.
+
 ## v0.4.5 레이드 입장
 
 제품 버전 `0.4.5`의 전용 Worker는 `soulmori-raid5-entry-v045-relay`다. 온라인 방과 재연결 좌석은 제품 버전별로 분리한다. GitHub Pages 게시 전에 제품 버전과 릴레이의 `/health`를 검증한다. 새 버전을 게시할 때는 기존 Worker를 유지한 채 해당 버전의 Worker를 먼저 배포한다. [v0.4.5 릴레이 상태](https://soulmori-raid5-entry-v045-relay.byh-playground.workers.dev/health)
