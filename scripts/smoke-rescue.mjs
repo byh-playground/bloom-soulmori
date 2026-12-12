@@ -144,6 +144,8 @@ async function prepare() {
     return {
         limit: time.ceilTicks(DUNGEON.raidLimitMs),
         result: time.ceilTicks(DUNGEON.resultDelayMs),
+        wipe: time.ceilTicks(2600),
+        timeout: time.ceilTicks(1800),
         cap: DUNGEON.maxRevives,
         protection: time.start(950),
     };
@@ -496,7 +498,14 @@ try {
         const rules = await page.evaluate(prepare);
         await test(page, rules);
         if (test !== checkRescue) {
-            await page.evaluate((n) => window.__soulmoriCapture.step(n), rules.result + 1);
+            await page.evaluate(
+                (n) => window.__soulmoriCapture.step(n),
+                (test === checkTimeout
+                    ? rules.timeout
+                    : test === checkWipe
+                      ? rules.wipe
+                      : rules.result) + 1,
+            );
             assert.ok(await page.locator('#raid-result').isVisible());
             console.log(test.name, 'passed');
         }

@@ -52,7 +52,7 @@ function flagOffset(pool, count, x, y, raise) {
 export function createMainSouls(layer, point) {
     const pool = [];
     let visible = 0;
-    return function draw(players, player, camera, playing, owners) {
+    return function draw(players, player, camera, playing, owners, returning) {
         const width = window.innerWidth;
         const height = window.innerHeight;
         const radius = DUNGEON.rescueRadius;
@@ -80,8 +80,13 @@ export function createMainSouls(layer, point) {
                 h = Math.round(height * radius * lens[5] * Math.hypot(view[4], view[6]));
             }
             // Lift the beacon off the helper while they stand in the circle.
-            const clearance =
-                near || body.participant.rescueProgress > 0 ? Math.round(h * 0.55) : 0;
+            const forming = Boolean(returning?.has(body.id));
+            beacon.node.classList.toggle('returning', forming);
+            const clearance = forming
+                ? Math.max(36, h * 0.85)
+                : near || body.participant.rescueProgress > 0
+                  ? Math.round(h * 0.55)
+                  : 0;
             const raise = flagOffset(pool, count, x, y, Math.min(clearance, Math.max(0, y - 68)));
             if (count >= visible) beacon.node.hidden = false;
             if (beacon.x !== x || beacon.y !== y) {

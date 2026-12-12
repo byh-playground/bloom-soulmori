@@ -50,6 +50,79 @@ const cues = {
         category: 'hurt',
         layers: [noise(1650, 225, 0.67), tone(230, 64, 300, 0.5, 0, 'triangle')],
     },
+    // Each sequence is a single voice. Muting or leaving cancels the whole
+    // gesture, including sounds scheduled after the current animation frame.
+    tumble: {
+        category: 'tumble',
+        layers: [
+            tone(175, 75, 230, 0.35, 0, 'triangle'),
+            noise(1300, 160, 0.39),
+            tone(310, 640, 350, 0.16, 45),
+            tone(278, 112, 190, 0.29, 420, 'triangle'),
+            noise(1150, 95, 0.28, 420),
+            tone(350, 160, 145, 0.2, 594, 'triangle'),
+            tone(795, 660, 88, 0.12, 528),
+            noise(2950, 68, 0.21, 528),
+        ],
+    },
+    soulReturn: {
+        category: 'spirit',
+        layers: [
+            // Overlapping glides gather into a D chord at the halo reveal.
+            tone(147, 294, 1300, 0.08),
+            tone(220, 440, 1150, 0.1, 350),
+            tone(294, 587, 925, 0.14, 650),
+            tone(440, 880, 740, 0.18, 875),
+            tone(587, 1175, 510, 0.19, 1050),
+            ...chime(587, 1200, 0.23),
+            ...chime(1175, 1200, 0.19),
+            tone(880, 880, 680, 0.12, 1200),
+        ],
+    },
+    soulRevive: {
+        category: 'spirit',
+        priority: 9,
+        layers: [
+            tone(1175, 587, 450, 0.14),
+            tone(880, 440, 425, 0.17, 110),
+            tone(587, 294, 370, 0.22, 205),
+            noise(1650, 190, 0.2, 295),
+            tone(220, 92, 285, 0.32, 355),
+            tone(587, 587, 255, 0.2, 390),
+            tone(880, 880, 200, 0.14, 440),
+        ],
+    },
+    wipe: {
+        category: 'result',
+        layers: [
+            // The final character's tumble and return carry the first 1.6 s.
+            tone(294, 294, 1000, 0.13, 1600),
+            ...chime(440, 1600, 0.13),
+            ...chime(587, 1830, 0.15),
+            ...chime(880, 2050, 0.12),
+            tone(1175, 1175, 360, 0.055, 2240),
+        ],
+    },
+    timeout: {
+        category: 'result',
+        layers: [
+            // Slightly detuned growls, then a low bell with inharmonic partials.
+            noise(730, 910, 0.39),
+            tone(108, 196, 730, 0.28, 0, 'triangle'),
+            tone(113, 203, 700, 0.19, 15, 'triangle'),
+            tone(64, 96, 870, 0.072, 50, 'sawtooth'),
+            noise(1450, 1100, 0.33, 170),
+            tone(143, 53, 1100, 0.33, 190, 'triangle'),
+            tone(150, 58, 1000, 0.24, 205, 'triangle'),
+            tone(94, 39, 1250, 0.105, 205, 'sawtooth'),
+            tone(85, 33, 1150, 0.084, 305, 'sawtooth'),
+            tone(78, 54, 850, 0.24, 385),
+            tone(147, 147, 1090, 0.32, 710),
+            tone(296, 294, 1080, 0.18, 710),
+            tone(396, 395, 720, 0.12, 710),
+            tone(616, 616, 410, 0.07, 710),
+        ],
+    },
     soulBorn: {
         category: 'soul',
         priority: 5,
@@ -100,14 +173,6 @@ const cues = {
             tone(294, 294, 1200, 0.28, 380),
         ],
     },
-    defeat: {
-        category: 'result',
-        layers: [
-            tone(440, 440, 550, 0.24),
-            tone(370, 370, 600, 0.22, 160),
-            tone(294, 288, 950, 0.23, 340),
-        ],
-    },
 };
 
 // Independent budgets keep a volley from masking a warning or a successful dodge.
@@ -119,6 +184,8 @@ const mix = {
         motion: { volume: 1, max: 1, gapMs: 100, priority: 3 },
         dodge: { volume: 1, max: 1, gapMs: 200, priority: 7 },
         hurt: { volume: 1, max: 1, gapMs: 120, priority: 6 },
+        tumble: { volume: 1, max: 1, gapMs: 180, priority: 7 },
+        spirit: { volume: 1, max: 1, gapMs: 120, priority: 8 },
         soul: { volume: 0.85, max: 2, gapMs: 100, priority: 2 },
         rescue: { volume: 0.9, max: 3, gapMs: 65, priority: 4 },
         danger: { volume: 1, max: 1, gapMs: 200, priority: 7 },
