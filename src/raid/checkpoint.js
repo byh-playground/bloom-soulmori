@@ -1,7 +1,7 @@
 import { ByteBuffer } from '../vendor/gamekit/deterministic.js';
 
 // Gameplay checkpoint: no Three.js meshes, materials, camera or cosmetic RNG.
-export const RAID_CHECKPOINT_VERSION = 4;
+export const RAID_CHECKPOINT_VERSION = 5;
 const UNIT_FIELDS = [
     'hp',
     'soulRemaining',
@@ -64,6 +64,7 @@ const BOSS_FIELDS = [
     'state',
     'stateTimer',
     'rangedCooldown',
+    'sinceVolley',
     'basicCount',
     'specialCount',
     'patternSeed',
@@ -154,17 +155,11 @@ export function captureBoss(boss, captureNode = capturePose) {
             origin: action.origin.toArray(),
             point: action.point.toArray(),
             hitIds: [...action.hitIds],
-            bolt: action.bolt
-                ? {
-                      start: action.bolt.start.toArray(),
-                      end: action.bolt.end.toArray(),
-                      pose: captureNode(action.bolt.root),
-                  }
-                : null,
+            secondaryPoint: action.secondaryPoint?.toArray() ?? null,
         },
     };
 }
-export function restoreBoss(boss, data, vector, createBolt) {
+export function restoreBoss(boss, data, vector) {
     applyFields(boss, BOSS_FIELDS, data.fields);
     boss.lastRoll = { ...data.lastRoll };
     applyPoses(boss, BOSS_POSES, data.poses);
@@ -177,15 +172,8 @@ export function restoreBoss(boss, data, vector, createBolt) {
         origin: vector(action.origin),
         point: vector(action.point),
         hitIds: new Set(action.hitIds),
-        bolt: null,
+        secondaryPoint: action.secondaryPoint ? vector(action.secondaryPoint) : null,
     };
-    if (action?.bolt) {
-        createBolt(boss.action);
-        const bolt = boss.action.bolt;
-        bolt.start.fromArray(action.bolt.start);
-        bolt.end.fromArray(action.bolt.end);
-        restorePose(bolt.root, action.bolt.pose);
-    }
 }
 export function captureArrow(arrow) {
     return {
@@ -375,8 +363,6 @@ export function createRaidCheckpointCodec(capture) {
             for (const field of BOSS_POSES) {
                 checkpoint.boss.poses[field] = readBossPose(checkpoint.boss.poses[field]);
             }
-            const bolt = checkpoint.boss.action?.bolt;
-            if (bolt) bolt.pose = readBossPose(bolt.pose);
             checkpoint.units = checkpoint.units.map((offset) => {
                 cursor = offset;
                 const unit = {

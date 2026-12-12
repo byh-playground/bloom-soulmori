@@ -100,6 +100,7 @@ function createCombatRules(tier = 1) {
     // for each attack; hitUnit applies the equipment and dungeon multipliers.
     if (form === 'boar' || form === 'twins') {
         const twins = form === 'twins';
+        p.BOLT.name = twins ? '쌍둥이 바위탄' : '튕기는 바위탄';
         p.LEAP.name = twins ? '교차 돌진' : '돌뿔 돌진';
         // Stagger the starts inside the same total active window.
         Object.assign(p.LEAP, {
@@ -134,7 +135,7 @@ function createCombatRules(tier = 1) {
         p.BOLT.damage = 54;
         p.LEAP.name = '두꺼비 도약';
         p.SLAM.name = '청동 종 내려찍기';
-        p.BOLT.name = '물방울 폭탄';
+        p.BOLT.name = '물방울 세례';
     } else {
         if (form === 'storm') {
             p.SLAM.name = '뇌전 내려찍기';
@@ -146,7 +147,7 @@ function createCombatRules(tier = 1) {
         p.BOLT.activeMs = { min: 272, max: 408 };
         p.SWEEP.damage = 62;
         p.LEAP.name = form === 'wyvern' ? '비룡 급강하' : '뇌전 강하';
-        p.BOLT.name = '벼락 강타';
+        p.BOLT.name = form === 'wyvern' ? '연쇄 낙뢰' : '십자 낙뢰';
         p.SWEEP.name = form === 'wyvern' ? '날개 휩쓸기' : '폭풍 휩쓸기';
     }
     return rules;

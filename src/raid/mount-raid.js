@@ -19,6 +19,8 @@ import { createMainSouls } from '../ui/main-souls.js';
 import { createSoulOwners } from '../ui/soul-owners.js';
 import { createSoulTimers } from '../ui/soul-timers.js';
 import { createRaidHud } from '../ui/raid-hud.js';
+import { createVolley, volleyHazard } from './volley.js';
+import { createVolleyVisuals } from './volley-visuals.js';
 import { createGroundWarning } from './ground-warning.js';
 import { dashDistanceAt } from './dash-motion.js';
 import {
@@ -398,7 +400,6 @@ export async function mountRaid({
     scene.add(debrisBatch);
     const shockwaves = [];
     const arrows = [];
-    const bossBolts = [];
     const flashing = new Set();
     let hurtFlash = 0;
     let screenShake = 0;
@@ -529,6 +530,7 @@ export async function mountRaid({
         state: 'IDLE',
         stateTimer: 0,
         rangedCooldown: 0,
+        sinceVolley: 0,
         action: null,
         basicCount: 0,
         specialCount: 0,
@@ -797,8 +799,13 @@ export async function mountRaid({
 
         if (attacker.isPlayer || (attacker.isUserSoul && isScatter)) {
             if (attacker === player) triggerShake(isScatter ? 0.16 : 0.06);
+            // Leave the space over the boss clear during a projectile launch.
+            const popAt =
+                boss.action?.kind === 'BOLT'
+                    ? hitPos.clone().add(new THREE.Vector3(2.6, 0, -2.6))
+                    : hitPos;
             const damagePop = spawnComicText(
-                hitPos,
+                popAt,
                 String(damage),
                 attacker.isUserSoul ? '#c4b5fd' : isScatter ? '#fde047' : '#e0f2fe',
                 isScatter ? '18px' : '14px',
@@ -872,10 +879,6 @@ export async function mountRaid({
         if (raid.status !== 'playing') return;
         raid.status = status;
         raid.reason = reason;
-        clearBossBolt(boss.action);
-        for (const bolt of bossBolts.splice(0)) {
-            scene.remove(bolt.root);
-        }
         telegraph.visible = false;
         sweepWind.visible = false;
         if (onlineConfig) {
@@ -1195,6 +1198,7 @@ export async function mountRaid({
         const a = boss.action;
         if (!a || a.phase === 'RECOVER' || boss.hp <= 0) return null;
         const p = a.pattern;
+        if (a.kind === 'BOLT') return volleyHazard(a, pos, time.remainingMs(a.clock));
         if (charge && a.kind === 'LEAP' && pos) {
             let center = closestLane(pos, boss.root.position, a.point);
             if (twins) {
@@ -1251,7 +1255,7 @@ export async function mountRaid({
         const radius = landingClearanceRadius;
         // The next close-range cast must not catch a soul at its materialization site.
         let clearance = planarDistance(pos, nearestBody(pos)) - radius - SOUL_AI.landingMargin;
-        if (charge || wave) hazard = currentSoulHazard(pos);
+        if (charge || wave || boss.action?.kind === 'BOLT') hazard = currentSoulHazard(pos);
         if (boss.action?.kind === 'LEAP' && boss.action.phase !== 'RECOVER') {
             clearance = Math.min(
                 clearance,
@@ -1908,9 +1912,11 @@ export async function mountRaid({
 
     function showWarning(action) {
         const pattern = action.pattern;
-        const center = ['SLAM', 'LEAP', 'BOLT'].includes(action.kind)
-            ? action.point
-            : boss.root.position;
+        if (action.kind === 'BOLT') {
+            telegraph.visible = false;
+            return;
+        }
+        const center = ['SLAM', 'LEAP'].includes(action.kind) ? action.point : boss.root.position;
         telegraph.visible = true;
         telegraph.position.set(center.x, 0.075, center.z);
         telegraph.scale.set(pattern.radius, 1, pattern.radius);
@@ -1958,7 +1964,11 @@ export async function mountRaid({
         point.x = clamp(point.x, -edge, edge);
         point.z = clamp(point.z, -edge, edge);
         point.y = 0;
-        if (kind === 'BOLT') boss.rangedCooldown = time.start(COMBAT.rangedCooldownMs);
+        if (kind === 'BOLT') {
+            boss.rangedCooldown = time.start(COMBAT.rangedCooldownMs);
+            boss.sinceVolley = 0;
+        } else boss.sinceVolley++;
+
         const yaw = Math.atan2(direction.x, direction.z);
         boss.root.rotation.y = yaw;
         boss.action = {
@@ -1975,6 +1985,19 @@ export async function mountRaid({
             rising,
             landed: false,
         };
+        if (kind === 'BOLT') {
+            if (twins) {
+                const other = raidTarget(
+                    Array.from(players.values()).filter((body) => body !== target && !body.offline),
+                    boss.basicCount,
+                );
+                if (other) {
+                    boss.action.secondaryPoint = other.root.position.clone();
+                    boss.action.secondaryPoint.y = 0;
+                }
+            }
+            boss.action.volley = createVolley(form, boss.action, COMBAT.arenaEdge);
+        }
         boss.state = 'PATTERN';
         cue('warning');
         sweepWind.visible = false;
@@ -2246,55 +2269,59 @@ export async function mountRaid({
         }
     }
 
-    // Warm the shared bolt materials at startup. Each cast still owns its own poses.
-    const bossBoltTemplate = new THREE.Group();
-    bossBoltTemplate.add(
-        makeBox(0.8, 0.8, 0.8, form === 'bear' ? 0xffb326 : 0x7dd3fc, {
-            emissive: form === 'bear' ? 0xe36106 : 0x0284c7,
-            emissiveIntensity: 2,
-            castShadow: false,
-        }),
-        makeBox(1.1, 1.1, 1.1, 0xfef08a, {
-            transparent: true,
-            opacity: 0.36,
-            emissive: 0xf59e0b,
-            emissiveIntensity: 1.2,
-            castShadow: false,
-        }),
-    );
-    bossBoltTemplate.visible = false;
-    scene.add(bossBoltTemplate);
+    const drawShots = createVolleyVisuals(THREE, scene, form);
+    const landingWarnings = [];
+    const emptyVolley = [];
+    const impactColor = {
+        bear: 0xffbd35,
+        boar: 0xff9c4e,
+        toad: 0x43edd5,
+        wyvern: 0x72dfff,
+        twins: 0xffbd63,
+        storm: 0xb9a2ff,
+    }[form];
 
-    // The same action.point controls the warning, projectile endpoint and hit test.
-    function launchBossBolt(action) {
-        const root = bossBoltTemplate.clone();
-        root.visible = true;
-        const [core, shell] = root.children;
-        const start = boss.root.position.clone().add(new THREE.Vector3(0, 4.0, 0));
-        const end = action.point.clone();
-        end.y = 0.15;
-        root.position.copy(start);
-        scene.add(root);
-        const bolt = { root, start, end, core, shell };
-        bossBolts.push(bolt);
-        action.bolt = bolt;
-        spawnShockwaveRing(boss.root.position, 2.5, form === 'bear' ? 0xffbd35 : 0x7dd3fc);
+    // A checkpoint only needs locked targets, roll and phase clock. All
+    // projectiles and countdowns can be reconstructed directly from them.
+    function drawVolley(action, t) {
+        const shots =
+            raid.status === 'playing' && action?.kind === 'BOLT' && action.phase !== 'RECOVER'
+                ? action.volley
+                : emptyVolley;
+        const active = action?.phase === 'ACTIVE';
+        drawShots(active ? shots : emptyVolley, t, reducedMotion.matches);
+        for (let i = 0; i < Math.max(shots.length, landingWarnings.length); i++) {
+            const shot = shots[i];
+            let marker = landingWarnings[i];
+            if (!marker) {
+                marker = createGroundWarning(THREE);
+                landingWarnings.push(marker);
+                scene.add(marker.disk);
+            }
+            marker.disk.visible = Boolean(shot) && (!active || t < shot.impact);
+            if (!marker.disk.visible) continue;
+            marker.disk.position.set(shot.point.x, 0.075, shot.point.z);
+            marker.disk.scale.setScalar(shot.radius);
+            marker.update(
+                action,
+                action.pattern,
+                time.remainingMs(action.clock),
+                reducedMotion.matches,
+                shot.impact,
+            );
+        }
     }
-    function clearBossBolt(action) {
-        const bolt = action?.bolt;
-        if (!bolt) return;
-        const i = bossBolts.indexOf(bolt);
-        if (i >= 0) bossBolts.splice(i, 1);
-        scene.remove(bolt.root);
-        action.bolt = null;
-    }
-    function moveBossBolt(action, t) {
-        const b = action.bolt;
-        if (!b) return;
-        b.root.position.lerpVectors(b.start, b.end, t);
-        b.root.position.y += Math.sin(Math.PI * t) * 6.5;
-        b.core.rotation.set(t * 7, t * 10, 0);
-        b.shell.rotation.set(0, -t * 5, t * 7);
+
+    function landVolley(action, previous, t) {
+        for (const shot of action.volley) {
+            if (previous >= shot.impact || t < shot.impact) continue;
+            hitBossArea(action, shot.point, shot.radius);
+            spawnBossImpact(shot.point, shot.radius, impactColor);
+            spawnDebris(shot.point, impactColor, action.volley.length === 1 ? 22 : 9, 10);
+            triggerShake(0.48 / action.volley.length);
+            if (raid.status !== 'playing') break;
+        }
+        if (t >= 1) action.landed = true;
     }
 
     function advanceBossPattern(dt) {
@@ -2327,8 +2354,8 @@ export async function mountRaid({
                 if (p.turns > 0) cue('slam');
                 a.clock = time.start(p.activeMs);
                 // Keep the range boundary until the strike / rotation is over.
-                telegraph.visible = true;
-                if (a.kind === 'BOLT') launchBossBolt(a);
+                telegraph.visible = a.kind !== 'BOLT';
+                if (a.kind === 'BOLT') spawnShockwaveRing(a.origin, 2.5, impactColor);
             }
             return;
         }
@@ -2383,16 +2410,7 @@ export async function mountRaid({
                 }
             } else if (a.kind === 'BOLT') {
                 boss.leftArmPivot.rotation.x = -1.8 + 2.15 * Math.min(1, t * 3);
-                moveBossBolt(a, t);
-                if (t >= 1 && !a.landed) {
-                    a.landed = true;
-                    clearBossBolt(a);
-                    telegraph.visible = false;
-                    hitBossArea(a, a.point, p.radius);
-                    spawnBossImpact(a.point, p.radius, form === 'bear' ? 0xffbd35 : 0x7dd3fc);
-                    spawnDebris(a.point, 0xbae6fd, 22, 10);
-                    triggerShake(0.48);
-                }
+                landVolley(a, old, t);
             } else {
                 const base = a.yaw - 0.42,
                     arc = Math.PI * 2 * p.turns;
@@ -2537,7 +2555,7 @@ export async function mountRaid({
                     (move === 'SLAM' && distance > 6.8) ||
                     (move === 'SWEEP' && dist > nextPattern(move).pattern.radius)
                 ) {
-                    move = charge ? 'LEAP' : 'BOLT';
+                    move = 'BOLT';
                 }
                 if (
                     move === 'LEAP' &&
@@ -2545,6 +2563,9 @@ export async function mountRaid({
                     distance > COMBAT.leapReach + nextPattern(move).pattern.radius
                 )
                     move = 'BOLT';
+                // A failed close-range choice can fall next to a scheduled
+                // volley. Close the gap instead of chaining ranged casts.
+                if (move === 'BOLT' && castSequence > 0 && boss.sinceVolley === 0) move = 'LEAP';
                 if ((move === 'LEAP' || move === 'BOLT') && target.isPlayer)
                     boss.basicCount = target.id + 1;
                 beginBossPattern(move, target);
@@ -2570,6 +2591,7 @@ export async function mountRaid({
                         bodyDistance = d;
                     }
                 }
+                if (!far && boss.sinceVolley >= 3) far = raidTarget(players.values(), 0) ?? unit;
                 if (far) {
                     beginBossPattern('BOLT', far);
                     return;
@@ -3221,7 +3243,6 @@ export async function mountRaid({
             }
             const oldWisps = new Map(soulWisps.splice(0).map((wisp) => [wisp.soul.id, wisp]));
             players.clear();
-            clearBossBolt(boss.action);
             const vector = (values) => new THREE.Vector3().fromArray(values);
             const participants = new Map(
                 data.players.map((entry) => [
@@ -3269,12 +3290,14 @@ export async function mountRaid({
             if (local) setLocalBody(local);
             else if (player.id !== -1) player = placeholder();
             for (const old of oldUnits.values()) clearEntity(old);
-            restoreBoss(boss, data.boss, vector, launchBossBolt);
+            restoreBoss(boss, data.boss, vector);
             if (boss.action) {
                 boss.action.pattern = resolvePattern(
                     COMBAT.bossPatterns[boss.action.kind],
                     boss.action.roll ?? 0.5,
                 );
+                if (boss.action.kind === 'BOLT')
+                    boss.action.volley = createVolley(form, boss.action, COMBAT.arenaEdge);
             }
             for (const saved of data.arrows) {
                 const shooter = byId.get(saved.shooterId);
@@ -3612,6 +3635,7 @@ export async function mountRaid({
                   : pattern.recoveryMs);
         const t = duration ? clamp(time.elapsedMs(action.clock, duration) / duration, 0, 1) : 0;
         drawEncounter(action, pattern, t, boss.root.position);
+        drawVolley(action, t);
         warning.disk.visible = !(charge && action?.kind === 'LEAP');
         if (creature) {
             const pose = {
@@ -3630,25 +3654,39 @@ export async function mountRaid({
                 armor: boss.armorChunks.filter((c) => c.visible).length / boss.armorChunks.length,
                 phase2: boss.phase2,
             };
-            if (twin && action?.phase === 'ACTIVE') {
+            const twinCharge = twin && action?.kind === 'LEAP' && action.phase === 'ACTIVE';
+            if (twinCharge) {
                 const progress = chargeProgress(pattern, t);
                 creature.animate({ ...pose, t: progress, down: progress >= 1 });
+            } else if (twin && action?.volley && action.phase === 'ACTIVE') {
+                creature.animate({ ...pose, t: Math.min(1, t / action.volley[0].impact) });
             } else creature.animate(pose);
             if (twin) {
                 twin.root.position.copy(secondBoar());
-                twin.root.rotation.y = boss.root.rotation.y + Math.PI / 2;
-                twin.animate(
-                    action?.phase === 'ACTIVE'
-                        ? {
-                              ...pose,
-                              t:
-                                  t * pattern.activeMs < pattern.delayMs
-                                      ? 1
-                                      : chargeProgress(pattern, t, true),
-                              phase: t * pattern.activeMs < pattern.delayMs ? 'WINDUP' : 'ACTIVE',
-                          }
-                        : pose,
-                );
+                const shot = action?.volley?.[1];
+                twin.root.rotation.y = shot
+                    ? Math.atan2(shot.point.x - shot.start.x, shot.point.z - shot.start.z)
+                    : boss.root.rotation.y + Math.PI / 2;
+                if (shot && action.phase === 'ACTIVE') {
+                    twin.animate(
+                        t < shot.launch
+                            ? { ...pose, phase: 'WINDUP', t: 1 }
+                            : { ...pose, t: (t - shot.launch) / (1 - shot.launch) },
+                    );
+                } else
+                    twin.animate(
+                        twinCharge
+                            ? {
+                                  ...pose,
+                                  t:
+                                      t * pattern.activeMs < pattern.delayMs
+                                          ? 1
+                                          : chargeProgress(pattern, t, true),
+                                  phase:
+                                      t * pattern.activeMs < pattern.delayMs ? 'WINDUP' : 'ACTIVE',
+                              }
+                            : pose,
+                    );
             }
         }
         if (telegraph.visible && action) {
@@ -4010,11 +4048,6 @@ export async function mountRaid({
                 collectPoseTrack(unit.bowPivot, local);
             }
             for (const arrow of arrows) collectPoseTrack(arrow.group, false, arrowProgress(arrow));
-            for (const bolt of bossBolts) {
-                collectPoseTrack(bolt.root);
-                collectPoseTrack(bolt.core);
-                collectPoseTrack(bolt.shell);
-            }
             for (const wisp of soulWisps) collectPoseTrack(wisp.group);
         }
         function capture(now, reset = false) {
