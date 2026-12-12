@@ -1,5 +1,9 @@
 # 소울모리 멀티 서버 배포
 
+## v0.4.7 장비 화면
+
+실제 착용 전후 비교와 하단 장비 작업 버튼을 바꾼 UI 패치다. 기존 v0.4.6 Worker를 유지하고, 버전별 방 분리 규칙대로 `soulmori-raid5-entry-v047-relay`를 먼저 배포한 뒤 Pages를 게시한다. [v0.4.7 릴레이 상태](https://soulmori-raid5-entry-v047-relay.byh-playground.workers.dev/health)
+
 ## v0.4.6 장면별 UI
 
 UI와 동선만 바꾼 호환 패치다. 제품 버전을 엄격히 격리하는 배포 정책에 따라, 기존 v0.4.5 Worker를 유지하고 별도의 `soulmori-raid5-entry-v046-relay`를 먼저 배포한다. [v0.4.6 릴레이 상태](https://soulmori-raid5-entry-v046-relay.byh-playground.workers.dev/health)에서 프로토콜과 버전을 확인한 뒤 Pages를 게시한다.

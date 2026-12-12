@@ -28,7 +28,7 @@
         <!-- bloom-pwa:end -->
         <meta
             name="soulmori-multiplayer-health"
-            content="https://soulmori-raid5-entry-v046-relay.byh-playground.workers.dev/health"
+            content="https://soulmori-raid5-entry-v047-relay.byh-playground.workers.dev/health"
         />
         <link rel="stylesheet" href="./src/style.css" />
     </head>
@@ -54,6 +54,13 @@
             <p>Safari 공유 메뉴에서 ‘홈 화면에 추가’를 선택하세요.</p>
             <form method="dialog" class="detail-actions">
                 <button type="submit">닫기</button>
+            </form>
+        </dialog>
+        <dialog id="gear-details" data-gamekit-ui aria-labelledby="gear-dialog-title">
+            <h3 id="gear-dialog-title">장비 상세</h3>
+            <div class="gear-dialog-scroll" role="region" aria-label="상세 내용" tabindex="0"></div>
+            <form method="dialog" class="detail-actions">
+                <button type="submit" autofocus>닫기</button>
             </form>
         </dialog>
         <dialog id="forge-confirm" data-gamekit-ui aria-labelledby="forge-confirm-title">
