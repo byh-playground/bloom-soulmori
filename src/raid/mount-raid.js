@@ -24,6 +24,7 @@ import { createConfirmedRaidSettlement } from './settlement.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
 import { createArcherPresentation } from './archer-presentation.js';
 import { createBossPresentation } from './boss-presentation.js';
+import { createEffectPresentation } from './effect-presentation.js';
 import {
     RaidRenderPose,
     applyRaidRenderPose,
@@ -219,6 +220,7 @@ export async function mountRaid({
     // 3. FLOATING SKY-ISLE RUINS & CLOUDS
     // ==========================================
     const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const effects = createEffectPresentation(THREE, renderer, scene, makeBox);
     const bossPresentation = createBossPresentation(THREE, {
         scene,
         geometry: boxGeo,
@@ -401,14 +403,7 @@ export async function mountRaid({
 
     function spawnShockwaveRing(pos, maxRadius = 6.5, color = 0x38bdf8) {
         if (replayingRaid) return;
-        const geo = new THREE.RingGeometry(0.35, 0.8, 32);
-        const mat = new THREE.MeshBasicMaterial({
-            color,
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.9,
-        });
-        const ring = new THREE.Mesh(geo, mat);
+        const ring = effects.makeGround('shockwave', color, 0.9);
         ring.rotation.x = -Math.PI / 2;
         ring.position.set(pos.x, 0.08, pos.z);
         scene.add(ring);
@@ -419,30 +414,13 @@ export async function mountRaid({
     // expanding ring is secondary feedback, not a second damage event.
     function spawnBossImpact(point, radius, color) {
         if (replayingRaid) return;
-        const geo = new THREE.CircleGeometry(1, 64);
-        const mat = new THREE.MeshBasicMaterial({
-            color,
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.26,
-            depthWrite: false,
-        });
-        const disk = new THREE.Mesh(geo, mat);
+        const disk = effects.makeGround('bossDisk', color, 0.26);
         disk.rotation.x = -Math.PI / 2;
         disk.position.set(point.x, 0.09, point.z);
         disk.scale.set(radius, radius, 1);
         scene.add(disk);
         shockwaves.push({ mesh: disk, age: 0, maxAge: 0.2, maxRadius: radius, kind: 'bossDisk' });
-        const ring = new THREE.Mesh(
-            new THREE.RingGeometry(0.91, 1, 64),
-            new THREE.MeshBasicMaterial({
-                color,
-                side: THREE.DoubleSide,
-                transparent: true,
-                opacity: 0.9,
-                depthWrite: false,
-            }),
-        );
+        const ring = effects.makeGround('bossRing', color, 0.9);
         ring.rotation.x = -Math.PI / 2;
         ring.position.set(point.x, 0.11, point.z);
         ring.scale.set(radius * 0.12, radius * 0.12, 1);
@@ -680,10 +658,11 @@ export async function mountRaid({
     scene.add(boss.root);
     bossPresentation.register(boss.root);
     const stuckArrows = createStuckArrowPresentation(THREE, boss.torso, makeBox);
-    scene.onBeforeRender = () => {
+    scene.onBeforeRender = (_renderer, _scene, drawCamera) => {
         submitSweepWind();
         bossPresentation.render();
         stuckArrows.submit();
+        effects.prepare(drawCamera);
     };
 
     const bossHpFill = document.getElementById('boss-hp-fill');
@@ -961,19 +940,7 @@ export async function mountRaid({
     function spawnSoulWisp(soul) {
         if (soulWisps.some((w) => w.soul === soul)) return;
         const g = new THREE.Group();
-        const core = makeBox(0.62, 0.62, 0.62, 0xc4b5fd, {
-            emissive: 0x8b5cf6,
-            emissiveIntensity: 1.5,
-            receiveShadow: false,
-        });
-        const halo = makeBox(0.95, 0.22, 0.95, 0x38bdf8, {
-            emissive: 0x0284c7,
-            emissiveIntensity: 1.1,
-            transparent: true,
-            opacity: 0.72,
-            castShadow: false,
-            receiveShadow: false,
-        });
+        const { core, halo } = effects.makeWisp();
         halo.position.y = -0.15;
         g.add(core, halo);
         g.position.copy(soul.root.position);
@@ -1002,9 +969,7 @@ export async function mountRaid({
         resetArcherAction(soul);
         soul.impactProtection = 0;
         beginEmergence(soul, 'restore');
-        scene.remove(wisp.group);
-        wisp.core.material.dispose();
-        wisp.halo.material.dispose();
+        effects.removeWisp(wisp);
         spawnSoulBurst(soul.root.position, '영혼 부활!');
         return true;
     }
@@ -2931,8 +2896,7 @@ export async function mountRaid({
         for (let i = soulWisps.length - 1; i >= 0; i--) {
             const wisp = soulWisps[i];
             if (!owned.has(wisp.soul)) continue;
-            scene.remove(wisp.group);
-            disposeGroup(wisp.group);
+            effects.removeWisp(wisp);
             soulWisps.splice(i, 1);
         }
         for (let i = units.length - 1; i >= 0; i--) {
@@ -3132,8 +3096,7 @@ export async function mountRaid({
                 wisp.vel.fromArray(saved.vel);
             }
             for (const wisp of oldWisps.values()) {
-                scene.remove(wisp.group);
-                disposeGroup(wisp.group);
+                effects.removeWisp(wisp);
             }
             simTick = data.simTick;
             simTimeMs = time.tickToMs(simTick);
@@ -3284,9 +3247,7 @@ export async function mountRaid({
                 sw.mesh.material.opacity = (1 - t) * 0.85;
             }
             if (sw.age >= sw.maxAge) {
-                scene.remove(sw.mesh);
-                sw.mesh.geometry.dispose();
-                sw.mesh.material.dispose();
+                effects.removeGround(sw.mesh);
                 shockwaves.splice(i, 1);
             }
         }
@@ -3331,8 +3292,7 @@ export async function mountRaid({
 
     function resetRaidEffects(continueBossHits) {
         for (const effect of shockwaves.splice(0)) {
-            scene.remove(effect.mesh);
-            disposeMesh(effect.mesh);
+            effects.removeGround(effect.mesh);
         }
         stuckArrows.clear();
         for (const debris of debrisPool.splice(0)) debrisObjects.release(debris);

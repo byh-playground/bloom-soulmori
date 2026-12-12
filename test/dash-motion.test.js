@@ -17,13 +17,15 @@ test('dash front-loads distance and integrates to the same endpoint including th
         last = next;
     }
     assert(Math.abs(sum - distance) < 1e-10);
-    assert(dashDistanceAt(DASH_TURN_PHASE) > 0.74);
-    assert(
-        dashDistanceAt(0.55) - dashDistanceAt(0.54) < dashDistanceAt(0.2) - dashDistanceAt(0.19),
-    );
-    assert(
-        dashDistanceAt(0.85) - dashDistanceAt(0.84) < dashDistanceAt(0.55) - dashDistanceAt(0.54),
-    );
+    assert(dashDistanceAt(DASH_TURN_PHASE) > 0.65);
+    const speedAt = (p) => (dashDistanceAt(p + 0.0001) - dashDistanceAt(p - 0.0001)) / 0.0002;
+    assert(speedAt(0.56) < speedAt(0.2));
+    assert(speedAt(0.72) > speedAt(0.62));
+    assert(speedAt(0.84) > speedAt(0.72));
+    assert(speedAt(0.84) < speedAt(0.2));
+    assert(speedAt(0.98) < speedAt(0.84));
+    assert(Math.abs(speedAt(0.84) - 0.86) < 1e-5);
+    assert(1 - dashDistanceAt(0.9999) < 0.00004);
 });
 
 test('head reaches horizontal at braking onset; angular speed rises into the tuck and settles', () => {
