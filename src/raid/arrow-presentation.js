@@ -1,3 +1,5 @@
+import { InstanceLayer } from '../vendor/gamekit/three-kit.js';
+import { ObjectPool } from '../vendor/gamekit/object-pool.js';
 import { sampleArrowArc } from './render-presentation.js';
 
 // Room for a 2,048-arrow checkpoint and the live overlap of 30 seven-unit rosters.
@@ -185,6 +187,86 @@ export function createArrowPresentation(THREE, scene, makeBox) {
                 if (count) upload(mesh.instanceMatrix, count);
             }
             submitTrails();
+        },
+    };
+}
+
+export function createStuckArrowPresentation(three, torso, makeBox) {
+    const capacity = 45;
+    const template = makeBox(0.07, 0.07, 0.75, 0xe0f2fe, {
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.6,
+        castShadow: false,
+        receiveShadow: false,
+    });
+    const batch = new InstanceLayer(three, {
+        geometry: template.geometry,
+        material: template.material,
+        capacity,
+        instanceEmissive: true,
+    });
+    const scale = template.scale;
+    template.material.dispose();
+    batch.mesh.name = 'Raid Stuck Arrows';
+    batch.mesh.castShadow = template.castShadow;
+    batch.mesh.receiveShadow = template.receiveShadow;
+    batch.mesh.frustumCulled = true;
+    torso.add(batch.mesh);
+
+    const normalColor = new three.Color(0xe0f2fe);
+    const normalGlow = new three.Color(0x0284c7).multiplyScalar(0.6);
+    const scatterColor = new three.Color(0xfde047);
+    const scatterGlow = new three.Color(0xf59e0b).multiplyScalar(0.6);
+    const pool = new ObjectPool(() => ({ matrix: new three.Matrix4() }), null, capacity);
+    const arrows = [];
+    const local = new three.Vector3();
+    const orientation = new three.Quaternion();
+    const minimum = new three.Vector3(-1.7, -1.1, -1.2);
+    const maximum = new three.Vector3(1.7, 1.1, 1.2);
+    let dirty = false;
+
+    return {
+        attach(world, rotation, scatter) {
+            const arrow = arrows.length === capacity ? arrows.shift() : pool.acquire();
+            torso.worldToLocal(local.copy(world)).clamp(minimum, maximum);
+            arrow.matrix.compose(local, orientation.setFromEuler(rotation), scale);
+            arrow.life = 2.8;
+            arrow.scatter = scatter;
+            arrows.push(arrow);
+            dirty = true;
+        },
+        advance(dt) {
+            for (let i = arrows.length - 1; i >= 0; i--) {
+                const arrow = arrows[i];
+                arrow.life -= dt;
+                if (arrow.life <= 0) {
+                    pool.release(arrow);
+                    arrows.splice(i, 1);
+                    dirty = true;
+                }
+            }
+        },
+        clear() {
+            if (!arrows.length) return;
+            for (const arrow of arrows) pool.release(arrow);
+            arrows.length = 0;
+            dirty = true;
+        },
+        submit() {
+            if (!dirty) return;
+            batch.begin();
+            for (const { matrix, scatter } of arrows) {
+                batch.add(
+                    matrix,
+                    scatter ? scatterColor : normalColor,
+                    1,
+                    0,
+                    scatter ? scatterGlow : normalGlow,
+                );
+            }
+            batch.end();
+            if (batch.mesh.visible) batch.mesh.computeBoundingSphere();
+            dirty = false;
         },
     };
 }
