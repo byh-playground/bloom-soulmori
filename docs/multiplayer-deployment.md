@@ -1,6 +1,14 @@
 # 소울모리 멀티 서버 배포
 
-배포 예정 v0.4.0은 대시의 초반의 빠른 전진과 회전 구간의 감속을 전투 틱에 반영한다. 시간·총거리·입력 형식은 유지하지만 중간 좌표가 달라 구버전과 같은 방에 입장할 수 없다. 기존 v0.3.2 릴레이는 그대로 두고 격리된 v0.4.0 릴레이의 `/health` 버전과 실제 WSS 입장을 확인한 뒤에만 Pages를 전환한다.
+## v0.4.0 개발 배포
+
+대시 거리 곡선이 바뀌므로 v0.4.0 제품은 호환 식별자 `0.4.0`을 쓰고 별도 `soulmori-raid5-drive-relay`로 접속한다. [새 릴레이 상태](https://soulmori-raid5-drive-relay.byh-playground.workers.dev/health). 기존 v0.3.x의 `soulmori-raid5-pixel-relay`는 덮어쓰지 않는다. 버전이 다른 상대는 같은 방에 들어갈 수 없다. 이 전환은 Pages 개발 배포이며 Stable 태그/고정본은 변경하지 않는다.
+
+## 제품 버전과 멀티 호환 기준
+
+제품 버전은 `src/version.js`의 `VERSION`이며 메인 화면과 Pages 제품 빌드에 표시한다. 레이드 접속은 `src/raid/network-settings.js`의 `RAID_COMPATIBILITY`(프로토콜, 호환 식별자)로 검사한다. 제품 v0.3.3의 UI·구르기 연출은 시뮬레이션과 입력·스냅샷 계약을 그대로 사용하므로, 운영 릴레이의 호환 식별자 `0.3.2`와 계속 맞는다. 이는 Worker의 별도 출시 버전이 아니다.
+
+[BLOOM PM-001/PM-002](https://byh-playground.github.io/bloom-reference/rules/project-management.html#version-split)에 따라 호환되는 제품 변경은 BUGFIX, 서로 같은 전투를 실행할 수 없는 변경은 MINOR다. 제품과 호환 기준은 별도로 판단한다. Worker 내부 변경이 기존 클라이언트와 호환되면 접속 기준을 유지한다. 틱별 전투 결과·입출력·공유 체크포인트 계약이 깨지면 호환 기준을 바꾸고, 새 릴레이를 먼저 검증한 뒤 Pages를 전환한다.
 
 v0.3.2는 [롤백 관절 포즈 보정](#롤백-관절-포즈-보정)과 [60Hz 입력 확정 응답](#60hz-입력-확정-응답)을 이어받고 레이드에 3D 도트 렌더를 적용한다. v0.3.2 클라이언트는 `soulmori-raid-5`를 제공하는 별도 `soulmori-raid5-pixel-relay`에 접속한다. [v0.3.2 릴레이 상태](https://soulmori-raid5-pixel-relay.byh-playground.workers.dev/health) · [3D 도트 렌더 기준](PRD.md#그래픽과-hud)
 

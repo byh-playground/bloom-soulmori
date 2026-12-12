@@ -17,23 +17,20 @@ test('dash front-loads distance and integrates to the same endpoint including th
         last = next;
     }
     assert(Math.abs(sum - distance) < 1e-10);
-    assert(dashDistanceAt(DASH_TURN_PHASE) > 0.74);
-    assert(
-        dashDistanceAt(0.55) - dashDistanceAt(0.54) < dashDistanceAt(0.2) - dashDistanceAt(0.19),
-    );
-    assert(
-        dashDistanceAt(0.85) - dashDistanceAt(0.84) < dashDistanceAt(0.55) - dashDistanceAt(0.54),
-    );
+    assert(dashDistanceAt(DASH_TURN_PHASE) > 0.55);
+    assert(dashDistanceAt(0.52) > 0.75);
+    const step = (t) => dashDistanceAt(t + 0.001) - dashDistanceAt(t);
+    assert(step(0.4) < step(0.2));
+    assert(step(0.6) < step(0.4));
+    assert(Math.abs(step(0.8) - step(0.6)) < 1e-12);
 });
 
-test('head reaches horizontal at braking onset; angular speed rises into the tuck and settles', () => {
-    const sample = sampleDashRoll;
-    assert.equal(sample(0).angle, 0);
-    assert.equal(sample(DASH_TURN_PHASE).angle, Math.PI / 2);
-    assert.equal(sample(DASH_TURN_PHASE).tuck, 0);
-    assert(sample(0.76).tuck > 0.9);
-    assert(sample(0.75).angle - sample(0.74).angle > 3 * (sample(0.38).angle - sample(0.37).angle));
-    assert(sample(0.99).angle - sample(0.98).angle < sample(0.75).angle - sample(0.74).angle);
-    assert.equal(sample(1).angle, 2 * Math.PI);
-    assert.equal(sample(1).tuck, 0);
+test('the approved roll crosses 90° at brake onset and keeps the 375° landing overshoot', () => {
+    const ninety = Math.PI / 2;
+    assert(sampleDashRoll(DASH_TURN_PHASE - 0.01).angle < ninety);
+    assert(Math.abs(sampleDashRoll(DASH_TURN_PHASE).angle - ninety) < 1e-12);
+    assert(sampleDashRoll(DASH_TURN_PHASE + 0.01).angle > ninety);
+    assert(sampleDashRoll(0.67).tuck > 0.95);
+    assert(Math.abs(sampleDashRoll(1).angle - (375 * Math.PI) / 180) < 1e-12);
+    assert.equal(sampleDashRoll(1, true).angle, 2 * Math.PI);
 });

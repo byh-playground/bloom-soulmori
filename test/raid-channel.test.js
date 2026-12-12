@@ -11,6 +11,7 @@ import {
     RAID_VERSION_MISMATCH,
 } from '../src/raid/network-settings.js';
 import { resolveRaidEntry } from '../src/raid/entry.js';
+import { VERSION } from '../src/version.js';
 
 const workerEndpoint = process.env.SOULMORI_WORKER_TEST_URL;
 
@@ -29,7 +30,9 @@ async function until(condition, message, timeout = 10000) {
 test('online entry rejects stale and missing game versions at health and WebSocket admission', async () => {
     const server = await relayForTest();
     try {
-        for (const version of ['0.0.0', undefined]) {
+        const mismatches = new Set(['0.0.0', '0.3.2', undefined, VERSION]);
+        mismatches.delete(RAID_COMPATIBILITY.version);
+        for (const version of mismatches) {
             const compatibility = { ...RAID_COMPATIBILITY, version };
             await assert.rejects(
                 resolveRaidEntry({

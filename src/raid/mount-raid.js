@@ -1,5 +1,9 @@
 import { dashDistanceAt } from './dash-motion.js';
-import { createDashRollPresentation } from './dash-roll.js';
+import {
+    createDashRollPresentation,
+    createDashRollTrail,
+    DASH_ROLL_RECOVERY_MS,
+} from './dash-roll.js';
 import { createPixelMotion } from './actor-pixel-layer.js';
 import {
     createCombatRules,
@@ -2766,8 +2770,7 @@ export async function mountRaid({
             const previous = time.elapsedMs(u.dashRemaining, duration) / duration;
             u.dashRemaining = time.advance(u.dashRemaining);
             const progress = clamp(time.elapsedMs(u.dashRemaining, duration) / duration, 0, 1);
-            // Integrate between tick boundaries: preserve total distance, including the
-            // last partial tick, without changing the time/height/hit windows.
+            // Integrate the whole tick, including its last partial slice.
             const distance =
                 (dashDistanceAt(progress) - dashDistanceAt(previous)) *
                 u.dash.speed *
@@ -3385,7 +3388,11 @@ export async function mountRaid({
     const presentedCamera = actorPixels ? camera.clone() : null;
     const easeCamera = actorPixels ? createPixelMotion(THREE, actorFrame.tickMs, 3) : null;
     const dashRoll = createDashRollPresentation();
+    const dashTrail = matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? null
+        : createDashRollTrail(THREE, scene, boxGeo);
     function drawRaidWorld(view, timeMs) {
+        let localRoll = null;
         try {
             for (const u of units) {
                 if (
@@ -3396,14 +3403,17 @@ export async function mountRaid({
                     isSoulEmerging(u)
                 )
                     continue;
-                // Remote interpolation/correction may still display the last angle after
-                // the fixed-tick dash ended. Keep shaping that visible tail, not hit flips.
-                const inDashTail =
-                    u.dashCooldown > 0 &&
-                    time.elapsedMs(u.dashCooldown, u.dash.cooldownMs) <=
-                        u.dash.durationMs + ROLLBACK_BLEND_MS;
-                if (u.dashRemaining > 0 || inDashTail) dashRoll.apply(u);
+                const active = u.dashRemaining > 0;
+                const recovery =
+                    u.dashCooldown > 0
+                        ? time.elapsedMs(u.dashCooldown, u.dash.cooldownMs) - u.dash.durationMs
+                        : Infinity;
+                if (active || (recovery >= 0 && recovery < DASH_ROLL_RECOVERY_MS)) {
+                    const phase = dashRoll.apply(u, !active, recovery / DASH_ROLL_RECOVERY_MS);
+                    if (u === player) localRoll = phase;
+                }
             }
+            dashTrail?.draw(player, localRoll, timeMs);
             archerPresentation.render(units, view);
             artLandscape.update(timeMs / 1000);
             artPost.render(

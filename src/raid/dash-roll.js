@@ -1,4 +1,4 @@
-import { DASH_TURN_PHASE } from './dash-motion.js';
+import { InstanceLayer } from '../vendor/gamekit/three-kit.js';
 import {
     applyRaidRenderPose,
     captureRaidRenderPose,
@@ -6,45 +6,56 @@ import {
 } from './render-presentation.js';
 
 const TAU = 2 * Math.PI;
+const DEG = Math.PI / 180;
 const PARTS = ['rig', 'legL', 'legR', 'armL', 'armR', 'bowPivot'];
+export const DASH_ROLL_RECOVERY_MS = 120;
 
-function smoothWindow(progress, begin, end) {
-    const t = Math.max(0, Math.min(1, (progress - begin) / (end - begin)));
-    return t * t * (3 - 2 * t);
-}
+// Phase, angle, width, height, depth, pivot height, tuck. Only the rendered rig uses these.
+const ROLL = [
+    [0, -8, 1.15, 0.82, 1.09, 0, 0],
+    [0.12, -15, 1.25, 0.73, 1.13, 0, 0],
+    [0.27, 66, 0.83, 1.24, 0.91, 0.7, 0],
+    [0.39, 126, 0.88, 1.1, 0.93, 1, 0.65],
+    [0.67, 285, 0.92, 0.81, 0.92, 1, 1],
+    [0.82, 344, 0.95, 0.96, 0.96, 0.55, 0.52],
+    [0.95, 375, 1.3, 0.7, 1.16, 0, 0],
+    [1, 375, 1.3, 0.7, 1.16, 0, 0],
+];
+const RECOVERY = [
+    [0, 375, 1.3, 0.7, 1.16, 0, 0],
+    [0.44, 357, 0.95, 1.07, 0.97, 0, 0],
+    [1, 360, 1, 1, 1, 0, 0],
+];
 
-export function sampleDashRoll(progress) {
+export function sampleDashRoll(progress, recovery = false) {
+    const rows = recovery ? RECOVERY : ROLL;
     const t = Math.max(0, Math.min(1, progress));
-    let turn;
-    if (t <= DASH_TURN_PHASE) {
-        // The head leans from takeoff until it is horizontal, never held upright.
-        const x = t / DASH_TURN_PHASE;
-        turn = 0.25 * x * (0.5 + 0.5 * x);
-    } else {
-        // Match the angular speed at the crossing, accelerate into the tuck,
-        // and arrive upright with zero angular speed.
-        const x = (t - DASH_TURN_PHASE) / (1 - DASH_TURN_PHASE);
-        const tangent = (1 - DASH_TURN_PHASE) / (2 * DASH_TURN_PHASE);
-        turn = 0.25 + 0.75 * (x * x * (3 - 2 * x) + tangent * x * (1 - x) ** 2);
-    }
+    let i = 1;
+    while (i < rows.length - 1 && t > rows[i][0]) i++;
+    const [from, to] = [rows[i - 1], rows[i]];
+    const v = (t - from[0]) / (to[0] - from[0]);
+    const ease = v * v * (3 - 2 * v);
+    const at = (field, u = ease) => from[field] + (to[field] - from[field]) * u;
     return {
-        angle: TAU * turn,
-        extension: smoothWindow(t, 0, 0.12) * (1 - smoothWindow(t, 0.3, DASH_TURN_PHASE)),
-        tuck: smoothWindow(t, DASH_TURN_PHASE, 0.75) * (1 - smoothWindow(t, 0.87, 1)),
+        angle: at(1, !recovery && i >= 2 && i <= 5 ? v : ease) * DEG,
+        sx: at(2),
+        sy: at(3),
+        sz: at(4),
+        pivot: at(5),
+        tuck: at(6),
     };
 }
 
-// The original linear rig pose is still the clock sampled by local/remote prediction.
-// Shape this sample after correction or interpolation, then restore the exact game pose.
+// Read the corrected/interpolated pose, transform presentation only, then restore it.
 export function createDashRollPresentation() {
     const originals = new WeakMap();
     const applied = [];
     return {
-        apply(unit) {
+        apply(unit, recovering, recovered) {
             const { rig, legL, legR, armL, armR, bowPivot } = unit;
             const raw = rig.rotation.x / TAU;
             const progress = ((raw % 1) + 1) % 1;
-            if (progress < 1e-6 || progress > 1 - 1e-6) return;
+            const roll = !recovering || (progress > 0.58 && progress < 1 - 1e-6);
             let poses = originals.get(unit);
             if (!poses) {
                 poses = PARTS.map(() => new RaidRenderPose());
@@ -55,27 +66,33 @@ export function createDashRollPresentation() {
             }
             applied.push(unit);
 
-            const { angle, extension, tuck } = sampleDashRoll(progress);
+            const { angle, sx, sy, sz, pivot, tuck } = sampleDashRoll(
+                roll ? progress : recovered,
+                !roll,
+            );
+            const s = Math.sin(angle);
+            // T(pivot) * R * S * T(-pivot): feet on the floor, torso axis in the air.
             rig.rotation.x = angle;
-            rig.position.y = 0.9 * (1 - Math.cos(angle));
-            rig.position.z = -0.9 * Math.sin(angle);
-            rig.scale.y *= 1 + 0.1 * extension - 0.24 * tuck;
-            const straighten = Math.min(1, extension + tuck);
+            rig.position.y = pivot * (1 - sy * Math.cos(angle)) + 0.2 * Math.abs(s) * (1 - pivot);
+            rig.position.z = -pivot * sy * s;
+            rig.scale.x *= sx;
+            rig.scale.y *= sy;
+            rig.scale.z *= sz;
             for (const leg of [legL, legR]) {
-                leg.rotation.x *= 1 - straighten;
-                leg.rotation.x -= 0.18 * extension + 1.1 * tuck;
-                leg.position.y += 0.48 * tuck - 0.08 * extension;
-                leg.position.z += 0.36 * tuck - 0.1 * extension;
+                leg.rotation.x = leg.rotation.x * (1 - tuck) - 1.22 * tuck;
+                leg.position.y += 0.5 * tuck;
+                leg.position.z += 0.4 * tuck;
             }
-            armL.position.x += 0.17 * tuck;
-            armR.position.x -= 0.17 * tuck;
+            armL.position.x += 0.2 * tuck;
+            armR.position.x -= 0.2 * tuck;
             for (const arm of [armL, armR]) {
-                arm.position.y += 0.1 * tuck;
-                arm.position.z += 0.22 * tuck - 0.1 * extension;
-                arm.rotation.x -= 0.64 * tuck;
+                arm.position.y += 0.15 * tuck;
+                arm.position.z += 0.21 * tuck;
+                arm.rotation.x -= 0.8 * tuck;
             }
-            bowPivot.position.z -= 0.2 * tuck;
-            bowPivot.rotation.x -= 0.55 * tuck;
+            bowPivot.position.z -= 0.28 * tuck;
+            bowPivot.rotation.x -= 0.7 * tuck;
+            return roll ? progress : null;
         },
         restore() {
             for (const unit of applied) {
@@ -85,6 +102,60 @@ export function createDashRollPresentation() {
                 }
             }
             applied.length = 0;
+        },
+    };
+}
+
+// Local readability cue only: two old head/body/leg silhouettes in one depth-tested batch.
+export function createDashRollTrail(three, scene, geometry) {
+    const partsPerGhost = 4;
+    const layer = new InstanceLayer(three, { geometry, capacity: 2 * partsPerGhost });
+    layer.mesh.name = 'Raid Dash Afterimages';
+    scene.add(layer.mesh);
+    const tint = new three.Color(0x93dcff);
+    const history = Array.from({ length: 3 }, () => ({
+        stamp: -Infinity,
+        matrices: Array.from({ length: partsPerGhost }, () => new three.Matrix4()),
+    }));
+    let cursor = 0;
+    let previousProgress = null;
+    let clock = -Infinity;
+    const fadeMs = 108;
+    return {
+        draw(unit, progress, now) {
+            if (
+                now < clock ||
+                !unit.root.visible ||
+                unit.hp <= 0 ||
+                (progress !== null && previousProgress !== null && progress < previousProgress)
+            ) {
+                for (const slot of history) slot.stamp = -Infinity;
+            }
+            layer.begin();
+            for (let i = 1; i <= 2; i++) {
+                const ghost = history[(cursor + i) % history.length];
+                const age = now - ghost.stamp;
+                if (age < 18 || age >= fadeMs) continue;
+                for (const matrix of ghost.matrices)
+                    layer.add(matrix, tint, 0.34 * (1 - age / fadeMs));
+            }
+            layer.end();
+            const last = history[(cursor + history.length - 1) % history.length];
+            if (
+                progress !== null &&
+                progress >= 0.17 &&
+                progress <= 0.74 &&
+                now - last.stamp >= 37
+            ) {
+                const slot = history[cursor];
+                const parts = [unit.head, unit.body, unit.legL, unit.legR];
+                unit.root.updateWorldMatrix(false, true);
+                for (let i = 0; i < partsPerGhost; i++) slot.matrices[i].copy(parts[i].matrixWorld);
+                slot.stamp = now;
+                cursor = (cursor + 1) % history.length;
+            }
+            previousProgress = progress;
+            clock = now;
         },
     };
 }

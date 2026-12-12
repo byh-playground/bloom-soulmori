@@ -1,7 +1,7 @@
-// Shared clock boundary for the rendered head crossing and the gameplay deceleration.
-export const DASH_TURN_PHASE = 0.52;
-const BRAKE_END = 0.62;
-const FRONT_SPEED = 1.45; // multiple of the dash's average speed
+// The approved roll reaches 90° at 31.8%; dash-motion.test.js locks that phase relationship.
+export const DASH_TURN_PHASE = 0.318;
+const BRAKE_END = 0.52;
+const FRONT_SPEED = 1.78; // multiple of the dash's average speed
 const BRAKE_WIDTH = BRAKE_END - DASH_TURN_PHASE;
 const BRAKE_MID = (DASH_TURN_PHASE + BRAKE_END) * 0.5;
 // The integral of the normalized speed over the whole dash is one.
