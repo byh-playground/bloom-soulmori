@@ -1,3 +1,4 @@
+import { DASH_TURN_PHASE } from './dash-motion.js';
 import {
     applyRaidRenderPose,
     captureRaidRenderPose,
@@ -13,13 +14,23 @@ function smoothWindow(progress, begin, end) {
 }
 
 export function sampleDashRoll(progress) {
-    // Ease in late and brake into the landing. Peak rotational speed at ~77%.
     const t = Math.max(0, Math.min(1, progress));
-    const phase = t * t;
+    let turn;
+    if (t <= DASH_TURN_PHASE) {
+        // The head leans from takeoff until it is horizontal, never held upright.
+        const x = t / DASH_TURN_PHASE;
+        turn = 0.25 * x * (0.5 + 0.5 * x);
+    } else {
+        // Match the angular speed at the crossing, accelerate into the tuck,
+        // and arrive upright with zero angular speed.
+        const x = (t - DASH_TURN_PHASE) / (1 - DASH_TURN_PHASE);
+        const tangent = (1 - DASH_TURN_PHASE) / (2 * DASH_TURN_PHASE);
+        turn = 0.25 + 0.75 * (x * x * (3 - 2 * x) + tangent * x * (1 - x) ** 2);
+    }
     return {
-        angle: TAU * phase * phase * (3 - 2 * phase),
-        extension: smoothWindow(t, 0, 0.12) * (1 - smoothWindow(t, 0.26, 0.53)),
-        tuck: smoothWindow(t, 0.35, 0.72) * (1 - smoothWindow(t, 0.87, 1)),
+        angle: TAU * turn,
+        extension: smoothWindow(t, 0, 0.12) * (1 - smoothWindow(t, 0.3, DASH_TURN_PHASE)),
+        tuck: smoothWindow(t, DASH_TURN_PHASE, 0.75) * (1 - smoothWindow(t, 0.87, 1)),
     };
 }
 
