@@ -18,6 +18,7 @@ import { createRaidAudio } from './audio.js';
 import { createMainSouls } from '../ui/main-souls.js';
 import { createSoulOwners } from '../ui/soul-owners.js';
 import { createSoulTimers } from '../ui/soul-timers.js';
+import { createRaidEmotes } from '../ui/raid-emotes.js';
 import { createRaidHud } from '../ui/raid-hud.js';
 import { createVolley, volleyHazard } from './volley.js';
 import { createVolleyVisuals } from './volley-visuals.js';
@@ -125,6 +126,7 @@ export async function mountRaid({
     document.querySelector('#mori-card img').src =
         './src/assets/archer-' + normalizeLook(launchProfile.look) + '.png';
     let online = null;
+    let emotes = null;
     let restoring = false;
     let onlineReady = false;
     let replayingRaid = false;
@@ -132,19 +134,20 @@ export async function mountRaid({
     function cue(event) {
         if (!restoring && !replayingRaid && !document.hidden) audio?.play(event);
     }
+    const settingsToggle = document.getElementById('raid-settings-toggle');
+    const settings = document.getElementById('raid-settings');
     const soundButton = document.getElementById('raid-sound');
     if (audio) {
         const syncSound = () => {
             soundButton.setAttribute('aria-pressed', String(!audio.muted));
             soundButton.title = audio.muted ? '효과음 켜기' : '효과음 끄기';
         };
-        soundButton.hidden = false;
+        settingsToggle.hidden = false;
         syncSound();
         soundButton.onclick = () => {
             audio.setMuted(!audio.muted);
             syncSound();
             if (!audio.muted) cue('soulRecover');
-            view.focus({ preventScroll: true });
         };
         window.addEventListener('pagehide', () => audio.reset());
     }
@@ -858,8 +861,10 @@ export async function mountRaid({
         setTimeout(showRaidResult, DUNGEON.resultDelayMs);
     });
     function presentRaidResult(facts) {
+        destroyEmotes();
         cue(facts.outcome === 'cleared' ? 'clear' : 'defeat');
-        soundButton.hidden = true;
+        settings.hidePopover();
+        settingsToggle.hidden = true;
         resetInputs();
         exitRaid.hidden = true;
         document.getElementById('hud').inert = true;
@@ -1425,6 +1430,26 @@ export async function mountRaid({
         return body;
     }
     let player = onlineConfig ? placeholder() : joinPlayer(localPlayerId, launchProfile, 0, 12.0);
+
+    function enableEmotes() {
+        if (preview || referenceArt || raid.status !== 'playing') return;
+        if (emotes) {
+            emotes.setConnected(true);
+            return;
+        }
+        emotes = createRaidEmotes({
+            controls: document.getElementById('raid-emotes'),
+            players,
+            localId: localPlayerId,
+            send: (bytes) =>
+                raid.status === 'playing' && (!onlineConfig || online?.sendEmote(bytes) === true),
+            point: new THREE.Vector3(),
+        });
+    }
+    function destroyEmotes() {
+        emotes?.destroy();
+        emotes = null;
+    }
     function setLocalBody(body) {
         if (player.id === -1 && player !== body) {
             disposeGroup(player.root);
@@ -1614,6 +1639,14 @@ export async function mountRaid({
     const dashButton = document.getElementById('dash-button');
     const view = renderer.domElement;
     view.tabIndex = -1;
+    settings.addEventListener('toggle', (event) => {
+        if (
+            event.newState === 'closed' &&
+            !settingsToggle.hidden &&
+            document.activeElement === settingsToggle
+        )
+            view.focus({ preventScroll: true });
+    });
     const inputDevice = createDOMInput({
         target: view,
         state: actions,
@@ -1667,7 +1700,10 @@ export async function mountRaid({
     window.addEventListener('blur', resetInputs);
     window.addEventListener('pagehide', (event) => {
         resetInputs();
-        if (!event.persisted) raidInput.dispose();
+        if (!event.persisted) {
+            destroyEmotes();
+            raidInput.dispose();
+        }
     });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) resetInputs();
@@ -3745,6 +3781,7 @@ export async function mountRaid({
                 actorFrame,
             );
             pointToPlayer(view, charging, release);
+            emotes?.draw(view);
             if (!preview && !referenceArt)
                 soulOwners.drawDrops(soulWisps, view, raid.status === 'playing');
             drawSoulTimers?.(units, player, view, raid.status === 'playing', soulOwners.owners);
@@ -4109,10 +4146,13 @@ export async function mountRaid({
             document.getElementById('raid-mode').textContent = status;
             updateRaidHud();
             if (onlineReady) {
+                enableEmotes();
                 loading.hidden = true;
                 resetInputs();
             } else {
                 resetInputs();
+                settings.hidePopover();
+                emotes?.setConnected(false);
                 loading.hidden = false;
                 const card = document.createElement('div');
                 card.className = 'raid-load-recovery';
@@ -4141,7 +4181,11 @@ export async function mountRaid({
             },
             resumeCredentials: previousSession?.ticket ? previousSession : null,
             previousChannel: previousSession?.channel ?? activeRun.previousChannel,
+            onEmote(id, bytes) {
+                emotes?.receive(id, bytes);
+            },
             onWelcome(id) {
+                if (id !== localPlayerId) destroyEmotes();
                 localPlayerId = id;
             },
             onMissedRound() {
@@ -4404,6 +4448,7 @@ export async function mountRaid({
             warmUp(renderer, scene, camera);
             debrisBatch.count = 0;
             loading.hidden = Boolean(!onlineConfig);
+            if (!onlineConfig) enableEmotes();
             if (onlineConfig) {
                 try {
                     await startOnline();

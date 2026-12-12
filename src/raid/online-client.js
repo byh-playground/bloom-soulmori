@@ -11,6 +11,7 @@ import {
     matchesMultiplayerVersion,
 } from '../vendor/gamekit/transport.js';
 import { RaidJoinError, RaidSessionInvalidError } from './entry.js';
+import { DEFAULT_EMOTES, isEmotePacket } from '../vendor/gamekit/emotes.js';
 import { createRaidCheckpointCodec } from './checkpoint.js';
 import {
     RAID_NETWORK_SETTINGS,
@@ -18,6 +19,13 @@ import {
     RAID_COMPATIBILITY,
     RAID_VERSION_MISMATCH,
 } from './network-settings.js';
+
+function isDefaultEmote(packet) {
+    if (!isEmotePacket(packet) || !DEFAULT_EMOTES.some((item) => item.id === packet[3]))
+        return false;
+    const view = new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
+    return view.getUint32(4) === 0 && view.getUint32(8) !== 0;
+}
 
 export function createRaidConnection({
     healthUrl,
@@ -32,6 +40,7 @@ export function createRaidConnection({
     onCorrection = () => {},
     onConfirmedBoundary = () => {},
     onMissedRound,
+    onEmote,
     onCheckpoint,
     onTick,
     onState,
@@ -265,6 +274,25 @@ export function createRaidConnection({
                         tick: checkpoint.tick,
                         snapshot: JSON.stringify(snapshot),
                     });
+                } else if (message.type === 'emote') {
+                    const { senderId, packet } = message;
+                    if (
+                        !ready ||
+                        !onEmote ||
+                        typeof senderId !== 'string' ||
+                        senderId === localId ||
+                        !Array.isArray(packet) ||
+                        packet.length !== 12 ||
+                        !packet.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
+                    )
+                        return;
+                    const bytes = Uint8Array.from(packet);
+                    if (!isDefaultEmote(bytes)) return;
+                    try {
+                        onEmote(senderId, bytes);
+                    } catch {
+                        // A failed HUD effect must not interrupt combat transport.
+                    }
                 } else if (message.type === 'pong') {
                     rttMs = performance.now() - message.at;
                 }
@@ -394,6 +422,14 @@ export function createRaidConnection({
             });
         },
         submit,
+        sendEmote(packet) {
+            if (!ready || socket?.bufferedAmount > 0 || !isDefaultEmote(packet)) return false;
+            try {
+                return control({ type: 'emote', packet: [...packet] });
+            } catch {
+                return false;
+            }
+        },
         advance(now, onApplied) {
             if (!connected || !replica || closed || document.hidden) return 0;
             let count;
