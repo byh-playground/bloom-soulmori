@@ -21,12 +21,13 @@ async function checkAdmission(version, expectedClose) {
     const socket = new WebSocket(url);
     const signal = AbortSignal.timeout(RAID_CHANNELS.joinTimeoutMs);
     try {
-        const [first] = await once(socket, 'message', { signal });
+        const closed = once(socket, 'close', { signal });
+        const [first] = await Promise.race([once(socket, 'message', { signal }), closed]);
+        if (first.type === 'close') throw Error('Relay closed before welcome: ' + first.code);
         const welcome = JSON.parse(first.data);
         assert.equal(welcome.type, 'welcome');
         assert.ok(matchesMultiplayerVersion(RAID_COMPATIBILITY, welcome));
         assert.ok(welcome.playerId && welcome.channel);
-        const closed = once(socket, 'close', { signal });
         let joined = false;
         socket.addEventListener('message', ({ data }) => {
             if (typeof data !== 'string' || joined) return;
