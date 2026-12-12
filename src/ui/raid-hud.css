@@ -516,11 +516,14 @@
 .desktop-dash {
     height: 6px;
 }
-/* GameKit owns the wheel. Only the two persistent buttons occupy HUD space. */
+/* GameKit owns the wheel; the display preference lives in raid settings. */
+#raid-emotes [data-emotes='mute'] {
+    display: none;
+}
 #raid-emotes {
     position: absolute;
     right: 0;
-    bottom: 168px;
+    bottom: 110px;
     line-height: 0;
 }
 #raid-emotes[hidden],
@@ -657,12 +660,8 @@
         display: block;
     }
     #raid-emotes {
-        right: 6px;
-        bottom: calc(var(--stick) + 72px);
-    }
-    #raid-emotes .gk-emotes {
-        flex-direction: column;
-        gap: 6px;
+        right: calc(var(--button) / 2 - 18px);
+        bottom: calc(var(--stick) + 110px);
     }
     #raid-emotes .gk-emotes > button {
         width: 44px;
@@ -795,6 +794,7 @@
         gap: 4px;
     }
     #boss-call {
+        font-size: 11px;
         max-width: calc(100% + 32px);
     }
 }
@@ -856,20 +856,27 @@
         padding-block: 3px;
     }
 }
-@media (max-height: 480px) and (max-width: 479px) {
+@media (orientation: landscape) and (pointer: coarse),
+    (orientation: landscape) and (max-width: 700px) {
     #raid-emotes {
-        bottom: calc(var(--stick) + 63px);
+        right: calc(var(--button) + 44px);
+        bottom: calc(var(--stick) + 38px);
+    }
+}
+@media (orientation: landscape) and (min-width: 760px) and (pointer: coarse) {
+    #raid-emotes {
+        right: calc(var(--button) + 56px);
+        bottom: calc(var(--button) + 4px);
+    }
+}
+@media (orientation: landscape) and (max-height: 355px) and (min-width: 480px) and (max-width: 700px) {
+    #raid-emotes {
+        right: 74px;
+        bottom: calc(var(--stick) + 66px);
     }
 }
 @media (max-height: 480px) and (min-width: 480px) and (pointer: coarse),
     (max-height: 480px) and (min-width: 480px) and (max-width: 700px) {
-    #raid-emotes {
-        right: 22px;
-        bottom: calc(var(--stick) + 63px);
-    }
-    #raid-emotes .gk-emotes {
-        flex-direction: row;
-    }
     .bottom-bar {
         min-height: 0;
         margin-bottom: 5px;

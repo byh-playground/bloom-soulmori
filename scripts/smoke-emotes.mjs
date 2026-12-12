@@ -53,6 +53,7 @@ async function enter(client, count) {
     }, count);
     client.id = await page.evaluate(() => window.__soulmoriOnline.playerId);
     await page.locator(toggle).waitFor();
+    assert.equal(await page.locator(mute).isVisible(), false, 'GameKit mute should be hidden');
     const choices = await page.locator(controls + ' button[data-emote]').evaluateAll((nodes) =>
         nodes.map((node) => ({
             id: Number(node.dataset.emote),
@@ -125,6 +126,29 @@ async function wheel({ page, cdp }, id, preview = false) {
     if (cdp) await touch('touchEnd');
     else await page.mouse.up();
     assert.equal(await button.getAttribute('aria-expanded'), 'false');
+}
+
+async function setPeerEmotes(page, show) {
+    const panel = page.locator('#raid-settings');
+    await page.locator('#raid-settings-toggle').tap();
+    await panel.waitFor({ state: 'visible' });
+    const display = panel.locator('#raid-emote-display');
+    assert.equal(await display.getAttribute('aria-pressed'), String(!show));
+    await display.tap();
+    assert.equal(await display.getAttribute('aria-pressed'), String(show));
+    assert.equal(
+        await page.evaluate(() => localStorage.getItem('soulmori:emotes:muted')),
+        show ? '0' : '1',
+    );
+    if (!show) {
+        assert.equal(await page.locator('.gk-emote-bubble').count(), 0);
+        await page.screenshot({
+            style: '#debug-stats{visibility:hidden}',
+            path: join(tmpdir(), 'soulmori-emote-settings.png'),
+        });
+    }
+    await panel.locator('#raid-settings-close').tap();
+    await panel.waitFor({ state: 'hidden' });
 }
 
 async function keyboard({ page }, cancel) {
@@ -226,10 +250,7 @@ try {
 
     await keyboard(a, false);
     await both(a, 2);
-    const bell = b.page.locator(mute);
-    await bell.tap();
-    assert.equal(await bell.getAttribute('aria-pressed'), 'true');
-    assert.equal(await b.page.locator('.gk-emote-bubble').count(), 0);
+    await setPeerEmotes(b.page, false);
     await wheel(a, 4);
     await visible(a, a, 4);
     await wheel(b, 5);
@@ -243,8 +264,7 @@ try {
         false,
         'Muted reaction rendered',
     );
-    await bell.tap();
-    assert.equal(await bell.getAttribute('aria-pressed'), 'false');
+    await setPeerEmotes(b.page, true);
     await wheel(a, 1);
     await both(a, 1);
     assert.deepEqual(a.received, [

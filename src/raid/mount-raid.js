@@ -134,19 +134,20 @@ export async function mountRaid({
     function cue(event) {
         if (!restoring && !replayingRaid && !document.hidden) audio?.play(event);
     }
+    const settingsToggle = document.getElementById('raid-settings-toggle');
+    const settings = document.getElementById('raid-settings');
     const soundButton = document.getElementById('raid-sound');
     if (audio) {
         const syncSound = () => {
             soundButton.setAttribute('aria-pressed', String(!audio.muted));
             soundButton.title = audio.muted ? '효과음 켜기' : '효과음 끄기';
         };
-        soundButton.hidden = false;
+        settingsToggle.hidden = false;
         syncSound();
         soundButton.onclick = () => {
             audio.setMuted(!audio.muted);
             syncSound();
             if (!audio.muted) cue('soulRecover');
-            view.focus({ preventScroll: true });
         };
         window.addEventListener('pagehide', () => audio.reset());
     }
@@ -862,7 +863,8 @@ export async function mountRaid({
     function presentRaidResult(facts) {
         destroyEmotes();
         cue(facts.outcome === 'cleared' ? 'clear' : 'defeat');
-        soundButton.hidden = true;
+        settings.hidePopover();
+        settingsToggle.hidden = true;
         resetInputs();
         exitRaid.hidden = true;
         document.getElementById('hud').inert = true;
@@ -1637,6 +1639,14 @@ export async function mountRaid({
     const dashButton = document.getElementById('dash-button');
     const view = renderer.domElement;
     view.tabIndex = -1;
+    settings.addEventListener('toggle', (event) => {
+        if (
+            event.newState === 'closed' &&
+            !settingsToggle.hidden &&
+            document.activeElement === settingsToggle
+        )
+            view.focus({ preventScroll: true });
+    });
     const inputDevice = createDOMInput({
         target: view,
         state: actions,
@@ -4141,6 +4151,7 @@ export async function mountRaid({
                 resetInputs();
             } else {
                 resetInputs();
+                settings.hidePopover();
                 emotes?.setConnected(false);
                 loading.hidden = false;
                 const card = document.createElement('div');

@@ -46,6 +46,7 @@ async function checkTier(browser, tier) {
             () => window.__soulmoriCapture || document.querySelector('.load-back'),
         );
         assert.ok(await page.evaluate(() => !!window.__soulmoriCapture), 'Raid failed to mount');
+        await page.locator('#raid-settings-toggle').click();
         const sound = page.locator('#raid-sound');
         for (const pressed of ['true', 'false']) {
             assert.equal(await sound.getAttribute('aria-pressed'), pressed);
@@ -53,6 +54,7 @@ async function checkTier(browser, tier) {
             await sound.click();
         }
         assert.equal(await sound.getAttribute('aria-pressed'), 'true');
+        await page.locator('#raid-settings-close').click();
         await page.evaluate(async () => {
             const game = window.__soulmoriCapture;
             const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');

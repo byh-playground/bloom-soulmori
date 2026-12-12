@@ -41,6 +41,25 @@ export function createRaidEmotes({ controls, players, localId, send, point }) {
     // focused on the button after the drag. Keyboard navigation stays native.
     const retainFocus = (event) => event.preventDefault();
     controls.addEventListener('mousedown', retainFocus, true);
+    const display = document.getElementById('raid-emote-display');
+    const key = 'soulmori:emotes:muted';
+    function setMuted(muted) {
+        hud.setMuted(muted);
+        display.setAttribute('aria-pressed', String(!hud.muted));
+    }
+    try {
+        setMuted(localStorage.getItem(key) === '1');
+    } catch {
+        setMuted(false);
+    }
+    display.onclick = () => {
+        setMuted(!hud.muted);
+        try {
+            localStorage.setItem(key, hud.muted ? '1' : '0');
+        } catch {
+            /* Keep the setting for this raid when storage is unavailable. */
+        }
+    };
     controls.hidden = false;
 
     function receive(id, bytes) {
@@ -94,6 +113,7 @@ export function createRaidEmotes({ controls, players, localId, send, point }) {
         destroy() {
             connected = false;
             controls.removeEventListener('mousedown', retainFocus, true);
+            display.onclick = null;
             hud.destroy();
             controls.hidden = true;
             clearAnchors();

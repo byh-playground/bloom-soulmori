@@ -2151,7 +2151,7 @@ body.product-raid #loading {
     gap: 5px;
     align-items: center;
 }
-#raid-sound:not([hidden]) {
+#raid-settings-toggle:not([hidden]) {
     width: 38px;
     height: 38px;
     display: grid;
@@ -2164,13 +2164,105 @@ body.product-raid #loading {
     cursor: pointer;
     touch-action: manipulation;
 }
-#raid-sound svg {
-    width: 20px;
-    height: 20px;
+#raid-settings-toggle svg {
+    width: 21px;
+    height: 21px;
 }
-#raid-sound[aria-pressed='true'] .sound-off,
-#raid-sound[aria-pressed='false'] .sound-on {
-    display: none;
+#raid-settings {
+    position: fixed;
+    inset: calc(max(8px, env(safe-area-inset-top)) + 54px) max(10px, env(safe-area-inset-right))
+        auto auto;
+    margin: 0;
+    padding: 0 14px 8px;
+    width: min(268px, 92vw);
+    background: linear-gradient(155deg, #223953, #0e1d32);
+    border: 1px solid #819bb8;
+    border-radius: 9px;
+    box-shadow:
+        0 6px 20px #00152b66,
+        inset 0 0 0 2px #0a1d31;
+    color: #ecf4ff;
+    pointer-events: auto;
+    font:
+        700 14px/1.3 system-ui,
+        sans-serif;
+}
+#raid-settings header,
+.raid-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+#raid-settings-title {
+    font-size: 16px;
+    color: #ffda85;
+    margin: 0;
+}
+#raid-settings button {
+    background: none;
+    color: inherit;
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+    padding: 0;
+    touch-action: manipulation;
+}
+#raid-settings #raid-settings-close {
+    font-size: 24px;
+    height: 42px;
+    width: 42px;
+    margin-right: -10px;
+}
+#raid-settings .raid-option {
+    width: 100%;
+    min-height: 50px;
+    border-top: 1px solid #a4bdd733;
+}
+.raid-option i {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    width: 42px;
+    height: 24px;
+    background: #435266;
+    border: 1px solid #77879d;
+    border-radius: 20px;
+    padding: 3px;
+}
+.raid-option i::after {
+    content: '';
+    width: 16px;
+    height: 16px;
+    background: #fff;
+    border-radius: 50%;
+}
+.raid-option[aria-pressed='true'] i {
+    justify-content: flex-end;
+    background: #057b73;
+    border-color: #67ecdb;
+}
+#raid-settings :focus-visible {
+    outline: 2px solid #8beed2;
+    outline-offset: 1px;
+}
+@media (max-width: 920px) {
+    #raid-settings {
+        top: calc(max(10px, env(safe-area-inset-top)) + 154px);
+    }
+}
+@media (orientation: landscape) and (max-width: 920px) {
+    #raid-settings {
+        top: calc(max(8px, env(safe-area-inset-top)) + 91px);
+        width: 225px;
+        padding: 0 10px 4px;
+        font-size: 13px;
+    }
+    #raid-settings #raid-settings-close {
+        height: 36px;
+    }
+    #raid-settings .raid-option {
+        min-height: 42px;
+    }
 }
 .soul-promise {
     margin-top: 5px;

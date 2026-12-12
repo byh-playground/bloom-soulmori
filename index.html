@@ -149,23 +149,62 @@
                 <div class="raid-actions">
                     <button
                         type="button"
-                        id="raid-sound"
-                        aria-label="효과음"
+                        id="raid-settings-toggle"
+                        aria-label="전투 설정"
+                        title="전투 설정"
                         data-gamekit-ui
+                        popovertarget="raid-settings"
                         hidden
                     >
                         <svg
                             aria-hidden="true"
                             viewBox="0 0 24 24"
-                            fill="none"
                             stroke="currentColor"
+                            fill="none"
                             stroke-width="2"
+                            stroke-linejoin="round"
                         >
-                            <path d="M3 9h4l5-4v14l-5-4H3Z" />
-                            <path class="sound-on" d="M15 8q4 4 0 8m3-11q7 7 0 14" />
-                            <path class="sound-off" d="m15 9 6 6m0-6-6 6" />
+                            <path
+                                d="m10 2 4 0 .6 2.6 2 .9 2.4-1.2 2.6 3.4-1.9 2v2.9l1.9 2-2.4 3.6-2.6-.9-2 1.2L14 22h-4l-.7-3.2-2-1.2-2.5 1-2.4-3.5L4.2 13v-2.9L2.4 8l2.4-3.6 2.6 1.1 2-.9Z"
+                            />
+                            <circle cx="12" cy="12" r="3.4" />
                         </svg>
                     </button>
+                    <section
+                        id="raid-settings"
+                        popover="auto"
+                        aria-labelledby="raid-settings-title"
+                        data-gamekit-ui
+                    >
+                        <header>
+                            <h2 id="raid-settings-title">전투 설정</h2>
+                            <button
+                                type="button"
+                                id="raid-settings-close"
+                                aria-label="설정 닫기"
+                                popovertarget="raid-settings"
+                                popovertargetaction="hide"
+                            >
+                                ×
+                            </button>
+                        </header>
+                        <button
+                            type="button"
+                            id="raid-sound"
+                            class="raid-option"
+                            aria-pressed="true"
+                        >
+                            효과음<i aria-hidden="true"></i>
+                        </button>
+                        <button
+                            type="button"
+                            id="raid-emote-display"
+                            class="raid-option"
+                            aria-pressed="true"
+                        >
+                            다른 유저 이모티콘 표시<i aria-hidden="true"></i>
+                        </button>
+                    </section>
                     <button
                         type="button"
                         id="raid-exit"
