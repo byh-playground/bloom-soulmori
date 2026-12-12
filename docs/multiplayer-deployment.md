@@ -1,5 +1,16 @@
 # 소울모리 멀티 서버 배포
 
+## 현재 배포 · GameKit CI/CD
+
+소울모리는 [GameKit 공통 배포](https://github.com/byh-playground/bloom-gamekit/tree/main/modules/game-server/ci)를 사용한다. [게임 워크플로](../.github/workflows/pages.yml)는 하나의 [Worker](https://bloom-soulmori-gamekit.byh-playground.workers.dev/health)를 갱신한다. 버전마다 Worker를 만들거나 별도 preview 설정을 유지하지 않는다.
+
+- [byh-playground 조직의 Actions secrets](https://github.com/organizations/byh-playground/settings/secrets/actions)에 `CLOUDFLARE_ACCOUNT_ID`와 Workers 배포 권한의 `CLOUDFLARE_API_TOKEN`을 한 번만 등록한다. 소울모리는 조직의 접근 정책으로 두 값을 받고, 저장소별로 복제하지 않는다. 공개 URL은 index.html, 버전과 프로토콜은 RAID_COMPATIBILITY에서 읽는다.
+- PR은 게임 검사, Pages 빌드와 Worker dry-run을 수행한다. main에서는 서버 관련 경로와 설정을 공개 /health.commit부터 비교한다. 서버 변경 시 Wrangler가 소스 SHA를 BLOOM_RELAY_COMMIT으로 주입해 배포한다. 공통 코드의 의존 경로를 추가하면 server_paths도 갱신한다.
+- 배포와 재사용 모두 가용성·프로토콜·버전·커밋 및 실제 WebSocket 입장과 퇴장, 비호환 거부를 검사한다. 실패하면 Pages 게시를 중단한다. 수동 확인은 RELAY_HEALTH_URL에 대상 /health 주소를 지정하고 `npm run smoke:relay`를 실행한다.
+- 재배포는 최신 main에서 Actions의 Run workflow를 실행한다. 이미 갱신된 서버는 Pages 실패 시 자동으로 복원되지 않는다. 필요한 경우 호환되는 변경을 main에 다시 반영한 뒤 공개 /health와 Pages의 build.json 및 온라인 입장을 확인한다.
+
+아래는 이전 릴리스의 배포 기록이다.
+
 ## v0.4.7 장비 화면
 
 실제 착용 전후 비교와 하단 장비 작업 버튼을 바꾼 UI 패치다. 기존 v0.4.6 Worker를 유지하고, 버전별 방 분리 규칙대로 `soulmori-raid5-entry-v047-relay`를 먼저 배포한 뒤 Pages를 게시한다. [v0.4.7 릴레이 상태](https://soulmori-raid5-entry-v047-relay.byh-playground.workers.dev/health)
