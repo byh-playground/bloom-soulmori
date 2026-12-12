@@ -849,30 +849,32 @@ body.menu-mode #raid-exit {
     scrollbar-color: #5e7564 transparent;
 }
 #app-shell .home {
-    --raid-paper: #f6edd1;
-    --raid-muted: #c1cdc1;
-    --raid-gold: #f1d48e;
+    --title-night: #0e1928;
+    --title-ink: #f8f2e0;
+    --title-muted: #afbed0;
+    --title-gold: #ffdb88;
     height: 100%;
     display: flex;
     flex-direction: column;
     overflow: auto;
     padding: 0;
-    background: #101e1b;
+    touch-action: pan-y;
+    background: radial-gradient(ellipse at 50% 40%, #20344d, var(--title-night) 72%);
 }
 .hero {
-    flex: 1 0 165px;
+    flex: 1 0 220px;
     position: relative;
     isolation: isolate;
     overflow: hidden;
-    background: #26392d url('./assets/raid-entry.webp') center 47% / cover no-repeat;
+    background: #527ba2 url('./assets/raid-entry.webp') center 47% / cover no-repeat;
 }
 .hero::before {
     content: '';
     position: absolute;
     inset: 0;
     background:
-        linear-gradient(0deg, #101e1b 0%, #101e1bd1 14%, #101e1b14 52%),
-        linear-gradient(180deg, #101e1b70, transparent 30%);
+        linear-gradient(0deg, #17263b, #17263baf 8%, transparent 34%),
+        linear-gradient(180deg, #14223a8c, transparent 34%);
     z-index: 1;
     pointer-events: none;
 }
@@ -886,139 +888,186 @@ body.menu-mode #raid-exit {
 }
 .hero-meta {
     position: absolute;
-    top: max(10px, env(safe-area-inset-top));
-    left: max(14px, env(safe-area-inset-left));
-    right: max(14px, env(safe-area-inset-right));
+    top: max(6px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
     z-index: 3;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    pointer-events: none;
-}
-.home-version {
-    flex: none;
-    padding: 4px 7px;
-    border-radius: 5px;
-    background: #152720ed;
-    color: var(--raid-paper);
-    font-size: 12px;
-    line-height: 1.3;
-    font-variant-numeric: tabular-nums;
+    max-width: 38%;
 }
 #app-shell .guest-edit {
-    min-width: 0;
-    pointer-events: auto;
-    background: #152720ed;
-    color: #f4ebd4;
-    font-size: 13px;
+    display: block;
+    max-width: 100%;
+    padding-inline: 8px;
+    background: #112238dd;
+    border-color: #e1ebff47;
+    border-radius: 4px;
+    color: var(--title-ink);
+    font-size: 12px;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
 .hero-copy {
     position: absolute;
-    inset: auto max(22px, calc((100% - 720px) / 2)) 16px;
+    inset: max(55px, calc(env(safe-area-inset-top) + 49px)) 10px auto;
     z-index: 2;
-    text-shadow: 0 2px 12px #05110d;
+    display: grid;
+    justify-items: center;
+    gap: 3px;
     pointer-events: none;
 }
-#app-shell .hero-copy small {
-    color: var(--raid-gold);
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.24em;
+.hero-wordmark {
+    color: #ffe29d;
+    font:
+        900 clamp(32px, 9.5vw, 70px) / 1 Georgia,
+        serif;
+    letter-spacing: -0.04em;
+    -webkit-text-stroke: 1px #37271b;
+    paint-order: stroke fill;
+    text-shadow:
+        -2px 0 #32271f,
+        2px 0 #32271f,
+        0 -2px #32271f,
+        0 2px #a65d24,
+        0 4px #32271f,
+        0 6px #161c2c,
+        0 7px 14px #0b122aa3;
 }
-.hero-copy h2 {
-    color: var(--raid-paper);
-    font-size: clamp(39px, 6.5vw, 70px);
-    line-height: 1.04;
-    letter-spacing: -0.07em;
-    margin: 3px 0 7px;
+.hero-subtitle {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: #fff1cd;
+    font-size: clamp(13px, 2.5vw, 19px);
     font-weight: 900;
+    letter-spacing: 0.09em;
+    text-shadow:
+        0 2px 2px #192438,
+        0 0 6px #131c2a;
 }
-.hero-copy p {
-    font-size: clamp(13px, 2vw, 17px);
-    color: var(--raid-paper);
+.hero-subtitle::before,
+.hero-subtitle::after {
+    content: '';
+    width: 23px;
+    height: 2px;
+    background: #eec177;
+    box-shadow: 0 2px #493020;
 }
 .home-actions {
+    position: relative;
+    z-index: 2;
     flex: none;
-    width: min(100%, 756px);
+    width: min(100%, 500px);
     align-self: center;
     display: grid;
     gap: 9px;
-    padding: 12px max(18px, env(safe-area-inset-right)) max(9px, env(safe-area-inset-bottom))
+    margin-top: -20px;
+    padding: 7px max(18px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom))
         max(18px, env(safe-area-inset-left));
 }
 .raid-target {
+    position: relative;
     min-width: 0;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    border-left: 2px solid #b69956;
-    padding-inline-start: 11px;
+    gap: 12px;
+    padding: 13px 11px 8px;
+    border: 1px solid #819ab85c;
+    border-radius: 7px;
+    background: linear-gradient(147deg, #293c55, #182739);
+    box-shadow:
+        inset 0 0 0 1px #ddeaff12,
+        0 4px 0 #0b142180;
 }
-#app-shell .raid-target small {
-    color: var(--raid-gold);
-    font-size: 12px;
-    font-weight: 700;
+#app-shell .raid-target .raid-target-caption {
+    position: absolute;
+    top: 0;
+    left: 11px;
+    transform: translateY(-57%);
+    padding: 3px 8px;
+    border-radius: 3px;
+    color: #392718;
+    background: var(--title-gold);
+    font-size: 11px;
+    font-weight: 900;
+    line-height: 1.15;
+}
+.raid-portrait {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 49px;
+    height: 45px;
+    background: radial-gradient(ellipse, #557080, #26394e);
+    border: 2px solid #7a8d99;
+    box-shadow:
+        inset 0 0 0 2px #222d3b,
+        0 2px #0d1a29;
+}
+.raid-portrait svg {
+    width: 100%;
+    height: 100%;
 }
 .raid-target h3 {
-    color: var(--raid-paper);
-    line-height: 1.2;
-    font-size: clamp(19px, 4.7vw, 23px);
-    font-weight: 800;
-    margin: 3px 0 0;
+    color: var(--title-ink);
+    font-size: clamp(17px, 4.5vw, 23px);
+    line-height: 1.22;
+    font-weight: 850;
 }
-.raid-record,
+.raid-target-info > span,
 .raid-first-tip {
-    color: var(--raid-muted);
-    font-size: 13px;
-    line-height: 1.45;
+    color: var(--title-muted);
+    font-size: 12px;
+    line-height: 1.4;
 }
-.raid-record {
-    flex: none;
-    border: 1px solid #8b9e7185;
-    border-radius: 20px;
-    padding: 4px 8px;
+.raid-first-tip {
+    text-align: center;
 }
 .home-entry {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
 }
 #app-shell .home-entry button {
-    min-height: 58px;
-    padding-inline: 15px;
+    border-width: 2px;
+    border-radius: 4px;
+    transition:
+        transform 100ms,
+        box-shadow 100ms,
+        filter 100ms;
 }
 #app-shell .home-entry .main-play {
+    grid-column: 1 / -1;
+    min-height: 69px;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    color: #1c2418;
-    font-size: 17px;
-    text-align: left;
-    background: var(--raid-gold);
-    border-color: #ffe5a7;
+    justify-content: center;
+    gap: 10px;
+    color: #352006;
+    font-size: clamp(23px, 5.8vw, 30px);
+    line-height: 1;
+    font-weight: 900;
+    background: linear-gradient(180deg, #ffe091 0%, #ffc95d 51%, #fbb340 52%, #f4a230 100%);
+    border-color: #ffdb81;
     box-shadow:
-        inset 0 1px 0 #fff2c9,
-        0 4px 0 #61502d;
-    transition:
-        background 120ms,
-        transform 100ms,
-        box-shadow 100ms;
+        inset 0 0 0 2px #a8631c,
+        inset 0 0 0 4px #fff0a7,
+        0 3px 0 1px #6b3815,
+        0 0 16px #f6ae4252;
 }
-#app-shell .home-entry .main-play:hover {
-    background: #ffe2a2;
+.main-play-icon {
+    width: 15px;
+    height: 18px;
+    background: currentColor;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
-#app-shell .home-entry .main-play:active {
+#app-shell .home-entry button:hover:not(:disabled):not([data-entry-pending]) {
+    filter: brightness(1.1);
+}
+#app-shell .home-entry button:active:not(:disabled):not([data-entry-pending]) {
     transform: translateY(2px);
-    box-shadow:
-        inset 0 1px 0 #fff2c9,
-        0 1px 0 #61502d;
+    filter: brightness(0.94);
 }
-#app-shell .home-entry .main-play:focus-visible,
+#app-shell .home-entry button:focus-visible,
 #app-shell .home :is(a, summary):focus-visible,
 #app-shell .replay-detail summary:focus-visible,
 #raid-result button:focus-visible {
@@ -1026,21 +1075,21 @@ body.menu-mode #raid-exit {
     outline-offset: 3px;
 }
 #app-shell .home-entry .stage-select {
-    background: #1d3029;
-    color: var(--raid-paper);
+    background: linear-gradient(180deg, #344961, #233247);
+    border-color: #58708b;
+    color: var(--title-ink);
+    font-weight: 750;
     font-size: 14px;
-    font-weight: 700;
-}
-.raid-chevron {
-    font-size: 25px;
-    line-height: 1;
-    padding-inline: 3px;
+    box-shadow:
+        inset 0 0 0 1px #9cb7d322,
+        0 3px #0a1422;
 }
 [data-entry-pending] {
     cursor: progress !important;
 }
-[data-entry-pending] .raid-chevron {
-    visibility: hidden;
+.main-play:not([data-entry-pending]) .main-play-pending,
+[data-entry-pending] :is(.main-play-icon, .main-play-idle) {
+    display: none;
 }
 [data-entry-pending] [data-entry-label]::before {
     content: '';
@@ -1071,29 +1120,41 @@ body.menu-mode #raid-exit {
     clip-path: inset(50%);
     white-space: nowrap;
 }
+.home-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+.home-version {
+    color: var(--title-muted);
+    flex: none;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
 .home-tools {
     display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 8px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
 }
 #app-shell .home-tools :is(button, summary) {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    padding: 8px 12px;
+    padding: 6px 9px;
     background: transparent;
     border-color: transparent;
-    color: var(--raid-muted);
-    font-size: 13px;
+    color: var(--title-muted);
+    font-size: 12px;
     cursor: pointer;
 }
 #app-shell .home-tools [hidden] {
     display: none;
 }
 #app-shell .home-tools :is(button, summary):hover {
-    color: var(--raid-paper);
-    background: #263b31;
+    color: var(--title-ink);
+    background: #273b52;
 }
 .home-more {
     position: relative;
@@ -1104,14 +1165,17 @@ body.menu-mode #raid-exit {
     bottom: 100%;
     z-index: 3;
     display: grid;
-    place-items: center;
-    gap: 4px;
     width: max-content;
-    padding: 8px;
-    background: #20362b;
-    color: var(--raid-paper);
-    border: 1px solid #82946d;
-    border-radius: 8px;
+    padding: 6px;
+    background: #202e44;
+    color: var(--title-ink);
+    border: 1px solid #6c809a;
+    border-radius: 4px;
+}
+#app-shell .home-more a {
+    display: inline-flex;
+    align-items: center;
+    background: #283d55;
 }
 .replay-empty {
     display: grid;
@@ -1660,12 +1724,6 @@ body.preview-mode #mobile-controls {
         background: #1b3028;
         padding-bottom: 4px;
     }
-    .hero-copy h2 {
-        font-size: 42px;
-    }
-    .home-actions {
-        padding: 10px 12px max(10px, env(safe-area-inset-bottom));
-    }
     .forge-head .item-tile .tile-text small {
         font-size: 9px;
     }
@@ -1691,19 +1749,27 @@ body.preview-mode #mobile-controls {
     .app-content {
         padding: 8px 12px;
     }
+    #app-shell .home {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(275px, 40%);
+    }
+    .hero {
+        min-height: 264px;
+    }
+    .hero::before {
+        background:
+            linear-gradient(270deg, #17263b, transparent 24%),
+            linear-gradient(180deg, #14223a8c, transparent 34%);
+    }
+    .hero-wordmark {
+        font-size: clamp(32px, 6vw, 56px);
+    }
     .home-actions {
-        width: min(100%, 756px);
-        gap: 8px;
-        padding: 8px 12px;
+        justify-self: center;
+        margin-top: 0;
     }
-    .home-actions .main-play {
-        min-height: 52px;
-    }
-    .hero-copy h2 {
-        font-size: 36px;
-    }
-    .hero-copy {
-        bottom: 10px;
+    #app-shell .home-entry .main-play {
+        min-height: 56px;
     }
     .page {
         gap: 7px;
@@ -1848,7 +1914,7 @@ body.preview-mode #mobile-controls {
         animation: none;
         transition: none;
     }
-    #app-shell .home-entry .main-play:active {
+    #app-shell .home-entry button:active:not(:disabled):not([data-entry-pending]) {
         transform: none;
     }
 }
