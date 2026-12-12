@@ -1,6 +1,6 @@
 import { InstanceLayer } from '../vendor/gamekit/three-kit.js';
 
-// An archer's fixed rig has 24 box parts. Souls use the same rig without armor trim.
+// All three outfits and their soul variants use the same fixed box budget.
 const PARTS_PER_ARCHER = 24;
 const RIG_AFFINE = [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14];
 const OPAQUE_PACKS = ['stone', 'trim', 'wood', 'cloth', 'skin', 'generic', 'emissive'];

@@ -9,6 +9,8 @@ import {
 } from './raid/entry.js';
 import { createCombatRules } from './raid/rules.js';
 import { expeditionPattern } from './raid/expedition.js';
+import { normalizeLook } from './progression/looks.js';
+import { openArcherPicker } from './ui/archer-picker.js';
 import { bossForTier } from './raid/boss-roster.js';
 import { bossPortrait, raidEntryHome, setEntryFeedback } from './ui/raid-entry-screen.js';
 import { VERSION } from './version.js';
@@ -142,7 +144,10 @@ if (laboratory) {
         );
     }
 }
-const launchProfile = computeProfile(activeRun ? activeRun.loadout : getLoadout(defaultProfile(1)));
+const launchProfile = computeProfile(
+    activeRun ? activeRun.loadout : getLoadout(defaultProfile(1)),
+    laboratory ? query.get('look') : activeRun?.look,
+);
 // An isolated R4 rehearsal never opens a progress ticket or writes loot.
 const rehearsal = artLab && query.get('scene') === 'R4' && /^[1-6]$/.test(query.get('tier'));
 const dungeonTier = activeRun?.tier || (rehearsal ? Number(query.get('tier')) : 1);
@@ -341,7 +346,7 @@ function gearOverview(profile) {
         <div class="gear-paper-doll" role="group" aria-label="착용 중인 장비 슬롯">
             <div class="gear-side-slots">${slots(['weapon', 'armor', 'accessory'])}</div>
             <div class="gear-portrait">
-                <img src="./src/assets/gear-archer.png" width="76" height="76" alt="" draggable="false">
+                <img src="./src/assets/archer-${normalizeLook(profile.look)}.png" width="76" height="76" alt="" draggable="false">
             </div>
             <div class="gear-side-slots">${slots(['head', 'boots', 'soul'])}</div>
         </div>
@@ -504,6 +509,7 @@ function syncDemo() {
     if (!hero) return;
     const u = new URL(location.href);
     u.search = '?preview=1&clean=1';
+    u.searchParams.set('look', normalizeLook(current().look));
     u.hash = '';
     demoFrame = document.createElement('iframe');
     demoFrame.title = '소울모리 전투 자동 시연';
@@ -543,6 +549,7 @@ function renderMenu() {
         'app-content' + (path === '/' ? ' home' : path === '/equipment' ? ' gear-route' : '');
     if (path === '/') {
         shellContent.innerHTML = raidEntryHome({
+            look: p.look,
             guest: escapeHTML(guestLabel()),
             version: VERSION,
             nextTier,
@@ -742,6 +749,25 @@ if (appMode === 'menu' && !reloadingForIsolation) {
                 } else if (appleMobile) {
                     document.getElementById('install-help').showModal();
                 }
+                return;
+            }
+            if (b.hasAttribute('data-archer-picker')) {
+                openArcherPicker({
+                    selected: current().look,
+                    async onSelect(id) {
+                        if (pendingEntry || routeNow() !== '/') return false;
+                        try {
+                            await mutate((p) => {
+                                p.look = normalizeLook(id);
+                            });
+                            renderMenu();
+                            return true;
+                        } catch (error) {
+                            showStatus(error.message, true);
+                            return false;
+                        }
+                    },
+                });
                 return;
             }
             if (b.hasAttribute('data-guest-edit')) {

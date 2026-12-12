@@ -392,6 +392,12 @@ body.menu-mode #raid-exit {
     overflow: hidden;
     background: #527ba2 url('./assets/raid-entry.webp') center 47% / cover no-repeat;
 }
+.hero[data-look='sprout'] {
+    background-image: url('./assets/raid-entry-sprout.webp');
+}
+.hero[data-look='bunny'] {
+    background-image: url('./assets/raid-entry-bunny.webp');
+}
 .hero::before {
     content: '';
     position: absolute;
@@ -409,6 +415,34 @@ body.menu-mode #raid-exit {
     width: 100%;
     height: 100%;
     pointer-events: none;
+}
+#app-shell .archer-trigger {
+    position: absolute;
+    z-index: 3;
+    top: max(6px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    height: 44px;
+    padding: 2px 8px 2px 3px;
+    border-radius: 5px;
+    border: 1px solid #e1ebff55;
+    background: #112238ee;
+    color: var(--title-ink);
+    font-size: 12px;
+    white-space: nowrap;
+}
+#app-shell .archer-trigger:hover {
+    border-color: var(--title-gold);
+}
+.archer-trigger svg {
+    color: var(--title-gold);
+}
+@media (max-height: 480px) and (max-width: 570px) {
+    #app-shell .archer-trigger span {
+        display: none;
+    }
 }
 .hero-meta {
     position: absolute;

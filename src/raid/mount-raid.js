@@ -1,3 +1,6 @@
+import { normalizeLook } from '../progression/looks.js';
+import { createArcherLook } from './archer-looks.js';
+import { addArcherProps } from './archer-props.js';
 import { bossForTier } from './boss-roster.js';
 import {
     chargeEnd,
@@ -111,6 +114,8 @@ export async function mountRaid({
     const charge = twins || form === 'boar';
     const wave = form === 'toad' || form === 'storm';
     const loading = document.getElementById('loading');
+    document.querySelector('#mori-card img').src =
+        './src/assets/archer-' + normalizeLook(launchProfile.look) + '.png';
     let online = null;
     let restoring = false;
     let onlineReady = false;
@@ -1060,12 +1065,7 @@ export async function mountRaid({
         const root = new THREE.Group();
         root.position.set(x, 0, z);
 
-        const tunicColors = [0x0284c7, 0x059669, 0xd97706, 0x7c3aed, 0xe11d48];
-        const tunicColor = isUserSoul
-            ? 0xa78bfa
-            : isPlayer
-              ? 0x0284c7
-              : tunicColors[styleIdx % tunicColors.length];
+        const look = normalizeLook(profile.look);
         const spiritOpts = isUserSoul
             ? {
                   transparent: true,
@@ -1076,120 +1076,10 @@ export async function mountRaid({
               }
             : {};
 
-        const legL = makePart(0.28, 0.38, 0.32, isUserSoul ? 0x8b5cf6 : 0x1e293b, spiritOpts);
-        legL.position.set(-0.2, 0.19, 0);
-        const legR = makePart(0.28, 0.38, 0.32, isUserSoul ? 0x8b5cf6 : 0x1e293b, spiritOpts);
-        legR.position.set(0.2, 0.19, 0);
-
-        const body = makePart(0.76, 0.68, 0.66, tunicColor, spiritOpts);
-        body.position.y = 0.68;
-
-        const quiver = makePart(0.36, 0.68, 0.28, isUserSoul ? 0x6d28d9 : 0x78350f, spiritOpts);
-        quiver.position.set(-0.1, 0.85, -0.42);
-        quiver.rotation.z = -0.25;
-        const fletch1 = makePart(0.14, 0.22, 0.14, 0xfef08a, {
-            emissive: 0xfde047,
-            emissiveIntensity: 0.5,
-            ...spiritOpts,
-        });
-        fletch1.position.set(-0.2, 1.25, -0.42);
-        const fletch2 = makePart(0.14, 0.22, 0.14, 0x38bdf8, {
-            emissive: 0x0284c7,
-            emissiveIntensity: 0.5,
-            ...spiritOpts,
-        });
-        fletch2.position.set(-0.05, 1.22, -0.42);
-
-        const head = makePart(0.84, 0.76, 0.84, isUserSoul ? 0xe9d5ff : 0xffedd5, spiritOpts);
-        head.position.y = 1.4;
-        const eyeL = makePart(0.115, 0.115, 0.065, 0x261d34, spiritOpts);
-        eyeL.position.set(-0.2, 1.38, 0.43);
-        const eyeR = eyeL.clone();
-        eyeR.position.x = 0.2;
-        const mouth = makePart(0.17, 0.065, 0.05, 0x432f3b, spiritOpts);
-        mouth.position.set(0, 1.23, 0.43);
-
-        const hood = makePart(
-            0.94,
-            0.34,
-            0.94,
-            isUserSoul ? 0xc4b5fd : isPlayer ? 0x38bdf8 : tunicColor,
-            spiritOpts,
-        );
-        hood.position.y = 1.82;
-        const feather = makePart(0.14, 0.45, 0.24, isPlayer || isUserSoul ? 0xfde047 : 0xf8fafc, {
-            emissive: 0xfde047,
-            emissiveIntensity: isPlayer || isUserSoul ? 0.6 : 0,
-            ...spiritOpts,
-        });
-        feather.position.set(0.38, 2.02, -0.1);
-        feather.rotation.z = -0.35;
-
-        const bowPivot = new THREE.Group();
-        bowPivot.position.set(0, 0.92, 0.52);
-
-        const bowWood = isPlayer || isUserSoul ? 0xfde047 : 0xb45309;
-        const grip = makePart(0.14, 0.46, 0.16, bowWood, spiritOpts);
-        const limbTop = makePart(0.12, 0.52, 0.14, bowWood, spiritOpts);
-        limbTop.position.set(0, 0.42, -0.14);
-        limbTop.rotation.x = -0.48;
-        const limbBot = makePart(0.12, 0.52, 0.14, bowWood, spiritOpts);
-        limbBot.position.set(0, -0.42, -0.14);
-        limbBot.rotation.x = 0.48;
-
-        const bowString = makePart(0.04, 1.32, 0.04, 0xe0f2fe, {
-            emissive: 0x7dd3fc,
-            emissiveIntensity: 0.9,
-            ...spiritOpts,
-        });
-        bowString.position.set(0, 0, -0.28);
-
-        const nockedArrow = makePart(0.08, 0.08, 0.95, 0xfef08a, {
-            emissive: 0xfde047,
-            emissiveIntensity: 0.8,
-            ...spiritOpts,
-        });
-        nockedArrow.position.set(0, 0, 0.15);
-
-        bowPivot.add(grip, limbTop, limbBot, bowString, nockedArrow);
-
-        const armL = makePart(0.24, 0.48, 0.28, tunicColor, spiritOpts);
-        armL.position.set(-0.46, 0.82, 0.22);
-        armL.rotation.x = -0.6;
-        const armR = makePart(0.24, 0.48, 0.28, tunicColor, spiritOpts);
-        armR.position.set(0.46, 0.82, 0.1);
-
         const rig = new THREE.Group();
-        rig.add(
-            legL,
-            legR,
-            body,
-            quiver,
-            fletch1,
-            fletch2,
-            head,
-            eyeL,
-            eyeR,
-            mouth,
-            hood,
-            feather,
-            armL,
-            armR,
-            bowPivot,
-        );
-        if (!isUserSoul) {
-            const trim = makePart(0.76, 0.1, 0.68, 0x715137);
-            trim.position.y = 0.5;
-            const buckle = makePart(0.18, 0.13, 0.045, 0xd9b36b);
-            buckle.position.set(0, 0.5, 0.355);
-            const scarf = makePart(0.67, 0.1, 0.7, 0x204e68);
-            scarf.position.y = 0.98;
-            const hatBrim = makePart(1.0, 0.1, 0.99, 0x21536c);
-            hatBrim.position.y = 1.68;
-            const hatTrim = makePart(0.94, 0.065, 0.96, 0xd1a85a);
-            hatTrim.position.y = 1.85;
-            rig.add(trim, buckle, scarf, hatBrim, hatTrim);
-        }
+        const appearance = { THREE, makePart, rig, look, isUserSoul, spiritOpts };
+        const { legL, legR, body, head } = createArcherLook(appearance);
+        const { armL, armR, bowPivot, bowString, nockedArrow } = addArcherProps(appearance);
         root.add(rig);
         archerPresentation.register(root);
 
@@ -2051,7 +1941,7 @@ export async function mountRaid({
                 triggerShake(0.55);
             }
             spawnDebris(deathPos, 0xfde047, 12, 7);
-            spawnComicText(deathPos, '전사', '#fecaca', '20px');
+            if (!hasRevive) spawnComicText(deathPos, '전사', '#fecaca', '20px');
             if (u === player) cue('soulBorn');
             spawnUserSoulAtPlayer(u, deathPos, direction);
             if (!hasRevive && raidExhausted(players)) {
@@ -2834,7 +2724,13 @@ export async function mountRaid({
         restoreOwnedSouls(u);
         spawnShockwaveRing(u.root.position, 3.1, 0xfde047);
         spawnDebris(u.root.position, 0xfde047, 14, 6);
-        spawnComicText(u.root.position, '본체 복귀!', '#fde047', '20px');
+        if (u === player)
+            spawnComicText(
+                u.root.position.clone().add(new THREE.Vector3(0, 3.8, 0)),
+                '본체 복귀!',
+                '#fde047',
+                '16px',
+            );
     }
 
     function updateBow(u) {
@@ -3061,7 +2957,7 @@ export async function mountRaid({
             if (players.has(id)) return;
             let profile;
             try {
-                profile = validateRaidLoadout(event.meta.loadout);
+                profile = validateRaidLoadout(event.meta.loadout, event.meta.look);
             } catch {
                 throw Error('참가자 장비 형식이 잘못됐어요.');
             }
@@ -3156,6 +3052,7 @@ export async function mountRaid({
                 let unit = oldUnits.get(entry.id);
                 if (
                     unit &&
+                    unit.participant.profile.look === participant.profile.look &&
                     unit.isPlayer === entry.isPlayer &&
                     unit.isUserSoul === entry.isUserSoul &&
                     unit.ownerId === entry.ownerId
@@ -4019,7 +3916,11 @@ export async function mountRaid({
         online = createRaidConnection({
             healthUrl,
             tier: dungeonTier,
-            meta: { loadout: activeRun.loadout, guest: onlineConfig.guest },
+            meta: {
+                loadout: activeRun.loadout,
+                look: normalizeLook(activeRun.look),
+                guest: onlineConfig.guest,
+            },
             resumeCredentials: previousSession?.ticket ? previousSession : null,
             previousChannel: previousSession?.channel ?? activeRun.previousChannel,
             onWelcome(id) {

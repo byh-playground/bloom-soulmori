@@ -1,3 +1,4 @@
+import { LOOKS, normalizeLook } from '../progression/looks.js';
 import { bossForTier } from '../raid/boss-roster.js';
 
 // Left halves of the 24px portrait sprites, from the outside to the centre.
@@ -215,6 +216,7 @@ export function bossPortrait(tier) {
 }
 
 export function raidEntryHome({
+    look,
     guest,
     version,
     nextTier,
@@ -223,6 +225,7 @@ export function raidEntryHome({
     canForge,
     blocked,
 }) {
+    const archer = LOOKS.find((entry) => entry.id === normalizeLook(look));
     const caption = completed ? '최종 보스' : '다음 보스';
     const stages =
         nextTier > 1
@@ -231,7 +234,11 @@ export function raidEntryHome({
                 <svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="8" width="12" height="9" rx="2"/><path d="M4 8V5a4 4 0 0 1 8 0v3M8 11v3"/></svg>
                 <span>스테이지 선택<small>1단계 정복 후</small></span>
             </div>`;
-    return `<section class="hero" id="home-hero" aria-labelledby="soulmori-title">
+    return `<section class="hero" data-look="${archer.id}" id="home-hero" aria-labelledby="soulmori-title">
+        <button type="button" class="archer-trigger" data-archer-picker aria-haspopup="dialog" aria-label="궁수 선택, 현재 ${archer.name}" ${blocked ? 'disabled' : ''}>
+            <img src="./src/assets/archer-${archer.id}.png" width="38" height="38" alt="">
+            <span>${archer.name}</span><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m4 2 4 4-4 4"/></svg>
+        </button>
         <div class="hero-meta">
             <button type="button" class="guest-edit" data-guest-edit aria-label="닉네임 변경"><span id="guest-label">${guest}</span> ✎</button>
         </div>
