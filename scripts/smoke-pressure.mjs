@@ -99,11 +99,12 @@ async function measure({ tier, starter, orbit }) {
             casts: state.castSequence,
             bodyDamage: damage,
             barsPerBody: +(damage / profile.hp / count).toFixed(2),
-            expectedSouls: deaths.reduce(
-                (n, d) =>
-                    n + Math.min(d, DUNGEON.rescueMs ? DUNGEON.maxRevives : DUNGEON.maxRevives + 1),
-                0,
-            ),
+            expectedSouls: state.players.reduce((n, { participant }) => {
+                // The original v0.5.1 baseline spawned a sixth soul on defeat.
+                if (!DUNGEON.rescueMs) return n + participant.deaths;
+                if (participant.phase === 'eliminated') return n;
+                return n + DUNGEON.maxRevives - participant.revives;
+            }, 0),
             deaths: deaths.reduce((a, b) => a + b, 0),
             victims: deaths.filter(Boolean).length,
             souls: state.units.filter((u) => u.isUserSoul).length,

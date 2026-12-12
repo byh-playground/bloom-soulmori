@@ -148,50 +148,76 @@ async function waitForSpectator(page, id) {
     log('Spectating', await page.locator('#spectator-name').innerText());
 }
 
-function ownedSouls(cp, id) {
-    const owner = cp.players.find((p) => p.id === id);
-    const souls = cp.units.filter((u) => u.isUserSoul && u.ownerId === owner.unitId);
-    const ids = souls.map((u) => u.id).sort((a, b) => a - b);
-    assert.equal(ids.length, 5, 'Exactly five normal souls must survive the main soul cycle');
-    assert.equal(new Set(ids).size, 5, 'Duplicate normal soul ID');
-    assert.equal(new Set(cp.wisps.map((w) => w.soulId)).size, cp.wisps.length, 'Duplicate remnant');
-    return ids;
-}
-
-async function verifyRescue(page, id, expected) {
+// Check the owner on both confirmed worlds. A soul can be active or a remnant,
+// but a remnant or projectile must never reference a removed entity.
+async function checkLife(page, id, revives, eliminated = false) {
     const handle = await page.waitForFunction(
-        (id) => {
+        ({ id, revives, eliminated }) => {
             const cp = window.__soulmoriOnline.checkpoint();
-            return cp.players.find((p) => p.id === id).participant.phase === 'alive' && cp;
+            const p = cp.players.find((p) => p.id === id)?.participant;
+            return p?.revives === revives && (p.phase === 'eliminated') === eliminated && cp;
         },
-        id,
-        { timeout: 2500 },
+        { id, revives, eliminated },
     );
     const cp = await handle.jsonValue();
     await handle.dispose();
     const { participant, unitId } = cp.players.find((p) => p.id === id);
-    assert.equal(participant.revives, 5, 'Rescue must restore all five extra lives');
-    assert.equal(participant.rescueTicks, 0);
+    const units = new Map(cp.units.map((u) => [u.id, u]));
+    const body = units.get(unitId);
+    assert.equal(units.size, cp.units.length, 'Duplicate unit ID');
+    assert.ok(body?.isPlayer);
+    for (const w of cp.wisps)
+        assert.ok(units.get(w.soulId)?.isUserSoul, 'Orphan remnant at ' + cp.simTick);
+    for (const arrow of cp.arrows)
+        assert.ok(units.has(arrow.shooterId), 'Orphan arrow at ' + cp.simTick);
+    assert.equal(new Set(cp.wisps.map((w) => w.soulId)).size, cp.wisps.length, 'Duplicate remnant');
+    for (const peer of cp.players) {
+        if (peer.id === id) continue;
+        const { phase, revives: remaining } = peer.participant;
+        const count = cp.units.filter((u) => u.isUserSoul && u.ownerId === peer.unitId).length;
+        assert.equal(
+            count,
+            phase === 'eliminated' ? 0 : 5 - remaining,
+            'Unexpected change to peer souls',
+        );
+    }
+    const ids = cp.units
+        .filter((u) => u.isUserSoul && u.ownerId === unitId)
+        .map((u) => u.id)
+        .sort((a, b) => a - b);
     assert.equal(
-        cp.units.filter((u) => u.id === unitId && u.isPlayer && u.fields.hp > 0).length,
-        1,
+        ids.length,
+        eliminated ? 0 : 5 - revives,
+        'Wrong ordinary soul count at ' + cp.simTick,
     );
-    assert.deepEqual(ownedSouls(cp, id), expected);
+    if (eliminated) {
+        assert.equal(body.fields.hp, 0);
+        assert.ok(body.vectors.deathOrigin, 'Main soul is missing its anchor');
+    } else if (revives === 5) {
+        assert.equal(participant.phase, 'alive');
+        assert.equal(participant.rescueTicks, 0);
+        assert.ok(body.fields.hp > 0);
+    }
+    return ids;
+}
+
+async function verifyLife(a, b, id, revives, eliminated = false) {
+    const [owner, peer] = await Promise.all(
+        [a, b].map((page) => checkLife(page, id, revives, eliminated)),
+    );
+    assert.deepEqual(owner, peer, 'Clients disagree about surviving soul IDs');
+    return owner;
 }
 
 // Walk the helper to the fallen archer with actual keyboard input. The camera
 // maps right to (+X,-Z), and down to (+X,+Z). No simulation setter is used.
 async function rescue(a, b, id) {
-    const originals = ownedSouls(await a.evaluate(() => window.__soulmoriOnline.checkpoint()), id);
     const held = new Set();
     const deadline = Date.now() + 16000;
     let progress = 0;
-    const remnants = new Set();
-    let nearby = false;
-    let detourUntil;
     await b.bringToFront();
     while (Date.now() < deadline) {
-        const { phase, delta, wisps, close, detour } = await b.evaluate((id) => {
+        const { phase, delta } = await b.evaluate((id) => {
             const net = window.__soulmoriOnline;
             const cp = net.checkpoint();
             const fallen = cp.players.find((p) => p.id === id);
@@ -199,37 +225,10 @@ async function rescue(a, b, id) {
             const helper = cp.players.find((p) => p.id === net.playerId);
             const [x, , z] = cp.units.find((u) => u.id === helper.unitId).poses.root.position;
             const [tx, , tz] = cp.units.find((u) => u.id === fallen.unitId).vectors.deathOrigin;
-            const owned = cp.wisps.filter((w) =>
-                cp.units.some((u) => u.id === w.soulId && u.ownerId === fallen.unitId),
-            );
-            const distance = ({ position: [wx, , wz] }) => Math.hypot(wx - x, wz - z);
-            const nearest = owned.sort((a, b) => distance(a) - distance(b))[0];
-            return {
-                phase: fallen.participant.phase,
-                delta: [tx - x, tz - z],
-                wisps: owned.map((w) => w.soulId),
-                close:
-                    nearest &&
-                    helper.participant.phase === 'alive' &&
-                    distance(nearest) <= helper.participant.profile.pickup,
-                detour: nearest &&
-                    helper.participant.revives > 1 && [
-                        nearest.position[0] - x,
-                        nearest.position[2] - z,
-                    ],
-            };
+            return { phase: fallen.participant.phase, delta: [tx - x, tz - z] };
         }, id);
         if (phase === 'alive') break;
-        // A spectator cannot collect their own remnants. A teammate entering
-        // pickup range must not remove them while rescuing the main soul.
-        for (const wisp of remnants)
-            assert.ok(wisps.includes(wisp), 'Teammate collected a foreign remnant');
-        for (const wisp of wisps) remnants.add(wisp);
-        nearby ||= Boolean(close);
-        // If the owner dropped a remnant nearby, deliberately walk across it
-        // first. Locations vary with join timing, so bound this detour.
-        if (detour) detourUntil ??= Date.now() + 2300;
-        const [dx, dz] = !nearby && detour && Date.now() < detourUntil ? detour : delta;
+        const [dx, dz] = delta;
         const move = [];
         if (Math.abs(dx - dz) > 1.7) move.push(dx > dz ? 'ArrowRight' : 'ArrowLeft');
         if (Math.abs(dx + dz) > 1.7) move.push(dx + dz > 0 ? 'ArrowDown' : 'ArrowUp');
@@ -251,16 +250,11 @@ async function rescue(a, b, id) {
     }
     for (const key of held) await b.keyboard.up(key);
     assert.ok(progress > 0, 'No visible rescue progress');
-    await Promise.all([a, b].map((page) => verifyRescue(page, id, originals)));
+    await verifyLife(a, b, id, 5);
     await a.locator('#spectator-panel').waitFor({ state: 'hidden' });
     await a.locator('#dash-button').waitFor({ state: 'visible' });
     assert.equal(await a.locator('#life-count').innerText(), '5/5');
-    log('Rescued on both clients with 5/5, retained IDs', originals, {
-        progress,
-        remnants: remnants.size,
-        nearby,
-    });
-    return originals;
+    log('Rescued on both clients with 5/5 and zero ordinary souls', { progress });
 }
 
 try {
@@ -297,22 +291,23 @@ try {
     const second = await enter(b);
     assert.notEqual(first, second);
     assert.ok((await b.evaluate(() => window.__soulmoriOnline.checkpoint().simTick)) >= before);
-    await verifyShared(a, b, [first, second]);
-    await waitForSpectator(a, first);
+    const [originals] = await Promise.all([
+        verifyLife(a, b, first, 0),
+        verifyShared(a, b, [first, second]),
+    ]);
+    await Promise.all([verifyLife(a, b, first, 0, true), waitForSpectator(a, first)]);
+    log('Final death removed all five souls and left no orphan wisps or arrows', originals);
     await a.screenshot({
         style: '#debug-stats{visibility:hidden}',
         path: join(tmpdir(), 'soulmori-spectator.png'),
     });
-    const originals = await rescue(a, b, first);
+    await rescue(a, b, first);
     await b.keyboard.down('ArrowRight');
     // The helper may now have fewer remaining lives than the rescued archer.
     // Check the first subsequent death and let whichever player runs out leave.
-    const next = await a.waitForFunction((id) => {
-        const cp = window.__soulmoriOnline.checkpoint();
-        return cp.players.find((p) => p.id === id).participant.revives === 4 && cp;
-    }, first);
-    assert.deepEqual(ownedSouls(await next.jsonValue(), first), originals);
-    await next.dispose();
+    const [fresh] = await verifyLife(a, b, first, 4);
+    assert.ok(!originals.includes(fresh), 'Revival reused a retired soul ID');
+    log('First post-rescue death created a fresh soul', fresh);
     const eliminated = await a.waitForFunction(
         () =>
             window.__soulmoriOnline
@@ -326,11 +321,7 @@ try {
     const [spectator, remaining, remainingId] = out === first ? [a, b, second] : [b, a, first];
     await waitForSpectator(spectator, out);
     await b.keyboard.up('ArrowRight');
-    for (const page of [a, b]) {
-        const cp = await page.evaluate(() => window.__soulmoriOnline.checkpoint());
-        assert.deepEqual(ownedSouls(cp, first), originals);
-        ownedSouls(cp, out);
-    }
+    await verifyLife(a, b, out, 0, true);
     const tick = await remaining.evaluate(() => window.__soulmoriOnline.confirmedTick);
     await spectator.locator('#raid-exit').click();
     await spectator.locator('.main-play').waitFor();
