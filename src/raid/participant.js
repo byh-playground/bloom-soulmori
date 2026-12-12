@@ -139,6 +139,7 @@ export class RaidParticipant {
             !(this.#phase === 'eliminated' && this.#rescueTicks === fullRescue)
         )
             return false;
+        if (this.#phase === 'eliminated') this.#revivesRemaining = DUNGEON.maxRevives;
         this.#rescueTicks = 0;
         this.#phase = 'alive';
         return true;

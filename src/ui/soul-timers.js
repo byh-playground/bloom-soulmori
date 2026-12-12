@@ -1,7 +1,7 @@
 import { time } from '../raid/rules.js';
 
-const ROW_HEIGHT = 7;
-const MAX_RISE = 4 * ROW_HEIGHT;
+const ROW_HEIGHT = 12;
+const MAX_RISE = 3 * ROW_HEIGHT;
 
 // Search only a few rows above the head. A distant bar is hard to associate
 // with its owner. The pool also holds the other bars' final screen positions.
@@ -10,7 +10,7 @@ function placeAbove(pool, count, x, y, width) {
         let occupied = false;
         for (let i = 0; i < count; i++) {
             const other = pool[i];
-            if (Math.abs(other.x - x) < width + 2 && Math.abs(other.y - (y - rise)) < ROW_HEIGHT) {
+            if (Math.abs(other.x - x) < width + 16 && Math.abs(other.y - (y - rise)) < ROW_HEIGHT) {
                 occupied = true;
                 break;
             }
@@ -35,7 +35,7 @@ export function createSoulTimers(layer, point) {
         return { track, fill };
     }
 
-    return function drawSoulTimers(units, player, camera, playing) {
+    return function drawSoulTimers(units, player, camera, playing, owners) {
         const width = window.innerWidth;
         const height = window.innerHeight;
         const size = Math.round(Math.max(22, Math.min(34, height * 0.034)));
@@ -58,6 +58,12 @@ export function createSoulTimers(layer, point) {
 
             const own = soul.ownerId === player.id;
             const bar = (pool[count] ??= createBar());
+            const style = owners.get(soul.ownerId);
+            if (style && bar.style !== style) {
+                bar.track.dataset.owner = style.marker;
+                bar.track.style.setProperty('--owner-color', style.color);
+                bar.style = style;
+            }
             const x = Math.round(((point.x + 1) * width) / 2 - size / 2);
             const y = placeAbove(
                 pool,

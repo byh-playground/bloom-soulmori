@@ -66,7 +66,7 @@ export function createRaidGuidance(firstRaid, scatterEvery) {
         if (player.hp <= 0) return '내 영혼이 함께 싸워요';
         if (hasRemnants) {
             if (danger) return '';
-            return ready ? '영혼체에 접근 · 대시로 더 넓게 회수' : '영혼체에 다가가 회수';
+            return ready ? '◆ 내 영혼체만 회수 · 대시로 더 멀리' : '◆ 내 영혼체에 다가가 회수';
         }
         if (!inRange) return danger ? '' : '사거리 밖 · 다가가면 자동 사격';
         if (explainSoul && souls)
@@ -113,7 +113,7 @@ export function createRaidHud({
     const rescuePercent = byId('rescue-percent');
     const rescueFill = byId('rescue-fill');
     byId('rescue-instruction').textContent =
-        `동료가 내 영혼 곁에 ${DUNGEON.rescueMs / 1000}초 머물면 부활`;
+        `동료가 내 영혼 곁에 ${DUNGEON.rescueMs / 1000}초 머물면 부활 ${DUNGEON.maxRevives}회 회복`;
     nextSpectator.onclick = onNextSpectator;
     const guide = byId('raid-guide');
     const status = byId('player-status-tag');
