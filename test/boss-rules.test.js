@@ -12,11 +12,24 @@ import {
     waveTouches,
 } from '../src/raid/expedition.js';
 import { createCombatRules, time } from '../src/raid/rules.js';
+import { resolvePattern } from '../src/raid/pattern-variants.js';
+
+// The previous combat balance remains the midpoint of every attack's range.
+function midpointRules(tier = 1) {
+    const rules = createCombatRules(tier);
+    const bossPatterns = Object.fromEntries(
+        Object.entries(rules.bossPatterns).map(([kind, range]) => [
+            kind,
+            resolvePattern(range, 0.5),
+        ]),
+    );
+    return { ...rules, bossPatterns };
+}
 
 test('tier one retains its original attacks across encounter changes', () => {
-    const first = createCombatRules();
-    for (let tier = 2; tier <= 6; tier++) createCombatRules(tier);
-    assert.deepEqual(first, createCombatRules(1));
+    const first = midpointRules();
+    for (let tier = 2; tier <= 6; tier++) midpointRules(tier);
+    assert.deepEqual(first, midpointRules(1));
     const { SLAM, SWEEP, SPIN, LEAP, BOLT } = first.bossPatterns;
     assert.deepEqual(
         [SLAM, SWEEP, SPIN, LEAP, BOLT].map((p) => [
@@ -45,9 +58,9 @@ test('all raids retain existing damage but give no more time or space than the b
         [56, 62, 80, 68, 80],
         [65, 62, 56, 72, 58],
     ];
-    const bear = createCombatRules(1).bossPatterns;
+    const bear = midpointRules(1).bossPatterns;
     for (const [i, expected] of damage.entries()) {
-        const patterns = createCombatRules(i + 1).bossPatterns;
+        const patterns = midpointRules(i + 1).bossPatterns;
         const kinds = ['SLAM', 'SWEEP', 'SPIN', 'LEAP', 'BOLT'];
         assert.deepEqual(
             kinds.map((kind) => patterns[kind].damage),
@@ -83,7 +96,7 @@ test('a boar at the edge can reach a body along the same wall', () => {
         arenaEdge,
         leapReach,
         bossPatterns: { LEAP },
-    } = createCombatRules(5);
+    } = midpointRules(5);
     const start = new Vector3(-0.2, 0, bossEdge);
     const target = new Vector3(-12, 0, arenaEdge);
     const direction = target.clone().sub(start);
@@ -95,7 +108,7 @@ test('a boar at the edge can reach a body along the same wall', () => {
 });
 
 test('a charge sweeps the marked lane and leaves the ground behind it safe', () => {
-    const p = createCombatRules(2).bossPatterns.LEAP;
+    const p = midpointRules(2).bossPatterns.LEAP;
     const start = { x: 0, z: 0 },
         end = { x: 0, z: 22 };
     const hit = (x, z) => chargeTouches({ x, z }, start, end, p, 0.4, 0.6);
@@ -107,9 +120,9 @@ test('a charge sweeps the marked lane and leaves the ground behind it safe', () 
 });
 
 test('the final encounter reuses the bell wave and wyvern dive and lightning timings', () => {
-    const toad = createCombatRules(3).bossPatterns;
-    const wyvern = createCombatRules(4).bossPatterns;
-    const storm = createCombatRules(6).bossPatterns;
+    const toad = midpointRules(3).bossPatterns;
+    const wyvern = midpointRules(4).bossPatterns;
+    const storm = midpointRules(6).bossPatterns;
     for (const { SPIN } of [toad, storm]) {
         assert.deepEqual(
             [SPIN.windupMs, SPIN.activeMs, SPIN.radius, SPIN.turns],
@@ -125,7 +138,7 @@ test('the final encounter reuses the bell wave and wyvern dive and lightning tim
 test('new encounter rotations use telegraphed patterns with unscaled base damage', () => {
     for (let tier = 2; tier <= 6; tier++) {
         const { form } = bossForTier(tier);
-        const { bossPatterns } = createCombatRules(tier);
+        const { bossPatterns } = midpointRules(tier);
         for (const close of [false, true]) {
             for (const enraged of [false, true]) {
                 for (let i = 0; i < 6; i++) {
@@ -141,7 +154,7 @@ test('new encounter rotations use telegraphed patterns with unscaled base damage
 });
 
 test('twin charge paths cross the center at different times', () => {
-    const p = createCombatRules(5).bossPatterns.LEAP;
+    const p = midpointRules(5).bossPatterns.LEAP;
     assert.equal(chargeProgress(p, 0.25, true), 0);
     assert.equal(chargeProgress(p, 0.75), 1);
     assert.ok(chargeProgress(p, 0.5) - chargeProgress(p, 0.5, true) > 0.3);

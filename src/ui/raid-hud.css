@@ -306,6 +306,19 @@
     vertical-align: -3px;
     margin-right: 4px;
 }
+.attack-variant:not(:empty) {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 2px 5px;
+    border-radius: 3px;
+    background: #fff3a1;
+    color: #43200e;
+    font-size: 0.93em;
+    line-height: 1.1;
+}
+.attack-variant.wide-attack {
+    background: #ffad9c;
+}
 
 /* Spectating replaces both input surfaces until the local player returns. */
 #hud.spectating :is(.bottom-bar, #mobile-controls) {
@@ -721,6 +734,20 @@
         min-width: 44px;
         padding: 0 8px;
         gap: 5px;
+    }
+}
+@media (min-width: 540px) and (max-width: 610px) {
+    #boss-call {
+        font-size: 12px;
+        padding-inline: 5px;
+    }
+    #boss-call.danger svg {
+        width: 14px;
+        margin-right: 1px;
+    }
+    .attack-variant:not(:empty) {
+        padding-inline: 3px;
+        margin-right: 4px;
     }
 }
 @media (max-width: 539px) {

@@ -98,6 +98,8 @@ export function createEncounterFx(THREE, scene, { charge, twins, wave }) {
     const group = new THREE.Group();
     scene.add(group);
     const lanes = [];
+    const quickEdge = new THREE.Color(0xfff78a);
+    const wideEdge = new THREE.Color(0xff9580);
     const makeFloor = (geometry, color, opacity) => {
         const m = new THREE.Mesh(
             geometry,
@@ -130,6 +132,7 @@ export function createEncounterFx(THREE, scene, { charge, twins, wave }) {
             const angle = Math.atan2(dx, dz);
             lane.rotation.set(-Math.PI / 2, angle, 0, 'YXZ');
             stripe.rotation.copy(lane.rotation);
+            stripe.material.color.lerpColors(quickEdge, wideEdge, a.roll ?? 0.5);
             lane.position.set(start.x + dx / 2, 0.09, start.z + dz / 2);
             const width = distance < 1e-6 ? p.depth : p.radius;
             lane.scale.set(width, distance + 2 * p.depth, 1);

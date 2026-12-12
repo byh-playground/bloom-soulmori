@@ -4,8 +4,9 @@ export function createGroundWarning(three) {
     const progress = { value: 0 };
     const rotating = { value: false };
     const reduced = { value: false };
+    const variant = { value: 0 };
     const material = new three.ShaderMaterial({
-        uniforms: { progress, rotating, reduced },
+        uniforms: { progress, rotating, reduced, variant },
         transparent: true,
         depthWrite: false,
         vertexShader: `
@@ -19,6 +20,7 @@ export function createGroundWarning(three) {
             uniform float progress;
             uniform bool rotating;
             uniform bool reduced;
+            uniform float variant;
             void main() {
                 float radius = length(ground);
                 float urgency = smoothstep(.72, 1., progress);
@@ -26,8 +28,10 @@ export function createGroundWarning(three) {
                 float filled = reduced ? progress : step(radius, front);
                 vec3 color = mix(vec3(1., .19, .012), vec3(1., .055, .008), urgency);
                 float opacity = rotating ? .06 : .18 + .20 * filled;
-                if (radius >= .94) {
+                if (radius >= .94 || (variant>0.5 && radius>.85 && radius<.88 && !rotating)) {
                     color = mix(vec3(1., .60, .036), vec3(1., .95, .68), urgency);
+                    if(variant<0.) color=mix(color,vec3(1.,.96,.24),-.6*variant);
+                    if(variant>0.) color=mix(color,vec3(1.,.26,.17),.45*variant);
                     opacity = rotating ? .58 : .94;
                 } else if (!reduced && !rotating && radius < front && radius > front - .048) {
                     color = vec3(1., .46, .06);
@@ -56,6 +60,7 @@ export function createGroundWarning(three) {
             progress.value = Math.min(1, Math.max(0, elapsed / total));
             rotating.value = Boolean(pattern.turns && action.phase === 'ACTIVE');
             reduced.value = reduceMotion;
+            variant.value = 2 * (action.roll ?? 0.5) - 1;
         },
     };
 }

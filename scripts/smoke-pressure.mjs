@@ -129,7 +129,15 @@ async function dodgeGrid(tier) {
     }
     const save = codec.save();
     const { kind, clock } = state.boss.action;
-    const pattern = createCombatRules(tier).bossPatterns[kind];
+    const rules = createCombatRules(tier);
+    const base = rules.bossPatterns[kind];
+    const pattern =
+        typeof base.radius === 'number'
+            ? base
+            : (await import('/src/raid/pattern-variants.js')).resolvePattern(
+                  base,
+                  state.boss.action.roll,
+              );
     const ticks = time.ceilTicks(time.remainingMs(clock)) + time.ceilTicks(pattern.activeMs);
     const clean = () => {
         const after = game.checkpoint();
