@@ -680,6 +680,9 @@ async function prepareNewRaid(tier, previousRun, previousChannel) {
         requireOnline: previousRun?.mode === 'online',
     });
     if (routeNow() !== from || pendingEntry !== request) return null;
+    // Resume an unfinished local attempt only while no shared raid is available.
+    if (mode === 'local' && previousRun?.mode === 'local' && previousRun.tier === tier)
+        return previousRun;
     const run = await mutate((p) =>
         beginProgressionRun(p, tier, mode, { id: previousRun?.id, channel: previousChannel }),
     );
@@ -702,7 +705,7 @@ async function startAttempt(tier) {
         const previousRun = current().run;
         const targetTier = tier ?? getStageProgress(current()).nextTier;
         const run =
-            previousRun?.tier === targetTier
+            previousRun?.tier === targetTier && previousRun.mode === 'online'
                 ? previousRun
                 : await prepareNewRaid(targetTier, previousRun);
         if (run && pendingEntry === request) routeTo('/raid/' + run.id, appMode === 'raid');

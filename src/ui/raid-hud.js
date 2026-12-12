@@ -77,7 +77,15 @@ export function createRaidGuidance(firstRaid, scatterEvery) {
 }
 
 // Render the current world, including a restored checkpoint. No timers or input prediction here.
-export function createRaidHud({ boss, combat, dungeonTier, weapon, online, firstRaid }) {
+export function createRaidHud({
+    boss,
+    combat,
+    dungeonTier,
+    weapon,
+    online,
+    firstRaid,
+    onNextSpectator,
+}) {
     const { form, name, phases } = bossForTier(dungeonTier);
     const guidance = createRaidGuidance(firstRaid, combat.scatterEvery);
     const byId = (id) => document.getElementById(id);
@@ -98,6 +106,15 @@ export function createRaidHud({ boss, combat, dungeonTier, weapon, online, first
     const lifeCount = byId('life-count');
     const soulCount = byId('soul-count');
     const party = byId('swarm-count');
+    const timer = byId('raid-timer');
+    const spectatorPanel = byId('spectator-panel');
+    const spectatorName = byId('spectator-name');
+    const nextSpectator = byId('spectator-next');
+    const rescuePercent = byId('rescue-percent');
+    const rescueFill = byId('rescue-fill');
+    byId('rescue-instruction').textContent =
+        `동료가 내 영혼 곁에 ${DUNGEON.rescueMs / 1000}초 머물면 부활`;
+    nextSpectator.onclick = onNextSpectator;
     const guide = byId('raid-guide');
     const status = byId('player-status-tag');
     const dash = byId('dash-button');
@@ -108,7 +125,26 @@ export function createRaidHud({ boss, combat, dungeonTier, weapon, online, first
     byId('raid-stage').textContent = dungeonTier + '단계';
     byId('raid-mode').textContent = online ? '연결 중' : '로컬';
 
-    function updateBoss(outcome, ready) {
+    function updateClock(remainingMs = DUNGEON.raidLimitMs) {
+        const secondsLeft = Math.max(0, Math.ceil(remainingMs / 1000));
+        const minutes = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
+        const seconds = String(secondsLeft % 60).padStart(2, '0');
+        setText(timer, `${minutes}:${seconds}`);
+        timer.parentElement.classList.toggle('urgent', secondsLeft <= 30);
+    }
+
+    function updateSpectator(eliminated, spectating) {
+        root.classList.toggle('spectating', eliminated);
+        spectatorPanel.toggleAttribute('hidden', !eliminated);
+        if (!eliminated) return;
+        nextSpectator.toggleAttribute('hidden', !(spectating?.count > 1 && onNextSpectator));
+        setText(spectatorName, spectating?.name || '동료 대기 중');
+        const percent = Math.floor((spectating?.progress ?? 0) * 100) + '%';
+        setText(rescuePercent, percent);
+        rescueFill.style.width = percent;
+    }
+
+    function updateBoss(outcome, ready, eliminated) {
         const percent = (boss.hp / boss.maxHp) * 100;
         bossHp.style.width = percent + '%';
         setText(bossPercent, Math.ceil(percent * 10) / 10 + '%');
@@ -131,6 +167,7 @@ export function createRaidHud({ boss, combat, dungeonTier, weapon, online, first
                 (!action.landed || combat.bossPatterns[action.kind].turns > 0));
         let message = '';
         if (outcome) message = outcome === 'cleared' ? '보스 토벌 완료!' : '전투 종료';
+        else if (eliminated) message = danger ? combat.bossPatterns[action.kind].name : '';
         else if (boss.state === 'DOWN') message = '자세 붕괴 · 집중 공격!';
         else if (isCharge(form, action) && action.phase === 'RECOVER')
             message = '돌진 종료 · 집중 공격!';
@@ -160,7 +197,10 @@ export function createRaidHud({ boss, combat, dungeonTier, weapon, online, first
 
     return function render(state) {
         const { player, ready, fighters, activeSouls, souls, outcome } = state;
-        const danger = updateBoss(outcome, ready);
+        const eliminated = player.participant.phase === 'eliminated' && !outcome;
+        updateClock(state.remainingMs);
+        updateSpectator(eliminated, state.spectating);
+        const danger = updateBoss(outcome, ready, eliminated);
         updateDash(player, ready);
         const down = player.hp <= 0;
         const reviving = player.participant.phase === 'reviving';

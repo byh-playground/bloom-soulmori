@@ -1,6 +1,6 @@
 import { BASE } from '../progression/model.js';
 import { tickTime } from '../vendor/gamekit/deterministic.js';
-import { RAID_COMBAT_TPS } from './network-settings.js';
+import { RAID_COMBAT_TPS, RAID_LIMIT_MS } from './network-settings.js';
 import { bossForTier } from './boss-roster.js';
 
 const RUNTIME = Object.freeze({ tickRate: RAID_COMBAT_TPS, maxCatchupSteps: 5, inputSize: 3 });
@@ -155,6 +155,10 @@ const createDashRules = (profile) =>
 
 // One dungeon attempt. Lives count additional body revivals, not the initial life.
 const DUNGEON = Object.freeze({
+    raidLimitMs: RAID_LIMIT_MS,
+    rescueRadius: 3.5,
+    rescueMs: 2000,
+    rescueDecayMs: 20000, // No helpers: lose five percentage points per second.
     maxRevives: 5,
     reviveMs: 800,
     soulHp: 1,

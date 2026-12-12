@@ -73,3 +73,30 @@ test('two confirmed raid replicas preserve each participant input, equipment and
         assert.equal(bob.revive(), true);
     }
 });
+
+test('main soul needs two seconds, loses five percentage points per second and survives rollback', () => {
+    const body = new RaidParticipant({});
+    while (body.loseLife()) assert.ok(body.revive());
+    assert.equal(body.rescueProgress, 0);
+    for (let i = 0; i < 30; i++) assert.equal(body.advanceRescue(true), false);
+    assert.equal(body.rescueProgress, 0.5);
+    for (let i = 0; i < 30; i++) body.advanceRescue(false);
+    assert.equal(body.rescueProgress, 0.45);
+    const restored = RaidParticipant.restore(body.snapshot());
+    for (const p of [body, restored]) {
+        for (let i = 0; i < 32; i++) assert.equal(p.advanceRescue(true), false);
+        assert.equal(p.revive(), false);
+        assert.equal(p.advanceRescue(true), true);
+        assert.equal(p.revive(), true);
+        assert.equal(p.revivesRemaining, 0);
+        assert.equal(p.rescueProgress, 0);
+        assert.equal(p.loseLife(), false);
+        assert.equal(p.phase, 'eliminated');
+        assert.equal(p.advanceRescue(false), false);
+        assert.equal(p.rescueProgress, 0);
+        assert.deepEqual(RaidParticipant.restore(p.snapshot()).snapshot(), p.snapshot());
+    }
+    assert.deepEqual(body.snapshot(), restored.snapshot());
+    for (const rescueTicks of [-1, 601, 3.5, null])
+        assert.throws(() => RaidParticipant.restore({ ...body.snapshot(), rescueTicks }));
+});

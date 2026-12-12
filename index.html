@@ -34,6 +34,7 @@
         <link rel="stylesheet" href="./src/ui/rewards.css" />
         <link rel="stylesheet" href="./src/ui/archer-picker.css" />
         <link rel="stylesheet" href="./src/ui/raid-hud.css" />
+        <link rel="stylesheet" href="./src/ui/main-souls.css" />
     </head>
     <body>
         <div id="app-shell" data-gamekit-ui hidden>
@@ -98,6 +99,19 @@
                 <div class="raid-party">
                     <div class="raid-label">
                         <strong id="raid-stage">천공섬</strong>
+                        <span class="raid-clock">
+                            <svg
+                                viewBox="0 0 16 16"
+                                aria-hidden="true"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.6"
+                            >
+                                <circle cx="8" cy="8" r="6.5" />
+                                <path d="M8 4v4l3 2" />
+                            </svg>
+                            <span id="raid-timer" role="timer" aria-label="남은 시간"></span>
+                        </span>
                         <span id="raid-mode">레이드</span>
                         <span id="swarm-count"></span>
                     </div>
@@ -206,6 +220,20 @@
                 </div>
             </div>
 
+            <section id="spectator-panel" aria-label="동료 관전" hidden>
+                <div class="spectator-info">
+                    <div class="spectator-heading">
+                        <span>관전 중</span>
+                        <b id="spectator-name" role="status" dir="auto"></b>
+                        <strong>구조 <span id="rescue-percent"></span></strong>
+                    </div>
+                    <div class="rescue-track" aria-hidden="true"><div id="rescue-fill"></div></div>
+                    <p id="rescue-instruction"></p>
+                </div>
+                <button type="button" id="spectator-next" data-gamekit-ui hidden>
+                    다음 동료 <span aria-hidden="true">›</span>
+                </button>
+            </section>
             <div id="mobile-controls">
                 <div id="touch-stick" aria-label="이동" role="img">
                     <div id="stick-thumb"></div>

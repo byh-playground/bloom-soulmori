@@ -2,6 +2,7 @@ import { VERSION } from '../version.js';
 
 // Two relay batches carry three combat ticks; the game advances at 30 TPS.
 export const RAID_COMBAT_TPS = 30;
+export const RAID_LIMIT_MS = 5 * 60 * 1000;
 export const RAID_SEAL_TPS = 20;
 export const RAID_SEAL_MS = 1000 / RAID_SEAL_TPS;
 export const RAID_RESPONSE_HZ = RAID_COMBAT_TPS * 2;

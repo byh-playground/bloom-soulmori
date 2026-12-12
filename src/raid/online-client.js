@@ -31,6 +31,7 @@ export function createRaidConnection({
     onRestore,
     onCorrection = () => {},
     onConfirmedBoundary = () => {},
+    onMissedRound,
     onCheckpoint,
     onTick,
     onState,
@@ -54,8 +55,10 @@ export function createRaidConnection({
     let closed = false;
     let reconnecting = false;
     let retryUsed = false;
+    let reassigned = false;
     let lastTickReceivedAt = null;
     let activation = Infinity;
+    let joiningAt = null;
     let rttMs = null;
     let timeout;
     let retryTimer;
@@ -107,7 +110,7 @@ export function createRaidConnection({
             onState(message, true);
         }
     }
-    function start(message) {
+    function start(message, resume) {
         input?.close();
         listeners.clear();
         events.clear();
@@ -159,6 +162,10 @@ export function createRaidConnection({
             },
         });
         for (const event of message.events) schedule(event);
+        // A reconnected member already participated. Only a new entrant must
+        // prove the round survived until their scheduled join tick.
+        if (!resume && onMissedRound && activation > 0 && Number.isSafeInteger(activation))
+            joiningAt = activation;
         onCredentials(credentials);
         onStart(message);
         input = createRegionInputClient({
@@ -241,16 +248,22 @@ export function createRaidConnection({
                     onWelcome(localId);
                     control({ type: 'hello', ...RAID_COMPATIBILITY, meta });
                 } else if (message.type === 'start') {
-                    start(message);
+                    start(message, resume);
                 } else if (message.type === 'membership') {
                     schedule(message.event);
                 } else if (message.type === 'checkpoint-request' && replica) {
                     const checkpoint = world.saveConfirmed();
+                    const snapshot = checkpointCodec.load(checkpoint.bytes);
+                    // Never admit a late joiner into a confirmed result screen.
+                    if (snapshot.raid && snapshot.raid.status !== 'playing') {
+                        control({ type: 'finished' });
+                        return;
+                    }
                     control({
                         type: 'checkpoint',
                         id: message.id,
                         tick: checkpoint.tick,
-                        snapshot: JSON.stringify(checkpointCodec.load(checkpoint.bytes)),
+                        snapshot: JSON.stringify(snapshot),
                     });
                 } else if (message.type === 'pong') {
                     rttMs = performance.now() - message.at;
@@ -272,6 +285,18 @@ export function createRaidConnection({
                 return;
             }
             clearTimeout(timeout);
+            if (
+                !resume &&
+                !replica &&
+                !reassigned &&
+                (outcome === 'retry-later' || outcome === 'invalid-session')
+            ) {
+                reassigned = true;
+                credentials = null;
+                state('참가할 레이드를 다시 찾고 있어요…');
+                retryTimer = setTimeout(() => open(false), 150);
+                return;
+            }
             connected = ready = false;
             input?.close();
             if (world && !world.failed) world.resetPrediction();
@@ -380,12 +405,28 @@ export function createRaidConnection({
                     onApplied,
                     recovering: !ready && !canPrime(),
                 });
-                if (world.confirmedBoundary > before) onConfirmedBoundary(world.confirmedBoundary);
+                if (world.confirmedBoundary > before) {
+                    if (joiningAt !== null && world.confirmedBoundary > joiningAt) {
+                        const { raid } = checkpointCodec.load(world.saveConfirmed().bytes);
+                        const joined = joiningAt;
+                        joiningAt = null;
+                        if (Number.isSafeInteger(raid?.finishedAt) && raid.finishedAt < joined) {
+                            control({ type: 'finished' });
+                            control({ type: 'leave' });
+                            stop();
+                            pending?.resolve();
+                            pending = null;
+                            onMissedRound();
+                            return count;
+                        }
+                    }
+                    if (joiningAt === null) onConfirmedBoundary(world.confirmedBoundary);
+                }
             } catch (error) {
                 fail('전투 동기화 오류: ' + error.message);
                 return 0;
             }
-            if (!ready && canPrime() && world.primed) {
+            if (!ready && joiningAt === null && canPrime() && world.primed) {
                 ready = true;
                 reconnecting = false;
                 retryUsed = false;
