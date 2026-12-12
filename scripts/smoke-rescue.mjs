@@ -12,7 +12,7 @@ const relay = await startLocalRelay({ port: 0 });
 relay.setAvailable(false);
 const query = new URLSearchParams({
     scene: 'R4',
-    tier: 1,
+    tier: 6, // Keep the target alive through three full life cycles.
     debug: 1,
     manual: 1,
     relay: relay.url + '/health',
@@ -62,10 +62,14 @@ async function prepare() {
         game.restore(state);
     };
     const spendRevives = (ids) => {
+        const history = [];
         for (let i = 0; i < DUNGEON.maxRevives; i++) {
             for (const id of ids) game.hitPlayer(id, 1000);
+            const down = inspect();
             game.step(time.ceilTicks(DUNGEON.reviveMs) + time.ceilTicks(950));
+            history.push({ down, up: inspect() });
         }
+        return history;
     };
     window.rescueTest = { game, codec, inspect, moveHelpers, spendRevives, start };
     return {
@@ -91,8 +95,10 @@ async function checkRescue(page, rules) {
             dash: game.snapshot().participants.find((p) => p.id === 'local').dashing,
         };
     });
+    assert.equal(rules.cap, 5);
     assert.equal(down.before.phase, 'alive');
     assert.equal(down.before.revives, 0);
+    assert.equal(new Set(down.before.souls).size, rules.cap);
     assert.equal(down.before.souls.length, rules.cap);
     assert.equal(down.after.status, 'playing');
     assert.equal(down.after.phase, 'eliminated');
@@ -112,6 +118,25 @@ async function checkRescue(page, rules) {
     await page.locator('#spectator-next').click();
     await page.evaluate(() => window.__soulmoriCapture.step(1));
     assert.notEqual(await target.textContent(), previous);
+    // No living helper is in range. Put both a personal and an allied AI soul on the beacon.
+    const aiOnly = await page.evaluate(() => {
+        const { game, inspect } = window.rescueTest;
+        const original = game.checkpoint();
+        const aiState = structuredClone(original);
+        const [mine, ally] = aiState.players;
+        const origin = aiState.units.find((u) => u.id === mine.unitId).vectors.deathOrigin;
+        const souls = aiState.units.filter(
+            (u) => u.isUserSoul && u.fields.hp > 0 && !u.fields.emergence,
+        );
+        souls[1].ownerId = ally.unitId;
+        for (const ai of souls.slice(0, 2)) ai.poses.root.position = [...origin];
+        game.restore(aiState);
+        game.step(1);
+        const progress = inspect().progress;
+        game.restore(original);
+        return progress;
+    });
+    assert.equal(aiOnly, 0, 'AI souls cannot rescue a fallen player');
     const half = await page.evaluate(() => {
         const test = window.rescueTest;
         test.moveHelpers(true);
@@ -186,7 +211,8 @@ async function checkRescue(page, rules) {
     const returned = result.first.returned;
     assert.equal(returned.phase, 'alive');
     assert.equal(returned.hp, returned.maxHp);
-    assert.equal(returned.revives, 0);
+    assert.equal(returned.revives, rules.cap);
+    assert.equal(await page.locator('#life-count').textContent(), '5/5');
     assert.equal(returned.progress, 0);
     assert.equal(returned.protection, rules.protection);
     assert.deepEqual(returned.souls, down.before.souls);
@@ -194,34 +220,53 @@ async function checkRescue(page, rules) {
     assert.ok(await controls.isVisible());
     assert.equal(await ghost.count(), 0);
     await page.screenshot({ path: join(output, 'rescued.png') });
-    const repeated = await page.evaluate(() => {
-        const { game, inspect, moveHelpers } = window.rescueTest;
-        game.hitPlayer('local', 1000);
-        const protectedHp = inspect().hp;
-        game.step(30);
-        game.hitPlayer('local', 1000);
-        const dead = inspect();
-        moveHelpers(true);
-        game.step(60);
-        return { protectedHp, dead, rescued: inspect() };
-    });
-    assert.equal(repeated.protectedHp, returned.maxHp);
-    assert.deepEqual(repeated.dead, down.after);
-    assert.deepEqual(repeated.rescued, returned);
-    // Exercise the actual exit button while spectating in the no-save rehearsal.
-    const third = await page.evaluate(() => {
-        const { game, moveHelpers, inspect } = window.rescueTest;
-        game.step(30);
-        game.hitPlayer('local', 1000);
-        moveHelpers(false);
-        game.step(10);
-        return inspect();
-    });
-    assert.deepEqual(third, down.after);
+    // A rescue grants five more automatic revivals. The sixth defeat returns to spectating.
+    for (const rescueAgain of [true, false]) {
+        const cycle = await page.evaluate((rescueAgain) => {
+            const { game, codec, inspect, moveHelpers, spendRevives } = window.rescueTest;
+            game.hitPlayer('local', 1000);
+            const protectedHp = inspect().hp;
+            game.step(30);
+            moveHelpers(false);
+            const history = spendRevives(['local']);
+            game.hitPlayer('local', 1000);
+            const dead = inspect();
+            if (!rescueAgain) {
+                game.step(10);
+                return { protectedHp, history, dead, waiting: inspect() };
+            }
+            moveHelpers(true);
+            game.step(30);
+            const saved = codec.save();
+            game.step(30);
+            const rescued = inspect();
+            game.restore(codec.load(saved));
+            game.step(30);
+            return { protectedHp, history, dead, rescued, replay: inspect() };
+        }, rescueAgain);
+        assert.equal(cycle.protectedHp, returned.maxHp);
+        assert.equal(cycle.history.length, 5);
+        for (const [i, { down: fallen, up }] of cycle.history.entries()) {
+            assert.equal(fallen.phase, 'reviving');
+            assert.equal(up.phase, 'alive');
+            for (const state of [fallen, up]) {
+                assert.equal(state.status, 'playing');
+                assert.equal(state.revives, 4 - i);
+                assert.deepEqual(state.souls, returned.souls);
+            }
+        }
+        assert.deepEqual(cycle.dead, down.after);
+        if (rescueAgain) {
+            assert.deepEqual(cycle.rescued, returned);
+            assert.deepEqual(cycle.replay, returned);
+        } else assert.deepEqual(cycle.waiting, down.after);
+    }
     assert.ok(await spectator.isVisible());
     await exit.click();
     await page.locator('.main-play').waitFor();
-    console.log('Spectate, exit, progress decay, rollback and two rescues passed.');
+    console.log(
+        'Three 5+1 cycles, five stable soul IDs, player-only rescue, checkpoint replay and exit passed.',
+    );
 }
 
 async function checkTeamClear(page) {

@@ -88,8 +88,13 @@ test('main soul needs two seconds, loses five percentage points per second and s
         assert.equal(p.revive(), false);
         assert.equal(p.advanceRescue(true), true);
         assert.equal(p.revive(), true);
-        assert.equal(p.revivesRemaining, 0);
+        assert.equal(p.revivesRemaining, 5);
         assert.equal(p.rescueProgress, 0);
+        for (let lives = 4; lives >= 0; lives--) {
+            assert.equal(p.loseLife(), true);
+            assert.equal(p.revive(), true);
+            assert.equal(p.revivesRemaining, lives);
+        }
         assert.equal(p.loseLife(), false);
         assert.equal(p.phase, 'eliminated');
         assert.equal(p.advanceRescue(false), false);

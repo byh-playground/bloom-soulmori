@@ -15,6 +15,7 @@ import {
 } from './expedition.js';
 import { createRaidAudio } from './audio.js';
 import { createMainSouls } from '../ui/main-souls.js';
+import { createSoulOwners } from '../ui/soul-owners.js';
 import { createSoulTimers } from '../ui/soul-timers.js';
 import { createRaidHud } from '../ui/raid-hud.js';
 import { createGroundWarning } from './ground-warning.js';
@@ -1031,10 +1032,19 @@ export async function mountRaid({
         });
     }
 
-    function restoreSoul(wisp) {
+    function restoreSoul(wisp, owner) {
         const index = soulWisps.indexOf(wisp);
         const soul = wisp.soul;
-        if (index < 0 || soul.hp > 0 || !soul.isUserSoul) return false;
+        if (
+            index < 0 ||
+            soul.hp > 0 ||
+            !soul.isUserSoul ||
+            !owner.isPlayer ||
+            owner.id !== soul.ownerId ||
+            owner.hp <= 0 ||
+            owner.offline
+        )
+            return false;
         // Restore the SAME entity; no extra army member or new ID on collection.
         soulWisps.splice(index, 1);
         soul.hp = soul.maxHp = DUNGEON.soulHp;
@@ -1045,13 +1055,13 @@ export async function mountRaid({
         soul.impactProtection = 0;
         beginEmergence(soul, 'restore');
         effects.removeWisp(wisp);
-        spawnSoulBurst(soul.root.position, '영혼 부활!');
+        spawnSoulBurst(soul.root.position, owner === player ? '내 영혼 복귀!' : null);
         return true;
     }
 
     function restoreOwnedSouls(owner) {
         for (const wisp of [...soulWisps]) {
-            if (wisp.soul.ownerId === owner.id) restoreSoul(wisp);
+            if (wisp.soul.ownerId === owner.id) restoreSoul(wisp, owner);
         }
     }
 
@@ -1162,7 +1172,7 @@ export async function mountRaid({
     function spawnSoulBurst(pos, label) {
         spawnShockwaveRing(pos, 2.8, 0xc4b5fd);
         spawnDebris(pos, 0xc4b5fd, 12, 6);
-        spawnComicText(pos, label, '#e9d5ff', '19px');
+        if (label) spawnComicText(pos, label, '#e9d5ff', '19px');
     }
 
     function isSoulEmerging(u) {
@@ -1361,6 +1371,12 @@ export async function mountRaid({
     }
 
     function spawnUserSoulAtPlayer(owner, deathPos, direction) {
+        // A rescue refills lives, not the army. Keep the same five identities
+        // (including fallen wisps) through every subsequent rescue.
+        let owned = 0;
+        for (const u of units) {
+            if (u.isUserSoul && u.ownerId === owner.id && ++owned >= DUNGEON.maxRevives) return;
+        }
         const soul = createArcher({
             isUserSoul: true,
             x: deathPos.x,
@@ -1373,7 +1389,7 @@ export async function mountRaid({
         soul.root.rotation.y = Math.atan2(direction.x, direction.z);
         beginEmergence(soul, 'born', direction);
         units.push(soul);
-        spawnSoulBurst(deathPos, '영혼 참전!');
+        spawnSoulBurst(deathPos, owner === player ? '영혼 참전!' : null);
         return soul;
     }
 
@@ -1431,6 +1447,7 @@ export async function mountRaid({
     // The terrain and character atlas can cover the feet in a crowded raid.
     // Keep the pointer in the existing full-resolution name layer.
     const labels = document.getElementById('multiplayer-labels');
+    const soulOwners = createSoulOwners(labels, new THREE.Vector3());
     const drawSoulTimers =
         preview || referenceArt ? null : createSoulTimers(labels, new THREE.Vector3());
     const drawMainSouls =
@@ -1869,7 +1886,7 @@ export async function mountRaid({
             activeSouls,
             ready: (!onlineConfig || onlineReady) && canStartDash(player),
             inRange: Boolean(findBowTarget(player)),
-            hasRemnants: soulWisps.length > 0,
+            hasRemnants: soulWisps.some((w) => w.soul.ownerId === player.id),
         });
     }
 
@@ -2008,7 +2025,7 @@ export async function mountRaid({
             }
         } else {
             u.soulRemaining = 0;
-            spawnSoulBurst(deathPos, '영혼 흩어짐');
+            spawnSoulBurst(deathPos, u.ownerId === player.id ? '영혼 흩어짐' : null);
             if (u.ownerId === player.id) cue('soulLost');
             spawnSoulWisp(u);
             u.root.visible = false;
@@ -2833,7 +2850,7 @@ export async function mountRaid({
         if (u === player)
             spawnComicText(
                 u.root.position.clone().add(new THREE.Vector3(0, 3.8, 0)),
-                '본체 복귀!',
+                rescued ? '구조 완료 · 부활 ' + DUNGEON.maxRevives + '회' : '본체 복귀!',
                 '#fde047',
                 '16px',
             );
@@ -3022,7 +3039,13 @@ export async function mountRaid({
                 continue;
             let assisted = false;
             for (const helper of players.values()) {
-                if (helper.hp <= 0 || helper.offline || helper.participant.phase !== 'alive')
+                if (
+                    helper === fallen ||
+                    !helper.isPlayer ||
+                    helper.hp <= 0 ||
+                    helper.offline ||
+                    helper.participant.phase !== 'alive'
+                )
                     continue;
                 if (
                     planarDistance(helper.root.position, fallen.deathOrigin) <= DUNGEON.rescueRadius
@@ -3335,7 +3358,13 @@ export async function mountRaid({
         stuckArrows.advance(dt);
     }
 
+    const collectors = new Map();
     function advanceSoulRemnants(dt) {
+        collectors.clear();
+        if (!soulWisps.length) return;
+        for (const body of players.values()) {
+            if (body.hp > 0 && !body.offline) collectors.set(body.id, body);
+        }
         for (let i = soulWisps.length - 1; i >= 0; i--) {
             const w = soulWisps[i];
             // No lifetime: remnants stay recoverable for the whole dungeon.
@@ -3353,50 +3382,25 @@ export async function mountRaid({
             const bob = Math.sin(simTimeMs * 0.008 + w.soul.id) * 0.14;
             w.core.position.y = bob;
             w.halo.position.y = -0.15 + bob;
-            // Any living body may collect a remnant; the restored soul keeps its original owner.
-            let collector = null;
-            let nearestDistance = Infinity;
-            for (const body of players.values()) {
-                if (body.hp <= 0) continue;
-                const profile = body.participant.profile;
-                const distance = planarDistance(body.root.position, w.group.position);
-                const pickupRadius = profile.pickup + (body.dashRemaining > 0 ? 1.1 : 0);
+            // Only the living owner attracts and collects ordinary remnants.
+            // The controlled body is viewer-specific, so resolve by simulation ID.
+            const owner = collectors.get(w.soul.ownerId);
+            if (owner) {
+                const profile = owner.participant.profile;
+                const distance = planarDistance(owner.root.position, w.group.position);
+                const dashing = owner.dashRemaining > 0;
+                const pickupRadius = profile.pickup + (dashing ? 1.1 : 0);
                 const magnetRadius = 5.5 + (profile.pickup - BASE.pickup);
-                const inRange = distance <= Math.max(pickupRadius, magnetRadius);
-                if (inRange && distance < nearestDistance) {
-                    collector = body;
-                    nearestDistance = distance;
+                if (distance > 0.0001 && distance < magnetRadius) {
+                    const pull = toward(w.group.position, owner.root.position);
+                    const speed = dashing ? 15 : 8.5;
+                    w.group.position.addScaledVector(pull, Math.min(1, (dt * speed) / distance));
                 }
-            }
-            if (collector) {
-                const profile = collector.participant.profile;
-                const pickupRadius = profile.pickup + (collector.dashRemaining > 0 ? 1.1 : 0);
-                if (nearestDistance < 5.5 + (profile.pickup - BASE.pickup)) {
-                    const pull = toward(w.group.position, collector.root.position);
-                    if (nearestDistance > 0.0001) {
-                        const speed = collector.dashRemaining > 0 ? 15.0 : 8.5;
-                        const fraction = Math.min(1, (dt * speed) / nearestDistance);
-                        w.group.position.addScaledVector(pull, fraction);
-                    }
-                }
-                if (planarDistance(collector.root.position, w.group.position) <= pickupRadius) {
-                    if (restoreSoul(w) && (collector === player || w.soul.ownerId === player.id)) {
-                        cue('soulRecover');
-                        if (collector === player && w.soul.ownerId !== player.id)
-                            spawnComicText(
-                                collector.root.position,
-                                '동료 영혼 구조!',
-                                '#8af7ef',
-                                '16px',
-                            );
-                        else if (collector !== player)
-                            spawnComicText(
-                                player.root.position,
-                                '동료가 내 영혼을 구했어요',
-                                '#8af7ef',
-                                '15px',
-                            );
-                    }
+                if (
+                    planarDistance(owner.root.position, w.group.position) <= pickupRadius &&
+                    restoreSoul(w, owner)
+                ) {
+                    if (owner === player) cue('soulRecover');
                     continue;
                 }
             }
@@ -3668,6 +3672,7 @@ export async function mountRaid({
                 }
             }
             dashTrail?.draw(player, localRoll, timeMs);
+            soulOwners.prepare(players, player, units, soulWisps);
             archerPresentation.render(units, view);
             artLandscape.update(timeMs / 1000);
             artPost.render(
@@ -3681,8 +3686,10 @@ export async function mountRaid({
                 actorFrame,
             );
             pointToPlayer(view, charging, release);
-            drawSoulTimers?.(units, player, view, raid.status === 'playing');
-            drawMainSouls?.(players, player, view, raid.status === 'playing');
+            if (!preview && !referenceArt)
+                soulOwners.drawDrops(soulWisps, view, raid.status === 'playing');
+            drawSoulTimers?.(units, player, view, raid.status === 'playing', soulOwners.owners);
+            drawMainSouls?.(players, player, view, raid.status === 'playing', soulOwners.owners);
         } finally {
             arrow.scale.x = arrowWidth;
             arrow.scale.y = arrowHeight;
@@ -4024,7 +4031,9 @@ export async function mountRaid({
                     labels.append(label);
                     names.set(id, label);
                 }
-                label.textContent = body.nickname;
+                const style = soulOwners.owners.get(body.id);
+                label.textContent = style ? style.marker + ' · ' + body.nickname : body.nickname;
+                label.style.color = style?.color ?? '';
                 label.hidden =
                     !body.root.visible ||
                     body.hp <= 0 ||

@@ -52,7 +52,7 @@ function flagOffset(pool, count, x, y, raise) {
 export function createMainSouls(layer, point) {
     const pool = [];
     let visible = 0;
-    return function draw(players, player, camera, playing) {
+    return function draw(players, player, camera, playing, owners) {
         const width = window.innerWidth;
         const height = window.innerHeight;
         const radius = DUNGEON.rescueRadius;
@@ -101,7 +101,12 @@ export function createMainSouls(layer, point) {
             }
             const owner = body === player ? 'mine' : 'ally';
             const progress = body.participant.rescueProgress;
-            const title = owner === 'mine' ? '내 영혼' : near ? '구조 중' : '구조';
+            const title =
+                owner === 'mine'
+                    ? '내 영혼'
+                    : near
+                      ? '구조 중'
+                      : (owners?.get(body.id)?.marker ?? '') + '번 구조';
             if (beacon.owner !== owner) {
                 beacon.node.dataset.owner = owner;
                 beacon.owner = owner;

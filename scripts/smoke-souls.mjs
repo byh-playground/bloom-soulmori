@@ -1,5 +1,6 @@
 // Run with node scripts/smoke-souls.mjs after installing Playwright Chromium.
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { startLocalRelay } from '../server/local.js';
 import { time } from '../src/raid/rules.js';
@@ -8,9 +9,20 @@ const relay = await startLocalRelay({ port: 0 });
 relay.setAvailable(false);
 let browser;
 try {
-    browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+    browser = await chromium.launch(
+        process.env.SOULMORI_CHROME
+            ? {
+                  channel: 'chrome',
+                  args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'],
+              }
+            : { args: ['--enable-unsafe-swiftshader'] },
+    );
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    page.on('pageerror', (error) => console.error(error));
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.route(relay.url + '/pwa/icon-192.png', (route) =>
+        route.fulfill({ path: join(import.meta.dirname, '../pwa/icon-192.png') }),
+    );
     const query = new URLSearchParams({ debug: 1, manual: 1, relay: relay.url + '/health' });
     await page.goto(relay.url + '/?' + query);
     await page.locator('.main-play').click();
@@ -34,6 +46,7 @@ try {
                 width: track.clientWidth,
                 filled: track.firstElementChild.offsetWidth,
                 tone: track.dataset.tone,
+                owner: track.dataset.owner,
                 top: track.getBoundingClientRect().top,
             }));
         const lifecycle = { flight: bars() };
@@ -109,10 +122,52 @@ try {
         game.step(60);
         const rescue = game.checkpoint();
         const remainingWisps = rescue.wisps.length;
-        const [x, , z] = rescue.wisps[0].position;
-        // A teammate can rescue the original soul without inheriting its ownership.
-        game.join('rescuer', undefined, x, z);
+        // Isolate pickup from natural landing drift. Keep the ally closer than the owner.
+        game.join('ally', undefined, -4, 9);
+        const stationary = game.checkpoint();
+        stationary.wisps[0].position = [0, 0.75, 9];
+        stationary.wisps[0].vel = [0, 0, 0];
+        const guide = () => document.getElementById('raid-guide').textContent;
+        const body = (state, id) =>
+            state.units.find((u) => u.id === state.players.find((p) => p.id === id).unitId);
+        game.restore(stationary);
+        game.step(4);
+        const allyNearby = game.checkpoint().wisps;
+        const ownerGuide = guide();
+        const marker = () => document.querySelector('.soul-drop:not([hidden])')?.textContent;
+        lifecycle.ownMarker = marker();
+        const onTop = structuredClone(stationary);
+        body(onTop, 'ally').poses.root.position = [0, 0, 9];
+        const allyView = structuredClone(onTop);
+        // Switch local perspective without changing which unit owns the fallen soul.
+        const [self, otherPlayer] = allyView.players;
+        [self.id, otherPlayer.id] = [otherPlayer.id, self.id];
+        game.restore(allyView);
+        game.step(3);
+        const allyGuide = guide();
+        lifecycle.allyMarker = marker();
+        const allyStanding = game.checkpoint().wisps;
+        const offline = structuredClone(onTop);
+        body(offline, 'local').fields.offline = true;
+        body(offline, 'local').poses.root.position = [1, 0, 9];
+        game.restore(offline);
+        game.step(3);
+        const disconnected = game.checkpoint().wisps;
+        const close = structuredClone(onTop);
+        body(close, 'local').poses.root.position = [4, 0, 9];
+        game.restore(close);
+        game.hitPlayer('local', 1000);
+        game.step(3);
+        const deadOwner = game.checkpoint().wisps.find((w) => w.soulId === before.id);
+        game.restore(close);
         game.step(1);
+        const pulled = game.checkpoint().wisps[0];
+        const midPull = codec.save();
+        game.step(10);
+        const collected = soul();
+        game.restore(codec.load(midPull));
+        game.step(10);
+        const collectedAgain = soul();
         const restored = land();
         const recovered = game.checkpoint();
         recovered.units.find((u) => u.isUserSoul).poses.root.position = [0, 0, 6];
@@ -127,6 +182,16 @@ try {
             expired,
             replay,
             remainingWisps,
+            stationary: stationary.wisps,
+            allyNearby,
+            allyStanding,
+            ownerGuide,
+            allyGuide,
+            disconnected,
+            deadOwner,
+            pulled,
+            collected,
+            collectedAgain,
             restored,
             recovered: soul(),
             count: game.checkpoint().wisps.length,
@@ -145,6 +210,12 @@ try {
         result.lifecycle.teammates.map((b) => b.tone),
         ['mine', 'ally'],
     );
+    assert.deepEqual(
+        result.lifecycle.teammates.map((b) => b.owner),
+        ['◆', '1'],
+    );
+    assert.equal(result.lifecycle.ownMarker, '◆');
+    assert.match(result.lifecycle.allyMarker, /^[0-9]+$/);
     assert.equal(result.lifecycle.recovered.length, 1);
     assert.equal(result.lifecycle.recovered[0].filled, full[0].width);
     assert.deepEqual(struck, []);
@@ -159,13 +230,30 @@ try {
     assert.equal(result.expired.wisps[0].soulId, result.before.id);
     assert.deepEqual(result.replay.wisps, result.expired.wisps);
     assert.equal(result.remainingWisps, 1);
+    assert.deepEqual(result.allyNearby, result.stationary, 'a nearby teammate cannot pull a wisp');
+    assert.deepEqual(
+        result.allyStanding,
+        result.stationary,
+        'a teammate cannot collect it on contact',
+    );
+    assert.match(result.ownerGuide, /회수/);
+    assert.doesNotMatch(result.allyGuide, /회수/);
+    assert.deepEqual(result.disconnected, result.stationary, 'offline owner cannot collect');
+    assert.deepEqual(result.deadOwner, result.stationary[0], 'a reviving owner cannot attract');
+    assert.ok(
+        result.pulled.position[0] > 0 && result.pulled.position[0] < 4,
+        'wisp moves toward the owner',
+    );
+    assert.deepEqual(result.collectedAgain, result.collected);
+    assert.equal(result.collected.fields.hp, 1);
+    assert.deepEqual(errors, []);
     assert.equal(result.recovered.id, result.before.id);
     assert.equal(result.recovered.ownerId, result.before.ownerId);
     assert.equal(result.recovered.fields.hp, 1);
     assert.equal(result.restored, result.start);
     assert.equal(result.count, 0);
     console.log(
-        'Soul active for 300 ticks, rollback expiry identical, rescued with full duration.',
+        'Soul active for 300 ticks. Owner-only guidance, attraction, collection and rollback passed.',
     );
 } finally {
     await browser?.close();
