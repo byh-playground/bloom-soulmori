@@ -80,7 +80,10 @@ export function createRaidGuidance(firstRaid, scatterEvery) {
         if (!inRange) return danger ? '' : '사거리 밖 · 다가가면 자동 사격';
         if (explainSoul && souls)
             return `영혼이 최대 ${participant.profile.soulDurationMs / 1000}초 함께 싸워요`;
-        if (explainBow) return `이동해도 자동 사격 · ${scatterEvery}발째 확산`;
+        if (explainBow) {
+            const { every = scatterEvery, attack = '확산' } = player.specialty ?? {};
+            return `이동해도 자동 사격 · ${every}타마다 ${attack}`;
+        }
         return '';
     };
 }
@@ -102,6 +105,10 @@ export function createRaidHud({
     const bossHp = byId('boss-hp-fill');
     const bossPercent = byId('boss-hp-text');
     const phase = byId('boss-phase-tag');
+    const seedCount = document.createElement('span');
+    seedCount.className = 'boss-seed-count';
+    seedCount.hidden = true;
+    phase.after(seedCount);
     const call = byId('boss-call');
     const callText = call.querySelector('span');
     const variantTag = document.createElement('b');
@@ -109,7 +116,7 @@ export function createRaidHud({
     callText.before(variantTag);
     const stagger = byId('stagger-fill');
     const armor = pips('armor-pips', boss.armorChunks.length);
-    const shots = pips('shot-pips', combat.scatterEvery);
+    const shots = pips('shot-pips', Math.max(5, combat.scatterEvery));
     const lives = pips('life-pips', DUNGEON.maxRevives);
     const hp = byId('player-hp-bar');
     const hpLabel = byId('hp-label');
@@ -202,10 +209,18 @@ export function createRaidHud({
             root.dataset.dash = state;
             dash.setAttribute('aria-disabled', String(!ready));
         }
-        const label = state === 'cooldown' ? seconds(remainingMs) : dashLabels[state];
+        const slots = player.dash.charges;
+        const label =
+            slots > 1 && (ready || state === 'cooldown')
+                ? `${player.dashCharges}/${slots}`
+                : state === 'cooldown'
+                  ? seconds(remainingMs)
+                  : dashLabels[state];
+        dash.setAttribute('aria-label', slots > 1 ? `대시 ${player.dashCharges}/${slots}` : '대시');
         setText(caption, label);
         setText(status, ready || state === 'cooldown' ? '대시 ' + label : label);
-        const fill = ready ? 1 : remainingMs > 0 ? 1 - remainingMs / player.dash.cooldownMs : 0;
+        const progress = remainingMs > 0 ? 1 - remainingMs / player.dash.cooldownMs : 0;
+        const fill = slots > 1 ? (player.dashCharges + progress) / slots : ready ? 1 : progress;
         const width = Math.max(0, fill) * 100 + '%';
         meter.style.width = width;
         dash.style.setProperty('--ready', width);
@@ -217,6 +232,8 @@ export function createRaidHud({
         updateClock(state.remainingMs);
         updateSpectator(eliminated, state.spectating);
         const danger = updateBoss(outcome, ready, eliminated);
+        seedCount.hidden = !state.markedSeeds || Boolean(outcome);
+        if (!seedCount.hidden) setText(seedCount, `씨앗 ${state.markedSeeds}`);
         updateDash(player, ready);
         const down = player.hp <= 0;
         const reviving = player.participant.phase === 'reviving';
@@ -240,10 +257,18 @@ export function createRaidHud({
         lives.forEach((pip, i) => pip.classList.toggle('active', i < revives));
         setText(lifeCount, `${revives}/${lives.length}`);
         const charged = player.lastShotScatter && player.shotCount === 0 && player.recoilAnim > 0.4;
-        const count = charged ? shots.length : player.shotCount;
-        root.classList.toggle('scatter-ready', !down && count === shots.length - 1);
-        shots.forEach((pip, i) => pip.classList.toggle('active', i < count));
-        byId('shot-pips').setAttribute('aria-label', `확산 사격 ${count}/${shots.length}`);
+        const every = player.specialty?.every ?? combat.scatterEvery;
+        const count = charged ? every : player.shotCount;
+        root.classList.toggle('scatter-ready', !down && count === every - 1);
+        shots.forEach((pip, i) => {
+            pip.hidden = i >= every;
+            pip.classList.toggle('active', i < count);
+            pip.classList.toggle('special', i === every - 1);
+        });
+        byId('shot-pips').setAttribute(
+            'aria-label',
+            `${player.specialty?.attack ?? '강화 사격'} ${count}/${every}`,
+        );
         setText(party, online ? `${fighters}명` : `전력 ${fighters}`);
         soulCount.hidden = souls === 0;
         setText(soulCount, `영혼 ${activeSouls}/${souls}`);

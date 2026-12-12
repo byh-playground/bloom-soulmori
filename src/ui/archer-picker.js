@@ -1,10 +1,10 @@
+import { archerSpecialty } from '../raid/archer-specialties.js';
 import { LOOKS, normalizeLook } from '../progression/looks.js';
 
-const descriptions = {
-    feather: '깃털을 꽂고 천공섬을 누비는 모험가예요.',
-    sprout: '머리 위 작은 새싹과 함께 자라는 궁수예요.',
-    bunny: '긴 귀로 숲속의 작은 소리까지 들어요.',
-};
+function describe(look) {
+    const { dash, every, attack } = archerSpecialty(look);
+    return `${dash} · 자동 사격 ${every}타마다 ${attack}`;
+}
 
 function archerCard({ id, name }, selected) {
     const portrait = new URL(`../assets/archer-${id}.png`, import.meta.url);
@@ -31,12 +31,12 @@ export function openArcherPicker({ selected, onSelect }) {
     picker.innerHTML = `<form>
         <header>
             <h2 id="archer-title">궁수 선택</h2>
-            <p id="archer-info">모두 무료예요. 능력치는 같아요.</p>
+            <p id="archer-info">모두 무료예요. 구르기와 강화 사격이 달라요.</p>
         </header>
-        <fieldset aria-label="궁수 외형">
+        <fieldset aria-label="궁수 선택">
             ${LOOKS.map((look) => archerCard(look, initial)).join('')}
         </fieldset>
-        <p class="archer-description" role="status">${descriptions[initial]}</p>
+        <p class="archer-description" role="status">${describe(initial)}</p>
         <footer>
             <button type="button">취소</button>
             <button type="submit">이 궁수로 선택</button>
@@ -68,7 +68,7 @@ export function openArcherPicker({ selected, onSelect }) {
     cancel.addEventListener('click', close);
     cards.addEventListener('change', () => {
         status.classList.remove('archer-error');
-        status.textContent = descriptions[form.elements.archer.value];
+        status.textContent = describe(form.elements.archer.value);
     });
     form.addEventListener('submit', async (event) => {
         event.preventDefault();

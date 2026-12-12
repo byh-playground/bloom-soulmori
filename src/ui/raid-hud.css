@@ -271,7 +271,7 @@
 }
 #armor-pips i:not(.broken),
 #life-pips i.active,
-#shot-pips i:last-child.active {
+#shot-pips i.special.active {
     background: var(--gold);
     border-color: #fff0bf;
 }
@@ -460,12 +460,12 @@
 #shot-pips i.active {
     background: var(--ice);
 }
-#shot-pips i:last-child {
+#shot-pips i.special {
     flex: 1.5;
     transform: skew(-22deg);
     border-color: var(--gold);
 }
-.scatter-ready #shot-pips i:last-child {
+.scatter-ready #shot-pips i.special {
     background: #fff5ca;
     box-shadow: 0 0 6px #ffbe43;
 }
@@ -918,4 +918,10 @@
         grid-column: 2;
         text-align: right;
     }
+}
+
+.boss-seed-count {
+    color: #d9f99d;
+    white-space: nowrap;
+    font-size: 0.85em;
 }

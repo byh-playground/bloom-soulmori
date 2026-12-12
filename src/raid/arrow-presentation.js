@@ -179,7 +179,7 @@ export function createArrowPresentation(THREE, scene, makeBox) {
                     addBox(shafts[(arrow.shooter.isUserSoul ? 2 : 0) + scatter], arrow);
                     addBox(tips[scatter], arrow);
                 }
-                addTrail(arrow, presentedFlight?.(arrow) ?? progressOf(arrow));
+                if (arrow.age >= 0) addTrail(arrow, presentedFlight?.(arrow) ?? progressOf(arrow));
             }
             for (const { mesh, count } of layers) {
                 mesh.count = count;
