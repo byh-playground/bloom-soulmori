@@ -5,6 +5,8 @@ import { bossForTier } from './boss-roster.js';
 import {
     chargeEnd,
     chargeProgress,
+    chargeTouches,
+    raidTarget,
     closestLane,
     createEncounterFx,
     expeditionPattern,
@@ -1875,8 +1877,20 @@ export async function mountRaid({
         if (kind === 'SLAM')
             point.addScaledVector(direction, clamp(distance, COMBAT.bossRadius + 0.5, 5.8));
         if (kind === 'LEAP') {
-            if (charge) point.copy(chargeEnd(origin, direction, COMBAT.bossEdge, COMBAT.leapReach));
-            else point.addScaledVector(direction, Math.min(distance, COMBAT.leapReach));
+            if (charge) {
+                point.copy(
+                    chargeEnd(
+                        origin,
+                        direction,
+                        COMBAT.bossEdge,
+                        COMBAT.leapReach,
+                        distance,
+                        p.radius,
+                    ),
+                );
+                if (planarDistance(origin, point) > 0)
+                    direction.copy(toward(origin, point)).normalize();
+            } else point.addScaledVector(direction, Math.min(distance, COMBAT.leapReach));
         }
         if (kind === 'BOLT') point.copy(targetPos);
         const edge = kind === 'LEAP' ? COMBAT.bossEdge : COMBAT.arenaEdge;
@@ -2033,6 +2047,27 @@ export async function mountRaid({
             spawnComicText(u.root.position, `−${dealt}`, '#fca5a5', '21px');
         }
         return true;
+    }
+
+    function hitCharge(action, p, old, t, second = false) {
+        const from = chargeProgress(p, old, second),
+            to = chargeProgress(p, t, second);
+        if (to <= from) return;
+        const start = second ? twinPoint(action.origin) : action.origin;
+        const end = second ? twinPoint(action.point) : action.point;
+        const source = second ? secondBoar() : boss.root.position;
+        for (const u of livingUnits()) {
+            if (
+                action.hitIds.has(u.id) ||
+                u.root.position.y > 2.5 ||
+                !chargeTouches(u.root.position, start, end, p, from, to)
+            )
+                continue;
+            // Crossing the moving front during a dash consumes this cast for that
+            // unit. Its trailing edge must not undo a successful dodge.
+            if (hitUnit(u, p.damage, source, p.knockback, p.lift) || u.dashRemaining > 0)
+                action.hitIds.add(u.id);
+        }
     }
 
     function hitBossArea(action, point, radius, tangent = 0) {
@@ -2234,14 +2269,13 @@ export async function mountRaid({
                 old = clamp(previous / p.activeMs, 0, 1);
             if (charge && a.kind === 'LEAP') {
                 boss.root.position.lerpVectors(a.origin, a.point, chargeProgress(p, t));
-                if (chargeProgress(p, old) < 1) hitBossArea(a, boss.root.position, p.radius);
-                if (twins && elapsed >= p.delayMs) hitBossArea(a, secondBoar(), p.radius);
+                hitCharge(a, p, old, t);
+                if (twins) hitCharge(a, p, old, t, true);
                 if (time.done(a.clock)) {
                     a.landed = true;
                     cue('slam');
                     for (const pos of twins ? [a.point, twinPoint(a.point)] : [a.point]) {
                         spawnDebris(pos, 0xfbbf24, 18, 10);
-                        spawnComicText(pos, '빈틈!', '#ffde80', '18px');
                     }
                     triggerShake(0.38);
                 }
@@ -2252,7 +2286,8 @@ export async function mountRaid({
                         !waveTouches(planarDistance(u.root.position, a.origin), old, t, p.radius)
                     )
                         continue;
-                    if (hitUnit(u, p.damage, a.origin, p.knockback, p.lift)) a.hitIds.add(u.id);
+                    if (hitUnit(u, p.damage, a.origin, p.knockback, p.lift) || u.dashRemaining > 0)
+                        a.hitIds.add(u.id);
                 }
             } else if (a.kind === 'SLAM') {
                 boss.rightArmPivot.rotation.x = -2.1 + 2.75 * Math.min(1, t * 2.3);
@@ -2420,10 +2455,31 @@ export async function mountRaid({
         ).length;
 
         if (time.done(boss.stateTimer)) {
-            const move = expeditionPattern(form, boss.specialCount, dist <= 6.8, boss.phase2);
-            if (move) {
-                boss.specialCount++;
-                beginBossPattern(move, unit);
+            if (form !== 'bear') {
+                const target = raidTarget(players.values(), boss.basicCount) ?? unit;
+                const distance = planarDistance(target.root.position, boss.root.position);
+                let move = expeditionPattern(
+                    form,
+                    boss.specialCount++,
+                    distance <= 6.8,
+                    boss.phase2,
+                );
+                // Don't spend a close attack in empty space after a moving target has escaped.
+                if (
+                    (move === 'SLAM' && distance > 6.8) ||
+                    (move === 'SWEEP' && dist > COMBAT.bossPatterns.SWEEP.radius)
+                ) {
+                    move = charge ? 'LEAP' : 'BOLT';
+                }
+                if (
+                    move === 'LEAP' &&
+                    !charge &&
+                    distance > COMBAT.leapReach + COMBAT.bossPatterns.LEAP.radius
+                )
+                    move = 'BOLT';
+                if ((move === 'LEAP' || move === 'BOLT') && target.isPlayer)
+                    boss.basicCount = target.id + 1;
+                beginBossPattern(move, target);
                 return;
             }
             if (time.done(boss.rangedCooldown)) {

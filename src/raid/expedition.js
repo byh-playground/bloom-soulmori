@@ -18,6 +18,35 @@ export function expeditionPattern(form, count, close, enraged) {
     return moves[count % moves.length];
 }
 
+// The cursor is part of the checkpoint (basicCount). It advances only for
+// aimed attacks, so an alternating area skill cannot skip every second body.
+export function raidTarget(players, cursor) {
+    const alive = Array.from(players).filter((body) => body.hp > 0);
+    const exposed = alive.filter((body) => !body.impactProtection);
+    const candidates = exposed.length ? exposed : alive;
+    if (!candidates.length) return null;
+    candidates.sort((a, b) => a.id - b.id);
+    return candidates.find((body) => body.id >= cursor) ?? candidates[0];
+}
+
+// Sweep the moving contact stripe between consecutive simulation samples.
+// A wide lane still admits a short dash through the oncoming front.
+export function chargeTouches(pos, start, end, pattern, from, to) {
+    const dx = end.x - start.x,
+        dz = end.z - start.z;
+    const length = Math.hypot(dx, dz);
+    const x = pos.x - start.x,
+        z = pos.z - start.z;
+    if (length < 1e-6) return Math.hypot(x, z) <= pattern.depth;
+    const along = (x * dx + z * dz) / length;
+    const across = Math.abs(x * dz - z * dx) / length;
+    return (
+        across <= pattern.radius &&
+        along >= from * length - pattern.depth &&
+        along <= to * length + pattern.depth
+    );
+}
+
 // Rotate a quarter turn so both twins take independent lanes with shared timing and health.
 export function twinPoint(p) {
     return p.clone().set(p.z, p.y, -p.x);
@@ -39,8 +68,20 @@ export function closestLane(pos, start, end) {
     const fraction = ((pos.x - start.x) * dx + (pos.z - start.z) * dz) / (dx * dx + dz * dz || 1);
     return start.clone().lerp(end, Math.max(0, Math.min(1, fraction)));
 }
-export function chargeEnd(origin, direction, edge, reach) {
-    let length = reach;
+export function chargeEnd(origin, direction, edge, reach, distance, overshoot) {
+    // A player can stand beyond the boss's travel boundary. Aim at their
+    // nearest legal position first so an outward component doesn't pin the charge.
+    if (distance > 0) {
+        const aim = origin.clone().addScaledVector(direction, distance);
+        aim.x = Math.max(-edge, Math.min(edge, aim.x));
+        aim.z = Math.max(-edge, Math.min(edge, aim.z));
+        const path = aim.sub(origin);
+        if (path.lengthSq() < 0.01) path.copy(origin).multiplyScalar(-1);
+        if (path.lengthSq() > 0) direction = path.normalize();
+    }
+    // Continue through the locked position, just as a landing disk covers
+    // the ground beyond its centre. Never retarget after the warning starts.
+    let length = Math.max(reach, distance + overshoot);
     for (const axis of ['x', 'z']) {
         const component = direction[axis];
         if (Math.abs(component) > 1e-6)
@@ -90,10 +131,16 @@ export function createEncounterFx(THREE, scene, { charge, twins, wave }) {
             lane.rotation.set(-Math.PI / 2, angle, 0, 'YXZ');
             stripe.rotation.copy(lane.rotation);
             lane.position.set(start.x + dx / 2, 0.09, start.z + dz / 2);
-            lane.scale.set(p.radius, distance + 2 * p.radius, 1);
-            const fraction = a.phase === 'WINDUP' ? t : chargeProgress(p, t, i === 1);
+            const width = distance < 1e-6 ? p.depth : p.radius;
+            lane.scale.set(width, distance + 2 * p.depth, 1);
+            // Only the active front travels down the lane. During the warning the
+            // marker builds up at the boar instead of crossing the player twice.
+            const fraction = a.phase === 'WINDUP' ? 0 : chargeProgress(p, t, i === 1);
+            const moving = fraction > 0;
+            lane.material.opacity = a.phase === 'WINDUP' ? 0.24 + 0.19 * t : moving ? 0.19 : 0.43;
             stripe.position.set(start.x + dx * fraction, 0.12, start.z + dz * fraction);
-            stripe.scale.set(p.radius, 0.42, 1);
+            stripe.scale.set(width, moving ? 2 * p.depth : 0.5, 1);
+            stripe.material.opacity = moving ? 0.6 : 0.9;
         }
         if (!ring) return;
         ring.visible = a?.kind === 'SPIN' && a.phase === 'ACTIVE';
