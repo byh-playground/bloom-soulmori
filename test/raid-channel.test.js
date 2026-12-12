@@ -30,7 +30,16 @@ async function until(condition, message, timeout = 10000) {
 test('online entry rejects stale and missing game versions at health and WebSocket admission', async () => {
     const server = await relayForTest();
     try {
-        const mismatches = new Set(['0.0.0', '0.3.2', '0.4.0', '0.4.1', undefined, VERSION]);
+        const mismatches = new Set([
+            '0.0.0',
+            '0.3.2',
+            '0.4.0',
+            '0.4.1',
+            '0.4.2',
+            '0.4.4',
+            undefined,
+            VERSION,
+        ]);
         mismatches.delete(RAID_COMPATIBILITY.version);
         for (const version of mismatches) {
             const compatibility = { ...RAID_COMPATIBILITY, version };
@@ -161,13 +170,18 @@ test('real WebSocket late admission, same confirmed commands, recovery and leave
         );
         assert.deepEqual(a.players, b.players);
         const bId = b.id;
-        const beforeResume = a.conn.tick;
-        b.conn.suspend();
-        await until(() => a.players[bId]?.online === false, 'offline admission');
-        await until(() => b.conn.ready && a.players[bId]?.online === true, 'same channel resume');
-        assert.equal(b.id, bId);
-        assert.equal(b.players[bId].dash, 1);
-        assert(a.conn.tick > beforeResume);
+        for (let interruption = 0; interruption < 2; interruption++) {
+            const beforeResume = a.conn.tick;
+            b.conn.suspend();
+            await until(() => a.players[bId]?.online === false, 'offline admission');
+            await until(
+                () => b.conn.ready && a.players[bId]?.online === true,
+                'same channel resume',
+            );
+            assert.equal(b.id, bId);
+            assert.equal(b.players[bId].dash, 1);
+            assert(a.conn.tick > beforeResume);
+        }
         const beforeLeave = a.conn.confirmedTick;
         b.conn.close();
         await until(() => !a.players[bId], 'confirmed departure');

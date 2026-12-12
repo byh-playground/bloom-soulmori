@@ -1,10 +1,14 @@
 # 소울모리 멀티 서버 배포
 
+## v0.4.5 레이드 입장
+
+제품 버전 `0.4.5`의 전용 Worker는 `soulmori-raid5-entry-v045-relay`다. 온라인 방과 재연결 좌석은 제품 버전별로 분리한다. GitHub Pages 게시 전에 제품 버전과 릴레이의 `/health`를 검증한다. 새 버전을 게시할 때는 기존 Worker를 유지한 채 해당 버전의 Worker를 먼저 배포한다. [v0.4.5 릴레이 상태](https://soulmori-raid5-entry-v045-relay.byh-playground.workers.dev/health)
+
 ## v0.4.2 레이드 입장
 
 Pages는 기존 GitHub Actions에서 게시하고 신규 Worker는 `soulmori-raid5-entry-relay`에서 `/health`와 `/multiplayer`를 제공한다. 새 릴레이를 먼저 검증한 뒤 Pages를 전환한다. [릴레이 상태](https://soulmori-raid5-entry-relay.byh-playground.workers.dev/health)
 
-입장 계약은 [제품 요구사항](PRD.md#채널형-온라인-레이드)에 있다. 제품 v0.4.2에서 도입한 재연결 계약은 호환 식별자 `0.4.2`를 쓴다. v0.4.4부터 화면용 제품 버전과 분리하고, health·hello와 저장된 온라인 도전·좌석은 같은 `RAID_COMPATIBILITY.version`을 사용한다. 호환되는 UI 패치만 배포할 때는 Worker나 좌석을 교체하지 않는다. WebSocket `4409`는 버전 불일치, `4410`은 만료 또는 무효 좌석, `1013`은 기존 소켓 정리 대기 등 일시 장애를 뜻한다. `4410`으로 새 방을 배정할 때 이전 전장이 계속 진행 중이면 해당 채널을 건너뛰고, 초기화된 채널은 새 전장에 재사용할 수 있다. [WebSocket 종료 코드](https://developer.mozilla.org/en-US/docs/Web/API/CloseEvent/code)
+입장 계약은 [제품 요구사항](PRD.md#채널형-온라인-레이드)에 있다. WebSocket `4409`는 버전 불일치, `4410`은 만료 또는 무효 좌석, `1013`은 기존 소켓 정리 대기 등 일시 장애를 뜻한다. `4410`으로 새 방을 배정할 때 이전 전장이 계속 진행 중이면 해당 채널을 건너뛰고, 초기화된 채널은 새 전장에 재사용할 수 있다. [WebSocket 종료 코드](https://developer.mozilla.org/en-US/docs/Web/API/CloseEvent/code)
 
 ## v0.4.0 개발 배포
 
