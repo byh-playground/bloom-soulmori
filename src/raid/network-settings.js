@@ -41,8 +41,8 @@ export const RAID_CHANNELS = Object.freeze({
 });
 export const RAID_COMPATIBILITY = Object.freeze({
     protocol: RAID_NETWORK_SETTINGS.protocol,
-    // Existing relay wire ID. Keep it for compatible product releases.
-    version: '0.3.2',
+    // Incompatible dash simulation; never join a 0.3.x room.
+    version: '0.4.0',
 });
 export const RAID_VERSION_CLOSE_CODE = 4409;
 export const RAID_VERSION_MISMATCH =

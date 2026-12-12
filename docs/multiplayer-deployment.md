@@ -1,5 +1,9 @@
 # 소울모리 멀티 서버 배포
 
+## v0.4.0 개발 배포
+
+대시 거리 곡선이 바뀌므로 v0.4.0 제품은 호환 식별자 `0.4.0`을 쓰고 별도 `soulmori-raid5-drive-relay`로 접속한다. [새 릴레이 상태](https://soulmori-raid5-drive-relay.byh-playground.workers.dev/health). 기존 v0.3.x의 `soulmori-raid5-pixel-relay`는 덮어쓰지 않는다. 버전이 다른 상대는 같은 방에 들어갈 수 없다. 이 전환은 Pages 개발 배포이며 Stable 태그/고정본은 변경하지 않는다.
+
 ## 제품 버전과 멀티 호환 기준
 
 제품 버전은 `src/version.js`의 `VERSION`이며 메인 화면과 Pages 제품 빌드에 표시한다. 레이드 접속은 `src/raid/network-settings.js`의 `RAID_COMPATIBILITY`(프로토콜, 호환 식별자)로 검사한다. 제품 v0.3.3의 UI·구르기 연출은 시뮬레이션과 입력·스냅샷 계약을 그대로 사용하므로, 운영 릴레이의 호환 식별자 `0.3.2`와 계속 맞는다. 이는 Worker의 별도 출시 버전이 아니다.

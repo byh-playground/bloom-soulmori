@@ -1,3 +1,4 @@
+import { dashDistanceAt } from './dash-motion.js';
 import {
     createDashRollPresentation,
     createDashRollTrail,
@@ -2765,17 +2766,16 @@ export async function mountRaid({
                 spawnDebris(u.root.position, u.isUserSoul ? 0xc4b5fd : 0x86efac, 4, 3);
             }
         } else if (u.dashRemaining > 0) {
-            const remainingMs = time.remainingMs(u.dashRemaining);
+            const duration = u.dash.durationMs;
+            const previous = time.elapsedMs(u.dashRemaining, duration) / duration;
             u.dashRemaining = time.advance(u.dashRemaining);
-            u.root.position.addScaledVector(
-                u.dashDirection,
-                u.dash.speed * Math.min(dt, remainingMs / 1000),
-            );
-            const progress = clamp(
-                time.elapsedMs(u.dashRemaining, u.dash.durationMs) / u.dash.durationMs,
-                0,
-                1,
-            );
+            const progress = clamp(time.elapsedMs(u.dashRemaining, duration) / duration, 0, 1);
+            // Integrate the whole tick, including its last partial slice.
+            const distance =
+                (dashDistanceAt(progress) - dashDistanceAt(previous)) *
+                u.dash.speed *
+                (duration / 1000);
+            u.root.position.addScaledVector(u.dashDirection, distance);
             u.root.position.y = Math.sin(progress * Math.PI) * u.dash.height;
             setFlip(u, progress * Math.PI * 2);
             if (time.done(u.dashRemaining)) {
