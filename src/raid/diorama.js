@@ -1,3 +1,4 @@
+import { warmUp } from '../vendor/gamekit/three-kit.js';
 import { createActorPixelLayer } from './actor-pixel-layer.js';
 
 const ART_BASE = {
@@ -1346,6 +1347,11 @@ function makeDioramaPost(THREE, renderer, mobile, pixelHeight = 0) {
     let actors;
     const actorConfig = { depth: rt.depthTexture, offset: pixelGrid?.offset };
     return {
+        warmUpWorld(scene, camera, enabled) {
+            // Use the same tone mapping and output color space as the world pass.
+            // The offscreen target is still 1x1 before its first resize.
+            warmUp(renderer, scene, camera, { target: enabled ? rt : null });
+        },
         configureActors(maxActors, density) {
             if (!pixelGrid) return null;
             actors = createActorPixelLayer(
