@@ -7,13 +7,14 @@ import {
 } from '../src/vendor/gamekit/multiplayer.js';
 import { tickTime } from '../src/vendor/gamekit/deterministic.js';
 import { createChannelSeats } from '../src/vendor/gamekit/game-server.js';
-import { matchesMultiplayerVersion } from '../src/vendor/gamekit/transport.js';
+import {
+    CHANNEL_JOIN_CLOSE_CODES,
+    matchesMultiplayerVersion,
+} from '../src/vendor/gamekit/transport.js';
 import {
     RAID_NETWORK_SETTINGS,
     RAID_CHANNELS,
     RAID_COMPATIBILITY,
-    RAID_VERSION_CLOSE_CODE,
-    RAID_SESSION_INVALID_CLOSE_CODE,
     RAID_JOIN_LEAD_TICKS,
     RAID_RESPONSE_HZ,
     RAID_SEAL_MS,
@@ -73,7 +74,7 @@ export function createRaidRelay({
         if (!socket || socket.readyState !== 1) return false;
         try {
             if (socket.bufferedAmount > RAID_CHANNELS.snapshotBytes * 2) {
-                socket.close(1013, 'Backpressure');
+                socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Backpressure');
                 return false;
             }
             socket.send(
@@ -156,7 +157,8 @@ export function createRaidRelay({
         if (host && ![...peers.values()].some((p) => p.socket && p.streaming)) {
             // No live replica can donate a checkpoint. This is a nonpersistent room.
             for (const p of peers.values()) {
-                if (p.socket) p.socket.close(RAID_SESSION_INVALID_CLOSE_CODE, 'No live replica');
+                if (p.socket)
+                    p.socket.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'No live replica');
             }
             reset();
         }
@@ -255,7 +257,7 @@ export function createRaidRelay({
             tail: tail?.length,
         });
         if (!tail) {
-            peer.socket.close(1013, 'Checkpoint too old');
+            peer.socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Checkpoint too old');
             return;
         }
         const reconnect = peer.admitted;
@@ -265,7 +267,7 @@ export function createRaidRelay({
                 admissions.length + host.group.players.length >=
                 network.settings.inputLimits.maxPlayers
             ) {
-                peer.socket.close(1013, 'Room admission limit');
+                peer.socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Room admission limit');
                 return;
             }
             host.authorizePlayerAt(peer.id, activation);
@@ -287,7 +289,7 @@ export function createRaidRelay({
                 sequenceBase: peer.sequenceBase,
             })
         ) {
-            peer.socket.close(1013, 'Checkpoint delivery failed');
+            peer.socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Checkpoint delivery failed');
             return;
         }
         for (const bytes of tail) if (!sendStream(peer, bytes)) return;
@@ -309,11 +311,11 @@ export function createRaidRelay({
         const message = JSON.parse(data);
         if (message.type === 'hello' && !peer.streaming && !peer.waiting) {
             if (!matchesMultiplayerVersion(RAID_COMPATIBILITY, message)) {
-                peer.socket.close(RAID_VERSION_CLOSE_CODE, 'Version mismatch');
+                peer.socket.close(CHANNEL_JOIN_CLOSE_CODES.versionMismatch, 'Version mismatch');
                 return;
             }
             if (draining || (peer.admitted && !host)) {
-                peer.socket.close(RAID_SESSION_INVALID_CLOSE_CODE, 'Session expired');
+                peer.socket.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'Session expired');
                 return;
             }
             if (!peer.admitted) {
@@ -352,19 +354,19 @@ export function createRaidRelay({
         },
         connect(socket, admission) {
             const { ticket, resume = false } = admission ?? {};
+            const seat = resume ? seats.tryResume(ticket) : seats.claim(ticket);
+            if (seat?.status === 'already-connected') {
+                socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Seat still connected');
+                return;
+            }
+            if (!seat || seat.status === 'invalid-session') {
+                socket.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'Invalid seat');
+                return;
+            }
             let peer = resume ? peers.get(ticket) : null;
-            if (peer?.socket) {
-                socket.close(1013, 'Seat still connected');
-                return;
-            }
-            const seat = resume ? seats.resume(ticket) : seats.claim(ticket);
-            if (!seat) {
-                socket.close(RAID_SESSION_INVALID_CLOSE_CODE, 'Invalid seat');
-                return;
-            }
             if (resume && (!peer?.admitted || !host || draining)) {
                 seats.disconnect(ticket, seat.connection, { hold: false });
-                socket.close(RAID_SESSION_INVALID_CLOSE_CODE, 'Session expired');
+                socket.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'Session expired');
                 return;
             }
             if (!peer) {
@@ -413,7 +415,7 @@ export function createRaidRelay({
                     !peer.streaming &&
                     (peer.waiting?.deadline ?? peer.expires) <= now()
                 ) {
-                    peer.socket.close(1013, 'Join timeout');
+                    peer.socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Join timeout');
                 }
                 if (!peer.socket && peer.expires <= now()) {
                     if (host && peer.admitted)

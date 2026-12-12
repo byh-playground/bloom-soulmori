@@ -1,11 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createCloudflareRelayAdapter } from '../../src/vendor/gamekit/game-server-cloudflare.js';
 import { createChannelDirectory } from '../../src/vendor/gamekit/game-server.js';
-import {
-    RAID_CHANNELS,
-    RAID_COMPATIBILITY,
-    RAID_SESSION_INVALID_CLOSE_CODE,
-} from '../../src/raid/network-settings.js';
+import { CHANNEL_JOIN_CLOSE_CODES } from '../../src/vendor/gamekit/transport.js';
+import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../../src/raid/network-settings.js';
 import { RAID_RELAY_CLOCK } from '../relay-clock.js';
 import { assignRaidSeat, createRaidRelay } from '../relay-core.js';
 
@@ -141,7 +138,7 @@ export default {
             ) {
                 const [client, server] = Object.values(new WebSocketPair());
                 server.accept();
-                server.close(RAID_SESSION_INVALID_CLOSE_CODE, 'Unknown channel');
+                server.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'Unknown channel');
                 return new Response(null, { status: 101, webSocket: client });
             }
         } else {

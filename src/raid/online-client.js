@@ -5,15 +5,17 @@ import {
     REGION_COMMAND_FRAME,
     REGION_WIDE_COMMAND_FRAME,
 } from '../vendor/gamekit/multiplayer.js';
-import { createWorkerWebSocket, matchesMultiplayerVersion } from '../vendor/gamekit/transport.js';
+import {
+    classifyChannelClose,
+    createWorkerWebSocket,
+    matchesMultiplayerVersion,
+} from '../vendor/gamekit/transport.js';
 import { RaidJoinError, RaidSessionInvalidError } from './entry.js';
 import { createRaidCheckpointCodec } from './checkpoint.js';
 import {
     RAID_NETWORK_SETTINGS,
     RAID_CHANNELS,
     RAID_COMPATIBILITY,
-    RAID_VERSION_CLOSE_CODE,
-    RAID_SESSION_INVALID_CLOSE_CODE,
     RAID_VERSION_MISMATCH,
 } from './network-settings.js';
 
@@ -260,11 +262,12 @@ export function createRaidConnection({
         current.addEventListener('close', (event) => {
             lastClose = { code: event.code, reason: event.reason };
             if (socket !== current || closed) return;
-            if (event.code === RAID_VERSION_CLOSE_CODE) {
+            const outcome = classifyChannelClose(event.code);
+            if (outcome === 'version-mismatch') {
                 fail(RAID_VERSION_MISMATCH);
                 return;
             }
-            if (resume && event.code === RAID_SESSION_INVALID_CLOSE_CODE) {
+            if (resume && outcome === 'invalid-session') {
                 fail('레이드 연결이 만료됐어요.', credentials.channel);
                 return;
             }

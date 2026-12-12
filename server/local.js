@@ -4,11 +4,8 @@ import { resolve, extname, dirname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createChannelDirectory, createRelayRuntime } from '../src/vendor/gamekit/game-server.js';
-import {
-    RAID_CHANNELS,
-    RAID_COMPATIBILITY,
-    RAID_SESSION_INVALID_CLOSE_CODE,
-} from '../src/raid/network-settings.js';
+import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
+import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
 import { RAID_RELAY_CLOCK } from './relay-clock.js';
 import { assignRaidSeat, createRaidRelay } from './relay-core.js';
 
@@ -154,7 +151,7 @@ export async function startLocalRelay({
             if (socket.destroyed) return;
             wss.handleUpgrade(request, socket, head, (ws) => {
                 if (resume && !knownChannel) {
-                    ws.close(RAID_SESSION_INVALID_CLOSE_CODE, 'Unknown channel');
+                    ws.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'Unknown channel');
                     return;
                 }
                 ws.binaryType = 'arraybuffer';
