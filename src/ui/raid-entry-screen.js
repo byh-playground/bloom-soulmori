@@ -226,6 +226,7 @@ export function raidEntryHome({
     blocked,
 }) {
     const archer = LOOKS.find((entry) => entry.id === normalizeLook(look));
+    const still = `raid-entry${nextTier === 1 ? '' : '-' + nextTier}${archer.id === 'feather' ? '' : '-' + archer.id}.webp`;
     const caption = completed ? '최종 보스' : '다음 보스';
     const stages =
         nextTier > 1
@@ -234,7 +235,7 @@ export function raidEntryHome({
                 <svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="8" width="12" height="9" rx="2"/><path d="M4 8V5a4 4 0 0 1 8 0v3M8 11v3"/></svg>
                 <span>스테이지 선택<small>1단계 정복 후</small></span>
             </div>`;
-    return `<section class="hero" data-look="${archer.id}" id="home-hero" aria-labelledby="soulmori-title">
+    return `<section class="hero" data-tier="${nextTier}" data-look="${archer.id}" id="home-hero" style="background-image:url('./src/assets/${still}')" aria-labelledby="soulmori-title">
         <button type="button" class="archer-trigger" data-archer-picker aria-haspopup="dialog" aria-label="궁수 선택, 현재 ${archer.name}" ${blocked ? 'disabled' : ''}>
             <img src="./src/assets/archer-${archer.id}.png" width="38" height="38" alt="">
             <span>${archer.name}</span><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m4 2 4 4-4 4"/></svg>

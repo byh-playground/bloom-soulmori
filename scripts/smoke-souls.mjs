@@ -29,12 +29,45 @@ try {
         game.restore(initial);
         game.hitPlayer('local', 1000);
         const flight = soul().fields.soulRemaining;
+        const bars = () =>
+            Array.from(document.querySelectorAll('.soul-timer:not([hidden])'), (track) => ({
+                width: track.clientWidth,
+                filled: track.firstElementChild.offsetWidth,
+                tone: track.dataset.tone,
+                top: track.getBoundingClientRect().top,
+            }));
+        const lifecycle = { flight: bars() };
         const land = () => {
             for (let i = 0; i < 3 && soul().fields.emergence; i++)
                 game.step(Math.ceil(time.remainingMs(soul().fields.emergence) / time.stepMs));
             return soul().fields.soulRemaining;
         };
         const start = land();
+        const original = game.checkpoint();
+        const landed = structuredClone(original);
+        const actor = landed.units.find((u) => u.isUserSoul);
+        // Keep the timer in view irrespective of the landing chosen by the AI.
+        actor.poses.root.position = [0, 0, 6];
+        game.restore(landed);
+        lifecycle.full = bars();
+        actor.fields.soulRemaining = time.start(5000);
+        game.restore(landed);
+        lifecycle.half = bars();
+        const other = structuredClone(actor);
+        other.id = landed.nextUnitId++;
+        other.fields.soulRemaining = time.start(2000);
+        landed.units.push(other);
+        game.restore(landed);
+        lifecycle.pair = bars();
+        game.join('ally', undefined, -8, 0);
+        const teammates = game.checkpoint();
+        const ally = teammates.players.find((p) => p.id === 'ally');
+        const allySoul = teammates.units.find((u) => u.id === other.id);
+        allySoul.ownerId = ally.unitId;
+        allySoul.fields.soulRemaining = time.start(8000);
+        game.restore(teammates);
+        lifecycle.teammates = bars();
+        game.restore(original);
         const waitForOwner = Math.max(
             0,
             time.ceilTicks(DUNGEON.reviveMs) - game.checkpoint().simTick,
@@ -62,12 +95,14 @@ try {
         game.restore(hit);
         game.step(1);
         const struck = game.checkpoint().wisps;
+        lifecycle.struck = bars();
         game.restore(setup);
         game.step(299 - waitForOwner);
         const before = soul();
         const rollback = codec.load(codec.save());
         game.step(1);
         const expired = game.checkpoint();
+        lifecycle.expired = bars();
         game.restore(rollback);
         game.step(1);
         const replay = game.checkpoint();
@@ -79,7 +114,12 @@ try {
         game.join('rescuer', undefined, x, z);
         game.step(1);
         const restored = land();
+        const recovered = game.checkpoint();
+        recovered.units.find((u) => u.isUserSoul).poses.root.position = [0, 0, 6];
+        game.restore(recovered);
+        lifecycle.recovered = bars();
         return {
+            lifecycle,
             flight,
             start,
             struck,
@@ -92,6 +132,23 @@ try {
             count: game.checkpoint().wisps.length,
         };
     });
+    const { flight, full, half, pair, struck, expired } = result.lifecycle;
+    assert.deepEqual(flight, []);
+    assert.equal(full.length, 1);
+    assert.equal(full[0].filled, full[0].width);
+    assert.equal(full[0].tone, 'mine');
+    assert.equal(half[0].filled, Math.round(full[0].width / 2));
+    assert.equal(pair.length, 2);
+    assert.equal(pair[1].tone, 'ending');
+    assert.ok(Math.abs(pair[0].top - pair[1].top) >= 6);
+    assert.deepEqual(
+        result.lifecycle.teammates.map((b) => b.tone),
+        ['mine', 'ally'],
+    );
+    assert.equal(result.lifecycle.recovered.length, 1);
+    assert.equal(result.lifecycle.recovered[0].filled, full[0].width);
+    assert.deepEqual(struck, []);
+    assert.deepEqual(expired, []);
     assert.equal(result.flight, 0);
     assert.equal(result.start, time.start(10_000));
     assert.equal(result.struck.length, 1);

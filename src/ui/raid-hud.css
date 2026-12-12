@@ -1,3 +1,37 @@
+/* Timers live in the same unscaled layer as names, above the projected head. */
+.soul-timer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 6px;
+    box-sizing: border-box;
+    background: #201c37;
+    border: 1px solid #0d1427;
+    border-radius: 2px;
+    box-shadow:
+        0 1px 1px #05082080,
+        inset 0 0 0 1px #81749a77;
+    overflow: hidden;
+}
+.soul-timer i {
+    display: block;
+    height: 100%;
+    background: #c2a3fc;
+    box-shadow: inset 0 1px #fff8;
+}
+.soul-timer[data-tone='mine'] i {
+    background: #61f6ea;
+}
+.soul-timer[data-tone='ending'] i {
+    background: #ffc34a;
+}
+.soul-timer[data-tone='ending'] {
+    box-shadow: 0 0 0 1px #ffc34abe;
+}
+.art-hide-ui .soul-timer {
+    display: none;
+}
+
 /* The HUD shares one safe rectangle. Only the controls and connection details intercept taps. */
 #hud {
     --ink: #f1f7ff;
