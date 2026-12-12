@@ -28,6 +28,7 @@ jobs:
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: '26'
+                  check-latest: true
                   package-manager-cache: false
             - run: npm ci
             - run: npm run check
@@ -40,7 +41,7 @@ jobs:
 
     relay:
         needs: verify
-        uses: byh-playground/bloom-reference/.github/workflows/game-worker.yml@3e0b555d523a9efbd204409e11e6c1f71448e882
+        uses: byh-playground/bloom-reference/.github/workflows/game-worker.yml@1745732e2c0229d8a7e2cc179de61b26eeddc318
         with:
             publish: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
             health_url: ${{ needs.verify.outputs.health_url }}
