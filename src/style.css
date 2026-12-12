@@ -1460,6 +1460,20 @@ body.preview-mode #mobile-controls {
     margin-bottom: 8px;
 }
 
+.raid-emote-anchor {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 64px;
+    height: 72px;
+    transform-origin: top left;
+    z-index: 14;
+    pointer-events: none;
+}
+.art-hide-ui .raid-emote-anchor {
+    display: none;
+}
+
 #multiplayer-labels {
     position: fixed;
     inset: 0;

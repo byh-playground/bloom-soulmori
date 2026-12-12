@@ -516,6 +516,21 @@
 .desktop-dash {
     height: 6px;
 }
+/* GameKit owns the wheel. Only the two persistent buttons occupy HUD space. */
+#raid-emotes {
+    position: absolute;
+    right: 0;
+    bottom: 168px;
+    line-height: 0;
+}
+#raid-emotes[hidden],
+#loading:not([hidden]) ~ #hud #raid-emotes,
+#hud:has(+ #raid-result:not([hidden])) #raid-emotes {
+    display: none;
+}
+#raid-emotes .gk-emotes > button {
+    pointer-events: auto;
+}
 #mobile-controls {
     position: absolute;
     inset: 0;
@@ -641,6 +656,19 @@
     #mobile-controls {
         display: block;
     }
+    #raid-emotes {
+        right: 6px;
+        bottom: calc(var(--stick) + 72px);
+    }
+    #raid-emotes .gk-emotes {
+        flex-direction: column;
+        gap: 6px;
+    }
+    #raid-emotes .gk-emotes > button {
+        width: 44px;
+        height: 44px;
+        font-size: 22px;
+    }
     .controls-tip,
     #mori-card img,
     #player-lv-text {
@@ -736,7 +764,7 @@
         gap: 5px;
     }
 }
-@media (min-width: 540px) and (max-width: 610px) {
+@media (min-width: 480px) and (max-width: 610px) {
     #boss-call {
         font-size: 12px;
         padding-inline: 5px;
@@ -750,7 +778,27 @@
         margin-right: 4px;
     }
 }
-@media (max-width: 539px) {
+/* A single HUD row leaves the GameKit wheel room in short landscape views. */
+@media (min-width: 480px) and (max-width: 539px) and (max-height: 480px) {
+    .top-bar {
+        grid-template-columns: 1fr 46% 1fr;
+        gap: 4px;
+    }
+    #raid-exit {
+        font-size: 0;
+        gap: 0;
+    }
+    .boss-wrap {
+        padding-inline: 5px;
+    }
+    .boss-header {
+        gap: 4px;
+    }
+    #boss-call {
+        max-width: calc(100% + 32px);
+    }
+}
+@media (max-width: 479px), (max-width: 539px) and (min-height: 481px) {
     #rescue-instruction {
         font-size: clamp(11px, 3.4vw, 12px);
     }
@@ -808,8 +856,20 @@
         padding-block: 3px;
     }
 }
-@media (max-height: 480px) and (min-width: 520px) and (pointer: coarse),
-    (max-height: 480px) and (min-width: 520px) and (max-width: 700px) {
+@media (max-height: 480px) and (max-width: 479px) {
+    #raid-emotes {
+        bottom: calc(var(--stick) + 63px);
+    }
+}
+@media (max-height: 480px) and (min-width: 480px) and (pointer: coarse),
+    (max-height: 480px) and (min-width: 480px) and (max-width: 700px) {
+    #raid-emotes {
+        right: 22px;
+        bottom: calc(var(--stick) + 63px);
+    }
+    #raid-emotes .gk-emotes {
+        flex-direction: row;
+    }
     .bottom-bar {
         min-height: 0;
         margin-bottom: 5px;

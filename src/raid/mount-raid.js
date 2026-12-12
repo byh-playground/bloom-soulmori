@@ -18,6 +18,7 @@ import { createRaidAudio } from './audio.js';
 import { createMainSouls } from '../ui/main-souls.js';
 import { createSoulOwners } from '../ui/soul-owners.js';
 import { createSoulTimers } from '../ui/soul-timers.js';
+import { createRaidEmotes } from '../ui/raid-emotes.js';
 import { createRaidHud } from '../ui/raid-hud.js';
 import { createVolley, volleyHazard } from './volley.js';
 import { createVolleyVisuals } from './volley-visuals.js';
@@ -125,6 +126,7 @@ export async function mountRaid({
     document.querySelector('#mori-card img').src =
         './src/assets/archer-' + normalizeLook(launchProfile.look) + '.png';
     let online = null;
+    let emotes = null;
     let restoring = false;
     let onlineReady = false;
     let replayingRaid = false;
@@ -858,6 +860,7 @@ export async function mountRaid({
         setTimeout(showRaidResult, DUNGEON.resultDelayMs);
     });
     function presentRaidResult(facts) {
+        destroyEmotes();
         cue(facts.outcome === 'cleared' ? 'clear' : 'defeat');
         soundButton.hidden = true;
         resetInputs();
@@ -1425,6 +1428,26 @@ export async function mountRaid({
         return body;
     }
     let player = onlineConfig ? placeholder() : joinPlayer(localPlayerId, launchProfile, 0, 12.0);
+
+    function enableEmotes() {
+        if (preview || referenceArt || raid.status !== 'playing') return;
+        if (emotes) {
+            emotes.setConnected(true);
+            return;
+        }
+        emotes = createRaidEmotes({
+            controls: document.getElementById('raid-emotes'),
+            players,
+            localId: localPlayerId,
+            send: (bytes) =>
+                raid.status === 'playing' && (!onlineConfig || online?.sendEmote(bytes) === true),
+            point: new THREE.Vector3(),
+        });
+    }
+    function destroyEmotes() {
+        emotes?.destroy();
+        emotes = null;
+    }
     function setLocalBody(body) {
         if (player.id === -1 && player !== body) {
             disposeGroup(player.root);
@@ -1667,7 +1690,10 @@ export async function mountRaid({
     window.addEventListener('blur', resetInputs);
     window.addEventListener('pagehide', (event) => {
         resetInputs();
-        if (!event.persisted) raidInput.dispose();
+        if (!event.persisted) {
+            destroyEmotes();
+            raidInput.dispose();
+        }
     });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) resetInputs();
@@ -3745,6 +3771,7 @@ export async function mountRaid({
                 actorFrame,
             );
             pointToPlayer(view, charging, release);
+            emotes?.draw(view);
             if (!preview && !referenceArt)
                 soulOwners.drawDrops(soulWisps, view, raid.status === 'playing');
             drawSoulTimers?.(units, player, view, raid.status === 'playing', soulOwners.owners);
@@ -4109,10 +4136,12 @@ export async function mountRaid({
             document.getElementById('raid-mode').textContent = status;
             updateRaidHud();
             if (onlineReady) {
+                enableEmotes();
                 loading.hidden = true;
                 resetInputs();
             } else {
                 resetInputs();
+                emotes?.setConnected(false);
                 loading.hidden = false;
                 const card = document.createElement('div');
                 card.className = 'raid-load-recovery';
@@ -4141,7 +4170,11 @@ export async function mountRaid({
             },
             resumeCredentials: previousSession?.ticket ? previousSession : null,
             previousChannel: previousSession?.channel ?? activeRun.previousChannel,
+            onEmote(id, bytes) {
+                emotes?.receive(id, bytes);
+            },
             onWelcome(id) {
+                if (id !== localPlayerId) destroyEmotes();
                 localPlayerId = id;
             },
             onMissedRound() {
@@ -4404,6 +4437,7 @@ export async function mountRaid({
             warmUp(renderer, scene, camera);
             debrisBatch.count = 0;
             loading.hidden = Boolean(!onlineConfig);
+            if (!onlineConfig) enableEmotes();
             if (onlineConfig) {
                 try {
                     await startOnline();

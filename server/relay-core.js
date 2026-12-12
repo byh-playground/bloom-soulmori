@@ -6,6 +6,7 @@ import {
     encodeRegionCommandSeal,
 } from '../src/vendor/gamekit/multiplayer.js';
 import { tickTime } from '../src/vendor/gamekit/deterministic.js';
+import { DEFAULT_EMOTES, isEmotePacket } from '../src/vendor/gamekit/emotes.js';
 import { createChannelSeats } from '../src/vendor/gamekit/game-server.js';
 import {
     CHANNEL_JOIN_CLOSE_CODES,
@@ -76,6 +77,41 @@ export function createRaidRelay({
     }
     function broadcast(message) {
         for (const peer of peers.values()) if (peer.streaming) send(peer, message);
+    }
+    // Cosmetic control frames are never journalled, replayed, or sent back to the author.
+    function relayEmote(peer, bytes) {
+        if (
+            !peer.streaming ||
+            peer.activation > host.nextTick ||
+            drainDeadline !== null ||
+            host.nextTick >= limitTicks ||
+            !Array.isArray(bytes) ||
+            bytes.length !== 12 ||
+            !bytes.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
+        )
+            return;
+        const packet = Uint8Array.from(bytes);
+        if (!isEmotePacket(packet) || !DEFAULT_EMOTES.some((item) => item.id === packet[3])) return;
+        const view = new DataView(packet.buffer);
+        const sequence = view.getUint32(8);
+        if (view.getUint32(4) !== 0 || sequence <= peer.emoteReceived) return;
+        // Consume even rate-limited packets. A retry cannot play the same gesture later.
+        peer.emoteReceived = sequence;
+        const at = now();
+        if (at < peer.nextEmoteAt) return;
+        peer.nextEmoteAt = at + 500;
+        view.setUint32(8, ++peer.emoteSent);
+        const reaction = JSON.stringify({ type: 'emote', senderId: peer.id, packet: [...packet] });
+        for (const other of peers.values()) {
+            if (
+                other === peer ||
+                !other.streaming ||
+                other.activation > host.nextTick ||
+                other.socket?.bufferedAmount > 0
+            )
+                continue;
+            send(other, reaction);
+        }
     }
     function sendStream(peer, bytes) {
         if (send(peer, bytes)) return true;
@@ -322,7 +358,9 @@ export function createRaidRelay({
         }
         if (data.length > RAID_CHANNELS.snapshotBytes * 2) throw Error('Frame too large');
         const message = JSON.parse(data);
-        if (message.type === 'hello' && !peer.streaming && !peer.waiting) {
+        if (message.type === 'emote') {
+            relayEmote(peer, message.packet);
+        } else if (message.type === 'hello' && !peer.streaming && !peer.waiting) {
             if (!matchesMultiplayerVersion(RAID_COMPATIBILITY, message)) {
                 peer.socket.close(CHANNEL_JOIN_CLOSE_CODES.versionMismatch, 'Version mismatch');
                 return;
@@ -386,10 +424,21 @@ export function createRaidRelay({
                 return;
             }
             if (!peer) {
-                peer = { id: uuid(), ticket, admitted: false, activation: 0, meta: null };
+                peer = {
+                    id: uuid(),
+                    ticket,
+                    admitted: false,
+                    activation: 0,
+                    meta: null,
+                    emoteSent: 0,
+                    nextEmoteAt: -Infinity,
+                };
                 peers.set(ticket, peer);
             }
             peer.socket = socket;
+            // New HUD instances may start at sequence 1. Keep the seat's outbound order
+            // and cooldown intact for players who stayed connected.
+            peer.emoteReceived = 0;
             peer.connection = seat.connection;
             peer.sequenceBase = ++generation * 1000000000;
             peer.streaming = false;
