@@ -4,6 +4,8 @@
 
 실제 착용 전후 비교와 하단 장비 작업 버튼을 바꾼 UI 패치다. 기존 v0.4.6 Worker를 유지하고, 버전별 방 분리 규칙대로 `soulmori-raid5-entry-v047-relay`를 먼저 배포한 뒤 Pages를 게시한다. [v0.4.7 릴레이 상태](https://soulmori-raid5-entry-v047-relay.byh-playground.workers.dev/health)
 
+GameKit v0.67.57의 채널 배정을 적용했다. 좌석 만료 후 새 입장은 다른 채널을 먼저 확인하고, 이전 채널에서는 전장이 초기화된 경우에만 자리를 예약한다. 방 서버가 전장 확인과 좌석 예약을 한 작업으로 처리한다. 유효한 좌석은 원래 채널에서 재연결한다.
+
 ## v0.4.6 장면별 UI
 
 UI와 동선만 바꾼 호환 패치다. 제품 버전을 엄격히 격리하는 배포 정책에 따라, 기존 v0.4.5 Worker를 유지하고 별도의 `soulmori-raid5-entry-v046-relay`를 먼저 배포한다. [v0.4.6 릴레이 상태](https://soulmori-raid5-entry-v046-relay.byh-playground.workers.dev/health)에서 프로토콜과 버전을 확인한 뒤 Pages를 게시한다.
