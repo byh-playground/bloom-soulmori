@@ -28,7 +28,7 @@ import {
     RAID_RENDER_MIN_HZ,
     sampleArrowArc,
 } from './render-presentation.js';
-import { createArrowPresentation } from './arrow-presentation.js';
+import { createArrowPresentation, createStuckArrowPresentation } from './arrow-presentation.js';
 import { parseGuestProfile, formatGuestDisplayTag } from '../vendor/gamekit/transport.js';
 import { CorrectionOffset } from '../vendor/gamekit/multiplayer.js';
 import * as THREE from 'three';
@@ -317,7 +317,6 @@ export async function mountRaid({
     scene.add(debrisBatch);
     const shockwaves = [];
     const arrows = [];
-    const stuckArrows = [];
     const bossBolts = [];
     const flashing = new Set();
     let hurtFlash = 0;
@@ -652,9 +651,11 @@ export async function mountRaid({
     const pendingSweepWind = { dirty: false, radius: 0, middle: 0, halfAngle: 0 };
     scene.add(boss.root);
     const submitBoss = createBossPresentation(THREE, scene, boss.root);
+    const stuckArrows = createStuckArrowPresentation(THREE, boss.torso, makeBox);
     scene.onBeforeRender = () => {
         submitSweepWind();
         submitBoss();
+        stuckArrows.submit();
     };
 
     const bossHpFill = document.getElementById('boss-hp-fill');
@@ -1555,33 +1556,10 @@ export async function mountRaid({
                 );
             }
             if (critical && ar.shooter.isPlayer) spawnComicText(pos, '치명타!', '#fde047', '16px');
-            stickArrowToBoss(pos, ar.group.rotation.clone(), ar.isScatter);
+            if (!replayingRaid) stuckArrows.attach(pos, ar.group.rotation, ar.isScatter);
             return;
         }
         if (ar.shooter.isPlayer) spawnDebris(pos, 0x86efac, 2, 3);
-    }
-
-    function stickArrowToBoss(worldPos, rot, isScatter) {
-        if (replayingRaid) return;
-        if (stuckArrows.length >= 45) {
-            const oldest = stuckArrows.shift();
-            boss.torso.remove(oldest.mesh);
-            disposeMesh(oldest.mesh);
-        }
-        const m = makeBox(0.07, 0.07, 0.75, isScatter ? 0xfde047 : 0xe0f2fe, {
-            emissive: isScatter ? 0xf59e0b : 0x0284c7,
-            emissiveIntensity: 0.6,
-            castShadow: false,
-            receiveShadow: false,
-        });
-        const local = boss.torso.worldToLocal(worldPos.clone());
-        local.x = clamp(local.x, -1.7, 1.7);
-        local.y = clamp(local.y, -1.1, 1.1);
-        local.z = clamp(local.z, -1.2, 1.2);
-        m.position.copy(local);
-        m.rotation.copy(rot);
-        boss.torso.add(m);
-        stuckArrows.push({ mesh: m, life: 2.8 });
     }
 
     // ==========================================
@@ -3184,14 +3162,7 @@ export async function mountRaid({
             }
         }
 
-        for (let i = stuckArrows.length - 1; i >= 0; i--) {
-            stuckArrows[i].life -= dt;
-            if (stuckArrows[i].life <= 0) {
-                boss.torso.remove(stuckArrows[i].mesh);
-                disposeMesh(stuckArrows[i].mesh);
-                stuckArrows.splice(i, 1);
-            }
-        }
+        stuckArrows.advance(dt);
     }
 
     function advanceSoulRemnants(dt) {
@@ -3335,10 +3306,7 @@ export async function mountRaid({
             scene.remove(effect.mesh);
             disposeMesh(effect.mesh);
         }
-        for (const arrow of stuckArrows.splice(0)) {
-            boss.torso.remove(arrow.mesh);
-            disposeMesh(arrow.mesh);
-        }
+        stuckArrows.clear();
         for (const debris of debrisPool.splice(0)) debrisObjects.release(debris);
         syncDebrisBatch();
         for (const mesh of flashing) {
