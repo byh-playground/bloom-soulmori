@@ -1,5 +1,9 @@
 # 소울모리 멀티 서버 배포
 
+## v0.4.6 장면별 UI
+
+UI와 동선만 바꾼 호환 패치다. 제품 버전을 엄격히 격리하는 배포 정책에 따라, 기존 v0.4.5 Worker를 유지하고 별도의 `soulmori-raid5-entry-v046-relay`를 먼저 배포한다. [v0.4.6 릴레이 상태](https://soulmori-raid5-entry-v046-relay.byh-playground.workers.dev/health)에서 프로토콜과 버전을 확인한 뒤 Pages를 게시한다.
+
 ## v0.4.5 레이드 입장
 
 제품 버전 `0.4.5`의 전용 Worker는 `soulmori-raid5-entry-v045-relay`다. 온라인 방과 재연결 좌석은 제품 버전별로 분리한다. GitHub Pages 게시 전에 제품 버전과 릴레이의 `/health`를 검증한다. 새 버전을 게시할 때는 기존 Worker를 유지한 채 해당 버전의 Worker를 먼저 배포한다. [v0.4.5 릴레이 상태](https://soulmori-raid5-entry-v045-relay.byh-playground.workers.dev/health)
