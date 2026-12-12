@@ -2,11 +2,12 @@ import { InstanceLayer } from '../vendor/gamekit/three-kit.js';
 
 // An archer's fixed rig has 23 box parts. Souls use the same rig without armor trim.
 const PARTS_PER_ARCHER = 23;
+const RIG_AFFINE = [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14];
 const OPAQUE_PACKS = ['stone', 'trim', 'wood', 'cloth', 'skin', 'generic', 'emissive'];
 
 export function createArcherPresentation(
     three,
-    { scene, geometry, maxArchers, inferPack, createMaterial },
+    { scene, geometry, maxArchers, inferPack, createMaterial, pixelLayer },
 ) {
     const layers = new Map();
     const rigs = new WeakMap();
@@ -25,12 +26,33 @@ export function createArcherPresentation(
             capacity: maxArchers * PARTS_PER_ARCHER,
             material,
             instanceEmissive: true,
+            extend: pixelLayer?.batchExtension,
         });
         material.dispose();
         layer.mesh.name = `Raid Archer ${key}`;
         layer.mesh.castShadow = !transparent;
         layer.mesh.receiveShadow = true;
         scene.add(layer.mesh);
+        if (pixelLayer) {
+            layer.mesh.layers.enable(pixelLayer.layer);
+            layer.shift = new three.InstancedBufferAttribute(
+                new Float32Array(layer.capacity * 3),
+                3,
+            );
+            layer.tile = new three.InstancedBufferAttribute(
+                new Float32Array(layer.capacity * 2),
+                2,
+            );
+            layer.geometry.setAttribute('actorRasterShift', layer.shift);
+            layer.geometry.setAttribute('actorTileCenter', layer.tile);
+            // The shadow pass still uses the full live batch and the real transforms.
+            layer.mesh.onBeforeRender = () => {
+                if (pixelLayer.mode.value < 0) layer.geometry.setDrawRange(0, 0);
+            };
+            layer.mesh.onAfterRender = () => {
+                if (pixelLayer.mode.value < 0) layer.geometry.setDrawRange(0, Infinity);
+            };
+        }
         layers.set(key, layer);
     }
 
@@ -39,7 +61,13 @@ export function createArcherPresentation(
     const soulBounds = new three.Sphere();
     layers.get('soul').mesh.boundingSphere = soulBounds;
 
-    function submit({ node, layer }) {
+    function submit({ node, layer }, pixel) {
+        const i = layer.count;
+        if (pixel && i < layer.capacity) {
+            const { x, y, z } = pixel.projected;
+            layer.shift.setXYZ(i, x, y, z);
+            layer.tile.setXY(i, pixel.tx, pixel.ty);
+        }
         const material = node.material;
         emissive.copy(material.emissive).multiplyScalar(material.emissiveIntensity);
         layer.add(node.matrixWorld, material.color, material.opacity, 0, emissive);
@@ -73,23 +101,55 @@ export function createArcherPresentation(
                 throw new Error('Archer rig exceeds render capacity');
             rigs.set(root, parts);
         },
-        render(units, camera) {
+        // Store pose relative to the world root; translating the entire rig cannot dirty
+        // a slot. Changed material, equipment visibility and hit flash still invalidate it.
+        changed({ root }, signature) {
+            const origin = root.matrixWorld.elements;
+            let changed = false,
+                i = 0;
+            const keep = (value) => {
+                if (signature[i] !== value) changed = true;
+                signature[i++] = value;
+            };
+            for (const { node } of rigs.get(root)) {
+                const visible = node.visible && node.parent.visible;
+                keep(visible);
+                if (!visible) continue;
+                const a = node.matrixWorld.elements;
+                for (const field of RIG_AFFINE) {
+                    keep(Math.round((a[field] - (field >= 12 ? origin[field] : 0)) * 1000000));
+                }
+                const m = node.material;
+                keep(m.color.r);
+                keep(m.color.g);
+                keep(m.color.b);
+                keep(m.emissive.r);
+                keep(m.emissive.g);
+                keep(m.emissive.b);
+                keep(m.opacity);
+                keep(m.emissiveIntensity);
+            }
+            signature.length = i;
+            return changed;
+        },
+        render(units, camera, pixels) {
             for (const layer of layers.values()) layer.begin();
             transparentParts.length = 0;
             camera.updateWorldMatrix(true, false);
             const view = camera.matrixWorldInverse.elements;
             for (const { root, rig, isUserSoul } of units) {
                 if (!root.visible || !rig.visible) continue;
-                root.updateMatrixWorld(true);
+                if (!pixels) root.updateMatrixWorld(true);
                 for (const part of rigs.get(root)) {
                     if (!part.node.visible || !part.node.parent.visible) continue;
                     if (isUserSoul) {
                         const matrix = part.node.matrixWorld.elements;
                         part.depth =
                             view[2] * matrix[12] + view[6] * matrix[13] + view[10] * matrix[14];
+                        part.pixel = pixels?.get(root);
                         transparentParts.push(part);
                     } else {
-                        submit(part);
+                        submit(part, pixels?.get(root));
                     }
                 }
             }
@@ -99,8 +159,16 @@ export function createArcherPresentation(
                 const middle = transparentParts[Math.floor(transparentParts.length / 2)].node;
                 soulBounds.center.setFromMatrixPosition(middle.matrixWorld);
             }
-            for (const part of transparentParts) submit(part);
-            for (const layer of layers.values()) layer.end();
+            for (const part of transparentParts) submit(part, part.pixel);
+            for (const layer of layers.values()) {
+                layer.end();
+                if (!pixels || !layer.count) continue;
+                for (const attr of [layer.shift, layer.tile]) {
+                    attr.clearUpdateRanges();
+                    attr.addUpdateRange(0, layer.count * attr.itemSize);
+                    attr.needsUpdate = true;
+                }
+            }
         },
     };
 }

@@ -1,3 +1,5 @@
+import { createActorPixelLayer } from './actor-pixel-layer.js';
+
 const ART_BASE = {
     id: 'sharp-daylight-diorama-v72',
     seed: 1209,
@@ -1262,6 +1264,24 @@ function makeDioramaPost(THREE, renderer, mobile, pixelHeight = 0) {
         { src: { value: bloomA.texture }, delta: { value: new THREE.Vector2() } },
         `varying vec2 v;uniform sampler2D src;uniform vec2 delta;void main(){vec3 c=texture2D(src,v).rgb*.227027; c+=(texture2D(src,v+delta*1.384615).rgb+texture2D(src,v-delta*1.384615).rgb)*.316216;c+=(texture2D(src,v+delta*3.230769).rgb+texture2D(src,v-delta*3.230769).rgb)*.070270;gl_FragColor=vec4(c,1.);}`,
     );
+    const grade = {
+        uniforms: {
+            contrast: { value: p.contrast },
+            saturation: { value: p.saturation },
+            tint: { value: p.tint },
+            vignette: { value: p.vignette },
+        },
+        shader: `
+            vec3 gradeDiorama(vec3 col, vec2 uv){
+                float l=dot(col,vec3(.2126,.7152,.0722));
+                col*=mix(vec3(1.),mix(vec3(.94,1.01,1.08),vec3(1.08,1.01,.9),smoothstep(.12,.9,l)),tint);
+                l=dot(col,vec3(.2126,.7152,.0722)); col=mix(vec3(l),col,saturation);
+                l=max(0.,dot(col,vec3(.2126,.7152,.0722)));
+                float gain=1.+(contrast-1.)*smoothstep(.08,.22,l)*(1.-smoothstep(.65,2.,l));
+                float graded=max(l*.98,(l-.18)*gain+.18); col*=l>1e-5?graded/l:1.;
+                return col*(1.-vignette*smoothstep(.23,.72,length((uv-.5)*vec2(1.,.85))));
+            }`,
+    };
     const output = pass(
         {
             src: { value: rt.texture },
@@ -1276,14 +1296,12 @@ function makeDioramaPost(THREE, renderer, mobile, pixelHeight = 0) {
             focusZ: { value: 25 },
             dof: { value: 0 },
             bloomAmount: { value: hdr ? p.bloom : 0 },
-            contrast: { value: p.contrast },
-            saturation: { value: p.saturation },
+            ...grade.uniforms,
             sharpen: { value: samples ? p.sharpen : 0 },
             edgeAA: { value: pixelGrid || samples ? 0 : 1 },
-            tint: { value: p.tint },
-            vignette: { value: p.vignette },
         },
         `varying vec2 v;uniform sampler2D src,depth,bloomTex;uniform vec2 resolution,pixelOffset;uniform float pixelZoom,nearZ,farZ,persp,focusZ,dof,bloomAmount,contrast,saturation,sharpen,edgeAA,tint,vignette;
+  ${grade.shader}
   vec2 sourceUV(){return pixelZoom>1.? (floor((gl_FragCoord.xy+pixelOffset)/pixelZoom)+.5)/resolution : v;}
   float viewZ(vec2 uv){float d=texture2D(depth,uv).r;return persp>.5?nearZ*farZ/(farZ-d*(farZ-nearZ)):mix(nearZ,farZ,d);}
   float aaLuma(vec3 c){return sqrt(max(0.,dot(c,vec3(.2126,.7152,.0722))));}
@@ -1308,8 +1326,7 @@ function makeDioramaPost(THREE, renderer, mobile, pixelHeight = 0) {
   }
   void main(){vec2 uv=sourceUV();vec3 col=edgeColor(uv);float z=viewZ(uv),dif=z-focusZ;float coc=clamp((abs(dif)-${p.focusHalf.toFixed(1)})/(dif<0.?${p.nearRamp.toFixed(1)}:${p.farRamp.toFixed(1)}),0.,1.);float radius=dof*coc*(dif<0.?${p.nearBlur.toFixed(1)}:${p.farBlur.toFixed(1)})*resolution.y/1080.;if(radius>.35){vec3 sum=col*2.;float weight=2.;for(int i=0;i<12;i++){float a=float(i)*2.399963;vec2 ofs=vec2(cos(a),sin(a))*sqrt((float(i)+.5)/12.)*radius/resolution;vec2 tap=clamp(uv+ofs,vec2(.001),vec2(.999));float q=viewZ(tap);float w=1.-.8*smoothstep(1.,6.,abs(z-q));sum+=texture2D(src,tap).rgb*w;weight+=w;}col=sum/weight;}// Depth-gated, focus-only detail contrast. Clamp correction to avoid ringing around silhouettes.
   if(radius<.4 && sharpen>0.){vec3 avg=vec3(0.);float wt=0.;for(int j=0;j<4;j++){vec2 axis=j<2?vec2(j==0?1.:-1.,0.):vec2(0.,j==2?1.:-1.);vec2 tap=clamp(uv+axis/resolution,vec2(.001),vec2(.999));float w=1.-smoothstep(.12,.7,abs(viewZ(tap)-z));avg+=texture2D(src,tap).rgb*w;wt+=w;}if(wt>0.){vec3 delta=clamp(col-avg/wt,vec3(-.10),vec3(.10));col=max(vec3(0.),col+delta*sharpen);}}
-  col+=texture2D(bloomTex,uv).rgb*bloomAmount;float l=dot(col,vec3(.2126,.7152,.0722));col*=mix(vec3(1.),mix(vec3(.94,1.01,1.08),vec3(1.08,1.01,.9),smoothstep(.12,.9,l)),tint);l=dot(col,vec3(.2126,.7152,.0722));col=mix(vec3(l),col,saturation);// Luminance-only midtone contrast; preserve low-light detail and hue.
-  l=max(0.,dot(col,vec3(.2126,.7152,.0722)));float gain=1.+(contrast-1.)*smoothstep(.08,.22,l)*(1.-smoothstep(.65,2.,l));float graded=max(l*.98,(l-.18)*gain+.18);col*=l>1e-5?graded/l:1.;col*=1.-vignette*smoothstep(.23,.72,length((uv-.5)*vec2(1.,.85)));gl_FragColor=vec4(col,1.);
+  gl_FragColor=vec4(gradeDiorama(col + texture2D(bloomTex,uv).rgb*bloomAmount,uv),1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`,
@@ -1326,14 +1343,24 @@ function makeDioramaPost(THREE, renderer, mobile, pixelHeight = 0) {
         renderer.setRenderTarget(target);
         renderer.render(screen, camera2);
     }
+    let actors;
+    const actorConfig = { depth: rt.depthTexture, offset: pixelGrid?.offset };
     return {
+        configureActors(maxActors) {
+            if (!pixelGrid) return null;
+            actors = createActorPixelLayer(THREE, renderer, maxActors, hdr, {
+                ...grade,
+                shader: 'uniform float contrast, saturation, tint, vignette;\n' + grade.shader,
+            });
+            return actors;
+        },
         hdr,
         samples,
         get aaLabel() {
             if (pixelGrid) return `${rt.width}×${rt.height} · Nearest ${pixelGrid.zoom}x`;
             return samples ? `MSAA ${samples}x` : 'FXAA fallback';
         },
-        render(scene, camera, focus, reference, enabled = true) {
+        render(scene, camera, focus, reference, enabled = true, actorFrame) {
             if (!enabled) {
                 renderer.setRenderTarget(null);
                 renderer.render(scene, camera);
@@ -1356,8 +1383,33 @@ function makeDioramaPost(THREE, renderer, mobile, pixelHeight = 0) {
                 output.uniforms.resolution.value.set(width, height);
                 output.uniforms.pixelZoom.value = pixelGrid?.zoom ?? 1;
             }
-            renderer.setRenderTarget(rt);
-            renderer.render(scene, pixelGrid ? pixelGrid.cameraFor(camera) : camera);
+            const rasterCamera = pixelGrid ? pixelGrid.cameraFor(camera) : camera;
+            let withActors = false;
+            if (actors && actorFrame && pixelGrid.zoom > 1 && camera.isOrthographicCamera) {
+                Object.assign(actorConfig, {
+                    width: rt.width,
+                    height: rt.height,
+                    outWidth: outputWidth,
+                    outHeight: outputHeight,
+                    zoom: pixelGrid.zoom,
+                });
+                withActors = actors.prepare(
+                    actorFrame.units,
+                    actorFrame.archer,
+                    camera,
+                    rasterCamera,
+                    actorConfig,
+                    actorFrame,
+                );
+            }
+            if (withActors) actors.mode.value = -1;
+            try {
+                renderer.setRenderTarget(rt);
+                renderer.render(scene, rasterCamera);
+            } finally {
+                if (withActors) actors.mode.value = 0;
+            }
+            if (withActors) actors.render(scene, actorFrame.archer, rasterCamera);
             if (hdr) {
                 draw(extract, bloomA);
                 blur.uniforms.src.value = bloomA.texture;
@@ -1374,6 +1426,7 @@ function makeDioramaPost(THREE, renderer, mobile, pixelHeight = 0) {
             output.uniforms.persp.value = camera.isPerspectiveCamera ? 1 : 0;
             output.uniforms.dof.value = reference ? 1 : 0;
             draw(output, null);
+            if (withActors) actors.composite();
         },
     };
 }
