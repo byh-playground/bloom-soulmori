@@ -800,6 +800,8 @@ export async function mountRaid({
             phaseTag.textContent = '· 토벌 완료';
             bossCall.textContent = '던전 정복 완료!';
         }
+        document.getElementById('raid-result').dataset.outcome = facts.outcome;
+        document.getElementById('raid-result-stage').textContent = `천공섬 · ${dungeonTier}단계`;
         document.getElementById('raid-result-title').textContent =
             facts.outcome === 'cleared' ? '던전 정복!' : '던전 실패';
         document.getElementById('raid-result-detail').textContent =
@@ -869,6 +871,7 @@ export async function mountRaid({
                 '결과를 저장하지 못했습니다. 화면을 닫지 말고 다시 시도해 주세요.\n' +
                 error.message;
             retrySave.hidden = false;
+            if (!document.getElementById('raid-result').hidden) retrySave.focus();
         } finally {
             rewardInFlight = false;
         }
@@ -906,7 +909,7 @@ export async function mountRaid({
     document.getElementById('result-gear').onclick = () => {
         if (!activeRun || rewardSaved) {
             online?.close();
-            routeTo('/equipment', true);
+            routeTo('/equipment', true, activeRun ? { raidResultId: activeRun.id } : null);
         }
     };
     document.getElementById('result-home').onclick = () => {
@@ -3779,14 +3782,20 @@ export async function mountRaid({
             } else {
                 resetInputs();
                 loading.hidden = false;
-                loading.textContent = status;
+                const card = document.createElement('div');
+                card.className = 'raid-load-recovery';
+                const label = document.createElement('strong');
+                label.textContent = status;
+                card.append(label);
+                loading.replaceChildren(card);
                 if (failed) {
                     const back = document.createElement('button');
                     back.type = 'button';
                     back.className = 'load-back';
                     back.textContent = '메인으로 돌아가기';
                     back.onclick = () => routeTo('/', true);
-                    loading.append(back);
+                    card.append(back);
+                    back.focus();
                 }
             }
         }

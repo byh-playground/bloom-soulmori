@@ -166,7 +166,7 @@ function showStatus(text, persistent = false) {
     clearTimeout(statusTimer);
     if (!persistent) statusTimer = setTimeout(() => (shellStatus.hidden = true), 3000);
 }
-function routeTo(path, replace = false) {
+function routeTo(path, replace = false, state = null) {
     if (laboratory) {
         const u = new URL(location.href);
         u.search = '';
@@ -179,10 +179,29 @@ function routeTo(path, replace = false) {
         return;
     }
     if (replace) {
-        history.replaceState(null, '', '#' + path);
+        history.replaceState(state, '', '#' + path);
         if (appMode === 'menu' && !raidRoute(path)) renderMenu();
         else location.reload();
+    } else if (state && appMode === 'menu') {
+        history.pushState(state, '', '#' + path);
+        renderMenu();
+        focusMenuHeading(path);
     } else location.hash = path;
+}
+function focusMenuHeading(path) {
+    if (path === '/') shellContent.querySelector('.main-play')?.focus();
+    else if (path === '/dungeons') document.getElementById('replay-title')?.focus();
+    else document.getElementById('app-title')?.focus();
+}
+function gearOrigin() {
+    const id = history.state?.raidResultId;
+    return id && id === current().lastResult?.id ? { raidResultId: id } : null;
+}
+function gearReturnActions(blocked) {
+    if (!gearOrigin()) return '';
+    const r = current().lastResult;
+    const action = resultRaidAction(r.status, r.tier);
+    return `<footer class="gear-return" aria-label="다음 도전"><button type="button" data-nav="/result">전투 결과</button><button type="button" class="primary" data-enter="${action.tier}" data-entry-action ${blocked ? 'disabled' : ''}><span data-entry-label>${action.label}</span></button><span class="entry-sr-only" data-entry-live role="status"></span></footer>`;
 }
 function current() {
     return save.data;
@@ -359,6 +378,8 @@ function renderMenu() {
         demoFrame.remove();
         demoFrame = null;
     }
+    const returnActions =
+        path === '/equipment' || path === '/forge' ? gearReturnActions(blocked) : '';
     if (path === '/dungeons') {
         const replayable = nextTier - 1;
         if (!replayable) {
@@ -371,10 +392,10 @@ function renderMenu() {
             .slice(0, replayable)
             .map((count, index) => {
                 const stage = tierInfo(index + 1);
-                return `<button type="button" class="tier ${t.tier === stage.tier ? 'selected' : ''}" data-tier="${stage.tier}" aria-pressed="${t.tier === stage.tier}"><b>${stage.tier}단계</b><strong>✓ 정복 ${count}회</strong></button>`;
+                return `<button type="button" class="tier ${t.tier === stage.tier ? 'selected' : ''}" data-tier="${stage.tier}" aria-pressed="${t.tier === stage.tier}"><span class="stage-mark" aria-hidden="true">${String(stage.tier).padStart(2, '0')}</span><span class="stage-name"><b>${stage.tier}단계</b><small>천공의 석상 거수</small></span><strong>✓ 정복 ${count}회</strong></button>`;
             })
             .join('');
-        shellContent.innerHTML = `<div class="page replay-page"><div class="page-title"><h2 id="replay-title" tabindex="-1">다시 도전할 보스</h2></div><p class="helptext">선택한 스테이지로 입장하며 정복 기록은 유지돼요.</p><div class="dungeon-layout"><div class="panel"><div class="dungeon-grid" role="group" aria-label="정복한 스테이지">${options}</div></div><section class="panel replay-detail" aria-labelledby="replay-boss"><div class="boss-preview">${bossEmblem}<div><h3 id="replay-boss">천공의 석상 거수</h3><p>${t.tier}단계 · 정복 시 장비 ${LOOT.count}개</p></div></div><button type="button" class="primary wide" data-enter="${t.tier}" data-entry-action ${blocked ? 'disabled' : ''}><span data-entry-label>${t.tier}단계 다시 도전</span></button><span class="entry-sr-only" data-entry-live role="status"></span><details class="boss-facts"><summary>보스 상세</summary><div class="info-rows"><div class="info-row"><span>체력</span><b>${t.hp.toLocaleString('ko-KR')}</b></div><div class="info-row"><span>패턴 기본 피해</span><b>${t.damage}</b></div><div class="info-row"><span>방어력</span><b>${t.armor}</b></div><div class="info-row"><span>무기 공격력 드롭</span><b>${t.attackMin} ~ ${t.attackMax}</b></div></div></details></section></div></div>`;
+        shellContent.innerHTML = `<div class="page replay-page"><div class="page-title"><h2 id="replay-title" tabindex="-1">다시 도전할 보스</h2></div><p class="helptext">선택한 스테이지로 입장하며 정복 기록은 유지돼요.</p><div class="dungeon-layout"><div class="panel"><h3 class="section-label">정복한 스테이지</h3><div class="dungeon-grid" role="group" aria-label="정복한 스테이지">${options}</div></div><section class="panel replay-detail" aria-labelledby="replay-boss"><div class="boss-preview"><span class="replay-boss-emblem">${bossEmblem}</span><div><h3 id="replay-boss">천공의 석상 거수</h3><p>${t.tier}단계 · 정복 시 장비 ${LOOT.count}개</p></div></div><button type="button" class="primary wide" data-enter="${t.tier}" data-entry-action ${blocked ? 'disabled' : ''}><span data-entry-label>${t.tier}단계 다시 도전</span></button><span class="entry-sr-only" data-entry-live role="status"></span><details class="boss-facts"><summary>보스 상세</summary><div class="info-rows"><div class="info-row"><span>체력</span><b>${t.hp.toLocaleString('ko-KR')}</b></div><div class="info-row"><span>패턴 기본 피해</span><b>${t.damage}</b></div><div class="info-row"><span>방어력</span><b>${t.armor}</b></div><div class="info-row"><span>무기 공격력 드롭</span><b>${t.attackMin} ~ ${t.attackMax}</b></div></div></details></section></div></div>`;
     } else if (path === '/equipment') {
         const list = p.items
             .filter((i) => DEFINITIONS[i.defId].slot === menuState.slot)
@@ -390,7 +411,7 @@ function renderMenu() {
             menuState.item = p.equipped[menuState.slot];
             i = itemOf(p, menuState.item);
         }
-        shellContent.innerHTML = `<div class="page">${statsStrip()}${slotStrip()}<div class="inventory-layout"><div class="panel"><div class="page-title" style="margin-bottom:8px"><b>${SLOT[menuState.slot]} 보관함</b><small>${list.length}개</small></div>${pageItems(list, menuState.page, 'item', i.id, true)}</div><div class="panel detail-panel">${itemDetail(i)}</div></div></div>`;
+        shellContent.innerHTML = `<div class="page gear-page">${statsStrip()}${slotStrip()}<div class="inventory-layout"><section class="panel detail-panel" aria-label="장비 비교">${itemDetail(i)}</section><div class="panel"><div class="page-title" style="margin-bottom:8px"><b>${SLOT[menuState.slot]} 보관함</b><small>${list.length}개</small></div>${pageItems(list, menuState.page, 'item', i.id, true)}</div></div>${returnActions}</div>`;
     } else if (path === '/forge') {
         let m = itemOf(p, menuState.main) || itemOf(p, p.equipped[menuState.slot]);
         menuState.main = m.id;
@@ -405,12 +426,13 @@ function renderMenu() {
         const rows = inheritance(m, d),
             possible = rows.some((r) => r.to > r.from);
         const def = DEFINITIONS[m.defId];
-        shellContent.innerHTML = `<div class="page"><div class="page-title"><h2>장비 계승</h2><small>소비 장비 최초값 +20%</small></div>${slotStrip()}<div class="forge-head"><div><small>메인 장비 · 유지</small>${itemTile(m, `data-nav="/equipment"`)}</div><span style="text-align:center;color:#dac991;font-size:20px">+</span><div><small>소비 장비 · 소멸</small>${d ? itemTile(d, 'data-clear-donor') : '<div class="empty" style="border:1px dashed #829779;border-radius:8px;padding:12px">재료 선택</div>'}</div></div><div class="forge-layout"><div class="panel"><b>소비할 ${SLOT[menuState.slot]}</b><p class="helptext" style="margin:5px 0 8px">장착 중인 장비는 제외됩니다.</p>${pageItems(eligible, menuState.donorPage, 'donor', d?.id)}</div><div class="panel forge-panel"><b>강화 예상 범위</b>${rows.length ? `<table class="stat-table"><thead><tr><th>스탯</th><th>현재</th><th>소비</th><th>결과 범위</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${STAT[r.id].name}</td><td>${statText(r.id, r.from, def)}</td><td>${r.donor === undefined ? '—' : statText(r.id, r.donor, def)}</td><td class="${r.to > r.from ? 'gain' : ''}">${r.to > r.from ? `${statText(r.id, r.from, def)} ~ ${statText(r.id, r.to, def)}` : '유지'}</td></tr>`).join('')}</tbody></table>` : '<p class="helptext">소비 장비를 선택하면 스탯별 결과 범위가 표시됩니다.</p>'}${d && !possible ? '<p class="helptext">개선 가능한 공통 수치가 없습니다. 소비되지 않습니다.</p>' : ''}<p class="helptext">메인의 옵션·고유 효과·희귀도는 유지됩니다. 선택한 재료만 소멸하며 수치는 감소하지 않습니다.</p>${menuState.forgeResult ? `<div class="forge-result"><b>계승 완료</b><br>${menuState.forgeResult.map((r) => `${STAT[r.id].name}: ${statText(r.id, r.from, def)} → ${statText(r.id, r.value, def)}`).join('<br>')}</div>` : ''}<button type="button" class="primary" data-confirm-forge ${!possible || p.run || blocked ? 'disabled' : ''}>계승 강화</button></div></div></div>`;
+        shellContent.innerHTML = `<div class="page forge-page"><div class="page-title"><h2>장비 계승</h2><button type="button" data-nav="/equipment">장비로</button></div>${slotStrip()}<div class="forge-head"><div class="forge-keep"><small>대상 장비 · 유지</small>${itemTile(m, `data-nav="/equipment"`)}</div><span class="forge-transfer" aria-hidden="true"></span><div class="forge-consume"><small>재료 장비 · 소멸</small>${d ? itemTile(d, 'data-clear-donor') : '<div class="empty forge-empty">재료를 선택하세요</div>'}</div></div><div class="forge-layout"><div class="panel"><b>소비할 ${SLOT[menuState.slot]}</b><p class="helptext" style="margin:5px 0 8px">장착 중인 장비는 제외됩니다.</p>${pageItems(eligible, menuState.donorPage, 'donor', d?.id)}</div><div class="panel forge-panel"><b>강화 예상 범위</b>${rows.length ? `<table class="stat-table"><thead><tr><th>스탯</th><th>현재</th><th>소비</th><th>결과 범위</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${STAT[r.id].name}</td><td>${statText(r.id, r.from, def)}</td><td>${r.donor === undefined ? '—' : statText(r.id, r.donor, def)}</td><td class="${r.to > r.from ? 'gain' : ''}">${r.to > r.from ? `${statText(r.id, r.from, def)} ~ ${statText(r.id, r.to, def)}` : '유지'}</td></tr>`).join('')}</tbody></table>` : '<p class="helptext">소비 장비를 선택하면 스탯별 결과 범위가 표시됩니다.</p>'}${d && !possible ? '<p class="helptext">개선 가능한 공통 수치가 없습니다. 소비되지 않습니다.</p>' : ''}<p class="helptext">메인의 옵션·고유 효과·희귀도는 유지됩니다. 선택한 재료만 소멸하며 수치는 감소하지 않습니다.</p>${menuState.forgeResult ? `<div class="forge-result" tabindex="-1"><b>계승 완료</b><br>${menuState.forgeResult.map((r) => `${STAT[r.id].name}: ${statText(r.id, r.from, def)} → ${statText(r.id, r.value, def)}`).join('<br>')}</div>` : ''}<button type="button" class="primary" data-confirm-forge ${!possible || p.run || blocked ? 'disabled' : ''}>계승 강화</button></div></div>${returnActions}</div>`;
     } else {
         const r = p.lastResult;
-        shellContent.innerHTML = `<div class="page"><div class="page-title"><h2>${r ? (r.status === 'cleared' ? '던전 정복!' : r.status === 'failed' ? '던전 실패' : '도전 종료') : '전투 기록 없음'}</h2><small>${r ? `${r.tier}단계` : ''}</small></div>${
+        const action = r ? resultRaidAction(r.status, r.tier) : null;
+        shellContent.innerHTML = `<div class="page result-page"><div class="page-title"><h2>${r ? (r.status === 'cleared' ? '던전 정복!' : r.status === 'failed' ? '던전 실패' : '도전 종료') : '전투 기록 없음'}</h2><small>${r ? `${r.tier}단계` : ''}</small></div>${
             r
-                ? `<div class="panel"><p class="helptext">보스 체력 감소 ${r.damage}% · 영혼 ${r.souls}마리</p><div class="result-items">${
+                ? `<div class="panel"><p class="helptext">보스 체력 감소 ${r.damage}% · 영혼 ${r.souls}마리</p><h3 class="section-label">${r.status === 'cleared' ? `장비 ${r.items.length}개 획득 · 저장 완료` : '전투 결과 저장 완료'}</h3><div class="result-items">${
                       r.items
                           .map((id) => itemOf(p, id))
                           .filter(Boolean)
@@ -418,7 +440,7 @@ function renderMenu() {
                           .join('') || '<div class="empty">획득 장비 없음</div>'
                   }</div></div>`
                 : ''
-        }<button type="button" class="primary" data-play ${changedElsewhere || entryPending ? 'disabled' : ''}>게임 시작</button><button type="button" data-nav="/equipment">장비 관리</button><button type="button" data-nav="/dungeons">스테이지 선택</button></div>`;
+        }<div class="result-buttons"><button type="button" class="primary" ${action ? `data-enter="${action.tier}"` : 'data-play'} data-entry-action ${blocked ? 'disabled' : ''}><span data-entry-label>${action?.label ?? '게임 시작'}</span></button><span class="entry-sr-only" data-entry-live role="status"></span><button type="button" data-nav="/equipment">장비</button><button type="button" data-nav="/">메인으로</button></div></div>`;
     }
 }
 async function prepareNewRaid(tier, previousRun, from, previousChannel) {
@@ -513,7 +535,16 @@ if (appMode === 'menu' && !reloadingForIsolation) {
                     menuState.item = menuState.main;
                     menuState.page = 0;
                 }
-                routeTo(b.dataset.nav);
+                const path = b.dataset.nav;
+                const from = routeNow();
+                const state = ['/equipment', '/forge'].includes(path)
+                    ? from === '/result' && current().lastResult
+                        ? { raidResultId: current().lastResult.id }
+                        : ['/equipment', '/forge'].includes(from)
+                          ? gearOrigin()
+                          : null
+                    : null;
+                routeTo(path, false, state);
                 return;
             }
             if (b.hasAttribute('data-play')) {
@@ -542,6 +573,7 @@ if (appMode === 'menu' && !reloadingForIsolation) {
             if (b.dataset.item) {
                 menuState.item = b.dataset.item;
                 renderMenu();
+                shellContent.querySelector(`[data-item="${menuState.item}"]`)?.focus();
                 return;
             }
             if (b.dataset.pageAction) {
@@ -561,13 +593,14 @@ if (appMode === 'menu' && !reloadingForIsolation) {
                 menuState.donor = null;
                 menuState.donorPage = 0;
                 menuState.forgeResult = null;
-                routeTo('/forge');
+                routeTo('/forge', false, gearOrigin());
                 return;
             }
             if (b.dataset.donor) {
                 menuState.donor = b.dataset.donor;
                 menuState.forgeResult = null;
                 renderMenu();
+                shellContent.querySelector(`[data-donor="${menuState.donor}"]`)?.focus();
                 return;
             }
             if (b.hasAttribute('data-clear-donor')) {
@@ -614,6 +647,7 @@ if (appMode === 'menu' && !reloadingForIsolation) {
             menuState.donor = null;
             menuState.donorPage = 0;
             renderMenu();
+            shellContent.querySelector('.forge-result')?.focus();
             showStatus('계승 완료 · 재료 1개 소비');
         } catch (e) {
             dialog.close();
@@ -646,8 +680,7 @@ if (!laboratory && !reloadingForIsolation) {
         const match = raidRoute(routeNow());
         if (appMode === 'menu' && !match) {
             renderMenu();
-            if (routeNow() === '/dungeons') document.getElementById('replay-title')?.focus();
-            else if (routeNow() === '/') shellContent.querySelector('.main-play')?.focus();
+            focusMenuHeading(routeNow());
         } else {
             location.reload();
         }
@@ -671,10 +704,10 @@ async function completeProductRaid(status, details) {
     if (activeRun.mode === 'online') removeRaidSession(activeRun.id);
     return result;
 }
-function resultRaidAction(outcome) {
+function resultRaidAction(outcome, playedTier = dungeonTier) {
     const { nextTier } = getStageProgress(current());
-    const tier = outcome === 'failed' ? Math.min(dungeonTier, nextTier) : nextTier;
-    return { tier, label: tier === dungeonTier ? `${tier}단계 다시 도전` : `${tier}단계 도전` };
+    const tier = outcome === 'failed' ? Math.min(playedTier, nextTier) : nextTier;
+    return { tier, label: tier === playedTier ? `${tier}단계 다시 도전` : `${tier}단계 도전` };
 }
 async function retryProductRaid(outcome) {
     await startAttempt(resultRaidAction(outcome).tier);

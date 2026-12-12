@@ -1249,27 +1249,42 @@ body.menu-mode #raid-exit {
 }
 .dungeon-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    gap: 7px;
+}
+.section-label {
+    margin-bottom: 9px;
+    font-size: 14px;
 }
 .tier {
-    display: flex;
-    flex-direction: column;
-    text-align: left;
-    gap: 4px;
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
     min-width: 0;
+    text-align: left;
 }
-.tier b {
-    font-size: 18px;
+.stage-mark {
+    display: grid;
+    place-items: center;
+    min-height: 33px;
+    color: #ffdd94;
+    background: #142132;
+    border: 1px solid #806b4f;
+    border-radius: 3px;
+    font-size: 13px;
+    font-weight: 800;
 }
-.tier span {
-    font-size: 12px;
-    color: #aebdb0;
+.stage-name {
+    display: grid;
+    gap: 2px;
+}
+.stage-name b {
+    font-size: 15px;
 }
 .tier strong {
-    font-size: 10px;
-    color: #f2d99b;
-    font-weight: 600;
+    color: #eac881;
+    font-size: 11px;
+    white-space: nowrap;
 }
 .dungeon-layout {
     display: grid;
@@ -1482,7 +1497,7 @@ body.menu-mode #raid-exit {
 .forge-head {
     display: grid;
     grid-template-columns: 1fr 30px 1fr;
-    align-items: center;
+    align-items: stretch;
     gap: 7px;
 }
 .forge-head > div {
@@ -1586,8 +1601,8 @@ body.menu-mode #raid-exit {
     background: #294b46;
     color: #e7f3e9;
 }
-.result-card .primary {
-    grid-column: 1/-1;
+.result-buttons .primary {
+    grid-column: 1 / -1;
 }
 .result-card #raid-reward-state {
     font-size: 12px;
@@ -1667,19 +1682,6 @@ body.preview-mode #mobile-controls {
     .forge-layout {
         grid-template-columns: 1fr;
         gap: 8px;
-    }
-    .dungeon-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-    .tier {
-        padding: 8px !important;
-        min-height: 70px !important;
-    }
-    .tier b {
-        font-size: 14px;
-    }
-    .tier span {
-        font-size: 10px;
     }
     .panel {
         padding: 10px;
@@ -1906,6 +1908,215 @@ body.preview-mode #mobile-controls {
         0 1px 3px #111,
         0 0 4px #111;
     white-space: nowrap;
+}
+
+/* Scene surfaces: menu routes, saved result, and connect/recovery presentation. */
+#app-shell .app-content:not(.home) {
+    background: radial-gradient(ellipse at top, #233750, #101c2b 68%);
+}
+.app-head {
+    background: #152437;
+    border-bottom-color: #71849e6b;
+}
+#app-title {
+    color: #ffdfa1;
+    font-weight: 850;
+}
+.app-head p {
+    color: #acbfd6;
+}
+#app-shell .app-content:not(.home) :is(.panel, .stat-box) {
+    border-color: #687f9b70;
+    background: linear-gradient(145deg, #2a3c53, #1a2a3c);
+    border-radius: 6px;
+}
+#app-shell .app-content:not(.home) button:not(.primary) {
+    border-color: #66819d80;
+    background-color: #25384f;
+}
+#app-shell .app-content:not(.home) button:not(.primary):hover {
+    background-color: #314960;
+}
+#app-shell .app-content:not(.home) :is(.selected, [aria-pressed='true']) {
+    border-color: #d4ac62;
+    background-color: #405066;
+    box-shadow: inset 2px 0 #ffda86;
+}
+#app-shell .app-content:not(.home) small,
+#app-shell .app-content:not(.home) .helptext {
+    color: #bdccde;
+}
+.replay-boss-emblem {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 72px;
+    height: 72px;
+    background: #142334;
+    border: 1px solid #8799a2;
+    border-radius: 4px;
+}
+.replay-boss-emblem svg {
+    width: 60px;
+    height: 55px;
+}
+.replay-detail .boss-facts summary {
+    color: #e0deb9;
+}
+#app-shell .gear-page .detail-actions {
+    background: transparent;
+}
+.gear-return {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    padding: 8px 0 max(4px, env(safe-area-inset-bottom));
+}
+.forge-head :is(.forge-keep, .forge-consume) {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    background: #1a3045;
+    border: 1px solid #698298;
+    border-radius: 6px;
+    padding: 8px;
+}
+.forge-head .forge-consume {
+    background: #382632;
+    border-color: #92707b;
+}
+#app-shell .forge-head .forge-keep > small {
+    color: #dce8f2;
+    font-weight: 800;
+}
+#app-shell .forge-head .forge-consume > small {
+    color: #ffd0ba;
+    font-weight: 800;
+}
+.forge-transfer {
+    align-self: center;
+    justify-self: center;
+    width: 15px;
+    height: 14px;
+    background: #edc279;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.forge-empty {
+    padding: 8px 4px;
+    border: 1px dashed #92707b;
+    border-radius: 4px;
+    color: #e7c4c8;
+}
+#raid-result {
+    touch-action: pan-y;
+}
+.result-card {
+    border-color: #7990ad;
+    background: linear-gradient(155deg, #263a55, #152436 70%);
+    border-radius: 8px;
+    box-shadow:
+        0 0 0 3px #102034,
+        0 12px 46px #020814a0;
+    padding: clamp(13px, 4vw, 24px);
+}
+.result-page {
+    max-width: 540px;
+}
+.result-page .page-title h2 {
+    color: #ffdfa1;
+}
+.result-page .result-items .item-tile {
+    background: #23364d;
+}
+#app-shell #app-home {
+    background: #293d56;
+    border-color: #738aa9;
+}
+#forge-confirm {
+    background: #203149;
+    border-color: #bda066;
+}
+#forge-confirm .detail-actions [data-cancel] {
+    background: #314760;
+}
+.result-card > small {
+    color: #b5c8e3;
+    font-weight: 750;
+    font-size: 12px;
+}
+.result-card h1 {
+    color: #ffde99;
+    text-shadow: 0 2px #593a2b;
+}
+#raid-result[data-outcome='failed'] .result-card h1 {
+    color: #f5dede;
+    text-shadow: none;
+}
+#raid-result .result-items:not(:empty) {
+    padding: 8px;
+    border: 1px solid #627f9f79;
+    border-radius: 5px;
+    background: #132437;
+}
+#raid-result .item-tile {
+    background: #23364d;
+}
+.result-card .menu-btn {
+    background: #263c54;
+    border-color: #6d839b;
+}
+.result-card .primary {
+    min-height: 50px;
+}
+#app-shell .app-content:not(.home) .primary,
+.result-card .primary {
+    color: #39240d;
+    background: linear-gradient(180deg, #ffdf91, #f5b74e);
+    border-color: #ffe49e;
+    box-shadow:
+        inset 0 0 0 1px #b67b36,
+        0 2px #674212;
+}
+body.product-raid #loading {
+    background: #0d1727eb;
+    color: #ffe1a4;
+}
+#loading .raid-load-recovery {
+    width: min(390px, 100%);
+    padding: 18px;
+    border: 1px solid #6482a5;
+    border-radius: 7px;
+    background: #20324a;
+    box-shadow: 0 12px 32px #080e1bcc;
+}
+#loading .raid-load-recovery .load-back {
+    border-color: #d5ad68;
+    background: #2a3c52;
+    min-height: 44px;
+}
+#loading .load-back:focus-visible {
+    outline: 2px solid #ffdd91;
+    outline-offset: 3px;
+}
+body.product-raid :is(.boss-wrap, .mori-card, .region-badge) {
+    border-color: #788eb2a0;
+    background-color: #12243bd9;
+}
+body.product-raid .boss-header {
+    color: #ffe0a2;
+}
+body.product-raid .boss-call {
+    color: #f0f4fb;
+    text-shadow: 0 1px 3px #09121d;
+}
+@media (max-width: 640px) {
+    .forge-page .forge-head {
+        grid-template-columns: 1fr;
+    }
+    .forge-transfer {
+        transform: rotate(-90deg);
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
