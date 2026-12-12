@@ -527,7 +527,8 @@ body.menu-mode #raid-exit {
         inset 0 0 0 2px #222d3b,
         0 2px #0d1a29;
 }
-.raid-portrait svg {
+.raid-portrait svg,
+.stage-mark svg {
     width: 100%;
     height: 100%;
 }
@@ -822,13 +823,10 @@ body.menu-mode #raid-exit {
 .stage-mark {
     display: grid;
     place-items: center;
-    min-height: 33px;
-    color: #ffdd94;
-    background: #142132;
-    border: 1px solid #806b4f;
+    height: 34px;
+    background: radial-gradient(ellipse at 50% 60%, #557080, #142132);
+    border: 1px solid #748eab;
     border-radius: 3px;
-    font-size: 13px;
-    font-weight: 800;
 }
 .stage-name {
     display: grid;
@@ -2103,4 +2101,45 @@ body.product-raid #loading {
 }
 #gear-details .detail-actions button {
     width: 100%;
+}
+
+.raid-actions {
+    display: flex;
+    justify-self: end;
+    gap: 5px;
+    align-items: center;
+}
+#raid-sound:not([hidden]) {
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    background: var(--plate);
+    color: var(--ice);
+    border: 1px solid var(--edge);
+    border-radius: 6px;
+    pointer-events: auto;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+#raid-sound svg {
+    width: 20px;
+    height: 20px;
+}
+#raid-sound[aria-pressed='true'] .sound-off,
+#raid-sound[aria-pressed='false'] .sound-on {
+    display: none;
+}
+.soul-promise {
+    margin-top: 5px;
+    font-size: clamp(12px, 1.2vw, 16px);
+    color: #fff6dc;
+    text-shadow:
+        0 1px 3px #06162e,
+        0 0 6px #06162e;
+}
+@media (max-height: 480px) {
+    .soul-promise {
+        display: none;
+    }
 }

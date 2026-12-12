@@ -7,7 +7,10 @@ import {
     removeRaidSession,
     resolveRaidEntry,
 } from './raid/entry.js';
-import { raidEntryHome, setEntryFeedback } from './ui/raid-entry-screen.js';
+import { createCombatRules } from './raid/rules.js';
+import { expeditionPattern } from './raid/expedition.js';
+import { bossForTier } from './raid/boss-roster.js';
+import { bossPortrait, raidEntryHome, setEntryFeedback } from './ui/raid-entry-screen.js';
 import { VERSION } from './version.js';
 import { RAID_COMPATIBILITY } from './raid/network-settings.js';
 import { createProgressSave } from './progression/storage.js';
@@ -99,8 +102,6 @@ const iconPaths = {
 function iconMarkup(slot, color = '#dbc78e') {
     return `<span class="slot-icon"><svg viewBox="0 0 34 34" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[slot]}</svg></span>`;
 }
-const bossEmblem =
-    '<svg viewBox="0 0 120 100" fill="none" aria-hidden="true"><path d="M45 11H75V33H45Z" fill="#a8b3a0"/><path d="M50 21H56V25H50ZM64 21H70V25H64Z" fill="#b3e9e8"/><path d="M33 34H87V72H33Z" fill="#778d7a"/><path d="M48 42H72V62H48Z" fill="#51bdd0"/><path d="M15 36H32V77H15ZM88 36H105V77H88Z" fill="#a9a681"/><path d="M37 72H55V93H37ZM65 72H83V93H65Z" fill="#526958"/><path d="M28 34H92V40H28Z" fill="#d3b66a"/></svg>';
 let save = null,
     saveFailure = null,
     appMode = 'menu',
@@ -142,7 +143,9 @@ if (laboratory) {
     }
 }
 const launchProfile = computeProfile(activeRun ? activeRun.loadout : getLoadout(defaultProfile(1)));
-const dungeonTier = activeRun?.tier || 1;
+// An isolated R4 rehearsal never opens a progress ticket or writes loot.
+const rehearsal = artLab && query.get('scene') === 'R4' && /^[1-6]$/.test(query.get('tier'));
+const dungeonTier = activeRun?.tier || (rehearsal ? Number(query.get('tier')) : 1);
 const launchSeed = activeRun?.seed || 1209;
 
 let menuState = {
@@ -239,10 +242,69 @@ function itemTile(i, action, selected = false, extra = '') {
         base = i.stats[d.base];
     return `<button type="button" class="item-tile${selected ? ' selected' : ''}" ${action} style="border-color:${selected ? '#e9cd8a' : r.color + '77'}">${iconMarkup(d.slot, r.color)}<span class="tile-text"><b style="color:${r.color}">${escapeHTML(d.name)}</b><small>${r.name} · ${i.tier}단계 · ${STAT[d.base].name} ${statText(d.base, base.current, d)}</small>${extra}</span></button>`;
 }
-function readonlyTile(i) {
-    const d = DEFINITIONS[i.defId],
-        r = RARITY[i.rarity];
-    return `<div class="item-tile" style="border-color:${r.color}77">${iconMarkup(d.slot, r.color)}<span class="tile-text"><b style="color:${r.color}">${d.name}</b><small>${r.name} · ${i.tier}단계 · ${STAT[d.base].name} ${statText(d.base, i.stats[d.base].current, d)} · 옵션 ${i.rarity}개</small></span></div>`;
+function rewardTile(item) {
+    const profile = current();
+    const def = DEFINITIONS[item.defId];
+    const rarity = RARITY[item.rarity];
+    const worn = equipped(profile, item.id);
+    const stats = gearComparisonStats(profile, item);
+    const preview = stats.find(({ key }) => key === def.base);
+    const summary = preview.diff
+        ? `${preview.name} ${preview.from}${preview.unit} → <strong class="${preview.gain ? 'gain' : 'loss'}">${preview.to}${preview.unit}</strong>`
+        : `${preview.name} ${preview.to}${preview.unit}`;
+    return `<button type="button" class="item-tile" data-reward="${item.id}" aria-haspopup="dialog" style="border-color:${rarity.color}77">
+        ${iconMarkup(def.slot, rarity.color)}
+        <span class="tile-text"><b style="color:${rarity.color}">${escapeHTML(def.name)} · ${rarity.name}</b><small>${summary}</small></span>
+        <span class="reward-action">${worn ? '장착 중' : '비교 ›'}</span>
+    </button>`;
+}
+function showRewardComparison(tile) {
+    const profile = current();
+    const id = tile.dataset.reward;
+    const selected = itemOf(profile, id);
+    if (!selected || !profile.lastResult?.items.includes(id)) return;
+    const dialog = gearDialog;
+    const content = dialog.querySelector('.gear-dialog-scroll');
+    const actions = dialog.querySelector('.detail-actions');
+    const worn = equipped(profile, id);
+    dialogReturnFocus = tile;
+    dialog.querySelector('h3').textContent = worn ? '장착한 보상' : '보상 장비 비교';
+    content.innerHTML = gearComparison(profile, selected, null);
+    if (!worn && !profile.run && !changedElsewhere) {
+        const equip = document.createElement('button');
+        equip.type = 'button';
+        equip.className = 'primary';
+        equip.textContent = '바로 장착';
+        actions.append(equip);
+        dialog.addEventListener('close', () => equip.remove(), { once: true });
+        equip.onclick = async () => {
+            if (busy || pendingEntry) return;
+            const close = actions.querySelector('[type="submit"]');
+            const preventCancel = (event) => event.preventDefault();
+            dialog.addEventListener('cancel', preventCancel);
+            close.disabled = equip.disabled = true;
+            try {
+                await mutate((p) => equipItem(p, id));
+                const list = tile.closest('.result-items');
+                list.innerHTML = current()
+                    .lastResult.items.map((rewardId) => itemOf(current(), rewardId))
+                    .filter(Boolean)
+                    .map(rewardTile)
+                    .join('');
+                dialogReturnFocus = list.querySelector(`[data-reward="${id}"]`);
+                showStatus(`${DEFINITIONS[selected.defId].name} 장착 완료`);
+            } catch (error) {
+                if (error.kind === 'conflict') changedElsewhere = true;
+                showStatus(error.message, true);
+            } finally {
+                close.disabled = false;
+                dialog.removeEventListener('cancel', preventCancel);
+                dialog.close();
+            }
+        };
+    }
+    dialog.showModal();
+    content.scrollTop = 0;
 }
 function statsStrip() {
     const x = computeProfile(getLoadout(current()));
@@ -326,13 +388,14 @@ const gearEffectiveStats = [
     ['dashCooldown', '대시 재사용', 0.001, '초'],
     ['projectileSpeed', '화살 속도 보너스'],
     ['scatter', '확산 화살 수'],
+    ['soulDurationMs', '영혼 지속시간', 0.001, '초'],
     ['pickup', '영혼 회수 반경'],
     ['soulDamage', '영혼 피해 배율', 1, '배'],
     ['soulMove', '영혼 이동 속도'],
     ['soulRate', '영혼 초당 공격'],
     ['soulRange', '영혼 사거리'],
 ];
-function gearDeltaRows(profile, selected) {
+function gearComparisonStats(profile, selected) {
     const currentLoadout = getLoadout(profile);
     const before = computeProfile(currentLoadout);
     const after = computeProfile({
@@ -340,17 +403,21 @@ function gearDeltaRows(profile, selected) {
         [DEFINITIONS[selected.defId].slot]: selected,
     });
     const normal = (n) => Number(n.toFixed(3));
-    return gearEffectiveStats.flatMap(([key, name, scale = 1, unit = '']) => {
+    return gearEffectiveStats.map(([key, name, scale = 1, unit = '']) => {
         const from = normal(before[key] * scale);
         const to = normal(after[key] * scale);
         const diff = normal(to - from);
-        if (!diff) return [];
         const gain = key === 'dashCooldown' ? diff < 0 : diff > 0;
-        const deltaUnit = unit === '%' ? '%p' : unit;
-        return [
-            `<div class="gear-delta-row"><span>${name}</span><span>${from}${unit} <span aria-hidden="true">→</span> <b>${to}${unit}</b></span><strong class="${gain ? 'gain' : 'loss'}"><span class="entry-sr-only">${gain ? '개선' : '악화'}</span>${diff > 0 ? '+' : ''}${diff}${deltaUnit}</strong></div>`,
-        ];
+        return { key, name, from, to, unit, diff, gain };
     });
+}
+function gearDeltaRows(profile, selected) {
+    return gearComparisonStats(profile, selected)
+        .filter(({ diff }) => diff)
+        .map(({ name, from, to, unit, diff, gain }) => {
+            const deltaUnit = unit === '%' ? '%p' : unit;
+            return `<div class="gear-delta-row"><span>${name}</span><span>${from}${unit} <span aria-hidden="true">→</span> <b>${to}${unit}</b></span><strong class="${gain ? 'gain' : 'loss'}"><span class="entry-sr-only">${gain ? '개선' : '악화'}</span>${diff > 0 ? '+' : ''}${diff}${deltaUnit}</strong></div>`;
+        });
 }
 function gearComparison(profile, selected, alternatives) {
     const def = DEFINITIONS[selected.defId];
@@ -363,7 +430,7 @@ function gearComparison(profile, selected, alternatives) {
     return `<section class="panel gear-compare" aria-labelledby="gear-comparison-heading">
         <h2 id="gear-comparison-heading">${focusTitle}</h2>
         <div class="gear-compare-cards ${same ? 'gear-current-only' : ''}">${gearItemSummary(current, '장착 중')}${same ? '' : gearItemSummary(selected, '선택 장비', true)}</div>
-        ${same ? `<p class="gear-hint">${alternatives ? '보관함에서 다른 장비를 고르면 바뀌는 수치만 보여줘요.' : '이 슬롯에 비교할 장비가 없어요. 레이드 보상에서 장비를 얻을 수 있어요.'}</p>` : ''}
+        ${same && alternatives !== null ? `<p class="gear-hint">${alternatives ? '보관함에서 다른 장비를 고르면 바뀌는 수치만 보여줘요.' : '이 슬롯에 비교할 장비가 없어요. 레이드 보상에서 장비를 얻을 수 있어요.'}</p>` : ''}
         ${!same ? `<div class="gear-deltas" aria-label="장착 시 능력치 변화">${changes.join('') || '<p class="gear-hint">장착 후 달라지는 능력치가 없어요.</p>'}</div>` : ''}
         <details class="gear-effect"${changedEffect ? ' open' : ''}><summary>고유 효과${changedEffect ? ' 변화' : ''}</summary>
             ${changedEffect ? `<p>현재 · ${escapeHTML(DEFINITIONS[current.defId].effect)}</p>` : ''}<p>${changedEffect ? '장착 후 · ' : ''}${escapeHTML(def.effect)}</p>
@@ -483,7 +550,6 @@ function renderMenu() {
             totalClears: p.clears.reduce((total, count) => total + count, 0),
             canForge: p.items.some((item) => !equipped(p, item.id)),
             blocked: changedElsewhere,
-            bossPortrait: bossEmblem,
         });
         if (pendingEntry) setEntryFeedback(shellContent, true);
         syncInstallButton();
@@ -504,14 +570,17 @@ function renderMenu() {
         }
         const t = tierInfo(Math.min(menuState.tier ?? replayable, replayable));
         menuState.tier = t.tier;
+        const form = bossForTier(t.tier).form;
+        const opener = expeditionPattern(form, 0, false, false) ?? 'BOLT';
+        const pattern = createCombatRules(t.tier).bossPatterns[opener];
         const options = p.clears
             .slice(0, replayable)
             .map((count, index) => {
                 const stage = tierInfo(index + 1);
-                return `<button type="button" class="tier ${t.tier === stage.tier ? 'selected' : ''}" data-tier="${stage.tier}" aria-pressed="${t.tier === stage.tier}"><span class="stage-mark" aria-hidden="true">${String(stage.tier).padStart(2, '0')}</span><span class="stage-name"><b>${stage.tier}단계</b><small>천공의 석상 거수</small></span><strong>✓ 정복 ${count}회</strong></button>`;
+                return `<button type="button" class="tier ${t.tier === stage.tier ? 'selected' : ''}" data-tier="${stage.tier}" aria-pressed="${t.tier === stage.tier}"><span class="stage-mark" aria-hidden="true">${bossPortrait(stage.tier)}</span><span class="stage-name"><b>${stage.tier}단계</b><small>${bossForTier(stage.tier).name}</small></span><strong>✓ 정복 ${count}회</strong></button>`;
             })
             .join('');
-        shellContent.innerHTML = `<div class="page replay-page"><div class="page-title"><h2 id="replay-title" tabindex="-1">다시 도전할 보스</h2></div><p class="helptext">선택한 스테이지로 입장하며 정복 기록은 유지돼요.</p><div class="dungeon-layout"><div class="panel"><h3 class="section-label">정복한 스테이지</h3><div class="dungeon-grid" role="group" aria-label="정복한 스테이지">${options}</div></div><section class="panel replay-detail" aria-labelledby="replay-boss"><div class="boss-preview"><span class="replay-boss-emblem">${bossEmblem}</span><div><h3 id="replay-boss">천공의 석상 거수</h3><p>${t.tier}단계 · 정복 시 장비 ${LOOT.count}개</p></div></div><button type="button" class="primary wide" data-enter="${t.tier}" data-entry-action ${blocked ? 'disabled' : ''}><span data-entry-label>${t.tier}단계 다시 도전</span></button><span class="entry-sr-only" data-entry-live role="status"></span><details class="boss-facts"><summary>보스 상세</summary><div class="info-rows"><div class="info-row"><span>체력</span><b>${t.hp.toLocaleString('ko-KR')}</b></div><div class="info-row"><span>패턴 기본 피해</span><b>${t.damage}</b></div><div class="info-row"><span>방어력</span><b>${t.armor}</b></div><div class="info-row"><span>무기 공격력 드롭</span><b>${t.attackMin} ~ ${t.attackMax}</b></div></div></details></section></div></div>`;
+        shellContent.innerHTML = `<div class="page replay-page"><div class="page-title"><h2 id="replay-title" tabindex="-1">다시 도전할 보스</h2></div><p class="helptext">선택한 스테이지로 입장하며 정복 기록은 유지돼요.</p><div class="dungeon-layout"><div class="panel"><h3 class="section-label">정복한 스테이지</h3><div class="dungeon-grid" role="group" aria-label="정복한 스테이지">${options}</div></div><section class="panel replay-detail" aria-labelledby="replay-boss"><div class="boss-preview"><span class="replay-boss-emblem">${bossPortrait(t.tier)}</span><div><h3 id="replay-boss">${bossForTier(t.tier).name}</h3><p>${t.tier}단계 · 정복 시 장비 ${LOOT.count}개</p></div></div><button type="button" class="primary wide" data-enter="${t.tier}" data-entry-action ${blocked ? 'disabled' : ''}><span data-entry-label>${t.tier}단계 다시 도전</span></button><span class="entry-sr-only" data-entry-live role="status"></span><details class="boss-facts"><summary>보스 상세</summary><div class="info-rows"><div class="info-row"><span>체력</span><b>${t.hp.toLocaleString('ko-KR')}</b></div><div class="info-row"><span>${pattern.name} 피해</span><b>${Math.round(pattern.damage * t.scale)}</b></div><div class="info-row"><span>방어력</span><b>${t.armor}</b></div><div class="info-row"><span>무기 공격력 드롭</span><b>${t.attackMin} ~ ${t.attackMax}</b></div></div></details></section></div></div>`;
     } else if (path === '/equipment') {
         const origin = gearOrigin();
         const rewardItems = origin
@@ -584,7 +653,7 @@ function renderMenu() {
                       r.items
                           .map((id) => itemOf(p, id))
                           .filter(Boolean)
-                          .map(readonlyTile)
+                          .map(rewardTile)
                           .join('') || '<div class="empty">획득 장비 없음</div>'
                   }</div></div>`
                 : ''
@@ -647,6 +716,7 @@ function confirmForge() {
     dialogReturnFocus = document.activeElement;
     dialog.showModal();
 }
+const gearDialog = document.getElementById('gear-details');
 // Complete any isolation reload before the menu can start or resume a raid.
 const reloadingForIsolation =
     pwa && appMode === 'menu' && save && !saveFailure && (await preparePwaIsolationReload())?.();
@@ -793,8 +863,6 @@ if (appMode === 'menu' && !reloadingForIsolation) {
             showStatus(e.message, true);
         }
     });
-    const gearDialog = document.getElementById('gear-details');
-    gearDialog.addEventListener('close', () => dialogReturnFocus?.focus({ preventScroll: true }));
     const guestDialog = document.getElementById('guest-confirm');
     const nicknameField = document.getElementById('guest-nickname');
     nicknameField.oninput = () => nicknameField.setCustomValidity('');
@@ -855,10 +923,16 @@ if (appMode === 'menu' && !reloadingForIsolation) {
     if (routeNow() === '/' && matchMedia('(pointer: fine)').matches) focusMenuHeading('/');
 }
 if (!laboratory && !reloadingForIsolation) {
+    gearDialog.addEventListener('close', () => dialogReturnFocus?.focus({ preventScroll: true }));
+    const rewardRoot =
+        appMode === 'raid' ? document.getElementById('raid-reward-items') : shellContent;
+    rewardRoot.addEventListener('click', (event) => {
+        const tile = event.target.closest('[data-reward]');
+        if (tile && !busy && !pendingEntry) showRewardComparison(tile);
+    });
     window.addEventListener('hashchange', () => {
         const dialog = document.getElementById('forge-confirm');
         if (dialog.open) dialog.close();
-        const gearDialog = document.getElementById('gear-details');
         if (gearDialog.open) gearDialog.close();
         const guestDialog = document.getElementById('guest-confirm');
         if (guestDialog.open) guestDialog.close();
@@ -894,7 +968,8 @@ async function completeProductRaid(status, details) {
 function resultRaidAction(outcome, playedTier = dungeonTier) {
     const { nextTier } = getStageProgress(current());
     const tier = outcome === 'failed' ? Math.min(playedTier, nextTier) : nextTier;
-    return { tier, label: tier === playedTier ? `${tier}단계 다시 도전` : `${tier}단계 도전` };
+    const label = tier === playedTier ? `${tier}단계 다시 도전` : `다음 도전 · ${tier}단계`;
+    return { tier, label };
 }
 async function retryProductRaid(outcome) {
     await startAttempt(resultRaidAction(outcome).tier);
@@ -911,6 +986,8 @@ async function launchRaid() {
     try {
         const { mountRaid } = await import('./raid/mount-raid.js');
         await mountRaid({
+            firstRaid: Boolean(activeRun && !save.data.clears.some(Boolean)),
+            rehearsal,
             launchSeed,
             launchProfile,
             dungeonTier,
@@ -924,7 +1001,7 @@ async function launchRaid() {
             retryProductRaid,
             resultRaidAction,
             showStatus,
-            readonlyTile,
+            readonlyTile: rewardTile,
             getItem: (id) => itemOf(save.data, id),
             reloadAfterConflict: async () => {
                 if (changedElsewhere) {

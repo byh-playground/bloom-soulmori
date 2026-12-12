@@ -1,4 +1,16 @@
+import { bossForTier } from './boss-roster.js';
+import {
+    chargeEnd,
+    chargeProgress,
+    closestLane,
+    createEncounterFx,
+    expeditionPattern,
+    twinPoint,
+    waveTouches,
+} from './expedition.js';
+import { createRaidAudio } from './audio.js';
 import { createRaidHud } from '../ui/raid-hud.js';
+import { createGroundWarning } from './ground-warning.js';
 import { dashDistanceAt } from './dash-motion.js';
 import {
     createDashRollPresentation,
@@ -23,6 +35,7 @@ import {
     restoreUnit,
     restoreBoss,
     RAID_CHECKPOINT_CAPTURE,
+    RAID_CHECKPOINT_VERSION,
 } from './checkpoint.js';
 import { RaidJoinError, loadRaidSession, storeRaidSession } from './entry.js';
 import { createRaidConnection } from './online-client.js';
@@ -72,6 +85,8 @@ const SHOWCASE_SOUL_TARGET = 5;
 const SHOWCASE_EARLY_DASH_CHANCE = 0.25;
 
 export async function mountRaid({
+    firstRaid,
+    rehearsal,
     launchSeed,
     launchProfile,
     dungeonTier,
@@ -89,12 +104,37 @@ export async function mountRaid({
     reloadAfterConflict,
 }) {
     const campaignRng = new SeededPRNG(launchSeed);
-    const COMBAT = createCombatRules();
+    const COMBAT = createCombatRules(dungeonTier);
+    const encounter = bossForTier(dungeonTier);
+    const { form } = encounter;
+    const twins = form === 'twins';
+    const charge = twins || form === 'boar';
+    const wave = form === 'toad' || form === 'storm';
     const loading = document.getElementById('loading');
     let online = null;
     let restoring = false;
     let onlineReady = false;
     let replayingRaid = false;
+    const audio = appMode === 'raid' || rehearsal ? createRaidAudio() : null;
+    function cue(event) {
+        if (!restoring && !replayingRaid && !document.hidden) audio?.play(event);
+    }
+    const soundButton = document.getElementById('raid-sound');
+    if (audio) {
+        const syncSound = () => {
+            soundButton.setAttribute('aria-pressed', String(!audio.muted));
+            soundButton.title = audio.muted ? '효과음 켜기' : '효과음 끄기';
+        };
+        soundButton.hidden = false;
+        syncSound();
+        soundButton.onclick = () => {
+            audio.setMuted(!audio.muted);
+            syncSound();
+            if (!audio.muted) cue('soulRecover');
+            view.focus({ preventScroll: true });
+        };
+        window.addEventListener('pagehide', () => audio.reset());
+    }
     let authorityTick = null;
     // ==========================================
     // 1. RENDERER & SKY-ISLE DIORAMA CAMERA
@@ -420,6 +460,7 @@ export async function mountRaid({
     // The impact flash covers the exact damaging disk at the hit tick; the
     // expanding ring is secondary feedback, not a second damage event.
     function spawnBossImpact(point, radius, color) {
+        cue('slam');
         if (replayingRaid) return;
         const disk = effects.makeGround('bossDisk', color, 0.26);
         disk.rotation.x = -Math.PI / 2;
@@ -495,8 +536,8 @@ export async function mountRaid({
     const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
     const toward = (a, b) => new THREE.Vector3(b.x - a.x, 0, b.z - a.z);
 
-    const marbleDark = 0x334155;
-    const marbleLight = 0x64748b;
+    const marbleDark = form === 'storm' ? 0x312e81 : 0x334155;
+    const marbleLight = form === 'storm' ? 0x818cf8 : 0x64748b;
     const goldTrim = 0xf59e0b;
     const skyRune = 0x38bdf8;
 
@@ -607,29 +648,8 @@ export async function mountRaid({
     boss.root.add(boss.torso);
 
     const telegraph = new THREE.Group();
-    const warningFill = new THREE.Mesh(
-        new THREE.CircleGeometry(1, 48),
-        new THREE.MeshBasicMaterial({
-            color: 0xf97316,
-            transparent: true,
-            opacity: 0.14,
-            depthWrite: false,
-            side: THREE.DoubleSide,
-        }),
-    );
-    const warningEdge = new THREE.Mesh(
-        new THREE.RingGeometry(0.94, 1, 48),
-        new THREE.MeshBasicMaterial({
-            color: 0xfde047,
-            transparent: true,
-            opacity: 0.85,
-            depthWrite: false,
-            side: THREE.DoubleSide,
-        }),
-    );
-    warningFill.rotation.x = warningEdge.rotation.x = -Math.PI / 2;
-    warningEdge.position.y = 0.012;
-    telegraph.add(warningFill, warningEdge);
+    const warning = createGroundWarning(THREE);
+    telegraph.add(warning.disk);
     telegraph.position.y = 0.075;
     telegraph.visible = false;
     scene.add(telegraph);
@@ -657,7 +677,37 @@ export async function mountRaid({
     scene.add(sweepWind);
     const pendingSweepWind = { dirty: false, radius: 0, middle: 0, halfAngle: 0 };
     scene.add(boss.root);
-    bossPresentation.register(boss.root);
+    const creatureFactory = charge
+        ? (await import('./boar.js')).createBoar
+        : form === 'toad'
+          ? (await import('./toad.js')).createToad
+          : form === 'wyvern'
+            ? (await import('./wyvern.js')).createWyvern
+            : null;
+    const creature = creatureFactory?.(THREE);
+    const twin = twins ? creatureFactory(THREE, true) : null;
+    if (creature) {
+        boss.torso.visible = boss.leftLeg.visible = boss.rightLeg.visible = false;
+        boss.root.add(creature.root);
+        if (twin) {
+            boss.root.position.z = -10;
+            scene.add(twin.root);
+        }
+    } else bossPresentation.register(boss.root);
+    const drawEncounter = createEncounterFx(THREE, scene, { charge, twins, wave });
+    function secondBoar() {
+        const a = boss.action;
+        if (a?.kind !== 'LEAP' || a.phase !== 'ACTIVE') return twinPoint(boss.root.position);
+        const p = COMBAT.bossPatterns.LEAP;
+        const t = time.elapsedMs(a.clock, p.activeMs) / p.activeMs;
+        return twinPoint(a.origin.clone().lerp(a.point, chargeProgress(p, t, true)));
+    }
+    function nearestBody(pos) {
+        const primary = boss.root.position;
+        if (!twins) return primary;
+        const other = secondBoar();
+        return planarDistance(pos, other) < planarDistance(pos, primary) ? other : primary;
+    }
     const stuckArrows = createStuckArrowPresentation(THREE, boss.torso, makeBox);
     scene.onBeforeRender = (_renderer, _scene, drawCamera) => {
         submitSweepWind();
@@ -668,10 +718,12 @@ export async function mountRaid({
 
     function damageBoss(dmg, hitPos, attacker, isScatter = false) {
         if (raid.status !== 'playing' || boss.hp <= 0) return;
-        const damage = Math.round(dmg * (boss.state === 'DOWN' ? 1.35 : 1));
+        const exposed = charge && boss.action?.kind === 'LEAP' && boss.action.phase === 'RECOVER';
+        const damage = Math.round(dmg * (boss.state === 'DOWN' || exposed ? 1.35 : 1));
         const dealt = Math.min(boss.hp, damage);
         boss.hp = Math.max(0, boss.hp - damage);
         attacker.participant.contribute(dealt);
+        if (attacker === player) cue('hit');
         if (boss.state !== 'DOWN') {
             boss.staggerDamage = Math.min(
                 boss.maxHp * COMBAT.stagger.fraction,
@@ -685,6 +737,7 @@ export async function mountRaid({
         boss.armorChunks.forEach((chunk, idx) => {
             if (idx >= brokenCount || !chunk.visible) return;
             chunk.visible = false;
+            cue('break');
             const wp = chunk.getWorldPosition(new THREE.Vector3());
             spawnDebris(wp, 0xfbbf24, 15, 11);
             spawnComicText(wp, '갑주 파쇄!', '#fde047', '21px');
@@ -696,7 +749,7 @@ export async function mountRaid({
             spawnShockwaveRing(boss.root.position, 8.5, 0x38bdf8);
             spawnComicText(
                 boss.root.position.clone().add(new THREE.Vector3(0, 4.5, 0)),
-                '코어 노출!',
+                encounter.phases[1] + '!',
                 '#7dd3fc',
                 '25px',
             );
@@ -738,7 +791,7 @@ export async function mountRaid({
             if (!onlineConfig) {
                 spawnComicText(
                     boss.root.position.clone().add(new THREE.Vector3(0, 4, 0)),
-                    '천공 거수 토벌!',
+                    encounter.name + ' 토벌!',
                     '#fde047',
                     '28px',
                 );
@@ -758,6 +811,7 @@ export async function mountRaid({
         const souls = units.filter((u) => u.isUserSoul && u.ownerId === player.id);
         return {
             outcome: localResult(),
+            personalDamage: player.participant.damage,
             damage: (1 - boss.hp / boss.maxHp) * 100,
             souls: souls.length,
             activeSouls: souls.filter((u) => u.hp > 0).length,
@@ -771,6 +825,8 @@ export async function mountRaid({
         setTimeout(showRaidResult, DUNGEON.resultDelayMs);
     });
     function presentRaidResult(facts) {
+        cue(facts.outcome === 'cleared' ? 'clear' : 'defeat');
+        soundButton.hidden = true;
         resetInputs();
         exitRaid.hidden = true;
         document.getElementById('hud').inert = true;
@@ -779,7 +835,7 @@ export async function mountRaid({
         document.getElementById('raid-result-title').textContent =
             facts.outcome === 'cleared' ? '던전 정복!' : '던전 실패';
         document.getElementById('raid-result-detail').textContent =
-            `보스 체력 감소 ${Math.round(facts.damage)}%\n영혼 전력 ${facts.activeSouls} / ${facts.souls} · 남은 부활 ${facts.revives}회`;
+            `나와 영혼의 피해 ${facts.personalDamage.toLocaleString('ko-KR')} · 보스 체력 감소 ${Math.round(facts.damage)}%\n영혼 전력 ${facts.activeSouls} / ${facts.souls} · 남은 부활 ${facts.revives}회`;
         updateRaidHud();
     }
     function finishRaid(status) {
@@ -863,8 +919,9 @@ export async function mountRaid({
             const target = document.getElementById(rewardSaved ? 'retry-raid' : 'raid-result');
             target.focus();
         } else {
-            document.getElementById('raid-reward-state').textContent =
-                '그래픽 실험실 · 저장 및 보상 없음';
+            document.getElementById('raid-reward-state').textContent = rehearsal
+                ? '연습 전투 · 저장 및 보상 없음'
+                : '그래픽 실험실 · 저장 및 보상 없음';
             document.getElementById('retry-raid').focus();
         }
     }
@@ -893,8 +950,10 @@ export async function mountRaid({
         }
     };
     const exitRaid = document.getElementById('raid-exit');
-    exitRaid.hidden = appMode !== 'raid';
+    exitRaid.hidden = appMode !== 'raid' && !rehearsal;
+    if (rehearsal) document.body.classList.add('product-raid');
     exitRaid.onclick = async () => {
+        if (rehearsal) return routeTo('/', true);
         if (raid.status !== 'playing' || rewardInFlight) return;
         resetInputs();
         if (!confirm('던전을 포기하고 돌아갈까요? 보상은 지급되지 않습니다.')) {
@@ -1157,6 +1216,7 @@ export async function mountRaid({
             landing: 0,
             impactProtection: 0,
             reviveRemaining: 0,
+            soulRemaining: 0,
             deathClock: 0,
             deathOrigin: null,
             deathTick: -1,
@@ -1199,10 +1259,40 @@ export async function mountRaid({
     // The same center/radius contract as showWarning, hitBossArea and hitSweptArms.
     // One-shot impact is no longer dangerous once landed; rotating arms remain dangerous
     // until the active phase ends. No guessing from visual mesh or warning opacity.
-    function currentSoulHazard() {
+    function currentSoulHazard(pos) {
         const a = boss.action;
         if (!a || a.phase === 'RECOVER' || boss.hp <= 0) return null;
         const p = COMBAT.bossPatterns[a.kind];
+        if (charge && a.kind === 'LEAP' && pos) {
+            let center = closestLane(pos, boss.root.position, a.point);
+            if (twins) {
+                const other = closestLane(pos, secondBoar(), twinPoint(a.point));
+                if (planarDistance(pos, other) < planarDistance(pos, center)) center = other;
+            }
+            return {
+                id: a.id,
+                center,
+                radius: p.radius,
+                until: a.phase === 'WINDUP' ? time.remainingMs(a.clock) : 0,
+                sweep: true,
+                active: a.phase === 'ACTIVE',
+            };
+        }
+        if (wave && a.kind === 'SPIN' && pos) {
+            const progress =
+                a.phase === 'ACTIVE' ? time.elapsedMs(a.clock, p.activeMs) / p.activeMs : 0;
+            const radius = p.radius * progress;
+            const distance = planarDistance(pos, a.origin);
+            if (distance < radius - 0.52 || distance > radius + 3.2) return null;
+            return {
+                id: a.id,
+                center: a.origin,
+                radius: radius + 3.2,
+                until: 0,
+                sweep: true,
+                active: true,
+            };
+        }
         const sweep = a.kind === 'SPIN' || a.kind === 'SWEEP';
         if (!sweep && a.landed) return null;
         let until = time.remainingMs(a.clock);
@@ -1222,9 +1312,13 @@ export async function mountRaid({
 
     function soulLandingClearance(pos, hazard) {
         if (boss.hp <= 0) return Infinity;
-        const radius = Math.max(COMBAT.bossPatterns.SPIN.radius, COMBAT.bossPatterns.SWEEP.radius);
+        const radius =
+            wave || charge
+                ? COMBAT.bossPatterns.SWEEP.radius
+                : Math.max(COMBAT.bossPatterns.SPIN.radius, COMBAT.bossPatterns.SWEEP.radius);
         // The next close-range cast must not catch a soul at its materialization site.
-        let clearance = planarDistance(pos, boss.root.position) - radius - SOUL_AI.landingMargin;
+        let clearance = planarDistance(pos, nearestBody(pos)) - radius - SOUL_AI.landingMargin;
+        if (charge || wave) hazard = currentSoulHazard(pos);
         if (boss.action?.kind === 'LEAP' && boss.action.phase !== 'RECOVER') {
             clearance = Math.min(
                 clearance,
@@ -1240,7 +1334,7 @@ export async function mountRaid({
     }
 
     function chooseSoulLanding(u, origin, direction, maxDistance = Infinity) {
-        const hazard = currentSoulHazard();
+        const hazard = currentSoulHazard(origin);
         const anchor =
             boss.action?.kind === 'LEAP' && boss.action.phase !== 'RECOVER'
                 ? boss.action.point
@@ -1402,24 +1496,50 @@ export async function mountRaid({
     }
 
     const playerRing = new THREE.Mesh(
-        new THREE.RingGeometry(0.56, 0.72, 32),
+        new THREE.RingGeometry(0.76, 1.2, 32),
         new THREE.MeshBasicMaterial({
-            color: 0xfde047,
+            color: 0x43f9ff,
             transparent: true,
             opacity: 0.95,
-            side: THREE.DoubleSide,
+            depthTest: false,
             depthWrite: false,
         }),
     );
+    playerRing.renderOrder = 5;
     playerRing.rotation.x = -Math.PI / 2;
     playerRing.position.set(0, 0.082, 12.0);
     scene.add(playerRing);
+    // The terrain and character atlas can cover the feet in a crowded raid.
+    // Keep the pointer in the existing full-resolution name layer.
+    const labels = document.getElementById('multiplayer-labels');
+    const pointer = document.createElement('span');
+    const pointerPoint = new THREE.Vector3();
+    let revealedAt = null;
+    pointer.style.cssText =
+        'z-index:1;font-size:13px;line-height:1;text-align:center;white-space:pre;text-shadow:0 1px 2px #071d2c,0 0 3px #071d2c';
+    pointer.hidden = true;
+    if (!preview && !referenceArt) labels.append(pointer);
+    function pointToPlayer(view, charging, release) {
+        if (preview || referenceArt) return;
+        pointer.hidden = !playerRing.visible || raid.status !== 'playing';
+        if (pointer.hidden) return;
+        pointerPoint.copy(player.root.position);
+        pointerPoint.y += 2.95;
+        pointerPoint.project(view);
+        pointer.style.left = (pointerPoint.x + 1) * 50 + '%';
+        pointer.style.top = (1 - pointerPoint.y) * 50 + '%';
+        pointer.style.color = charging ? '#ffdf4c' : release ? '#fffbe5' : '#72fcff';
+        revealedAt ??= simTimeMs;
+        const caption = simTimeMs - revealedAt < 2500 ? '나\n▼' : '▼';
+        if (pointer.textContent !== caption) pointer.textContent = caption;
+    }
 
     // ==========================================
     // 8. PARABOLIC BOW FIRE & 5-SHOT SCATTER ENGINE
     // ==========================================
     function findBowTarget(u) {
-        return boss.hp > 0 && planarDistance(u.root.position, boss.root.position) <= u.attackRange
+        return boss.hp > 0 &&
+            planarDistance(u.root.position, nearestBody(u.root.position)) <= u.attackRange
             ? boss
             : null;
     }
@@ -1458,7 +1578,7 @@ export async function mountRaid({
 
     function fireBowVolley(u) {
         const profile = u.participant.profile;
-        const tp = boss.root.position;
+        const tp = nearestBody(u.root.position);
         const dx = tp.x - u.root.position.x;
         const dz = tp.z - u.root.position.z;
         const dist = Math.max(0.5, Math.hypot(dx, dz));
@@ -1467,6 +1587,7 @@ export async function mountRaid({
 
         u.shotCount = (u.shotCount + 1) % COMBAT.scatterEvery;
         const isScatter = u.shotCount === 0;
+        if (u === player) cue(isScatter ? 'scatter' : 'shot');
         u.lastShotScatter = isScatter;
         const muzzle = u.root.position
             .clone()
@@ -1520,7 +1641,7 @@ export async function mountRaid({
     function resolveArrowImpact(ar) {
         const profile = ar.shooter.participant.profile;
         const pos = ar.end;
-        if (boss.hp > 0 && planarDistance(pos, boss.root.position) <= COMBAT.bossRadius + 1.05) {
+        if (boss.hp > 0 && planarDistance(pos, nearestBody(pos)) <= COMBAT.bossRadius + 1.05) {
             const critical =
                 profile.crit > 0 && campaignRng.nextInt(1000) < Math.round(profile.crit * 1000);
             const before = boss.hp;
@@ -1534,7 +1655,8 @@ export async function mountRaid({
                 );
             }
             if (critical && ar.shooter.isPlayer) spawnComicText(pos, '치명타!', '#fde047', '16px');
-            if (!replayingRaid) stuckArrows.attach(pos, ar.group.rotation, ar.isScatter);
+            if (!creature && !replayingRaid)
+                stuckArrows.attach(pos, ar.group.rotation, ar.isScatter);
             return;
         }
         if (ar.shooter.isPlayer) spawnDebris(pos, 0x86efac, 2, 3);
@@ -1741,7 +1863,10 @@ export async function mountRaid({
         u.dashCooldown = time.start(u.dash.cooldownMs);
         u.root.rotation.y = Math.atan2(u.dashDirection.x, u.dashDirection.z);
         if (u.isPlayer) {
-            if (u === player) triggerShake(0.12);
+            if (u === player) {
+                cue('dash');
+                triggerShake(0.12);
+            }
             spawnDebris(u.root.position, 0xbae6fd, 5, 4);
         }
         return true;
@@ -1754,6 +1879,7 @@ export async function mountRaid({
     }
 
     const renderHud = createRaidHud({
+        firstRaid,
         boss,
         combat: COMBAT,
         dungeonTier,
@@ -1761,6 +1887,7 @@ export async function mountRaid({
         online: Boolean(onlineConfig),
     });
 
+    if (rehearsal) document.getElementById('raid-mode').textContent = '연습';
     function updateRaidHud() {
         if (preview || referenceArt || replayingRaid || authorityTick !== null) return;
         const outcome = onlineConfig
@@ -1808,7 +1935,7 @@ export async function mountRaid({
         return { unit: best, dist };
     }
 
-    function showWarning(action, progress) {
+    function showWarning(action) {
         const pattern = COMBAT.bossPatterns[action.kind];
         const center = ['SLAM', 'LEAP', 'BOLT'].includes(action.kind)
             ? action.point
@@ -1816,8 +1943,6 @@ export async function mountRaid({
         telegraph.visible = true;
         telegraph.position.set(center.x, 0.075, center.z);
         telegraph.scale.set(pattern.radius, 1, pattern.radius);
-        warningFill.material.opacity = 0.09 + 0.16 * clamp(progress, 0, 1);
-        warningEdge.material.opacity = 0.5 + 0.45 * clamp(progress, 0, 1);
     }
 
     function beginBossPattern(kind, target, rising = false) {
@@ -1836,7 +1961,10 @@ export async function mountRaid({
         let point = origin.clone();
         if (kind === 'SLAM')
             point.addScaledVector(direction, clamp(distance, COMBAT.bossRadius + 0.5, 5.8));
-        if (kind === 'LEAP') point.addScaledVector(direction, Math.min(distance, COMBAT.leapReach));
+        if (kind === 'LEAP') {
+            if (charge) point.copy(chargeEnd(origin, direction, COMBAT.bossEdge, COMBAT.leapReach));
+            else point.addScaledVector(direction, Math.min(distance, COMBAT.leapReach));
+        }
         if (kind === 'BOLT') point.copy(targetPos);
         const edge = kind === 'LEAP' ? COMBAT.bossEdge : COMBAT.arenaEdge;
         point.x = clamp(point.x, -edge, edge);
@@ -1858,8 +1986,9 @@ export async function mountRaid({
             landed: false,
         };
         boss.state = 'PATTERN';
+        cue('warning');
         sweepWind.visible = false;
-        showWarning(boss.action, 0);
+        showWarning(boss.action);
         return true;
     }
 
@@ -1903,12 +2032,15 @@ export async function mountRaid({
             }
             spawnDebris(deathPos, 0xfde047, 12, 7);
             spawnComicText(deathPos, '전사', '#fecaca', '20px');
+            if (u === player) cue('soulBorn');
             spawnUserSoulAtPlayer(u, deathPos, direction);
             if (!hasRevive && raidExhausted(players)) {
                 finishRaid('failed');
             }
         } else {
+            u.soulRemaining = 0;
             spawnSoulBurst(deathPos, '영혼 흩어짐');
+            if (u.ownerId === player.id) cue('soulLost');
             spawnSoulWisp(u);
             u.root.visible = false;
             u.airborne = false;
@@ -1917,16 +2049,34 @@ export async function mountRaid({
         }
     }
 
+    // Presentation only. A sustained sweep can intersect a single roll on several ticks.
+    let lastDodgeCast = -1;
     function hitUnit(u, damage, origin, force, lift, tangent = 0) {
         if (
             raid.status !== 'playing' ||
             damage <= 0 ||
             u.hp <= 0 ||
             isSoulEmerging(u) ||
-            u.dashRemaining > 0 ||
             u.impactProtection > 0
         )
             return false;
+        if (u.dashRemaining > 0) {
+            if (
+                u === player &&
+                !preview &&
+                !restoring &&
+                !replayingRaid &&
+                boss.action &&
+                lastDodgeCast !== boss.action.id
+            ) {
+                lastDodgeCast = boss.action.id;
+                cue('dodge');
+                spawnComicText(u.root.position, '회피!', '#a5f3fc', '17px');
+                if (!reducedMotion.matches) spawnShockwaveRing(u.root.position, 2.4, 0x67e8f9);
+            }
+            return false;
+        }
+        if (u === player) cue('hurt');
         const raw = u.isUserSoul
             ? u.hp
             : mitigatedDamage(
@@ -2141,7 +2291,7 @@ export async function mountRaid({
         const elapsed = time.elapsedMs(a.clock, phaseMs);
         if (a.phase === 'WINDUP') {
             const t = clamp(elapsed / p.windupMs, 0, 1);
-            showWarning(a, t);
+            showWarning(a);
             if (a.kind === 'SLAM') {
                 boss.rightArmPivot.rotation.x = -0.35 - 1.75 * t;
                 boss.torso.rotation.x = -0.12 * t;
@@ -2158,6 +2308,7 @@ export async function mountRaid({
             }
             if (time.done(a.clock)) {
                 a.phase = 'ACTIVE';
+                if (p.turns > 0) cue('slam');
                 a.clock = time.start(p.activeMs);
                 // Keep the range boundary until the strike / rotation is over.
                 telegraph.visible = true;
@@ -2168,7 +2319,29 @@ export async function mountRaid({
         if (a.phase === 'ACTIVE') {
             const t = clamp(elapsed / p.activeMs, 0, 1),
                 old = clamp(previous / p.activeMs, 0, 1);
-            if (a.kind === 'SLAM') {
+            if (charge && a.kind === 'LEAP') {
+                boss.root.position.lerpVectors(a.origin, a.point, chargeProgress(p, t));
+                if (chargeProgress(p, old) < 1) hitBossArea(a, boss.root.position, p.radius);
+                if (twins && elapsed >= p.delayMs) hitBossArea(a, secondBoar(), p.radius);
+                if (time.done(a.clock)) {
+                    a.landed = true;
+                    cue('slam');
+                    for (const pos of twins ? [a.point, twinPoint(a.point)] : [a.point]) {
+                        spawnDebris(pos, 0xfbbf24, 18, 10);
+                        spawnComicText(pos, '빈틈!', '#ffde80', '18px');
+                    }
+                    triggerShake(0.38);
+                }
+            } else if (wave && a.kind === 'SPIN') {
+                for (const u of livingUnits()) {
+                    if (
+                        a.hitIds.has(u.id) ||
+                        !waveTouches(planarDistance(u.root.position, a.origin), old, t, p.radius)
+                    )
+                        continue;
+                    if (hitUnit(u, p.damage, a.origin, p.knockback, p.lift)) a.hitIds.add(u.id);
+                }
+            } else if (a.kind === 'SLAM') {
                 boss.rightArmPivot.rotation.x = -2.1 + 2.75 * Math.min(1, t * 2.3);
                 boss.torso.rotation.x = 0.15;
                 if (t >= 0.38 && !a.landed) {
@@ -2213,8 +2386,6 @@ export async function mountRaid({
                 boss.rightArmPivot.rotation.z = -1.45;
                 boss.leftArmPivot.rotation.z = 1.5;
                 // Visualize exactly the swept bands, not a simultaneous circular hit.
-                warningFill.material.opacity = 0.045;
-                warningEdge.material.opacity = 0.62;
                 showSweepWind(a, before, after);
                 hitSweptArms(a, before, after);
                 if (!a.landed) {
@@ -2295,7 +2466,11 @@ export async function mountRaid({
                 boss.torso.position.y = 3.6;
                 boss.torso.rotation.x = 0;
                 boss.staggerCooldown = time.start(COMBAT.stagger.cooldownMs);
-                beginBossPattern('SWEEP', nearestUnit().unit, true);
+                beginBossPattern(
+                    wave ? 'SPIN' : twins ? 'LEAP' : 'SWEEP',
+                    nearestUnit().unit,
+                    true,
+                );
             }
             return;
         }
@@ -2332,6 +2507,12 @@ export async function mountRaid({
         ).length;
 
         if (time.done(boss.stateTimer)) {
+            const move = expeditionPattern(form, boss.specialCount, dist <= 6.8, boss.phase2);
+            if (move) {
+                boss.specialCount++;
+                beginBossPattern(move, unit);
+                return;
+            }
             if (time.done(boss.rangedCooldown)) {
                 // Prefer the living player outside close range; otherwise choose the farthest living fighter.
                 let far = null,
@@ -2410,7 +2591,7 @@ export async function mountRaid({
             const end = clampArena(soulEndpoint.copy(pos).addScaledVector(dir, distance));
             const moved = planarDistance(pos, end);
             const clearance = planarDistance(end, hazard.center) - hazard.radius;
-            const bodyGap = planarDistance(end, boss.root.position) - COMBAT.bossRadius - 0.35;
+            const bodyGap = planarDistance(end, nearestBody(end)) - COMBAT.bossRadius - 0.35;
             const score = clearance - Math.max(0, -bodyGap) * 5 - (distance - moved) * 0.6;
             if (score > bestScore) {
                 bestScore = score;
@@ -2424,7 +2605,7 @@ export async function mountRaid({
     function getBotDirection(u) {
         if (boss.hp <= 0 || isSoulEmerging(u) || u.dashRemaining > 0) return new THREE.Vector3();
         const pos = u.root.position;
-        const hazard = currentSoulHazard();
+        const hazard = currentSoulHazard(pos);
         if (hazard) {
             if (u.aiWarningCast !== hazard.id) {
                 u.aiWarningCast = hazard.id;
@@ -2467,7 +2648,7 @@ export async function mountRaid({
                 return walk.dir;
             }
         }
-        const toBoss = toward(pos, boss.root.position);
+        const toBoss = toward(pos, nearestBody(pos));
         const distance = toBoss.length();
         if (distance < 0.001) toBoss.set(Math.cos(u.id * 2.4), 0, Math.sin(u.id * 2.4));
         else toBoss.normalize();
@@ -2512,7 +2693,7 @@ export async function mountRaid({
             const dir = soulHeading.set(Math.cos(a), 0, Math.sin(a));
             const end = clampArena(soulEndpoint.copy(pos).addScaledVector(dir, look));
             const moved = planarDistance(pos, end),
-                dist = planarDistance(end, boss.root.position);
+                dist = planarDistance(end, nearestBody(end));
             const danger = hazard ? planarDistance(end, hazard.center) - hazard.radius : Infinity;
             if (currentDanger >= 0 && danger < 0) continue;
             const rangeError = Math.max(0, inner - dist, dist - outer);
@@ -2571,7 +2752,7 @@ export async function mountRaid({
             u.root.position.y = 0;
             // If the boss changed pattern/position during flight, allow ONE bounded
             // continuation only. Never grant permanent immunity by chasing new warnings.
-            const hazard = currentSoulHazard();
+            const hazard = currentSoulHazard(u.root.position);
             if (
                 raid.status === 'playing' &&
                 !u.emergenceCorrected &&
@@ -2614,6 +2795,8 @@ export async function mountRaid({
         if (u.isUserSoul) {
             u.root.position.y = 0;
             u.impactProtection = 0;
+            // Count only active combat time, including after a corrected landing or rescue.
+            u.soulRemaining = time.start(u.participant.profile.soulDurationMs);
         }
     }
 
@@ -2750,6 +2933,13 @@ export async function mountRaid({
         if (u.isPlayer && (profile.regen > 0 || profile.regenRatio > 0))
             u.hp = Math.min(u.maxHp, u.hp + (profile.regen + u.maxHp * profile.regenRatio) * dt);
         updateBow(u);
+        if (u.isUserSoul) {
+            u.soulRemaining = time.advance(u.soulRemaining);
+            if (time.done(u.soulRemaining)) {
+                u.hp = 0;
+                killArcher(u);
+            }
+        }
     }
 
     function separateCrowd() {
@@ -2759,7 +2949,7 @@ export async function mountRaid({
             if (a.hp <= 0 || a.airborne || isSoulEmerging(a)) continue;
             const p = a.root.position;
             if (boss.hp > 0 && boss.root.position.y < 1.0) {
-                const b = boss.root.position,
+                const b = nearestBody(p),
                     dx = p.x - b.x,
                     dz = p.z - b.z,
                     d = Math.hypot(dx, dz),
@@ -2879,7 +3069,7 @@ export async function mountRaid({
     }
     function makeCheckpoint(format = RAID_CHECKPOINT_CAPTURE) {
         return {
-            version: 1,
+            version: RAID_CHECKPOINT_VERSION,
             simTick,
             castSequence,
             nextUnitId,
@@ -2899,7 +3089,7 @@ export async function mountRaid({
     }
     function loadCheckpoint(data, correction = false) {
         if (
-            data?.version !== 1 ||
+            data?.version !== RAID_CHECKPOINT_VERSION ||
             !(correction
                 ? ['playing', 'cleared', 'failed'].includes(data?.raid?.status)
                 : data?.raid?.status === 'playing') ||
@@ -3043,8 +3233,7 @@ export async function mountRaid({
             Object.assign(raid, data.raid);
             telegraph.visible = false;
             sweepWind.visible = false;
-            if (boss.action && boss.action.phase !== 'RECOVER' && raid.status === 'playing')
-                showWarning(boss.action, 1);
+            if (raid.status === 'playing' && currentSoulHazard()) showWarning(boss.action);
             updateRaidHud();
         } finally {
             restoring = false;
@@ -3133,7 +3322,23 @@ export async function mountRaid({
                     }
                 }
                 if (planarDistance(collector.root.position, w.group.position) <= pickupRadius) {
-                    restoreSoul(w);
+                    if (restoreSoul(w) && (collector === player || w.soul.ownerId === player.id)) {
+                        cue('soulRecover');
+                        if (collector === player && w.soul.ownerId !== player.id)
+                            spawnComicText(
+                                collector.root.position,
+                                '동료 영혼 구조!',
+                                '#8af7ef',
+                                '16px',
+                            );
+                        else if (collector !== player)
+                            spawnComicText(
+                                player.root.position,
+                                '동료가 내 영혼을 구했어요',
+                                '#8af7ef',
+                                '15px',
+                            );
+                    }
                     continue;
                 }
             }
@@ -3309,8 +3514,82 @@ export async function mountRaid({
     const dashRoll = createDashRollPresentation();
     const dashTrail = reducedMotion.matches ? null : createDashRollTrail(THREE, scene, boxGeo);
     function drawRaidWorld(view, timeMs) {
+        const action = boss.action;
+        const pattern = action && COMBAT.bossPatterns[action.kind];
+        const duration =
+            pattern &&
+            (action.phase === 'WINDUP'
+                ? pattern.windupMs
+                : action.phase === 'ACTIVE'
+                  ? pattern.activeMs
+                  : pattern.recoveryMs);
+        const t = duration ? clamp(time.elapsedMs(action.clock, duration) / duration, 0, 1) : 0;
+        drawEncounter(action, pattern, t, boss.root.position);
+        warning.disk.visible = !(charge && action?.kind === 'LEAP');
+        if (creature) {
+            const pose = {
+                seconds: simTimeMs / 1000,
+                kind: action?.kind,
+                phase: action?.phase,
+                t,
+                down: boss.state === 'DOWN',
+                dead: boss.hp <= 0,
+                flash: clamp(
+                    (boss.phase2 ? boss.coreMesh : chestMain).userData.flashTimer / 0.065 || 0,
+                    0,
+                    1,
+                ),
+                armor: boss.armorChunks.filter((c) => c.visible).length / boss.armorChunks.length,
+                phase2: boss.phase2,
+            };
+            if (twin && action?.phase === 'ACTIVE') {
+                const progress = chargeProgress(pattern, t);
+                creature.animate({ ...pose, t: progress, down: progress >= 1 });
+            } else creature.animate(pose);
+            if (twin) {
+                twin.root.position.copy(secondBoar());
+                twin.root.rotation.y = boss.root.rotation.y + Math.PI / 2;
+                twin.animate(
+                    action?.phase === 'ACTIVE'
+                        ? {
+                              ...pose,
+                              t:
+                                  t * pattern.activeMs < pattern.delayMs
+                                      ? 1
+                                      : chargeProgress(pattern, t, true),
+                              phase: t * pattern.activeMs < pattern.delayMs ? 'WINDUP' : 'ACTIVE',
+                          }
+                        : pose,
+                );
+            }
+        }
+        if (telegraph.visible && action) {
+            warning.update(
+                action,
+                COMBAT.bossPatterns[action.kind],
+                time.remainingMs(action.clock),
+                reducedMotion.matches,
+            );
+        }
+        const charging = player.shotCount === COMBAT.scatterEvery - 1;
+        const release = player.lastShotScatter ? player.recoilAnim : 0;
+        const draw = charging
+            ? clamp(player.shotCharge / time.start(player.attackIntervalMs), 0, 1)
+            : 0;
+        const strength = reducedMotion.matches ? Number(charging) : Math.max(draw, release);
+        playerRing.material.color.setHex(charging ? 0xffdf4c : release ? 0xfffbe5 : 0x43f9ff);
+        playerRing.scale.setScalar(reducedMotion.matches ? 1 : 1 - draw * 0.16 + release * 0.4);
+        // Only the local bow changes. Keep its original atlas batch and
+        // restore the visual exaggeration before the next simulation tick.
+        const arrow = player.nockedArrow;
+        const arrowWidth = arrow.scale.x;
+        const arrowHeight = arrow.scale.y;
+        const glow = arrow.material.emissiveIntensity;
         let localRoll = null;
         try {
+            arrow.scale.x *= 1 + strength * 2;
+            arrow.scale.y *= 1 + strength * 2;
+            arrow.material.emissiveIntensity += strength * 2;
             for (const u of units) {
                 if (
                     !u.root.visible ||
@@ -3341,7 +3620,11 @@ export async function mountRaid({
                 artPostEnabled,
                 actorFrame,
             );
+            pointToPlayer(view, charging, release);
         } finally {
+            arrow.scale.x = arrowWidth;
+            arrow.scale.y = arrowHeight;
+            arrow.material.emissiveIntensity = glow;
             dashRoll.restore();
         }
     }
@@ -3386,7 +3669,6 @@ export async function mountRaid({
         const { healthUrl } = onlineConfig;
         const previousSession = loadRaidSession(activeRun, healthUrl);
         const badge = document.getElementById('multiplayer-status');
-        const labels = document.getElementById('multiplayer-labels');
         const names = new Map();
         const qa =
             debug &&
@@ -3669,13 +3951,14 @@ export async function mountRaid({
                 }
             }
             for (const [id, body] of players) {
+                if (id === localPlayerId) continue;
                 let label = names.get(id);
                 if (!label) {
                     label = document.createElement('span');
                     labels.append(label);
                     names.set(id, label);
                 }
-                label.textContent = body.nickname + (id === localPlayerId ? ' · 나' : '');
+                label.textContent = body.nickname;
                 label.hidden = !body.root.visible || body.hp <= 0;
                 const point = body.root.position
                     .clone()

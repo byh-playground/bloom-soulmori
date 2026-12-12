@@ -26,6 +26,7 @@ const BASE = Object.freeze({
     dashDistance: 20.5 * 0.28,
     dashCooldown: 1050,
     pickup: 2.1,
+    soulDurationMs: 10_000,
     scatter: 7,
     bossHp: 16000,
     bossDamage: 80,
@@ -607,6 +608,7 @@ function computeProfile(loadout) {
         dashDistance: BASE.dashDistance + s('dash'),
         dashCooldown: Math.round(BASE.dashCooldown / (1 + s('haste') / 100)),
         pickup: BASE.pickup + s('pickup'),
+        soulDurationMs: BASE.soulDurationMs,
         soulDamage: 1 + s('soulPower'),
     });
 }

@@ -4,6 +4,10 @@
     "sourceCommit": "d4fdd4ae49a7fee0277fe812f2de34f8ac0cc3ea",
     "distCommit": "25cbd14d03860cb0a84610b9347502e06904c1f6",
     "modules": {
+        "audio": {
+            "file": "audio.js",
+            "sha256": "26fc20f2e7536efadb11f43fb03edd68d638781668576eab28da84403f2b12e6"
+        },
         "simloop": {
             "file": "simloop.js",
             "sha256": "3406ead823b166fa5f2ad8e1e1d8690d893990cc1321872901daa2e9284cea66"

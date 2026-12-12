@@ -1,8 +1,10 @@
 import { ByteBuffer } from '../vendor/gamekit/deterministic.js';
 
 // Gameplay checkpoint: no Three.js meshes, materials, camera or cosmetic RNG.
+export const RAID_CHECKPOINT_VERSION = 2;
 const UNIT_FIELDS = [
     'hp',
+    'soulRemaining',
     'maxHp',
     'shieldHp',
     'attackRange',
@@ -220,7 +222,7 @@ const WISP_WORDS = 7;
 const scalar = (value) => (Number.isFinite(value) ? value + 0 : null);
 
 // Hot history rows use unquantized doubles and offsets. The confirmed wire snapshot
-// still expands into the canonical V1 JSON shape.
+// still expands into the canonical JSON shape.
 export function createRaidCheckpointCodec(capture) {
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
