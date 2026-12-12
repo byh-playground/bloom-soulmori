@@ -4,9 +4,13 @@ import { resolve, extname, dirname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createChannelDirectory, createRelayRuntime } from '../src/vendor/gamekit/game-server.js';
-import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
+import {
+    RAID_CHANNELS,
+    RAID_COMPATIBILITY,
+    RAID_SESSION_INVALID_CLOSE_CODE,
+} from '../src/raid/network-settings.js';
 import { RAID_RELAY_CLOCK } from './relay-clock.js';
-import { createRaidRelay } from './relay-core.js';
+import { assignRaidSeat, createRaidRelay } from './relay-core.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const types = {
@@ -135,16 +139,24 @@ export async function startLocalRelay({
             const resume = Boolean(channel && ticket);
             const dir = directory(tier);
             await dir.ready;
-            if (resume) {
-                if (!dir.route(channel)) throw Error('Unknown channel');
-            } else {
-                const entry = await dir.assign();
+            const knownChannel = resume && dir.route(channel);
+            if (!resume) {
+                const entry = await assignRaidSeat(
+                    dir,
+                    url.searchParams.get('previous'),
+                    (channelId, emptyBattle) =>
+                        runtime(channelId).inspect().reserve({ emptyBattle }),
+                );
                 if (entry.status !== 'assigned') throw Error('Channel full');
                 channel = entry.route.channelId;
                 ticket = entry.ticket;
             }
             if (socket.destroyed) return;
             wss.handleUpgrade(request, socket, head, (ws) => {
+                if (resume && !knownChannel) {
+                    ws.close(RAID_SESSION_INVALID_CLOSE_CODE, 'Unknown channel');
+                    return;
+                }
                 ws.binaryType = 'arraybuffer';
                 admissions.set(ws, { ticket, resume, channel });
                 runtime(channel).connect(ws);

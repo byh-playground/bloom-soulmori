@@ -23,7 +23,7 @@ import {
     restoreBoss,
     RAID_CHECKPOINT_CAPTURE,
 } from './checkpoint.js';
-import { RaidJoinError } from './entry.js';
+import { RaidJoinError, loadRaidSession, storeRaidSession } from './entry.js';
 import { createRaidConnection } from './online-client.js';
 import { createConfirmedRaidSettlement } from './settlement.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
@@ -3467,13 +3467,8 @@ export async function mountRaid({
 
     // Rollback predicts one 30 Hz combat step per command tick. The relay seals input only.
     async function startOnline() {
-        const key = 'soulmori-raid-session:' + activeRun.id;
-        let resumeCredentials = null;
-        try {
-            resumeCredentials = JSON.parse(sessionStorage.getItem(key) || 'null');
-        } catch {
-            /* storage unavailable */
-        }
+        const { healthUrl } = onlineConfig;
+        const previousSession = loadRaidSession(activeRun, healthUrl);
         const badge = document.getElementById('multiplayer-status');
         const labels = document.getElementById('multiplayer-labels');
         const names = new Map();
@@ -3774,7 +3769,7 @@ export async function mountRaid({
                 label.style.top = (1 - point.y) * 50 + '%';
             }
         }
-        function state(status) {
+        function state(status, failed) {
             onlineReady = status === '온라인';
             document.querySelector('.raid-label small').textContent =
                 `던전 ${dungeonTier}단계 · ${status}`;
@@ -3785,38 +3780,27 @@ export async function mountRaid({
                 resetInputs();
                 loading.hidden = false;
                 loading.textContent = status;
-                if (!status.includes('중')) {
+                if (failed) {
                     const back = document.createElement('button');
                     back.type = 'button';
                     back.className = 'load-back';
-                    back.textContent = '도전 종료 후 메인으로';
-                    back.onclick = async () => {
-                        try {
-                            await completeProductRaid('abandoned', {});
-                        } catch (error) {
-                            showStatus(error.message, true);
-                            return;
-                        }
-                        routeTo('/', true);
-                    };
+                    back.textContent = '메인으로 돌아가기';
+                    back.onclick = () => routeTo('/', true);
                     loading.append(back);
                 }
             }
         }
         online = createRaidConnection({
-            healthUrl: onlineConfig.healthUrl,
+            healthUrl,
             tier: dungeonTier,
             meta: { loadout: activeRun.loadout, guest: onlineConfig.guest },
-            resumeCredentials,
+            resumeCredentials: previousSession?.ticket ? previousSession : null,
+            previousChannel: previousSession?.channel ?? activeRun.previousChannel,
             onWelcome(id) {
                 localPlayerId = id;
             },
             onCredentials(credentials) {
-                try {
-                    sessionStorage.setItem(key, JSON.stringify(credentials));
-                } catch {
-                    /* storage unavailable */
-                }
+                storeRaidSession(activeRun, healthUrl, credentials);
             },
             onStart(message) {
                 resetVisualCorrections();
@@ -3865,6 +3849,7 @@ export async function mountRaid({
         online.controller.mountBadge(badge);
         const connected = online.connect();
         function frame(now) {
+            if (online.connection.ended) return;
             online.advance(now, () => {
                 updatePlayerHud();
                 updateBossHud();
@@ -4066,6 +4051,7 @@ export async function mountRaid({
                 try {
                     await startOnline();
                 } catch (error) {
+                    if (error instanceof RaidJoinError) throw error;
                     throw new RaidJoinError(error.message, { cause: error });
                 }
             } else if (manualTest) {

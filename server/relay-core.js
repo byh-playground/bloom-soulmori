@@ -13,6 +13,7 @@ import {
     RAID_CHANNELS,
     RAID_COMPATIBILITY,
     RAID_VERSION_CLOSE_CODE,
+    RAID_SESSION_INVALID_CLOSE_CODE,
     RAID_JOIN_LEAD_TICKS,
     RAID_RESPONSE_HZ,
     RAID_SEAL_MS,
@@ -20,6 +21,24 @@ import {
 } from '../src/raid/network-settings.js';
 
 const responseTime = tickTime({ tickRate: RAID_RESPONSE_HZ });
+
+export async function assignRaidSeat(directory, previousChannel, reserve) {
+    await directory.ready;
+    const previous = directory.route(previousChannel);
+    if (!previous) return directory.assign();
+
+    // A channel can be reused once its previous battle has reset.
+    const alternatives = directory.list().filter((route) => route !== previous);
+    for (const route of [...alternatives, previous]) {
+        try {
+            const seat = await reserve(route.channelId, route === previous);
+            if (seat) return { status: 'assigned', route, ...seat };
+        } catch {
+            // A failed channel must not prevent assignment to another channel.
+        }
+    }
+    return { status: 'unavailable' };
+}
 
 // Input-only room. The relay owns seats, ordered admission events, and sealed input.
 // Checkpoints are opaque client bytes (JSON text); no game simulation runs here.
@@ -137,7 +156,7 @@ export function createRaidRelay({
         if (host && ![...peers.values()].some((p) => p.socket && p.streaming)) {
             // No live replica can donate a checkpoint. This is a nonpersistent room.
             for (const p of peers.values()) {
-                if (p.socket) p.socket.close(1012, 'No live replica');
+                if (p.socket) p.socket.close(RAID_SESSION_INVALID_CLOSE_CODE, 'No live replica');
             }
             reset();
         }
@@ -293,16 +312,17 @@ export function createRaidRelay({
                 peer.socket.close(RAID_VERSION_CLOSE_CODE, 'Version mismatch');
                 return;
             }
-            if (draining) throw Error('Room unavailable');
+            if (draining || (peer.admitted && !host)) {
+                peer.socket.close(RAID_SESSION_INVALID_CLOSE_CODE, 'Session expired');
+                return;
+            }
             if (!peer.admitted) {
                 if (!message.meta || JSON.stringify(message.meta).length > 8192)
                     throw Error('Invalid participant metadata');
                 peer.meta = message.meta;
             }
-            if (!host) {
-                if (peer.admitted) throw Error('Expired room');
-                begin(peer);
-            } else requestSnapshot(peer);
+            if (!host) begin(peer);
+            else requestSnapshot(peer);
         } else if (message.type === 'checkpoint' && peer.streaming) {
             acceptSnapshot(peer, message);
         } else if (message.type === 'leave') {
@@ -321,22 +341,30 @@ export function createRaidRelay({
         get size() {
             return [...peers.values()].filter((p) => p.socket).length;
         },
-        reserve() {
-            if (draining || admissions.length >= network.settings.inputLimits.maxPlayers - 1)
+        reserve({ emptyBattle = false } = {}) {
+            if (
+                (emptyBattle && host) ||
+                draining ||
+                admissions.length >= network.settings.inputLimits.maxPlayers - 1
+            )
                 return null;
             return seats.reserve();
         },
         connect(socket, admission) {
             const { ticket, resume = false } = admission ?? {};
-            const seat = resume ? seats.resume(ticket) : seats.claim(ticket);
-            if (!seat) {
-                socket.close(1008, 'Invalid seat');
+            let peer = resume ? peers.get(ticket) : null;
+            if (peer?.socket) {
+                socket.close(1013, 'Seat still connected');
                 return;
             }
-            let peer = resume ? peers.get(ticket) : null;
+            const seat = resume ? seats.resume(ticket) : seats.claim(ticket);
+            if (!seat) {
+                socket.close(RAID_SESSION_INVALID_CLOSE_CODE, 'Invalid seat');
+                return;
+            }
             if (resume && (!peer?.admitted || !host || draining)) {
                 seats.disconnect(ticket, seat.connection, { hold: false });
-                socket.close(1012, 'Session expired');
+                socket.close(RAID_SESSION_INVALID_CLOSE_CODE, 'Session expired');
                 return;
             }
             if (!peer) {

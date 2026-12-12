@@ -6,12 +6,14 @@ import {
     REGION_WIDE_COMMAND_FRAME,
 } from '../vendor/gamekit/multiplayer.js';
 import { createWorkerWebSocket, matchesMultiplayerVersion } from '../vendor/gamekit/transport.js';
+import { RaidJoinError, RaidSessionInvalidError } from './entry.js';
 import { createRaidCheckpointCodec } from './checkpoint.js';
 import {
     RAID_NETWORK_SETTINGS,
     RAID_CHANNELS,
     RAID_COMPATIBILITY,
     RAID_VERSION_CLOSE_CODE,
+    RAID_SESSION_INVALID_CLOSE_CODE,
     RAID_VERSION_MISMATCH,
 } from './network-settings.js';
 
@@ -20,6 +22,7 @@ export function createRaidConnection({
     tier,
     meta,
     resumeCredentials,
+    previousChannel,
     onWelcome,
     onCredentials = () => {},
     onStart,
@@ -80,16 +83,27 @@ export function createRaidConnection({
     function state(status) {
         onState(status);
     }
-    function fail(message) {
+    function stop() {
         closed = true;
         ready = connected = false;
         clearTimeout(timeout);
         clearTimeout(retryTimer);
+        document.removeEventListener('visibilitychange', visibilityChanged);
         input?.close();
         socket?.close();
-        pending?.reject(Error(message));
-        pending = null;
-        state(message);
+    }
+    function fail(message, invalidChannel) {
+        stop();
+        if (pending) {
+            pending.reject(
+                invalidChannel
+                    ? new RaidSessionInvalidError(message, invalidChannel)
+                    : new RaidJoinError(message),
+            );
+            pending = null;
+        } else {
+            onState(message, true);
+        }
     }
     function start(message) {
         input?.close();
@@ -187,6 +201,8 @@ export function createRaidConnection({
         if (resume) {
             url.searchParams.set('channel', credentials.channel);
             url.searchParams.set('ticket', credentials.ticket);
+        } else if (previousChannel) {
+            url.searchParams.set('previous', previousChannel);
         }
         const current =
             createWorkerWebSocket(url, {
@@ -248,27 +264,33 @@ export function createRaidConnection({
                 fail(RAID_VERSION_MISMATCH);
                 return;
             }
+            if (resume && event.code === RAID_SESSION_INVALID_CLOSE_CODE) {
+                fail('레이드 연결이 만료됐어요.', credentials.channel);
+                return;
+            }
             clearTimeout(timeout);
             connected = ready = false;
             input?.close();
             if (world && !world.failed) world.resetPrediction();
-            if (credentials && replica && !retryUsed) {
+            if (credentials && (resume || replica) && !retryUsed) {
                 retryUsed = true;
                 reconnecting = true;
                 state('기존 채널 재연결 중…');
                 if (document.hidden) awaitingVisible = true;
                 else retryTimer = setTimeout(() => open(true), 400);
-            } else fail('온라인 레이드 연결이 종료됐어요. 던전 선택으로 돌아가 주세요.');
+            } else fail('온라인 레이드에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.');
         });
     }
-    document.addEventListener('visibilitychange', () => {
+    function visibilityChanged() {
         if (closed) return;
         if (document.hidden && ready) socket?.close(1000, 'Inactive');
         if (!document.hidden && awaitingVisible) {
             awaitingVisible = false;
             retryTimer = setTimeout(() => open(true), 400);
         }
-    });
+    }
+    document.addEventListener('visibilitychange', visibilityChanged);
+
     function canPrime() {
         return replica.tick > activation && replica.sealedThrough - replica.tick <= 1;
     }
@@ -287,6 +309,9 @@ export function createRaidConnection({
     const connection = {
         get connected() {
             return connected;
+        },
+        get ended() {
+            return closed;
         },
         get transitioning() {
             return !ready;
@@ -384,12 +409,8 @@ export function createRaidConnection({
         },
         close() {
             if (closed) return;
-            closed = true;
             control({ type: 'leave' });
-            clearTimeout(timeout);
-            input?.close();
-            socket?.close();
-            connected = ready = false;
+            stop();
         },
     };
 }
