@@ -1,6 +1,6 @@
 import { RenderObject } from '../vendor/gamekit/multiplayer.js';
 
-export const RAID_RENDER_MIN_HZ = 30;
+export const RAID_RENDER_MIN_HZ = 60;
 
 // GameKit reads own data properties only. Three.Euler x/y/z are prototype accessors.
 export class RaidRenderPose extends RenderObject {
