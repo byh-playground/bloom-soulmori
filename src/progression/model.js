@@ -32,7 +32,15 @@ const BASE = Object.freeze({
     bossHp: 16000,
     bossDamage: 80,
 });
-const LOOT = Object.freeze({ tiers: 6, scale: 1.5, count: 1, inherit: 1.2, armorScale: 100 });
+const LOOT = Object.freeze({ tiers: 6, scale: 1.5, count: 1, armorScale: 100 });
+const FUSION_LIMITS = Object.freeze([5, 6, 7, 8, 9]);
+const FUSION_SHARE = 0.5;
+
+function fusionSlots(item) {
+    const max = FUSION_LIMITS[item.rarity];
+    const used = item.fusions ?? 0;
+    return { max, used, remaining: Math.max(0, max - used) };
+}
 const cap = (v, a, b) => Math.max(a, Math.min(b, v));
 // Values are equipment contributions; fixed effects are separate, not inheritable.
 // Unit denominator q=10 for tenths, 1000 for stored ratios, 1 for integer counts.
@@ -314,6 +322,7 @@ function makeItem(profile, defId, tier, rarity, values) {
         defId,
         tier,
         rarity,
+        fusions: 0,
         stats: Object.fromEntries(
             Object.entries(values).map(([id, v]) => [id, { original: v, current: v }]),
         ),
@@ -391,7 +400,15 @@ function validateProfile(p) {
                 Object.hasOwn(i.stats, d.base),
         );
         ids.add(i.id);
-        ok(Object.keys(i.stats).length === i.rarity + 1);
+        const { max, used } = fusionSlots(i);
+        ok(nat(used) && used <= max);
+        // Old saves have no counter and retain all former upgrades. New stats
+        // obtained via fusion keep an original value of zero.
+        const originalOptions = Object.entries(i.stats).filter(
+            ([key, value]) => key === d.base || value?.original > 0,
+        );
+        ok(originalOptions.length === i.rarity + 1);
+        if (used === 0) ok(Object.keys(i.stats).length === i.rarity + 1);
         for (const [k, v] of Object.entries(i.stats)) {
             const s = STAT[k];
             ok(
@@ -402,7 +419,6 @@ function validateProfile(p) {
                     v.original >= 0 &&
                     v.current >= v.original - 1e-8 &&
                     v.current <= s.limit + 1e-8 &&
-                    Math.abs(v.current * s.q - Math.round(v.current * s.q)) < 1e-6 &&
                     Math.abs(v.original * s.q - Math.round(v.original * s.q)) < 1e-6,
             );
         }
@@ -459,7 +475,7 @@ function equipItem(p, id) {
     if (!i) throw Error('장비가 없습니다.');
     p.equipped[DEFINITIONS[i.defId].slot] = i.id;
 }
-function inheritance(main, donor) {
+function previewFusion(main, donor) {
     if (
         !main ||
         !donor ||
@@ -467,32 +483,31 @@ function inheritance(main, donor) {
         DEFINITIONS[main.defId].slot !== DEFINITIONS[donor.defId].slot
     )
         return [];
-    return Object.entries(main.stats).map(([id, m]) => {
-        const s = STAT[id],
-            d = donor.stats[id];
-        const upper = d
-            ? Math.min(s.limit, Math.max(d.current, d.original * LOOT.inherit))
-            : m.current;
-        const high = Math.max(m.current, Math.floor(upper * s.q + 1e-7) / s.q);
-        return { id, from: m.current, to: high, donor: d?.current, original: d?.original };
+
+    return Object.entries(donor.stats).flatMap(([id, material]) => {
+        const from = main.stats[id]?.current ?? 0;
+        const donorValue = material.current;
+        const raw = from + donorValue * FUSION_SHARE;
+        const to = Math.min(STAT[id].limit, raw);
+        return to > from ? [{ id, from, to, donor: donorValue, capped: to < raw }] : [];
     });
 }
-function inheritItem(p, mainId, donorId, rng) {
+function fuseItem(p, mainId, donorId) {
     requireMenu(p);
-    const m = itemOf(p, mainId),
-        d = itemOf(p, donorId);
-    if (!m || !d || equipped(p, donorId))
+    const main = itemOf(p, mainId);
+    const donor = itemOf(p, donorId);
+    if (!main || !donor || equipped(p, donorId))
         throw Error('장착 중이거나 없는 장비는 소비할 수 없습니다.');
-    const rows = inheritance(m, d);
-    if (!rows.some((r) => r.to > r.from)) throw Error('개선 가능한 공통 수치가 없습니다.');
-    const result = rows.map((r) => ({
-        ...r,
-        value: r.to > r.from ? rollRange(rng, r.from, r.to, STAT[r.id].q) : r.from,
-    }));
-    for (const r of result) m.stats[r.id].current = r.value;
-    p.items = p.items.filter((i) => i.id !== donorId);
-    p.seed = rng.state;
-    return result;
+    if (!fusionSlots(main).remaining) throw Error('합성 한도를 다 사용했어요.');
+    const rows = previewFusion(main, donor);
+    if (!rows.length) throw Error('추가할 수 있는 스탯이 없습니다.');
+    main.fusions = fusionSlots(main).used + 1;
+    for (const { id, to } of rows) {
+        main.stats[id] ??= { original: 0, current: 0 };
+        main.stats[id].current = to;
+    }
+    p.items = p.items.filter((item) => item.id !== donorId);
+    return rows;
 }
 function getStageProgress(p) {
     const firstUncleared = p.clears.findIndex((count) => count === 0);
@@ -646,7 +661,7 @@ function mitigatedDamage(raw, armor, reduction = 0, pen = 0, penRatio = 0) {
 function formatStat(id, v, plus = true) {
     const s = STAT[id];
     const n = s.kind === 'pp' || s.kind === 'mult' ? v * 100 : v;
-    const digits = s.kind === 'pp' || s.kind === 'mult' ? 1 : s.q === 1 ? 0 : 2;
+    const digits = s.kind === 'pp' || s.kind === 'mult' ? 3 : 4;
     return `${plus ? '+' : ''}${Number(n.toFixed(digits))}${s.kind === 'pp' || s.kind === 'mult' ? '%p' : ''}`;
 }
 
@@ -665,8 +680,9 @@ export {
     validateProfile,
     getLoadout,
     equipItem,
-    inheritance,
-    inheritItem,
+    previewFusion,
+    fuseItem,
+    fusionSlots,
     getStageProgress,
     beginProgressionRun,
     beginRun,

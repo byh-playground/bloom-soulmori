@@ -23,12 +23,14 @@ const pattern = ({ windupMs, recoveryMs, damage }, tellMs, radius, damageScale) 
 const ROSTER = Object.freeze({
     boar: {
         ...pattern(SLAM, SLAM.windupMs.min, midpoint(SLAM.radius) * 0.7, 0.35),
+        bodyRadius: 0.95,
         hp: 59,
         speed: bear.bossMoveSpeed,
         range: midpoint(SLAM.radius) * 0.6,
     },
     mushroom: {
         ...pattern(BOLT, BOLT.windupMs.min * 0.75, 0.94, 0.3),
+        bodyRadius: 0.85,
         hp: 52,
         speed: 0,
         range: bear.bowRange * 1.1,
@@ -36,6 +38,7 @@ const ROSTER = Object.freeze({
     },
     beetle: {
         ...pattern(charge.bossPatterns.LEAP, LEAP.windupMs.min, 1.55, 0.4),
+        bodyRadius: 0.95,
         hp: 72,
         speed: bear.bossMoveSpeed * 0.65,
         range: charge.leapReach * 0.5,
@@ -44,12 +47,14 @@ const ROSTER = Object.freeze({
     },
     root: {
         ...pattern(SWEEP, null, midpoint(SWEEP.radius) * 0.5, 0.4),
+        bodyRadius: 0.85,
         hp: 64,
         speed: bear.bossMoveSpeed * 0.8,
         range: midpoint(SWEEP.radius) * 0.4,
     },
     lantern: {
         ...pattern(SPIN, null, midpoint(SPIN.radius) * 0.6, 0.35),
+        bodyRadius: 0.65,
         hp: 55,
         speed: bear.bossMoveSpeed * 0.65,
         range: midpoint(SPIN.radius) * 0.45,
@@ -58,6 +63,8 @@ const ROSTER = Object.freeze({
 const BETWEEN_CASTS = tickSeconds(SLAM.recoveryMs);
 const reached = (age, duration) => age + 1e-9 >= duration;
 const WALL_MARGIN = 1;
+const MOB_EDGE = ROOM_EDGE - WALL_MARGIN;
+const SEPARATION_PASSES = 4;
 const ENTRY_SECONDS = tickSeconds(500);
 const MOB_GROUND = 0.27;
 const MIX = [
@@ -340,9 +347,82 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
         const { x, y, z } = m.root.position;
         addBolt([x, y + 0.96, z], m.dir.x, m.dir.z, 0, m.spec.damage);
     }
+    // Keep the existing sweep/telegraph coordinates fixed, and move the other
+    // mob out of the way. Work is bounded to four passes over at most five mobs.
+    const solid = [];
+    const fixed = [];
+    function separateMobs() {
+        for (let pass = 0; pass < SEPARATION_PASSES; pass++) {
+            let moved = false;
+            for (let i = 0; i < solid.length; i++) {
+                const a = solid[i];
+                if (a.hp <= 0) continue;
+                const p = a.root.position;
+                for (let j = i + 1; j < solid.length; j++) {
+                    const b = solid[j];
+                    if (b.hp <= 0 || (fixed[i] && fixed[j])) continue;
+                    const q = b.root.position;
+                    const target = a.spec.bodyRadius + b.spec.bodyRadius;
+                    let dx = q.x - p.x;
+                    let dz = q.z - p.z;
+                    const length2 = dx * dx + dz * dz;
+                    if (length2 >= (target - 1e-5) ** 2) continue;
+                    const length = Math.sqrt(length2);
+                    if (length > 1e-6) {
+                        dx /= length;
+                        dz /= length;
+                    } else if ((a.id + b.id) % 2) {
+                        dx = p.x >= 0 ? -1 : 1;
+                        dz = 0;
+                    } else {
+                        dx = 0;
+                        dz = p.z >= 0 ? -1 : 1;
+                    }
+                    const overlap = target - length;
+                    const roomA = fixed[i] ? 0 : spaceAlong(p, -dx, -dz);
+                    const roomB = fixed[j] ? 0 : spaceAlong(q, dx, dz);
+                    // At a wall, use the free mob's remaining space instead of
+                    // repeatedly clamping away its partner's half of the correction.
+                    const awayA = Math.min(roomA, Math.max(overlap / 2, overlap - roomB));
+                    const awayB = Math.min(roomB, overlap - awayA);
+                    if (awayA + awayB <= 1e-6 && (!fixed[i] || !fixed[j])) {
+                        // Two nearby bodies can both be pinned orthogonally at a corner.
+                        // Give a free body an inward tangent instead of leaving it stuck.
+                        const free = fixed[j] ? p : q;
+                        const offset = overlap / 2;
+                        if (Math.abs(dx) >= Math.abs(dz))
+                            free.z = clamp(
+                                free.z + (free.z > 0 ? -offset : offset),
+                                -MOB_EDGE,
+                                MOB_EDGE,
+                            );
+                        else
+                            free.x = clamp(
+                                free.x + (free.x > 0 ? -offset : offset),
+                                -MOB_EDGE,
+                                MOB_EDGE,
+                            );
+                    } else {
+                        p.x -= dx * awayA;
+                        p.z -= dz * awayA;
+                        q.x += dx * awayB;
+                        q.z += dz * awayB;
+                    }
+                    moved = true;
+                }
+            }
+            if (!moved) break;
+        }
+    }
+    function spaceAlong(p, x, z) {
+        const alongX = x === 0 ? Infinity : ((x > 0 ? MOB_EDGE : -MOB_EDGE) - p.x) / x;
+        const alongZ = z === 0 ? Infinity : ((z > 0 ? MOB_EDGE : -MOB_EDGE) - p.z) / z;
+        return Math.max(0, Math.min(alongX, alongZ));
+    }
     function advance(dt, units, hit, onSeed) {
         clock += dt;
         const living = units.filter((u) => u.hp > 0 && !u.offline && !u.emergenceKind);
+        solid.length = fixed.length = 0;
         for (const m of enemies) {
             if (m.hp <= 0) continue;
             if (m.phase === 'enter') {
@@ -365,6 +445,7 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
                 }
                 if (!m.hp) continue;
             }
+            const locked = m.phase === 'windup' || m.phase === 'rush';
             m.age += dt;
             m.cooldown -= dt;
             m.walking = false;
@@ -428,10 +509,13 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
                     m.walking = true;
                 }
             }
-            p.x = clamp(p.x, -ROOM_EDGE + 1, ROOM_EDGE - 1);
-            p.z = clamp(p.z, -ROOM_EDGE + 1, ROOM_EDGE - 1);
+            p.x = clamp(p.x, -MOB_EDGE, MOB_EDGE);
+            p.z = clamp(p.z, -MOB_EDGE, MOB_EDGE);
+            solid.push(m);
+            fixed.push(locked || m.warn.visible);
             m.art.animate({ ...m, clock });
         }
+        separateMobs();
         for (let i = bolts.length - 1; i >= 0; i--) {
             const b = bolts[i];
             const p = b.mesh.position;

@@ -2449,3 +2449,58 @@ body.dungeon-rooms .raid-clock {
         max-width: 100%;
     }
 }
+
+/* Fusion details and materials can scroll independently; the action stays in view. */
+.forge-page {
+    height: 100%;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    gap: 7px;
+}
+.forge-page .forge-layout {
+    min-height: 0;
+    align-items: stretch;
+}
+.forge-page .forge-head {
+    grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
+}
+.forge-page .forge-transfer {
+    transform: none;
+}
+.forge-materials {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    min-height: 0;
+}
+.forge-materials .inventory-list,
+.forge-page .forge-panel {
+    overflow-y: auto;
+    min-height: 0;
+    overscroll-behavior: contain;
+}
+.forge-page .forge-panel > * {
+    flex-shrink: 0;
+}
+.forge-footer {
+    display: grid;
+    gap: 5px;
+}
+#app-shell .forge-footer > button {
+    min-height: 44px;
+}
+@media (max-width: 640px) {
+    .forge-page .forge-layout {
+        grid-template-rows: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    }
+    .forge-page .forge-head .item-tile {
+        padding: 5px;
+        min-height: 44px;
+    }
+    .forge-page .forge-head .tile-text small {
+        display: none;
+    }
+    .forge-page .slot-btn {
+        min-height: 44px !important;
+    }
+}

@@ -1,5 +1,4 @@
 import { preparePwaIsolationReload, registerPwa } from './vendor/gamekit/pwa.js';
-import { SeededPRNG } from './vendor/gamekit/deterministic.js';
 import { createGuestProfile, formatGuestDisplayTag } from './vendor/gamekit/transport.js';
 import {
     RaidJoinError,
@@ -28,8 +27,9 @@ import {
     equipped,
     getLoadout,
     equipItem,
-    inheritance,
-    inheritItem,
+    previewFusion,
+    fuseItem,
+    fusionSlots,
     beginProgressionRun,
     getStageProgress,
     settleRun,
@@ -449,23 +449,29 @@ function gearComparison(profile, selected, alternatives) {
 function gearActions(profile, selected, blocked) {
     const def = DEFINITIONS[selected.defId];
     const same = equipped(profile, selected.id);
-    const canForge = profile.items.some(
-        (item) =>
-            item.id !== selected.id &&
-            DEFINITIONS[item.defId].slot === def.slot &&
-            !equipped(profile, item.id),
-    );
+    const slots = fusionSlots(selected);
+    const canForge =
+        slots.remaining > 0 &&
+        profile.items.some(
+            (item) =>
+                item.id !== selected.id &&
+                DEFINITIONS[item.defId].slot === def.slot &&
+                !equipped(profile, item.id) &&
+                previewFusion(selected, item).length > 0,
+        );
     const locked = profile.run || blocked;
     const hint = blocked
         ? '저장 상태가 바뀌었어요. 새로고침한 뒤 변경해 주세요.'
         : profile.run
           ? '진행 중인 레이드가 끝난 뒤 장비를 바꿀 수 있어요.'
-          : !canForge
-            ? '계승하려면 같은 슬롯의 미장착 재료가 필요해요.'
-            : '';
+          : !slots.remaining
+            ? '합성 한도를 다 사용했어요.'
+            : !canForge
+              ? '합성하려면 같은 부위의 미장착 재료가 필요해요.'
+              : '';
     return `<div class="gear-dock" aria-label="선택 장비 작업">${hint ? `<p>${hint}</p>` : ''}<div class="gear-dock-actions">
         <button type="button" ${same ? 'class="gear-worn" disabled' : 'class="primary"'} data-equip="${selected.id}" ${!same && locked ? 'disabled' : ''}>${same ? '장착 중' : `${escapeHTML(def.name)} 장착`}</button>
-        <button type="button" data-forge-main="${selected.id}" ${locked || !canForge ? 'disabled' : ''}>계승 강화</button>
+        <button type="button" data-forge-main="${selected.id}" ${locked || !canForge ? 'disabled' : ''}>합성 ${slots.used}/${slots.max}</button>
     </div></div>`;
 }
 function gearSelection(profile, selected) {
@@ -547,13 +553,14 @@ function renderMenu() {
         '/': 'SOULMORI',
         '/dungeons': '스테이지 선택',
         '/equipment': '장비',
-        '/forge': '계승 강화',
+        '/forge': '장비 합성',
         '/result': '전투 결과',
     }[path];
     shellHead.hidden = path === '/';
     document.getElementById('app-title').textContent = title;
     shellContent.className =
-        'app-content' + (path === '/' ? ' home' : path === '/equipment' ? ' gear-route' : '');
+        'app-content' +
+        (path === '/' ? ' home' : ['/equipment', '/forge'].includes(path) ? ' gear-route' : '');
     if (path === '/') {
         shellContent.innerHTML = raidEntryHome({
             look: p.look,
@@ -654,10 +661,18 @@ function renderMenu() {
         let d = itemOf(p, menuState.donor);
         if (!d || !eligible.some((i) => i.id === d.id)) d = null;
         menuState.donor = d?.id || null;
-        const rows = inheritance(m, d),
-            possible = rows.some((r) => r.to > r.from);
+        const slots = fusionSlots(m);
+        const rows = previewFusion(m, d);
+        const possible = slots.remaining > 0 && rows.length > 0;
         const def = DEFINITIONS[m.defId];
-        shellContent.innerHTML = `<div class="page forge-page"><div class="page-title"><h2>장비 계승</h2><button type="button" data-nav="/equipment">장비로</button></div>${slotStrip()}<div class="forge-head"><div class="forge-keep"><small>대상 장비 · 유지</small>${itemTile(m, `data-nav="/equipment"`)}</div><span class="forge-transfer" aria-hidden="true"></span><div class="forge-consume"><small>재료 장비 · 소멸</small>${d ? itemTile(d, 'data-clear-donor') : '<div class="empty forge-empty">재료를 선택하세요</div>'}</div></div><div class="forge-layout"><div class="panel"><b>소비할 ${SLOT[menuState.slot]}</b><p class="helptext" style="margin:5px 0 8px">장착 중인 장비는 제외됩니다.</p>${pageItems(eligible, menuState.donorPage, 'donor', d?.id)}</div><div class="panel forge-panel"><b>강화 예상 범위</b>${rows.length ? `<table class="stat-table"><thead><tr><th>스탯</th><th>현재</th><th>소비</th><th>결과 범위</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${STAT[r.id].name}</td><td>${statText(r.id, r.from, def)}</td><td>${r.donor === undefined ? '—' : statText(r.id, r.donor, def)}</td><td class="${r.to > r.from ? 'gain' : ''}">${r.to > r.from ? `${statText(r.id, r.from, def)} ~ ${statText(r.id, r.to, def)}` : '유지'}</td></tr>`).join('')}</tbody></table>` : '<p class="helptext">소비 장비를 선택하면 스탯별 결과 범위가 표시됩니다.</p>'}${d && !possible ? '<p class="helptext">개선 가능한 공통 수치가 없습니다. 소비되지 않습니다.</p>' : ''}<p class="helptext">메인의 옵션·고유 효과·희귀도는 유지됩니다. 선택한 재료만 소멸하며 수치는 감소하지 않습니다.</p>${menuState.forgeResult ? `<div class="forge-result" tabindex="-1"><b>계승 완료</b><br>${menuState.forgeResult.map((r) => `${STAT[r.id].name}: ${statText(r.id, r.from, def)} → ${statText(r.id, r.value, def)}`).join('<br>')}</div>` : ''}<button type="button" class="primary" data-confirm-forge ${!possible || p.run || blocked ? 'disabled' : ''}>계승 강화</button></div></div>${returnActions}</div>`;
+        shellContent.innerHTML = `<div class="page forge-page"><div class="page-title"><h2>장비 합성</h2><button type="button" data-nav="/equipment">장비로</button></div>${slotStrip()}<div class="forge-head"><div class="forge-keep"><small>대상 장비 · 합성 ${slots.used}/${slots.max}</small>${itemTile(m, `data-nav="/equipment"`)}</div><span class="forge-transfer" aria-hidden="true"></span><div class="forge-consume"><small>재료 장비 · 소모</small>${d ? itemTile(d, 'data-clear-donor') : '<div class="empty forge-empty">재료를 선택하세요</div>'}</div></div>
+        <div class="forge-layout"><div class="panel forge-materials"><b>재료 ${SLOT[menuState.slot]}</b><p class="helptext" style="margin:5px 0 8px">장착 중인 장비는 제외돼요.</p>${pageItems(eligible, menuState.donorPage, 'donor', d?.id)}</div>
+        <div class="panel forge-panel"><b>${possible ? `합성 후 · ${slots.used + 1}/${slots.max}회 사용` : '합성 결과'}</b>
+        ${rows.length ? `<table class="stat-table"><thead><tr><th>스탯</th><th>현재</th><th>증가</th><th>합성 후</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${STAT[r.id].name}</td><td>${statText(r.id, r.from, def)}</td><td class="gain">${formatStat(r.id, r.to - r.from)}${r.capped ? ' (상한)' : ''}</td><td>${statText(r.id, r.to, def)}</td></tr>`).join('')}</tbody></table>` : '<p class="helptext">재료를 선택하면 합성 후 수치가 표시돼요.</p>'}
+        ${!slots.remaining ? '<p class="helptext">합성 한도를 다 사용했어요.</p>' : d && !possible ? '<p class="helptext">추가할 수 있는 스탯이 없어 재료를 소모하지 않아요.</p>' : ''}
+        <p class="helptext">재료의 현재 스탯 50%를 더해요. 재료가 몇 번 합성됐든 대상은 1회만 써요. 고유 효과는 그대로예요.</p>
+        ${menuState.forgeResult ? `<div class="forge-result" tabindex="-1"><b>합성 완료</b><br>${menuState.forgeResult.map((r) => `${STAT[r.id].name}: ${statText(r.id, r.from, def)} → ${statText(r.id, r.to, def)}`).join('<br>')}</div>` : ''}
+        </div></div><div class="forge-footer"><button type="button" class="primary" data-confirm-forge ${!possible || p.run || blocked ? 'disabled' : ''}>합성하기</button>${returnActions}</div></div>`;
     } else {
         const r = p.lastResult;
         const action = r ? resultRaidAction(r.status, r.tier) : null;
@@ -729,11 +744,12 @@ function confirmForge() {
     const m = itemOf(current(), menuState.main),
         d = itemOf(current(), menuState.donor);
     if (!m || !d) return;
-    const rows = inheritance(m, d);
-    if (!rows.some((r) => r.to > r.from)) return;
+    const { remaining } = fusionSlots(m);
+    const rows = previewFusion(m, d);
+    if (!remaining || !rows.length || equipped(current(), d.id)) return;
     const dialog = document.getElementById('forge-confirm');
     dialog.querySelector('p').textContent =
-        `${DEFINITIONS[d.defId].name} 1개가 소멸합니다. 결과는 표시 범위에서 무작위로 결정되며 현재값은 감소하지 않습니다.`;
+        `${DEFINITIONS[d.defId].name} 1개를 소모해요. 남은 합성 횟수 ${remaining} → ${remaining - 1}회.`;
     dialogReturnFocus = document.activeElement;
     dialog.showModal();
 }
@@ -929,16 +945,14 @@ if (appMode === 'menu' && !reloadingForIsolation) {
         const button = dialog.querySelector('[data-commit]');
         button.disabled = true;
         try {
-            const rows = await mutate((p) =>
-                inheritItem(p, menuState.main, menuState.donor, new SeededPRNG(p.seed)),
-            );
+            const rows = await mutate((p) => fuseItem(p, menuState.main, menuState.donor));
             dialog.close();
             menuState.forgeResult = rows;
             menuState.donor = null;
             menuState.donorPage = 0;
             renderMenu();
             shellContent.querySelector('.forge-result')?.focus();
-            showStatus('계승 완료 · 재료 1개 소비');
+            showStatus('합성 완료 · 재료 1개 소모');
         } catch (e) {
             dialog.close();
             showStatus(e.message, true);
