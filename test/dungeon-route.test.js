@@ -77,9 +77,83 @@ function doorBody(id, side, overrides = {}) {
         ...overrides,
     };
 }
-function clear(room) {
-    for (let target; (target = room.nearest(new THREE.Vector3()));) room.damage(target, 1000);
+const noHit = () => {};
+function tick(room) {
+    room.advance(DT, [], noHit, noHit);
 }
+function clear(room) {
+    for (let t = 0; room.remaining && t < 100; t++) {
+        for (let target; (target = room.nearest(new THREE.Vector3()));) room.damage(target, 1000);
+        if (room.remaining) tick(room);
+    }
+    assert.equal(room.remaining, 0);
+}
+
+test('room reinforcements fill vacancies from the edges, survive restore and do not open doors early', () => {
+    const roster = {};
+    const room = encounter(42, roster);
+    for (const [reserve, total] of [
+        [0, 5],
+        [3, 8],
+        [6, 11],
+    ]) {
+        assert.equal(room.remaining, total);
+        assert.equal(room.activeMobs, 5);
+        assert.equal(room.reserves, reserve);
+        const nextDoor = doorBody(0, 0);
+        if (reserve) {
+            for (const mob of [...roster.actors.units]) room.damage(mob, 1000);
+            assert.equal(room.activeMobs, 0);
+            assert.equal(room.tryCross([nextDoor]), null);
+            const vacancy = room.snapshot();
+            const clone = encounter(12);
+            clone.restore(vacancy);
+            tick(room);
+            tick(clone);
+            assert.deepEqual(clone.snapshot(), room.snapshot());
+            assert.equal(room.activeMobs, Math.min(reserve, 5));
+            assert.equal(room.remaining, reserve);
+            const [mob] = roster.actors.units;
+            const start = mob.root.position.clone();
+            assert.equal(Math.max(Math.abs(start.x), Math.abs(start.z)), ROOM_EDGE - 0.4);
+            const entry = SIDES[room.entry];
+            assert.ok(entry[0] * start.x + entry[1] * start.z < ROOM_EDGE - 1);
+            assert.equal(mob.phase, 'enter');
+            assert.equal(room.damage(mob, 1000), 0);
+            assert.equal(room.nearest(start), null);
+            for (let n = 0; n < 5; n++) tick(room);
+            const midair = room.snapshot();
+            assert.ok(mob.root.position.y > start.y + 2);
+            clone.restore(midair);
+            assert.deepEqual(clone.snapshot(), midair);
+            for (let n = 0; n < 5; n++) {
+                tick(room);
+                tick(clone);
+            }
+            assert.deepEqual(clone.snapshot(), room.snapshot());
+            assert.equal(mob.phase, 'idle');
+            assert.equal(mob.root.position.y, start.y);
+            assert.ok(
+                Math.max(Math.abs(mob.root.position.x), Math.abs(mob.root.position.z)) <
+                    ROOM_EDGE - 5,
+            );
+            room.restore(vacancy);
+            assert.equal(roster.actors.units.length, 0);
+            room.restore(midair);
+            assert.equal(roster.actors.units.length, Math.min(reserve, 5));
+        }
+        while (room.remaining) {
+            const target = room.nearest(new THREE.Vector3());
+            if (target) room.damage(target, 1000);
+            tick(room);
+            assert.ok(room.activeMobs <= 5);
+            assert.ok(roster.actors.units.length <= 5);
+            if (room.remaining) assert.equal(room.tryCross([nextDoor]), null);
+        }
+        assert.equal(room.tryCross([nextDoor]).boss, total === 11);
+    }
+    assert.equal(room.active, false);
+});
 
 test('concurrent door arrivals converge, rollback restores the old room, and rejoin restores the shared route', () => {
     const host = encounter(42),
@@ -124,7 +198,7 @@ test('the third-room beetle hits a player crossed between ticks only once per ru
     const roster = {};
     const room = encounter(42, roster);
     for (let depth = 1; depth < 3; depth++) {
-        for (let target; (target = room.nearest(new THREE.Vector3()));) room.damage(target, 1000);
+        clear(room);
         assert.ok(room.tryCross([doorBody(0, 0)]));
     }
     const enemies = [...roster.actors.units];
