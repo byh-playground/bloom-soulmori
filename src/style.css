@@ -683,6 +683,22 @@ body.menu-mode #raid-exit {
     font-size: 12px;
     line-height: 1.4;
 }
+.raid-clear-total {
+    margin-left: auto;
+    padding-left: 10px;
+    border-left: 1px solid #819ab85c;
+    color: var(--title-muted);
+    text-align: right;
+    white-space: nowrap;
+    font-size: 11px;
+    line-height: 1.2;
+}
+.raid-clear-total strong {
+    display: block;
+    color: var(--title-ink);
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+}
 .raid-first-tip {
     color: #dce8f5;
     font-size: 13px;
