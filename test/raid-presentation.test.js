@@ -40,11 +40,13 @@ test('Three Euler rotations survive a GameKit sample without changing simulation
 
 test('GameKit paces the raid in equal refresh intervals after warm-up', () => {
     for (const [hz, stride] of [
-        [60, 1],
-        [120, 2],
-        [144, 2],
-        [165, 2],
-        [240, 4],
+        [30, 1],
+        [60, 2],
+        [90, 3],
+        [120, 4],
+        [144, 4],
+        [165, 5],
+        [240, 8],
     ]) {
         const draw = new FramePacer({ minHz: RAID_RENDER_MIN_HZ });
         const samples = Array.from({ length: hz * 2 }, (_, i) => (1000 * i) / hz);
