@@ -1,4 +1,10 @@
-import { chooseDungeonDoor, createDungeonRoute, ROOM_EDGE, SIDES } from './route.js';
+import {
+    chooseDungeonDoor,
+    createDungeonRoute,
+    MAX_DUNGEON_MOBS,
+    ROOM_EDGE,
+    SIDES,
+} from './route.js';
 import { createDungeonMob } from './mob-art.js';
 import { createCombatRules, time } from '../raid/rules.js';
 
@@ -52,11 +58,14 @@ const ROSTER = Object.freeze({
 const BETWEEN_CASTS = tickSeconds(SLAM.recoveryMs);
 const reached = (age, duration) => age + 1e-9 >= duration;
 const WALL_MARGIN = 1;
+const ENTRY_SECONDS = tickSeconds(500);
+const MOB_GROUND = 0.27;
 const MIX = [
     [-4, 4],
     [4, 5],
     [0, -7],
     [-8, -3],
+    [8, -3],
 ];
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
@@ -146,9 +155,13 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
     const previousPosition = new THREE.Vector3();
     const contactPosition = new THREE.Vector3();
     let clock = 0;
+    let lineup = [];
+    const aliveCount = () => enemies.reduce((n, m) => n + (m.hp > 0), 0);
+    const reserves = () => lineup.length - enemies.length;
+    const remaining = () => aliveCount() + reserves();
     function resetDoors() {
         for (const [side, d] of doors.entries()) {
-            const open = side !== route.entry && !enemies.some((m) => m.hp > 0);
+            const open = side !== route.entry && remaining() === 0;
             d.slab.visible = !open;
             d.marker.visible = open;
             d.threshold.material.color.setHex(open ? 0x92c5a4 : 0x647969);
@@ -163,66 +176,95 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
         const actor = actors.create(m);
         for (const part of m.art.movingParts) actor.add(part);
     }
-    function spawn() {
+    function removeMob(m) {
+        actors.destroy(m);
+        m.warn.removeFromParent();
+        for (const part of m.art.rig.children) part.material.dispose();
+    }
+    function poseEntry(m) {
+        const t = clamp(m.age / ENTRY_SECONDS, 0, 1);
+        // Rotate among the non-entry edges; land in different lanes. The plan
+        // depends only on the shared room and the never-reused encounter ID.
+        const n = m.id - MAX_DUNGEON_MOBS;
+        const side = (route.entry + 1 + ((route.key + n) % 3)) % SIDES.length;
+        const [x, z] = SIDES[side];
+        const across = (n % 2 ? -1 : 1) * (4 + Math.floor(n / 3) * 2);
+        const edge = ROOM_EDGE - 0.4 - 5.6 * t;
+        m.root.position.set(
+            x * edge - z * across,
+            MOB_GROUND + (t === 1 ? 0 : 2.3 * Math.sin(Math.PI * t)),
+            z * edge + x * across,
+        );
+        m.dir.set(-x, 0, -z);
+        m.root.rotation.y = Math.atan2(m.dir.x, m.dir.z);
+    }
+    function addMob(id, visible = true) {
+        const kind = lineup[id];
+        const root = new THREE.Group();
+        const art = createDungeonMob(THREE, kind, actors.makePart);
+        root.add(art.rig);
+        root.visible = visible;
+        const spec = ROSTER[kind];
+        const area =
+            spec.rushSpeed || spec.boltSpeed
+                ? stripGeometry
+                : kind === 'lantern'
+                  ? ringGeometry
+                  : halfRingGeometry;
+        const warn = new THREE.Mesh(area, tellMaterial);
+        warn.rotation.x = -Math.PI / 2;
+        warn.visible = false;
+        world.add(warn);
+        const m = {
+            id,
+            kind,
+            spec,
+            root,
+            art,
+            rig: art.rig,
+            warn,
+            hp: spec.hp,
+            phase: id < MAX_DUNGEON_MOBS ? 'idle' : 'enter',
+            age: 0,
+            cooldown: id < MAX_DUNGEON_MOBS ? 0.35 + id * 0.17 : 0.25,
+            dir: new THREE.Vector3(0, 0, 1),
+            velocity: new THREE.Vector3(),
+            walking: false,
+            struck: new Set(),
+            seed: null,
+        };
+        if (m.phase === 'enter') poseEntry(m);
+        else {
+            const [across, forward] = MIX[id];
+            const [sx, sz] = SIDES[route.entry];
+            root.position.set(-sz * across - sx * forward, MOB_GROUND, sx * across - sz * forward);
+        }
+        m.art.animate({ ...m, clock });
+        if (visible) registerMob(m);
+        enemies.push(m);
+    }
+    function spawn(initialVisible = true) {
         cleanupBolts();
         clock = 0;
         world.visible = !route.boss;
-        for (const m of enemies) {
-            actors.destroy(m);
-            m.warn.removeFromParent();
-            for (const part of m.art.rig.children) part.material.dispose();
-        }
+        for (const m of enemies) removeMob(m);
         enemies.length = 0;
-        const roster = route.encounter();
-        roster.forEach((kind, i) => {
-            const root = new THREE.Group();
-            const art = createDungeonMob(THREE, kind, actors.makePart);
-            const [across, forward] = MIX[i];
-            const [sx, sz] = SIDES[route.entry];
-            root.position.set(-sz * across - sx * forward, 0.27, sx * across - sz * forward);
-            root.add(art.rig);
-            const spec = ROSTER[kind];
-            const area =
-                spec.rushSpeed || spec.boltSpeed
-                    ? stripGeometry
-                    : kind === 'lantern'
-                      ? ringGeometry
-                      : halfRingGeometry;
-            const warn = new THREE.Mesh(area, tellMaterial);
-            warn.rotation.x = -Math.PI / 2;
-            warn.visible = false;
-            world.add(warn);
-            const id = i;
-            const m = {
-                id,
-                kind,
-                spec,
-                root,
-                art,
-                rig: art.rig,
-                warn,
-                hp: spec.hp,
-                phase: 'idle',
-                age: 0,
-                cooldown: 0.35 + i * 0.17,
-                dir: new THREE.Vector3(0, 0, 1),
-                velocity: new THREE.Vector3(),
-                walking: false,
-                struck: new Set(),
-                seed: null,
-            };
-            m.art.animate({ ...m, clock });
-            registerMob(m);
-            enemies.push(m);
-        });
+        lineup = route.encounter();
+        for (let i = 0; i < Math.min(MAX_DUNGEON_MOBS, lineup.length); i++)
+            addMob(i, initialVisible);
         resetDoors();
+    }
+    function fillVacancies() {
+        if (!reserves()) return;
+        for (let alive = aliveCount(); alive < MAX_DUNGEON_MOBS && reserves(); alive++)
+            addMob(enemies.length);
     }
     spawn();
 
     function nearest(pos, range = Infinity, excluded = null) {
         let nearest = null;
         for (const m of enemies) {
-            if (m.hp <= 0 || m === excluded) continue;
+            if (m.hp <= 0 || m.phase === 'enter' || m === excluded) continue;
             const gap = dist(pos, m.root.position);
             if (gap <= range) {
                 range = gap;
@@ -232,13 +274,13 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
         return nearest;
     }
     function damage(m, amount) {
-        if (!m || m.hp <= 0 || amount <= 0) return 0;
+        if (!m || m.hp <= 0 || m.phase === 'enter' || amount <= 0) return 0;
         const before = m.hp;
         m.hp = Math.max(0, before - Math.round(amount));
         if (!m.hp) {
             m.root.visible = m.warn.visible = false;
             actors.destroy(m);
-            if (!enemies.some((n) => n.hp > 0)) {
+            if (!remaining()) {
                 cleanupBolts();
                 resetDoors();
             }
@@ -303,6 +345,17 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
         const living = units.filter((u) => u.hp > 0 && !u.offline && !u.emergenceKind);
         for (const m of enemies) {
             if (m.hp <= 0) continue;
+            if (m.phase === 'enter') {
+                m.age += dt;
+                if (reached(m.age, ENTRY_SECONDS)) {
+                    m.age = ENTRY_SECONDS;
+                    poseEntry(m);
+                    m.phase = 'idle';
+                    m.age = 0;
+                } else poseEntry(m);
+                m.art.animate({ ...m, clock });
+                continue;
+            }
             if (m.seed) {
                 m.seed.time -= dt;
                 if (m.seed.time <= 0) {
@@ -400,6 +453,7 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
                 bolts.splice(i, 1);
             }
         }
+        fillVacancies();
     }
 
     // Only deterministic, bounded state is retained in each confirmed graph.
@@ -429,7 +483,7 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
     }
     const validVec = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
     const validId = (id) => Number.isSafeInteger(id) && id >= 0;
-    const phases = ['idle', 'windup', 'rush', 'recover'];
+    const phases = ['enter', 'idle', 'windup', 'rush', 'recover'];
     function restore(data) {
         if (
             !Number.isFinite(data?.clock) ||
@@ -439,13 +493,29 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
             data.bolts.length > 16
         )
             throw Error('잘못된 던전 상태');
-        if (route.restore(data.route)) spawn();
-        if (data.mobs.length !== enemies.length || (route.boss && data.bolts.length))
+        if (route.restore(data.route)) spawn(false);
+        if (
+            data.mobs.length < Math.min(MAX_DUNGEON_MOBS, lineup.length) ||
+            data.mobs.length > lineup.length ||
+            data.mobs.filter((saved) => saved?.hp > 0).length > MAX_DUNGEON_MOBS ||
+            (route.boss && data.bolts.length)
+        )
             throw Error('잘못된 방 구성');
+        for (const m of enemies.splice(data.mobs.length)) removeMob(m);
+        // Remove actors that are dead in this snapshot before reviving anyone or
+        // registering reinforcement, so the actor atlas never exceeds its budget.
+        for (const m of enemies) {
+            if (m.root.visible && data.mobs[m.id]?.hp === 0) {
+                m.root.visible = false;
+                actors.destroy(m);
+            }
+        }
+        while (enemies.length < data.mobs.length) addMob(enemies.length, false);
         clock = data.clock;
         for (const [i, saved] of data.mobs.entries()) {
             const m = enemies[i];
             if (
+                !saved ||
                 !Number.isInteger(saved.hp) ||
                 saved.hp < 0 ||
                 saved.hp > m.spec.hp ||
@@ -454,6 +524,7 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
                 !phases.includes(saved.phase) ||
                 !Number.isFinite(saved.age) ||
                 saved.age < 0 ||
+                (saved.phase === 'enter' && (i < MAX_DUNGEON_MOBS || saved.age >= ENTRY_SECONDS)) ||
                 !Number.isFinite(saved.cooldown) ||
                 typeof saved.walking !== 'boolean' ||
                 !Array.isArray(saved.struck) ||
@@ -525,7 +596,13 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
             return route.depth;
         },
         get remaining() {
-            return enemies.filter((m) => m.hp > 0).length;
+            return remaining();
+        },
+        get activeMobs() {
+            return aliveCount();
+        },
+        get reserves() {
+            return reserves();
         },
         get entry() {
             return route.entry;
@@ -542,7 +619,7 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
             return p;
         },
         tryCross(bodies) {
-            if (route.boss || enemies.some((m) => m.hp > 0)) return null;
+            if (route.boss || remaining()) return null;
             const side = chooseDungeonDoor(route, bodies);
             if (side < 0 || !route.enter(side)) return null;
             spawn();

@@ -1,6 +1,8 @@
 import { statelessRandom } from '../vendor/gamekit/deterministic.js';
 
 export const BOSS_DEPTH = 4;
+export const MAX_DUNGEON_MOBS = 5;
+const REINFORCEMENTS_PER_ROOM = 3;
 export const ROOM_EDGE = 18;
 export const ENTRY = 2;
 export const SIDES = Object.freeze([
@@ -22,8 +24,6 @@ const ROOMS = [
         ['beetle', 'mushroom', 'lantern', 'root'],
     ],
 ];
-
-export const MAX_DUNGEON_MOBS = Math.max(...ROOMS.flat().map((room) => room.length));
 
 export function createDungeonRoute(initialSeed) {
     let seed = initialSeed;
@@ -48,7 +48,9 @@ export function createDungeonRoute(initialSeed) {
         encounter() {
             const pool = ROOMS[depth() - 1];
             if (!pool) return [];
-            return pool[statelessRandom(seed, route * 8 + depth()) % pool.length];
+            const mix = pool[statelessRandom(seed, route * 8 + depth()) % pool.length];
+            const total = MAX_DUNGEON_MOBS + (depth() - 1) * REINFORCEMENTS_PER_ROOM;
+            return Array.from({ length: total }, (_, i) => mix[i % mix.length]);
         },
         crossing(position, open) {
             if (!open || depth() === BOSS_DEPTH) return -1;

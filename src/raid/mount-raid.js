@@ -2250,7 +2250,7 @@ export async function mountRaid({
         if (!roomNotice) return;
         document.body.classList.toggle('dungeon-rooms', dungeon.active);
         const message = dungeon.active
-            ? `방 ${dungeon.depth}/${BOSS_DEPTH} · ${dungeon.remaining ? `남은 몹 ${dungeon.remaining}` : '문이 열렸어요 · 세 문 중 하나로 이동'}`
+            ? `방 ${dungeon.depth}/${BOSS_DEPTH} · ${dungeon.remaining ? `남은 몹 ${dungeon.remaining}${dungeon.reserves ? ` · 대기 증원 ${dungeon.reserves}` : ''}` : '문이 열렸어요 · 세 문 중 하나로 이동'}`
             : `마지막 방 ${BOSS_DEPTH}/${BOSS_DEPTH}`;
         if (message !== lastRoomHint) roomNotice.textContent = lastRoomHint = message;
         roomNotice.hidden = dungeon.active === false || raid.status !== 'playing';
@@ -5238,6 +5238,8 @@ export async function mountRaid({
                         active: dungeon.active,
                         entry: dungeon.entry,
                         remaining: dungeon.remaining,
+                        activeMobs: dungeon.activeMobs,
+                        reserves: dungeon.reserves,
                         roster: dungeon.roster,
                     },
                     playerHp: player.hp,
