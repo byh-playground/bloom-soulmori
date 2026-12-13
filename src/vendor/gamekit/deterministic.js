@@ -1,3 +1,105 @@
+// modules/deterministic/cow-component.js
+var NUMERIC_ARRAYS = /* @__PURE__ */ new Set([
+  Int8Array,
+  Uint8Array,
+  Uint8ClampedArray,
+  Int16Array,
+  Uint16Array,
+  Int32Array,
+  Uint32Array,
+  Float32Array,
+  Float64Array
+]);
+function createCowComponent({ capacity, width = 1, blockSize = 32, ArrayType: arrayType = Float64Array }) {
+  if (!NUMERIC_ARRAYS.has(arrayType)) {
+    throw new TypeError("ArrayType must be a numeric TypedArray constructor");
+  }
+  const BYTE_LENGTH = capacity * width * arrayType.BYTES_PER_ELEMENT;
+  for (const SIZE of [capacity, width, blockSize, BYTE_LENGTH]) {
+    if (!Number.isSafeInteger(SIZE) || SIZE < 1) {
+      throw new RangeError("Component dimensions and byte length must be positive safe integers");
+    }
+  }
+  let owner = {};
+  let blocks = Array.from({ length: Math.ceil(capacity / blockSize) }, (_unused, index) => ({
+    owner,
+    values: new arrayType(Math.min(blockSize, capacity - index * blockSize) * width)
+  }));
+  const TABLES = /* @__PURE__ */ new WeakMap();
+  let copiedBlocks = 0;
+  let copiedBytes = 0;
+  function saved(handle) {
+    const TABLE = TABLES.get(handle);
+    if (!TABLE) {
+      throw new TypeError("Expected a snapshot from this component");
+    }
+    return TABLE;
+  }
+  function offset(id, field) {
+    if (!Number.isInteger(id) || id < 0 || id >= capacity || !Number.isInteger(field) || field < 0 || field >= width) {
+      throw new RangeError("Component slot or field out of range");
+    }
+    return id % blockSize * width + field;
+  }
+  return {
+    byteLength: BYTE_LENGTH,
+    /** 현재 슬롯의 숫자 하나를 읽습니다. */
+    get(id, field = 0) {
+      const OFFSET = offset(id, field);
+      return blocks[Math.floor(id / blockSize)].values[OFFSET];
+    },
+    /** 최초 쓰기에만 복사합니다. 값의 반올림과 범위 변환은 지정한 TypedArray 규칙을 따릅니다. */
+    set(id, field, value) {
+      const OFFSET = offset(id, field);
+      if (typeof value !== "number") {
+        throw new TypeError("Component value must be a number");
+      }
+      const INDEX = Math.floor(id / blockSize);
+      if (!owner) {
+        blocks = blocks.slice();
+        owner = {};
+      }
+      let block = blocks[INDEX];
+      if (block.owner !== owner) {
+        block = { owner, values: block.values.slice() };
+        blocks[INDEX] = block;
+        copiedBlocks++;
+        copiedBytes += block.values.byteLength;
+      }
+      block.values[OFFSET] = value;
+    },
+    /** 이 인스턴스에서만 유효한 불변 핸들입니다. 전송에는 copyValues를 사용하세요. */
+    snapshot() {
+      const HANDLE = Object.freeze({});
+      TABLES.set(HANDLE, blocks);
+      owner = null;
+      return HANDLE;
+    },
+    /** 복원 직후의 첫 쓰기도 새 분기입니다. 같은 핸들로 여러 번 재실행할 수 있습니다. */
+    restore(handle) {
+      blocks = saved(handle);
+      owner = null;
+    },
+    /** 합류 요청 등에서 보관 중인 시점의 전체 값을 슬롯 순으로 독립 복사합니다. */
+    copyValues(handle) {
+      const RESULT = new arrayType(capacity * width);
+      let start = 0;
+      for (const BLOCK of saved(handle)) {
+        RESULT.set(BLOCK.values, start);
+        start += BLOCK.values.length;
+      }
+      return RESULT;
+    },
+    /** 누적 COW 복사량입니다. 참조 표와 전송용 복사는 제외하며 롤백해도 감소하지 않습니다. */
+    get copiedBlocks() {
+      return copiedBlocks;
+    },
+    get copiedBytes() {
+      return copiedBytes;
+    }
+  };
+}
+
 // modules/deterministic/utilities.js
 var COMPARE_IDS = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 function integer(value, name, min = 0, max = 4294967295) {
@@ -972,17 +1074,17 @@ function createValueCodec({
         if (depth > maxDepth || ++entries > maxEntries) {
           throw new RangeError("Value codec budget exceeded");
         }
-        const TAG = byte();
-        if (TAG === 0) {
+        const TAG2 = byte();
+        if (TAG2 === 0) {
           return null;
         }
-        if (TAG === 1) {
+        if (TAG2 === 1) {
           return false;
         }
-        if (TAG === 2) {
+        if (TAG2 === 2) {
           return true;
         }
-        if (TAG === 3) {
+        if (TAG2 === 3) {
           need(8);
           const N2 = VIEW.getFloat64(offset, true);
           offset += 8;
@@ -991,7 +1093,7 @@ function createValueCodec({
           }
           return N2;
         }
-        if (TAG === 8 || TAG === 9) {
+        if (TAG2 === 8 || TAG2 === 9) {
           let n = 0;
           let scale = 1;
           let part;
@@ -1005,7 +1107,7 @@ function createValueCodec({
               if (i && part === 0) {
                 throw new TypeError("Noncanonical integer");
               }
-              if (TAG === 9) {
+              if (TAG2 === 9) {
                 if (n >= STRINGS.length) {
                   throw new TypeError("Invalid string reference");
                 }
@@ -1017,7 +1119,7 @@ function createValueCodec({
           }
           throw new TypeError("Invalid integer");
         }
-        if (TAG === 4) {
+        if (TAG2 === 4) {
           const VALUE = DECODER2.decode(raw());
           if (STRING_SET.has(VALUE)) {
             throw new TypeError("Noncanonical repeated string");
@@ -1026,10 +1128,10 @@ function createValueCodec({
           STRINGS.push(VALUE);
           return VALUE;
         }
-        if (TAG === 7) {
+        if (TAG2 === 7) {
           return raw().slice();
         }
-        if (TAG === 10) {
+        if (TAG2 === 10) {
           const KIND = byte();
           if (KIND >= TYPED_KINDS.length) {
             throw new TypeError("Invalid typed array kind");
@@ -1062,14 +1164,14 @@ function createValueCodec({
           }
           return ARRAY;
         }
-        if (TAG !== 5 && TAG !== 6) {
+        if (TAG2 !== 5 && TAG2 !== 6) {
           throw new TypeError("Invalid codec tag");
         }
         const N = length();
         if (N > maxEntries - entries) {
           throw new RangeError("Value codec budget exceeded");
         }
-        if (TAG === 5) {
+        if (TAG2 === 5) {
           const ARR = [];
           for (let i = 0; i < N; i++) {
             ARR.push(read(depth + 1));
@@ -1792,6 +1894,201 @@ function tickTime({ tickRate } = {}) {
     tickToMs: (tick) => counter(tick, "tick") * STEP / tickRate
   });
 }
+
+// modules/deterministic/graph-codec.js
+var TAG = "$";
+function isPlainObject(value) {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+  const PROTO = Object.getPrototypeOf(value);
+  return PROTO === Object.prototype || PROTO === null;
+}
+function encodeStateGraph(root, { transform } = {}) {
+  const IDS = /* @__PURE__ */ new Map();
+  let nextId = 0;
+  function encode(value) {
+    if (value === void 0) {
+      return { [TAG]: "u" };
+    }
+    if (value === null || typeof value === "string" || typeof value === "boolean") {
+      return value;
+    }
+    if (typeof value === "number") {
+      if (Number.isFinite(value)) {
+        return value;
+      }
+      return { [TAG]: "n", v: Number.isNaN(value) ? "NaN" : value > 0 ? "Inf" : "-Inf" };
+    }
+    if (typeof value !== "object") {
+      throw new TypeError("State graph cannot encode " + typeof value);
+    }
+    const KNOWN = IDS.get(value);
+    if (KNOWN !== void 0) {
+      return { [TAG]: "r", id: KNOWN };
+    }
+    const ID = nextId++;
+    IDS.set(value, ID);
+    if (Array.isArray(value)) {
+      return { [TAG]: "a", id: ID, items: value.map(encode) };
+    }
+    if (value instanceof Map) {
+      return {
+        [TAG]: "m",
+        id: ID,
+        entries: Array.from(value, ([key, entry]) => [encode(key), encode(entry)])
+      };
+    }
+    if (value instanceof Set) {
+      return { [TAG]: "s", id: ID, items: Array.from(value, encode) };
+    }
+    if (!isPlainObject(value)) {
+      throw new TypeError("State graph only encodes plain objects, arrays, Maps, Sets");
+    }
+    const SOURCE = transform ? transform(value) : value;
+    const FIELDS = {};
+    for (const KEY of Object.keys(SOURCE).sort()) {
+      if (KEY === TAG) {
+        throw new TypeError('State graph field name "$" is reserved');
+      }
+      FIELDS[KEY] = encode(SOURCE[KEY]);
+    }
+    return { [TAG]: "o", id: ID, fields: FIELDS };
+  }
+  return encode(root);
+}
+function decodeStateGraph(encoded) {
+  const NODES = /* @__PURE__ */ new Map();
+  function decode(value) {
+    if (value === null || typeof value !== "object") {
+      return value;
+    }
+    if (Array.isArray(value)) {
+      throw new TypeError("State graph arrays must be tagged");
+    }
+    const VALUE_TAG = value[TAG];
+    if (VALUE_TAG === void 0) {
+      const OUT = {};
+      for (const KEY of Object.keys(value)) {
+        OUT[KEY] = decode(value[KEY]);
+      }
+      return OUT;
+    }
+    switch (VALUE_TAG) {
+      case "u":
+        return void 0;
+      case "n":
+        return value.v === "NaN" ? NaN : value.v === "Inf" ? Infinity : -Infinity;
+      case "r": {
+        if (!NODES.has(value.id)) {
+          throw new TypeError("State graph dangling reference");
+        }
+        return NODES.get(value.id);
+      }
+      case "a": {
+        const OUT = [];
+        NODES.set(value.id, OUT);
+        for (const ITEM of value.items) {
+          OUT.push(decode(ITEM));
+        }
+        return OUT;
+      }
+      case "m": {
+        const OUT = /* @__PURE__ */ new Map();
+        NODES.set(value.id, OUT);
+        for (const [KEY, ENTRY] of value.entries) {
+          OUT.set(decode(KEY), decode(ENTRY));
+        }
+        return OUT;
+      }
+      case "s": {
+        const OUT = /* @__PURE__ */ new Set();
+        NODES.set(value.id, OUT);
+        for (const ITEM of value.items) {
+          OUT.add(decode(ITEM));
+        }
+        return OUT;
+      }
+      case "o": {
+        const OUT = {};
+        NODES.set(value.id, OUT);
+        for (const KEY of Object.keys(value.fields)) {
+          OUT[KEY] = decode(value.fields[KEY]);
+        }
+        return OUT;
+      }
+      default:
+        throw new TypeError("State graph unknown tag " + VALUE_TAG);
+    }
+  }
+  return decode(encoded);
+}
+function stringifyStateGraph(root, options) {
+  return JSON.stringify(encodeStateGraph(root, options));
+}
+function parseStateGraph(text) {
+  return decodeStateGraph(JSON.parse(text));
+}
+
+// modules/deterministic/replica-harness.js
+function firstDiff(a, b, path) {
+  if (Object.is(a, b)) {
+    return null;
+  }
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+    return { path, a, b };
+  }
+  if (Array.isArray(a) !== Array.isArray(b)) {
+    return { path, a, b };
+  }
+  const KEYS = /* @__PURE__ */ new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const KEY of [...KEYS].sort()) {
+    const DIFF = firstDiff(a[KEY], b[KEY], path ? path + "." + KEY : KEY);
+    if (DIFF) {
+      return DIFF;
+    }
+  }
+  return null;
+}
+function runReplicaEquivalence({ create, step, snapshot, events, compareEvery = 1 }) {
+  if (typeof create !== "function" || typeof step !== "function" || typeof snapshot !== "function") {
+    throw new TypeError("create, step, and snapshot callbacks are required");
+  }
+  if (!Array.isArray(events)) {
+    throw new TypeError("events must be an array of per-tick event lists");
+  }
+  const A = create();
+  const B = create();
+  for (let tick = 0; tick < events.length; tick++) {
+    step(A, tick, events[tick]);
+    step(B, tick, events[tick]);
+    if (tick % compareEvery !== 0 && tick !== events.length - 1) {
+      continue;
+    }
+    const DIFF = firstDiff(snapshot(A), snapshot(B), "");
+    if (DIFF) {
+      return { ok: false, tick, diff: DIFF };
+    }
+  }
+  return { ok: true, ticks: events.length };
+}
+function runRestoreEquivalence({ create, step, snapshot, restore, warmup, events }) {
+  const ORIGINAL = create();
+  for (let tick = 0; tick < warmup.length; tick++) {
+    step(ORIGINAL, tick, warmup[tick]);
+  }
+  const RESTORED = restore(snapshot(ORIGINAL));
+  for (let i = 0; i < events.length; i++) {
+    const TICK = warmup.length + i;
+    step(ORIGINAL, TICK, events[i]);
+    step(RESTORED, TICK, events[i]);
+    const DIFF = firstDiff(snapshot(ORIGINAL), snapshot(RESTORED), "");
+    if (DIFF) {
+      return { ok: false, tick: TICK, diff: DIFF };
+    }
+  }
+  return { ok: true, ticks: warmup.length + events.length };
+}
 export {
   ByteBuffer,
   DeterminismError,
@@ -1799,13 +2096,20 @@ export {
   SeededPRNG,
   SyncTestSession,
   BINARY_CODEC as binaryCodec,
+  createCowComponent,
   createSyncTestSession,
   createValueCodec,
+  decodeStateGraph,
+  encodeStateGraph,
   FIXED_POINT as fixedPoint,
   hashBytes,
   JSON_CODEC as jsonCodec,
+  parseStateGraph,
+  runReplicaEquivalence,
+  runRestoreEquivalence,
   runSyncTest,
   runSyncTestAsync,
   statelessRandom,
+  stringifyStateGraph,
   tickTime
 };

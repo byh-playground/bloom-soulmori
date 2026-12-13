@@ -1,15 +1,12 @@
-import { ByteBuffer } from '../vendor/gamekit/deterministic.js';
+import { DUNGEON } from './rules.js';
+import { RAID_NETWORK_SETTINGS } from './network-settings.js';
+import { createCowComponent } from '../vendor/gamekit/deterministic.js';
 
 // Gameplay checkpoint: no Three.js meshes, materials, camera or cosmetic RNG.
 export const RAID_CHECKPOINT_VERSION = 9;
-const UNIT_FIELDS = [
-    'hp',
+const STATS = ['hp', 'maxHp', 'shieldHp', 'attackRange', 'moveSpeed', 'attackIntervalMs'];
+const DYNAMIC_FIELDS = [
     'soulRemaining',
-    'maxHp',
-    'shieldHp',
-    'attackRange',
-    'moveSpeed',
-    'attackIntervalMs',
     'shotCharge',
     'shotCount',
     'resonanceCharge',
@@ -42,6 +39,7 @@ const UNIT_FIELDS = [
     'walkTime',
     'offline',
 ];
+const UNIT_FIELDS = [...STATS, ...DYNAMIC_FIELDS];
 const UNIT_VECTORS = [
     'vel',
     'dashDirection',
@@ -213,44 +211,33 @@ export const RAID_CHECKPOINT_CAPTURE = Object.freeze({
 });
 
 const UNIT_FLAGS = new Set(['lastShotScatter', 'airborne', 'emergenceCorrected', 'offline']);
-const WORD_BYTES = Float64Array.BYTES_PER_ELEMENT;
-const HEADER_BYTES = WORD_BYTES;
 const POSE_WORDS = 10;
 const MAX_UNIT_WORDS =
-    4 + UNIT_FIELDS.length + UNIT_VECTORS.length * 4 + UNIT_POSES.length * POSE_WORDS;
+    4 + DYNAMIC_FIELDS.length + UNIT_VECTORS.length * 4 + UNIT_POSES.length * POSE_WORDS;
 const ARROW_WORDS = 15 + POSE_WORDS;
 const WISP_WORDS = 7;
 const scalar = (value) => (Number.isFinite(value) ? value + 0 : null);
 
-// Hot history rows use unquantized doubles and offsets. The confirmed wire snapshot
-// still expands into the canonical JSON shape.
+// 예측 이력은 로컬 그래프로 유지한다. JSON은 확정본을 내보낼 때만 만든다.
 export function createRaidCheckpointCodec(capture) {
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
-    const bytes = new ByteBuffer();
-    const emergenceKinds = [];
-    let header;
-    let words;
+    const stats = createCowComponent({
+        capacity: RAID_NETWORK_SETTINGS.capacity * (DUNGEON.maxRevives + 2),
+        width: STATS.length,
+        blockSize: 8,
+    });
+    let emergenceKinds;
+    let words = new Float64Array(4096);
     let used = 0;
-    refreshViews();
+    let slot = 0;
 
-    function refreshViews() {
-        // UTF-8 metadata can grow the buffer to a size that is not a multiple of one word.
-        const buffer = bytes.bytes.buffer;
-        header = new DataView(buffer);
-        words = new Float64Array(
-            buffer,
-            HEADER_BYTES,
-            Math.floor((buffer.byteLength - HEADER_BYTES) / WORD_BYTES),
-        );
-    }
-
+    // 자세·속도는 대부분 매 틱 바뀐다. 연속 배열에 모아 사용한 부분만 한 번 복사한다.
     function reserve(count) {
-        if (used + count > words.length) {
-            bytes.length = HEADER_BYTES + used * WORD_BYTES;
-            bytes.reserve(count * WORD_BYTES);
-            refreshViews();
-        }
+        if (used + count <= words.length) return;
+        const larger = new Float64Array(words.length * 2);
+        larger.set(words);
+        words = larger;
     }
 
     function writeVector({ x, y, z }) {
@@ -282,7 +269,14 @@ export function createRaidCheckpointCodec(capture) {
             words[used++] = unit.ownerId ?? NaN;
             words[used++] = unit.isPlayer;
             words[used++] = unit.isUserSoul;
-            for (const field of UNIT_FIELDS) {
+            // 슬롯은 이번 체크포인트의 units 순서다. 삭제·재배열 때도 모든 필드를 비교한다.
+            // 쓰기 자체가 블록을 복사하므로 값이 변한 경우에만 set을 호출한다.
+            for (let i = 0; i < STATS.length; i++) {
+                const value = unit[STATS[i]] ?? NaN;
+                if (!Object.is(stats.get(slot, i), value)) stats.set(slot, i, value);
+            }
+            slot++;
+            for (const field of DYNAMIC_FIELDS) {
                 const value = unit[field];
                 words[used++] =
                     value == null
@@ -326,101 +320,112 @@ export function createRaidCheckpointCodec(capture) {
         },
     };
 
-    return {
-        save() {
-            used = 0;
-            emergenceKinds.length = 0;
-            bytes.reset();
-            const metadata = JSON.stringify([capture(packedCapture), emergenceKinds]);
-            const dataOffset = HEADER_BYTES + used * WORD_BYTES;
-            bytes.length = dataOffset;
-            bytes.reserve(metadata.length * 3);
-            if (header.buffer !== bytes.bytes.buffer) refreshViews();
-            header.setUint32(0, used, true);
-            const { written } = encoder.encodeInto(metadata, bytes.bytes.subarray(dataOffset));
-            bytes.length = dataOffset + written;
-            // StarRollbackReplica copies the view synchronously into its bounded history.
-            return bytes.view();
-        },
-        load(snapshot) {
-            const count = new DataView(
-                snapshot.buffer,
-                snapshot.byteOffset,
-                snapshot.byteLength,
-            ).getUint32(0, true);
-            const dataOffset = HEADER_BYTES + count * WORD_BYTES;
-            const [checkpoint, kinds] = JSON.parse(decoder.decode(snapshot.subarray(dataOffset)));
-            if (!count) return checkpoint;
-            const values = new Float64Array(
-                snapshot.buffer,
-                snapshot.byteOffset + HEADER_BYTES,
-                count,
-            );
-            let cursor;
-            const readScalar = () => scalar(values[cursor++]);
-            const readVector = () => [readScalar(), readScalar(), readScalar()];
+    function saveGraph() {
+        used = 0;
+        slot = 0;
+        emergenceKinds = [];
+        const checkpoint = capture(packedCapture);
+        return {
+            checkpoint: used ? checkpoint : structuredClone(checkpoint),
+            kinds: emergenceKinds,
+            values: words.slice(0, used),
+            stats: stats.snapshot(),
+        };
+    }
 
-            function readPose() {
-                return {
-                    position: readVector(),
-                    rotation: readVector(),
-                    scale: readVector(),
-                    visible: Boolean(values[cursor++]),
-                };
+    function expand({ checkpoint: source, kinds, values, stats: handle }) {
+        if (!values.length) return structuredClone(source);
+        // 확정본을 내보내는 동안 현재 예측의 COW 분기와 보관된 오프셋 표를 바꾸지 않는다.
+        const checkpoint = { ...source, boss: { ...source.boss, poses: { ...source.boss.poses } } };
+        const attributes = stats.copyValues(handle);
+        let cursor;
+        const readScalar = () => scalar(values[cursor++]);
+        const readVector = () => [readScalar(), readScalar(), readScalar()];
+
+        function readPose() {
+            return {
+                position: readVector(),
+                rotation: readVector(),
+                scale: readVector(),
+                visible: Boolean(values[cursor++]),
+            };
+        }
+        function readBossPose(offset) {
+            cursor = offset;
+            return readPose();
+        }
+        for (const field of BOSS_POSES) {
+            checkpoint.boss.poses[field] = readBossPose(checkpoint.boss.poses[field]);
+        }
+        checkpoint.units = checkpoint.units.map((offset, index) => {
+            cursor = offset;
+            const unit = {
+                id: readScalar(),
+                ownerId: readScalar(),
+                isPlayer: Boolean(values[cursor++]),
+                isUserSoul: Boolean(values[cursor++]),
+                fields: {},
+                vectors: {},
+                poses: {},
+            };
+            for (let i = 0; i < STATS.length; i++)
+                unit.fields[STATS[i]] = scalar(attributes[index * STATS.length + i]);
+            for (const field of DYNAMIC_FIELDS) {
+                const value = readScalar();
+                unit.fields[field] =
+                    value === null || !UNIT_FLAGS.has(field) ? value : Boolean(value);
+                if (field === 'emergenceKind' && value !== null) unit.fields[field] = kinds[value];
             }
-            function readBossPose(offset) {
-                cursor = offset;
-                return readPose();
+            for (const field of UNIT_VECTORS) {
+                unit.vectors[field] = values[cursor++] ? readVector() : null;
             }
-            for (const field of BOSS_POSES) {
-                checkpoint.boss.poses[field] = readBossPose(checkpoint.boss.poses[field]);
-            }
-            checkpoint.units = checkpoint.units.map((offset) => {
-                cursor = offset;
-                const unit = {
-                    id: readScalar(),
-                    ownerId: readScalar(),
-                    isPlayer: Boolean(values[cursor++]),
-                    isUserSoul: Boolean(values[cursor++]),
-                    fields: {},
-                    vectors: {},
-                    poses: {},
-                };
-                for (const field of UNIT_FIELDS) {
-                    const value = readScalar();
-                    unit.fields[field] =
-                        value === null || !UNIT_FLAGS.has(field) ? value : Boolean(value);
-                    if (field === 'emergenceKind' && value !== null)
-                        unit.fields[field] = kinds[value];
-                }
-                for (const field of UNIT_VECTORS) {
-                    unit.vectors[field] = values[cursor++] ? readVector() : null;
-                }
-                for (const field of UNIT_POSES) unit.poses[field] = readPose();
-                return unit;
-            });
-            checkpoint.arrows = checkpoint.arrows.map((offset) => {
-                cursor = offset;
-                return {
-                    shooterId: readScalar(),
-                    start: readVector(),
-                    end: readVector(),
-                    age: readScalar(),
-                    flightTime: readScalar(),
-                    arcHeight: readScalar(),
-                    isScatter: Boolean(values[cursor++]),
-                    shot: readScalar(),
-                    damage: readScalar(),
-                    chargeGroup: readScalar(),
-                    resonanceBoosted: readScalar(),
-                    pose: readPose(),
-                };
-            });
-            checkpoint.wisps = checkpoint.wisps.map((offset) => {
-                cursor = offset;
-                return { soulId: readScalar(), position: readVector(), vel: readVector() };
-            });
-            return checkpoint;
+            for (const field of UNIT_POSES) unit.poses[field] = readPose();
+            return unit;
+        });
+        checkpoint.arrows = checkpoint.arrows.map((offset) => {
+            cursor = offset;
+            return {
+                shooterId: readScalar(),
+                start: readVector(),
+                end: readVector(),
+                age: readScalar(),
+                flightTime: readScalar(),
+                arcHeight: readScalar(),
+                isScatter: Boolean(values[cursor++]),
+                shot: readScalar(),
+                damage: readScalar(),
+                chargeGroup: readScalar(),
+                resonanceBoosted: readScalar(),
+                pose: readPose(),
+            };
+        });
+        checkpoint.wisps = checkpoint.wisps.map((offset) => {
+            cursor = offset;
+            return { soulId: readScalar(), position: readVector(), vel: readVector() };
+        });
+        return checkpoint;
+    }
+    function exportConfirmed(graph) {
+        return encoder.encode(JSON.stringify(expand(graph)));
+    }
+    return {
+        saveGraph,
+        loadGraph(graph) {
+            stats.restore(graph.stats);
+            return expand(graph);
         },
+        estimateGraphBytes({ checkpoint, values }) {
+            // 공유 블록까지 전부 계상하고 객체·오프셋·프로필 공간을 별도로 잡는다.
+            return (
+                values.byteLength +
+                stats.byteLength +
+                16384 +
+                2048 * (checkpoint.players?.length ?? 0) +
+                16 * ((checkpoint.units?.length ?? 0) + (checkpoint.arrows?.length ?? 0))
+            );
+        },
+        exportConfirmed,
+        save: () => exportConfirmed(saveGraph()),
+        load: (bytes) => JSON.parse(decoder.decode(bytes)),
     };
 }
