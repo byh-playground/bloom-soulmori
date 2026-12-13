@@ -178,6 +178,11 @@ export function createRaidHud({
     const dash = byId('dash-button');
     const caption = byId('dash-caption');
     const meter = byId('dash-meter');
+    const reducedDashMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    let lastDashPlayer = null,
+        lastDashCharges = 0,
+        lastDashAlive = false,
+        chargePulse = [];
     byId('player-lv-text').textContent = weapon;
     root.querySelector('.boss-header strong').textContent = name;
     byId('raid-stage').textContent = dungeonTier + '단계';
@@ -243,15 +248,38 @@ export function createRaidHud({
         return danger;
     }
 
-    function updateDash(player, ready) {
+    function updateDash(player, ready, live) {
         const remainingMs = time.remainingMs(player.dashCooldown);
         const state = dashState(player, ready);
         if (root.dataset.dash !== state) {
-            root.classList.toggle('recharged', ready && root.dataset.dash === 'cooldown');
             root.dataset.dash = state;
             dash.setAttribute('aria-disabled', String(!ready));
         }
         const slots = player.dash.charges;
+        const charged = player.dashCharges;
+        const alive = player.hp > 0;
+        const refilled =
+            live &&
+            lastDashPlayer === player &&
+            lastDashAlive &&
+            alive &&
+            charged > lastDashCharges;
+        lastDashPlayer = player;
+        lastDashAlive = alive;
+        lastDashCharges = charged;
+        if (!live || refilled) {
+            for (const animation of chargePulse) animation.cancel();
+            chargePulse = [];
+        }
+        if (refilled && !reducedDashMotion.matches) {
+            chargePulse = [dash, status].map((target) =>
+                target.animate(
+                    [{}, { offset: 0.4, transform: 'scale(1.08)', filter: 'brightness(1.45)' }, {}],
+                    { duration: 250, easing: 'ease-out', id: 'dash-charge-refilled' },
+                ),
+            );
+        }
+        dash.toggleAttribute('data-multi-charge', slots > 1);
         const label =
             slots > 1 && (ready || state === 'cooldown')
                 ? `${player.dashCharges}/${slots}`
@@ -276,7 +304,7 @@ export function createRaidHud({
         const danger = updateBoss(outcome, ready, eliminated, state.personalWarning ?? true);
         seedCount.toggleAttribute('hidden', !state.markedSeeds || Boolean(outcome));
         if (!seedCount.hidden) setText(seedCount, `씨앗 ${state.markedSeeds}`);
-        updateDash(player, ready);
+        updateDash(player, ready, state.animateDashCharge);
         const down = player.hp <= 0;
         const reviving = player.participant.phase === 'reviving';
         const shield = Math.ceil(player.shieldHp);

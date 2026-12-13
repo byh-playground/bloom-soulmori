@@ -650,6 +650,17 @@ body:has(#loading.preparing-raid) #hurt-overlay {
     font-weight: 900;
     cursor: pointer;
 }
+#dash-button[data-multi-charge] {
+    background:
+        conic-gradient(
+            #162641 0% 1%,
+            transparent 1% 49%,
+            #162641 49% 51%,
+            transparent 51% 99%,
+            #162641 99%
+        ),
+        conic-gradient(var(--ice) var(--ready), #223450 var(--ready));
+}
 #dash-button .inner {
     display: flex;
     flex-direction: column;
@@ -685,19 +696,10 @@ body:has(#loading.preparing-raid) #hurt-overlay {
     #hud[data-dash='dashing'] :is(#dash-button svg, #player-status-tag) {
         animation: dash-kick 200ms ease-out;
     }
-    #hud.recharged :is(#dash-button, #player-status-tag) {
-        animation: dash-ready 250ms ease-out;
-    }
 }
 @keyframes dash-kick {
     35% {
         transform: translateX(4px) scale(1.13);
-    }
-}
-@keyframes dash-ready {
-    40% {
-        transform: scale(1.08);
-        filter: brightness(1.45);
     }
 }
 @media (prefers-reduced-motion: reduce) {
