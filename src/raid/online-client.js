@@ -14,7 +14,6 @@ import { RaidJoinError, RaidSessionInvalidError } from './entry.js';
 import { DEFAULT_EMOTES, isEmotePacket } from '../vendor/gamekit/emotes.js';
 import { createRaidCheckpointCodec } from './checkpoint.js';
 import {
-    RAID_COMBAT_TPS,
     RAID_NETWORK_SETTINGS,
     RAID_CHANNELS,
     RAID_COMPATIBILITY,
@@ -46,15 +45,10 @@ export function createRaidConnection({
     onTick,
     onState,
 }) {
-    // 예측 틱은 저장하지 않는다. 로컬 보정은 짧은 확정 입력 이력만 다시 실행한다.
-    // 합류자는 별도 확정본부터 서버의 입력·멤버십 기록을 따라잡는다.
+    // 확정 틱에서만 저장한다. 합류와 로컬 보정은 하나의 최신 확정본을 읽는다.
     const controller = new MultiplayerController({
         ...RAID_NETWORK_SETTINGS,
-        rollback: {
-            ...RAID_NETWORK_SETTINGS.rollback,
-            confirmedReplayTicks: RAID_NETWORK_SETTINGS.rollback.windowTicks,
-            joinSnapshotTicks: 5 * RAID_COMBAT_TPS,
-        },
+        rollback: { ...RAID_NETWORK_SETTINGS.rollback, confirmedSnapshotIntervalTicks: 3 },
     });
     const events = new Map();
     let socket;
@@ -78,7 +72,6 @@ export function createRaidConnection({
     let lastTickReceivedAt = null;
     let activation = Infinity;
     let joiningAt = null;
-    let donor = null;
     let finished = false;
     let rttMs = null;
     let timeout;
@@ -133,7 +126,6 @@ export function createRaidConnection({
     }
     function start(message, resume) {
         input?.close();
-        donor = null;
         finished = false;
         listeners.clear();
         events.clear();
@@ -273,31 +265,19 @@ export function createRaidConnection({
                 } else if (message.type === 'membership') {
                     schedule(message.event);
                 } else if (message.type === 'checkpoint-request' && replica) {
-                    // 같은 확정본을 요청한 합류자끼리만 인코딩을 공유한다.
-                    // 서버 저널에서 밀려난 경우에만 현재 확정 상태를 다시 구한다.
-                    const oldest = message.oldestTick ?? 0;
                     if (finished) {
                         control({ type: 'finished' });
                         return;
                     }
-                    if (!donor || donor.tick !== world.joinSnapshotTick || donor.tick < oldest) {
-                        const checkpoint =
-                            world.joinSnapshotTick < oldest
-                                ? world.saveConfirmed()
-                                : world.saveJoinSnapshot();
-                        const snapshot = new TextDecoder().decode(checkpoint.bytes);
-                        const { raid } = JSON.parse(snapshot);
-                        if (raid && raid.status !== 'playing') {
-                            control({ type: 'finished' });
-                            return;
-                        }
-                        donor = { tick: checkpoint.tick, snapshot };
+                    // 이미 보관한 확정본을 요청 시에만 전송 형식으로 변환한다.
+                    const { tick, bytes } = world.saveConfirmed();
+                    const snapshot = new TextDecoder().decode(bytes);
+                    const { raid } = JSON.parse(snapshot);
+                    if (raid && raid.status !== 'playing') {
+                        control({ type: 'finished' });
+                        return;
                     }
-                    control({
-                        type: 'checkpoint',
-                        id: message.id,
-                        ...donor,
-                    });
+                    control({ type: 'checkpoint', id: message.id, tick, snapshot });
                 } else if (message.type === 'emote') {
                     const { senderId, packet } = message;
                     if (
@@ -466,12 +446,11 @@ export function createRaidConnection({
                     recovering: !ready && !canPrime(),
                 });
                 if (world.confirmedBoundary > before) {
-                    // 확정된 입·퇴장도 로컬 복구 시작점까지는 다시 실행될 수 있다.
+                    // 기준점 이후의 확정된 입퇴장도 보정 시 다시 적용해야 한다.
                     for (const tick of events.keys()) {
                         if (tick < world.rollbackBaseTick) events.delete(tick);
                     }
-                    if (donor && donor.tick !== world.joinSnapshotTick) donor = null;
-                    if (joiningAt !== null && world.confirmedBoundary > joiningAt) {
+                    if (joiningAt !== null && world.rollbackBaseTick > joiningAt) {
                         const { raid } = checkpointCodec.load(world.saveConfirmed().bytes);
                         const joined = joiningAt;
                         joiningAt = null;
