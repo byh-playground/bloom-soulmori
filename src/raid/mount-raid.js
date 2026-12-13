@@ -1948,7 +1948,15 @@ export async function mountRaid({
             resetInputs();
             if (!spectating && !outcome) view.focus({ preventScroll: true });
         }
+        const action = boss.action;
+        const canLocateVolley =
+            action?.kind === 'BOLT' && action.volley?.length && player.id >= 0 && player.hp > 0;
+        const hazard = canLocateVolley ? currentSoulHazard(player.root.position) : null;
+        const personalWarning =
+            !canLocateVolley ||
+            Boolean(hazard && planarDistance(player.root.position, hazard.center) <= hazard.radius);
         renderHud({
+            personalWarning,
             remainingMs: Math.max(0, DUNGEON.raidLimitMs - simTimeMs),
             spectating,
             player,

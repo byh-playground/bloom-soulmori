@@ -202,7 +202,7 @@ export function createRaidHud({
         rescueFill.style.width = percent;
     }
 
-    function updateBoss(outcome, ready, eliminated) {
+    function updateBoss(outcome, ready, eliminated, personalWarning) {
         const percent = (boss.hp / boss.maxHp) * 100;
         bossHp.style.transform = 'scaleX(' + percent / 100 + ')';
         setText(bossPercent, Math.ceil(percent * 10) / 10 + '%');
@@ -229,9 +229,12 @@ export function createRaidHud({
         else if (boss.state === 'DOWN') message = '자세 붕괴 · 집중 공격!';
         else if (isCharge(form, action) && action.phase === 'RECOVER')
             message = '돌진 종료 · 집중 공격!';
-        else if (danger) message = attackCue(form, action, combat.bossPatterns[action.kind], ready);
+        else if (danger) {
+            const pattern = combat.bossPatterns[action.kind];
+            message = personalWarning ? attackCue(form, action, pattern, ready) : pattern.name;
+        }
         call.toggleAttribute('hidden', !message);
-        call.classList.toggle('danger', !outcome && danger);
+        call.classList.toggle('danger', !outcome && danger && personalWarning);
         // Only label the extremes. Actual size and timing are continuous.
         const roll = !outcome && danger ? (action.roll ?? 0.5) : 0.5;
         setText(variantTag, roll < 0.25 ? '속공' : roll > 0.75 ? '광역' : '');
@@ -270,7 +273,7 @@ export function createRaidHud({
         const eliminated = player.participant.phase === 'eliminated' && !outcome;
         updateClock(state.remainingMs);
         updateSpectator(eliminated, state.spectating);
-        const danger = updateBoss(outcome, ready, eliminated);
+        const danger = updateBoss(outcome, ready, eliminated, state.personalWarning ?? true);
         seedCount.toggleAttribute('hidden', !state.markedSeeds || Boolean(outcome));
         if (!seedCount.hidden) setText(seedCount, `씨앗 ${state.markedSeeds}`);
         updateDash(player, ready);
