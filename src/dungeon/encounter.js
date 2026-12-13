@@ -18,7 +18,7 @@ const MIX = [
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 
-export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresentation) {
+export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
     const route = createDungeonRoute(seed);
     const world = new THREE.Group();
     world.name = 'Dungeon Expedition';
@@ -112,14 +112,19 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
         }
     }
     function cleanupBolts() {
-        for (const b of bolts) b.mesh.removeFromParent();
+        for (const b of bolts) actors.removeEffect(b.mesh);
         bolts.length = 0;
+    }
+    function registerMob(m) {
+        const actor = actors.create(m);
+        for (const part of m.art.movingParts) actor.add(part);
     }
     function spawn() {
         cleanupBolts();
         clock = 0;
         world.visible = !route.boss;
         for (const m of enemies) {
+            actors.destroy(m);
             m.warn.removeFromParent();
             for (const part of m.art.rig.children) part.material.dispose();
         }
@@ -127,12 +132,11 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
         const roster = route.encounter();
         roster.forEach((kind, i) => {
             const root = new THREE.Group();
-            const art = createDungeonMob(THREE, kind, actorPresentation.makePart);
+            const art = createDungeonMob(THREE, kind, actors.makePart);
             const [across, forward] = MIX[i];
             const [sx, sz] = SIDES[route.entry];
             root.position.set(-sz * across - sx * forward, 0.27, sx * across - sz * forward);
             root.add(art.rig);
-            actorPresentation.register(root);
             const line = kind === 'beetle';
             const warn = new THREE.Mesh(line ? stripGeometry : ringGeometry, tellMaterial);
             warn.rotation.x = -Math.PI / 2;
@@ -159,6 +163,7 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
                 seed: null,
             };
             m.art.animate({ ...m, clock });
+            registerMob(m);
             enemies.push(m);
         });
         resetDoors();
@@ -183,6 +188,7 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
         m.hp = Math.max(0, before - Math.round(amount));
         if (!m.hp) {
             m.root.visible = m.warn.visible = false;
+            actors.destroy(m);
             if (!enemies.some((n) => n.hp > 0)) {
                 cleanupBolts();
                 resetDoors();
@@ -234,7 +240,7 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
     function addBolt(position, x, z, age, damage) {
         const mesh = new THREE.Mesh(sporeGeometry, sporeMaterial);
         mesh.position.fromArray(position);
-        world.add(mesh);
+        actors.addEffect(world, mesh);
         bolts.push({ mesh, x, z, age, damage });
     }
     function startBolt(m) {
@@ -346,7 +352,7 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
             );
             if (u) hit(u, b.damage, contactPosition, 2, 0);
             if (u || b.age > 1.65 || Math.max(Math.abs(p.x), Math.abs(p.z)) > ROOM_EDGE) {
-                b.mesh.removeFromParent();
+                actors.removeEffect(b.mesh);
                 bolts.splice(i, 1);
             }
         }
@@ -428,7 +434,12 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
             m.seed = saved.seed && { ...saved.seed };
             m.struck.clear();
             for (const id of saved.struck) m.struck.add(id);
-            m.root.visible = m.hp > 0;
+            const alive = m.hp > 0;
+            if (m.root.visible !== alive) {
+                m.root.visible = alive;
+                if (m.root.visible) registerMob(m);
+                else actors.destroy(m);
+            }
             m.warn.visible =
                 m.root.visible &&
                 (m.phase === 'windup' ||
@@ -450,7 +461,7 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
                 Object.assign(old, { x: b.x, z: b.z, age: b.age, damage: b.damage });
             } else addBolt(b.position, b.x, b.z, b.age, b.damage);
         }
-        for (const b of bolts.splice(data.bolts.length)) b.mesh.removeFromParent();
+        for (const b of bolts.splice(data.bolts.length)) actors.removeEffect(b.mesh);
         resetDoors();
     }
     return {
@@ -462,10 +473,6 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
         },
         get roomKey() {
             return route.key;
-        },
-        appendActors(output) {
-            if (route.boss) return;
-            for (const enemy of enemies) if (enemy.root.visible) output.push(enemy);
         },
         get active() {
             return !route.boss;

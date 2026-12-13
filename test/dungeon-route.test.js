@@ -1,3 +1,4 @@
+import { createRaidActors } from '../src/raid/actors.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BOSS_DEPTH, ROOM_EDGE, SIDES, createDungeonRoute } from '../src/dungeon/route.js';
@@ -51,7 +52,7 @@ test('dungeon route selection repeats independently of combat draws; the room ca
     assert.deepEqual([...species].sort(), ['beetle', 'boar', 'lantern', 'mushroom', 'root']);
 });
 
-function encounter(seed = 42) {
+function encounter(seed = 42, roster = null) {
     const geometry = new THREE.BoxGeometry();
     function makeBox(x, y, z, color, { castShadow = true, ...options } = {}) {
         const m = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, ...options }));
@@ -59,10 +60,13 @@ function encounter(seed = 42) {
         m.castShadow = castShadow;
         return m;
     }
-    return createDungeonEncounter(THREE, new THREE.Scene(), makeBox, seed, {
+    const actors = createRaidActors({
         makePart: makeBox,
         register() {},
+        unregister() {},
     });
+    if (roster) roster.actors = actors;
+    return createDungeonEncounter(THREE, new THREE.Scene(), makeBox, seed, actors);
 }
 function doorBody(id, side, overrides = {}) {
     const [x, z] = SIDES[side];
@@ -117,13 +121,13 @@ test('concurrent door arrivals converge, rollback restores the old room, and rej
 });
 
 test('the third-room beetle hits a player crossed between ticks only once per rush', () => {
-    const room = encounter();
+    const roster = {};
+    const room = encounter(42, roster);
     for (let depth = 1; depth < 3; depth++) {
         for (let target; (target = room.nearest(new THREE.Vector3()));) room.damage(target, 1000);
         assert.ok(room.tryCross([doorBody(0, 0)]));
     }
-    const enemies = [];
-    room.appendActors(enemies);
+    const enemies = [...roster.actors.units];
     const beetle = enemies.find((enemy) => enemy.kind === 'beetle');
     assert.ok(beetle);
     for (const enemy of enemies) if (enemy !== beetle) room.damage(enemy, 1000);

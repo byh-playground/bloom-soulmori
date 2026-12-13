@@ -1,18 +1,15 @@
-import { RenderObject } from '../vendor/gamekit/multiplayer.js';
+import { RenderObject, TransformPose } from '../vendor/gamekit/multiplayer.js';
 
 export const RAID_RENDER_MIN_HZ = 60;
 
 // GameKit reads own data properties only. Three.Euler x/y/z are prototype accessors.
-export class RaidRenderPose extends RenderObject {
-    static capture = captureRaidRenderPose;
+export class RaidRenderPose extends TransformPose {
+    static capture(out, node) {
+        return captureRaidRenderPose(out, node);
+    }
     static apply = applyRaidRenderPose;
     static renderSchema = {
-        x: this.POSITION_X,
-        y: this.POSITION_Y,
-        z: this.POSITION_Z,
-        rx: this.ANGLE,
-        ry: this.ANGLE,
-        rz: this.ANGLE,
+        ...TransformPose.renderSchema,
         sx: this.LINEAR,
         sy: this.LINEAR,
         sz: this.LINEAR,
@@ -45,12 +42,7 @@ export class RaidLimbPose extends RenderObject {
 }
 
 export function captureRaidRenderPose(out, node, flight = 0) {
-    out.x = node.position.x;
-    out.y = node.position.y;
-    out.z = node.position.z;
-    out.rx = node.rotation.x;
-    out.ry = node.rotation.y;
-    out.rz = node.rotation.z;
+    TransformPose.capture(out, node);
     out.sx = node.scale.x;
     out.sy = node.scale.y;
     out.sz = node.scale.z;
@@ -59,8 +51,7 @@ export function captureRaidRenderPose(out, node, flight = 0) {
 }
 
 export function applyRaidRenderPose(node, pose) {
-    node.position.set(pose.x, pose.y, pose.z);
-    node.rotation.set(pose.rx, pose.ry, pose.rz);
+    TransformPose.apply(node, pose);
     node.scale.set(pose.sx, pose.sy, pose.sz);
 }
 
