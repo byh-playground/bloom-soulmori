@@ -90,8 +90,13 @@ export function chargeEnd(origin, direction, edge, reach, distance, overshoot) {
     return origin.clone().addScaledVector(direction, Math.max(0, length));
 }
 
+export const WAVE_HALF_WIDTH = 0.52;
+
 export function waveTouches(distance, previous, progress, radius) {
-    return distance >= previous * radius - 0.52 && distance <= progress * radius + 0.52;
+    return (
+        distance >= previous * radius - WAVE_HALF_WIDTH &&
+        distance <= progress * radius + WAVE_HALF_WIDTH
+    );
 }
 
 export function createEncounterFx(THREE, scene, { charge, twins, wave }) {
@@ -117,7 +122,10 @@ export function createEncounterFx(THREE, scene, { charge, twins, wave }) {
             lanes.push({ lane, stripe });
         }
     }
-    const ring = wave ? makeFloor(new THREE.RingGeometry(0.01, 1, 80), 0xffc132, 0.92) : null;
+    const waveOpacity = 0.92;
+    const ring = wave
+        ? makeFloor(new THREE.RingGeometry(0.01, 1, 80), 0xffc132, waveOpacity)
+        : null;
     return (a, p, t, position) => {
         for (const [i, { lane, stripe }] of lanes.entries()) {
             lane.visible = stripe.visible = a?.kind === 'LEAP' && a.phase !== 'RECOVER';
@@ -146,15 +154,21 @@ export function createEncounterFx(THREE, scene, { charge, twins, wave }) {
             stripe.material.opacity = moving ? 0.6 : 0.9;
         }
         if (!ring) return;
-        ring.visible = a?.kind === 'SPIN' && a.phase === 'ACTIVE';
+        // Keep the last contact at the final radius as a fading impact, not a
+        // still-active warning. No extra damage tick or presentation clock.
+        const fading = a?.kind === 'SPIN' && a.phase === 'RECOVER';
+        const fade = fading ? 1 - (t * p.recoveryMs) / 100 : 0;
+        ring.visible = a?.kind === 'SPIN' && (a.phase === 'ACTIVE' || fade > 0);
         if (!ring.visible) return;
-        const radius = t * p.radius;
+        const radius = (fading ? 1 : t) * p.radius;
+        ring.material.opacity = waveOpacity * (fading ? 0.5 * fade : 1);
         const pos = ring.geometry.attributes.position;
+        const inner = Math.max(0, radius - WAVE_HALF_WIDTH);
+        const outer = radius + WAVE_HALF_WIDTH;
         for (let i = 0; i <= 80; i++) {
             const angle = (i * Math.PI) / 40;
-            const inner = Math.max(0, radius - 0.52);
             pos.setXY(i, Math.cos(angle) * inner, Math.sin(angle) * inner);
-            pos.setXY(i + 81, Math.cos(angle) * (radius + 0.52), Math.sin(angle) * (radius + 0.52));
+            pos.setXY(i + 81, Math.cos(angle) * outer, Math.sin(angle) * outer);
         }
         pos.needsUpdate = true;
         ring.frustumCulled = false;
