@@ -22,7 +22,7 @@ const cues = {
     },
     dodge: {
         category: 'dodge',
-        layers: [noise(6600, 100, 0.32), tone(720, 2100, 135, 0.24), ...chime(1175, 55)],
+        layers: [noise(6000, 55, 0.28), tone(740, 1480, 76, 0.29), tone(1175, 1175, 100, 0.13, 33)],
     },
     shot: {
         category: 'bow',
@@ -45,6 +45,22 @@ const cues = {
     hit: {
         category: 'impact',
         layers: [noise(2700, 85, 0.35), tone(188, 70, 150, 0.28), tone(1050, 800, 75, 0.08)],
+    },
+    heavyHit: {
+        category: 'specialImpact',
+        layers: [noise(2900, 75, 0.52), tone(164, 63, 160, 0.43, 0, 'triangle')],
+    },
+    seedHit: {
+        category: 'specialImpact',
+        layers: [tone(620, 330, 64, 0.24, 0, 'triangle'), noise(3200, 48, 0.19)],
+    },
+    seedBurst: {
+        category: 'specialImpact',
+        layers: [noise(1900, 118, 0.48), tone(410, 790, 88, 0.26), tone(880, 640, 96, 0.12, 41)],
+    },
+    quickHit: {
+        category: 'specialImpact',
+        layers: [noise(4450, 40, 0.37), tone(660, 355, 51, 0.27, 0, 'triangle')],
     },
     hurt: {
         category: 'hurt',
@@ -181,6 +197,7 @@ const mix = {
     categories: {
         bow: { volume: 0.85, max: 2, gapMs: 80, priority: 1 },
         impact: { volume: 0.75, max: 2, gapMs: 65, priority: 1 },
+        specialImpact: { volume: 0.85, max: 2, gapMs: 30, priority: 3 },
         motion: { volume: 1, max: 1, gapMs: 100, priority: 3 },
         dodge: { volume: 1, max: 1, gapMs: 200, priority: 7 },
         hurt: { volume: 1, max: 1, gapMs: 120, priority: 6 },

@@ -502,7 +502,7 @@ export async function mountRaid({
         shockwaves.push({ mesh: ring, age: 0, maxAge: 0.42, maxRadius: radius, kind: 'bossRing' });
     }
 
-    function spawnComicText(worldPos, text, color = '#ffffff', size = '18px') {
+    function spawnComicText(worldPos, text, color = '#ffffff', size = '18px', style = '') {
         if (replayingRaid) return;
         const p = worldPos.clone();
         p.y += 2.0;
@@ -512,14 +512,15 @@ export async function mountRaid({
 
         if (document.querySelectorAll('.comic-pop').length >= 32) return;
         const el = document.createElement('div');
-        el.className = 'comic-pop';
+        el.className = style ? `comic-pop ${style}` : 'comic-pop';
         el.style.left = `${x}px`;
+        if (style === 'dodge-pop' && x < 86) el.style.setProperty('--dodge-x', '14px');
         el.style.top = `${y}px`;
         el.style.color = color;
         el.style.fontSize = size;
         el.textContent = text;
         document.body.appendChild(el);
-        setTimeout(() => el.remove(), 720);
+        setTimeout(() => el.remove(), style === 'dodge-pop' ? 380 : 720);
         return el;
     }
 
@@ -579,7 +580,7 @@ export async function mountRaid({
     }));
 
     const telegraph = new THREE.Group();
-    const warning = createGroundWarning(THREE);
+    const warning = createGroundWarning(THREE, !preview && !referenceArt);
     telegraph.add(warning.disk);
     telegraph.position.y = 0.075;
     telegraph.visible = false;
@@ -650,14 +651,23 @@ export async function mountRaid({
         effects.prepare(drawCamera);
     };
 
-    function damageBoss(dmg, hitPos, attacker, isScatter = false) {
+    const archerImpact = {
+        [SHOT.heavy]: { sound: 'heavyHit', color: 0xffd477, text: '#ffe29a', count: 5, force: 8 },
+        [SHOT.seed]: { sound: 'seedHit', color: 0xbbf78a, text: '#e2ffc1', count: 2, force: 4 },
+        [SHOT.burst]: { sound: 'quickHit', color: 0xa3edff, text: '#bcefff', count: 2, force: 5 },
+        seedBurst: { sound: 'seedBurst', color: 0xa3e635, text: '#d9f99d', count: 6, force: 5 },
+    };
+
+    function damageBoss(dmg, hitPos, attacker, isScatter = false, shot = SHOT.normal) {
         if (raid.status !== 'playing' || boss.hp <= 0) return;
         const exposed = charge && boss.action?.kind === 'LEAP' && boss.action.phase === 'RECOVER';
         const damage = Math.round(dmg * (boss.state === 'DOWN' || exposed ? 1.35 : 1));
         const dealt = Math.min(boss.hp, damage);
         boss.hp = Math.max(0, boss.hp - damage);
         attacker.participant.contribute(dealt);
-        if (attacker === player) cue('hit');
+        const localHit = attacker === player;
+        const impact = !preview && localHit && archerImpact[shot];
+        if (localHit) cue(impact?.sound || 'hit');
         if (boss.state !== 'DOWN') {
             boss.staggerDamage = Math.min(
                 boss.maxHp * COMBAT.stagger.fraction,
@@ -698,13 +708,29 @@ export async function mountRaid({
         flashMesh(boss.phase2 ? boss.coreMesh : chestMain, 0.065);
         spawnDebris(
             hitPos,
-            isScatter ? 0xfde047 : 0x7dd3fc,
-            attacker.isPlayer || attacker.isUserSoul ? (isScatter ? 3 : 2) : 1,
-            isScatter ? 7 : 4,
+            impact?.color ?? (isScatter ? 0xfde047 : 0x7dd3fc),
+            impact?.count ??
+                (localHit || attacker.isUserSoul || (preview && attacker.isPlayer)
+                    ? isScatter
+                        ? 3
+                        : 2
+                    : 1),
+            impact?.force ?? (isScatter ? 7 : 4),
         );
 
         if (attacker.isPlayer || (attacker.isUserSoul && isScatter)) {
-            if (attacker === player) triggerShake(isScatter ? 0.16 : 0.06);
+            if (localHit) {
+                const shake = preview
+                    ? isScatter
+                        ? 0.16
+                        : 0.06
+                    : shot === SHOT.heavy
+                      ? 0.26
+                      : shot === SHOT.burst
+                        ? 0
+                        : 0.06;
+                triggerShake(shake);
+            }
             // Leave the space over the boss clear during a projectile launch.
             const popAt =
                 boss.action?.kind === 'BOLT'
@@ -713,8 +739,18 @@ export async function mountRaid({
             const damagePop = spawnComicText(
                 popAt,
                 String(damage),
-                attacker.isUserSoul ? '#c4b5fd' : isScatter ? '#fde047' : '#e0f2fe',
-                isScatter ? '18px' : '14px',
+                impact?.text ??
+                    (attacker.isUserSoul ? '#c4b5fd' : isScatter ? '#fde047' : '#e0f2fe'),
+                preview
+                    ? isScatter
+                        ? '18px'
+                        : '14px'
+                    : shot === SHOT.heavy && localHit
+                      ? '21px'
+                      : isScatter && localHit
+                        ? '17px'
+                        : '14px',
+                preview || localHit || attacker.ownerId === player.id ? '' : 'ally-hit-pop',
             );
             damagePop?.classList.add('boss-hit-pop');
         }
@@ -1484,14 +1520,14 @@ export async function mountRaid({
 
         u.shotCount = (u.shotCount + 1) % (u.specialty?.every ?? COMBAT.scatterEvery);
         const isScatter = u.shotCount === 0;
-        if (u === player) cue(isScatter ? 'scatter' : 'shot');
+        if (u === player) cue(isScatter && (preview || !u.specialty) ? 'scatter' : 'shot');
         u.lastShotScatter = isScatter;
         const muzzle = u.root.position
             .clone()
             .add(new THREE.Vector3(Math.sin(baseYaw) * 0.7, 1.15, Math.cos(baseYaw) * 0.7));
 
         if (isScatter && u.specialty) {
-            const { shot, power, gapMs, attack } = u.specialty;
+            const { shot, power, gapMs } = u.specialty;
             const aimDist = Math.max(0.8, dist - COMBAT.bossRadius * 0.55);
             const land = new THREE.Vector3(
                 u.root.position.x + Math.sin(baseYaw) * aimDist,
@@ -1502,10 +1538,6 @@ export async function mountRaid({
             if (shot === SHOT.burst)
                 spawnArrowProjectile(u, muzzle, land, true, profile.power * power, shot, gapMs);
             u.recoilAnim = 1;
-            if (u === player) {
-                spawnComicText(muzzle, attack + '!', '#fdf1ad', '17px');
-                triggerShake(shot === SHOT.heavy ? 0.18 : 0.08);
-            }
         } else if (!isScatter) {
             const aimDist = Math.max(0.8, dist - COMBAT.bossRadius * 0.55);
             const land = new THREE.Vector3(
@@ -1556,10 +1588,12 @@ export async function mountRaid({
         if (!raw || boss.hp <= 0 || raid.status !== 'playing') return;
         const { pen, penRatio } = owner.participant.profile;
         const damage = mitigatedDamage(raw, tierCombat.armor, 0, pen, penRatio);
-        spawnDebris(pos, 0xa3e635, 6, 4);
-        const label = pos.clone().add(new THREE.Vector3(0, 2, 0));
-        spawnComicText(label, '씨앗 폭발!', '#d9f99d', '16px');
-        damageBoss(damage, pos, owner);
+        if (preview) spawnDebris(pos, 0xa3e635, 6, 4);
+        if (preview || owner === player) {
+            const label = pos.clone().add(new THREE.Vector3(0, 2, 0));
+            spawnComicText(label, '씨앗 폭발!', '#d9f99d', '16px');
+        }
+        damageBoss(damage, pos, owner, false, 'seedBurst');
     }
 
     function advanceSeeds() {
@@ -1581,7 +1615,7 @@ export async function mountRaid({
             const before = boss.hp;
             const raw = ar.damage * (critical ? profile.critMult : 1);
             const damage = mitigatedDamage(raw, tierCombat.armor, 0, profile.pen, profile.penRatio);
-            damageBoss(damage, pos, ar.shooter, ar.isScatter);
+            damageBoss(damage, pos, ar.shooter, ar.isScatter, ar.shot);
             if (ar.shooter.isPlayer && ar.shooter.hp > 0 && profile.steal > 0) {
                 ar.shooter.hp = Math.min(
                     ar.shooter.maxHp,
@@ -1595,7 +1629,8 @@ export async function mountRaid({
                     const { seedMs, seedPower } = ar.shooter.specialty;
                     ar.shooter.seedClock = time.start(seedMs);
                     ar.shooter.seedDamage = profile.power * seedPower;
-                    spawnComicText(pos, '씨앗 부착', '#d9f99d', '15px');
+                    if (preview || ar.shooter === player)
+                        spawnComicText(pos, '씨앗 부착', '#d9f99d', '15px');
                 }
             }
             if (critical && ar.shooter.isPlayer) spawnComicText(pos, '치명타!', '#fde047', '16px');
@@ -2110,8 +2145,7 @@ export async function mountRaid({
             ) {
                 lastDodgeCast = boss.action.id;
                 cue('dodge');
-                spawnComicText(u.root.position, '회피!', '#a5f3fc', '17px');
-                if (!reducedMotion.matches) spawnShockwaveRing(u.root.position, 2.4, 0x67e8f9);
+                spawnComicText(u.root.position, '회피!', '#e6fcff', '16px', 'dodge-pop');
             }
             return false;
         }
@@ -2315,7 +2349,7 @@ export async function mountRaid({
             const shot = shots[i];
             let marker = landingWarnings[i];
             if (!marker) {
-                marker = createGroundWarning(THREE);
+                marker = createGroundWarning(THREE, !preview && !referenceArt);
                 landingWarnings.push(marker);
                 scene.add(marker.disk);
             }
@@ -2413,7 +2447,7 @@ export async function mountRaid({
                     telegraph.visible = false;
                     hitBossArea(a, a.point, p.radius);
                     spawnBossImpact(a.point, p.radius, 0xf97316);
-                    spawnDebris(a.point, 0xcbd5e1, 22, 12);
+                    spawnDebris(a.point, preview ? 0xcbd5e1 : 0xd5ba8c, preview ? 22 : 14, 12);
                     triggerShake(0.55);
                 }
             } else if (a.kind === 'LEAP') {
