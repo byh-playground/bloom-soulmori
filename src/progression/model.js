@@ -253,7 +253,7 @@ const DEFINITIONS = Object.freeze({
         slot: 'soul',
         name: '공명의 영혼석',
         base: 'pickup',
-        effect: '영혼 회수 반경 +0.3',
+        effect: '영혼 회수 반경 소폭 증가',
         fixed: { pickup: 0.3 },
     },
 });
@@ -673,13 +673,6 @@ function mitigatedDamage(raw, armor, reduction = 0, pen = 0, penRatio = 0) {
         Math.round(((raw * LOOT.armorScale) / (LOOT.armorScale + effective)) * (1 - reduction)),
     );
 }
-function formatStat(id, v, plus = true) {
-    const s = STAT[id];
-    const n = s.kind === 'pp' || s.kind === 'mult' ? v * 100 : v;
-    const digits = s.kind === 'pp' || s.kind === 'mult' ? 3 : 4;
-    return `${plus ? '+' : ''}${Number(n.toFixed(digits))}${s.kind === 'pp' || s.kind === 'mult' ? '%p' : ''}`;
-}
-
 export {
     SLOT,
     RARITY,
@@ -705,6 +698,5 @@ export {
     collectFieldLoot,
     computeProfile,
     mitigatedDamage,
-    formatStat,
     cap,
 };
