@@ -31,6 +31,17 @@ function createBeacon(layer) {
     };
 }
 
+// Submit the real rescue ellipse and icon before combat. The first rounded
+// outline can otherwise stall browser rasterization when a player falls.
+export function prepareRescueMarker(layer) {
+    const beacon = createBeacon(layer);
+    beacon.node.style.transform = 'translate(50vw, 50vh)';
+    beacon.radius.style.width = '144px';
+    beacon.radius.style.height = '88px';
+    beacon.title.textContent = '구조';
+    beacon.time.textContent = '1초';
+}
+
 // Avoid stacking two rescue bars at the same death location. Only the flag
 // moves. The ground circle always stays centred on the gameplay anchor.
 function flagOffset(pool, count, x, y, raise) {

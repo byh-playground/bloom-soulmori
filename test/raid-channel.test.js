@@ -87,6 +87,7 @@ test('real WebSocket late admission, same confirmed commands, recovery and leave
         let status;
         let id;
         let ticks = 0;
+        let restoredFrom = null;
         const conn = createRaidConnection({
             healthUrl: server.url + '/health',
             tier: 1,
@@ -97,6 +98,8 @@ test('real WebSocket late admission, same confirmed commands, recovery and leave
             onStart(message) {
                 if (message.snapshot) {
                     const snapshot = JSON.parse(message.snapshot);
+                    restoredFrom = message.tick;
+                    assert.equal(snapshot.ticks, message.tick);
                     players = snapshot.players;
                     ticks = snapshot.ticks;
                 } else {
@@ -133,6 +136,9 @@ test('real WebSocket late admission, same confirmed commands, recovery and leave
         });
         const record = {
             conn,
+            get restoredFrom() {
+                return restoredFrom;
+            },
             get id() {
                 return id;
             },
@@ -158,8 +164,14 @@ test('real WebSocket late admission, same confirmed commands, recovery and leave
         await a.conn.connect();
         assert(a.conn.ready);
         const firstTick = a.conn.tick;
+        // The joining player must replay an input that was confirmed after the shared snapshot.
+        assert(a.conn.submit(Uint8Array.of(128, 128, 1)));
+        await until(() => a.conn.confirmedTick >= 32, 'build a confirmed command tail');
+        const beforeJoin = a.conn.confirmedTick;
         const b = client();
         await b.conn.connect();
+        assert(Number.isSafeInteger(b.restoredFrom) && b.restoredFrom < beforeJoin);
+        assert.equal(b.players[a.id].dash, 1);
         await until(() => Object.keys(a.players).length === 2, 'live admission');
         assert(a.conn.tick > firstTick);
         assert(a.conn.submit(Uint8Array.of(255, 128, 0)));

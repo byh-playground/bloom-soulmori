@@ -315,6 +315,9 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade, densit
                 r.unit = u;
                 list.push(r);
             }
+            // A retired slot must not keep a removed archer and its rig alive.
+            // Reusing this atlas tile will now mark it dirty, even for the same root.
+            owners.length = i;
             return true;
         },
         render(scene, archer, rasterCamera) {

@@ -14,6 +14,7 @@ import { RaidJoinError, RaidSessionInvalidError } from './entry.js';
 import { DEFAULT_EMOTES, isEmotePacket } from '../vendor/gamekit/emotes.js';
 import { createRaidCheckpointCodec } from './checkpoint.js';
 import {
+    RAID_COMBAT_TPS,
     RAID_NETWORK_SETTINGS,
     RAID_CHANNELS,
     RAID_COMPATIBILITY,
@@ -45,10 +46,15 @@ export function createRaidConnection({
     onTick,
     onState,
 }) {
-    // 최대 210유닛과 2,048개 화살을 보관할 때의 그래프 추정치에 13개 이력 슬롯을 반영한다.
+    // 예측 틱은 저장하지 않는다. 로컬 보정은 짧은 확정 입력 이력만 다시 실행한다.
+    // 합류자는 별도 확정본부터 서버의 입력·멤버십 기록을 따라잡는다.
     const controller = new MultiplayerController({
         ...RAID_NETWORK_SETTINGS,
-        rollback: { ...RAID_NETWORK_SETTINGS.rollback, maxGraphHistoryBytes: 12 * 1024 * 1024 },
+        rollback: {
+            ...RAID_NETWORK_SETTINGS.rollback,
+            confirmedReplayTicks: RAID_NETWORK_SETTINGS.rollback.windowTicks,
+            joinSnapshotTicks: 5 * RAID_COMBAT_TPS,
+        },
     });
     const events = new Map();
     let socket;
@@ -72,6 +78,8 @@ export function createRaidConnection({
     let lastTickReceivedAt = null;
     let activation = Infinity;
     let joiningAt = null;
+    let donor = null;
+    let finished = false;
     let rttMs = null;
     let timeout;
     let retryTimer;
@@ -125,6 +133,8 @@ export function createRaidConnection({
     }
     function start(message, resume) {
         input?.close();
+        donor = null;
+        finished = false;
         listeners.clear();
         events.clear();
         ready = false;
@@ -159,9 +169,6 @@ export function createRaidConnection({
                         membership: events.get(tick) ?? [],
                     });
                 },
-            },
-            onConfirmed({ tick }) {
-                events.delete(tick);
             },
             onEvent(event) {
                 if (event.type === 'reconciled' || event.type === 'prediction-reset')
@@ -266,19 +273,30 @@ export function createRaidConnection({
                 } else if (message.type === 'membership') {
                     schedule(message.event);
                 } else if (message.type === 'checkpoint-request' && replica) {
-                    const checkpoint = world.saveConfirmed();
-                    const encoded = new TextDecoder().decode(checkpoint.bytes);
-                    const snapshot = JSON.parse(encoded);
-                    // Never admit a late joiner into a confirmed result screen.
-                    if (snapshot.raid && snapshot.raid.status !== 'playing') {
+                    // 같은 확정본을 요청한 합류자끼리만 인코딩을 공유한다.
+                    // 서버 저널에서 밀려난 경우에만 현재 확정 상태를 다시 구한다.
+                    const oldest = message.oldestTick ?? 0;
+                    if (finished) {
                         control({ type: 'finished' });
                         return;
+                    }
+                    if (!donor || donor.tick !== world.joinSnapshotTick || donor.tick < oldest) {
+                        const checkpoint =
+                            world.joinSnapshotTick < oldest
+                                ? world.saveConfirmed()
+                                : world.saveJoinSnapshot();
+                        const snapshot = new TextDecoder().decode(checkpoint.bytes);
+                        const { raid } = JSON.parse(snapshot);
+                        if (raid && raid.status !== 'playing') {
+                            control({ type: 'finished' });
+                            return;
+                        }
+                        donor = { tick: checkpoint.tick, snapshot };
                     }
                     control({
                         type: 'checkpoint',
                         id: message.id,
-                        tick: checkpoint.tick,
-                        snapshot: encoded,
+                        ...donor,
                     });
                 } else if (message.type === 'emote') {
                     const { senderId, packet } = message;
@@ -448,6 +466,11 @@ export function createRaidConnection({
                     recovering: !ready && !canPrime(),
                 });
                 if (world.confirmedBoundary > before) {
+                    // 확정된 입·퇴장도 로컬 복구 시작점까지는 다시 실행될 수 있다.
+                    for (const tick of events.keys()) {
+                        if (tick < world.rollbackBaseTick) events.delete(tick);
+                    }
+                    if (donor && donor.tick !== world.joinSnapshotTick) donor = null;
                     if (joiningAt !== null && world.confirmedBoundary > joiningAt) {
                         const { raid } = checkpointCodec.load(world.saveConfirmed().bytes);
                         const joined = joiningAt;
@@ -492,6 +515,7 @@ export function createRaidConnection({
             return checkpointCodec.load(checkpoint.bytes);
         },
         finish() {
+            finished = true;
             control({ type: 'finished' });
         },
         close() {
