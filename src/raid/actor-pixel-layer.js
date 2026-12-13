@@ -324,6 +324,7 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade, densit
             if (!dirty.length) return;
             const previousBackground = scene.background;
             const beforeWorldRender = scene.onBeforeRender;
+            const updateWorld = scene.matrixWorldAutoUpdate;
             const previousClearAlpha = renderer.getClearAlpha();
             renderer.getClearColor(clearColor);
             const auto = renderer.autoClear,
@@ -352,11 +353,15 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade, densit
                 // disables automatic resets, so advance its upload epoch without dropping counters.
                 if (!renderer.info.autoReset) renderer.info.render.frame++;
                 mode.value = 1;
+                // The immediately preceding world pass already updated this scene.
+                // Only instance attributes and the separate atlas camera changed.
+                scene.matrixWorldAutoUpdate = false;
                 renderer.render(scene, atlasCamera);
                 initialized = true;
             } finally {
                 mode.value = 0;
                 scene.background = previousBackground;
+                scene.matrixWorldAutoUpdate = updateWorld;
                 scene.onBeforeRender = beforeWorldRender;
                 renderer.shadowMap.autoUpdate = shadowAuto;
                 renderer.autoClear = auto;

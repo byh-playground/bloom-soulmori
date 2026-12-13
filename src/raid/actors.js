@@ -42,7 +42,7 @@ export function createRaidActors(atlas) {
 
     function addEffect(parent, effect, adapter) {
         registry.create(effect, { adapter });
-        parent.add(effect.group ?? effect);
+        parent?.add(effect.group ?? effect);
     }
 
     function removeEffect(effect) {
