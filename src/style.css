@@ -1216,37 +1216,6 @@ body.menu-mode #raid-exit {
 .detail-actions button {
     font-size: 12px !important;
 }
-.forge-head {
-    display: grid;
-    grid-template-columns: 1fr 30px 1fr;
-    align-items: stretch;
-    gap: 7px;
-}
-.forge-head > div {
-    min-width: 0;
-}
-.forge-head .item-tile {
-    width: 100%;
-}
-.forge-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
-    gap: 10px;
-    align-items: start;
-}
-.forge-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-}
-.forge-result {
-    border: 1px solid #9ec78c80;
-    background: #2e4935;
-    border-radius: 8px;
-    padding: 9px;
-    color: #d4efbf;
-    font-size: 12px;
-}
 .empty {
     padding: 20px 12px;
     text-align: center;
@@ -1386,8 +1355,7 @@ body.preview-mode #mobile-controls {
         font-size: 17px;
     }
     .dungeon-layout,
-    .inventory-layout,
-    .forge-layout {
+    .inventory-layout {
         grid-template-columns: 1fr;
         gap: 8px;
     }
@@ -1433,19 +1401,6 @@ body.preview-mode #mobile-controls {
         bottom: 0;
         background: #1b3028;
         padding-bottom: 4px;
-    }
-    .forge-head .item-tile .tile-text small {
-        font-size: 9px;
-    }
-    .forge-head {
-        grid-template-columns: 1fr 22px 1fr;
-    }
-    .forge-head .item-tile {
-        gap: 5px;
-    }
-    .forge-head .item-tile .slot-icon {
-        width: 25px;
-        height: 25px;
     }
     .app-content:focus {
         outline: none;
@@ -1701,41 +1656,6 @@ body.preview-mode #mobile-controls {
     align-items: center;
     padding: 8px 0 max(4px, env(safe-area-inset-bottom));
 }
-.forge-head :is(.forge-keep, .forge-consume) {
-    display: grid;
-    align-content: start;
-    gap: 6px;
-    background: #1a3045;
-    border: 1px solid #698298;
-    border-radius: 6px;
-    padding: 8px;
-}
-.forge-head .forge-consume {
-    background: #382632;
-    border-color: #92707b;
-}
-#app-shell .forge-head .forge-keep > small {
-    color: #dce8f2;
-    font-weight: 800;
-}
-#app-shell .forge-head .forge-consume > small {
-    color: #ffd0ba;
-    font-weight: 800;
-}
-.forge-transfer {
-    align-self: center;
-    justify-self: center;
-    width: 15px;
-    height: 14px;
-    background: #edc279;
-    clip-path: polygon(0 0, 100% 50%, 0 100%);
-}
-.forge-empty {
-    padding: 8px 4px;
-    border: 1px dashed #92707b;
-    border-radius: 4px;
-    color: #e7c4c8;
-}
 #raid-result {
     touch-action: pan-y;
 }
@@ -1827,15 +1747,6 @@ body.product-raid #loading {
     outline: 2px solid #ffdd91;
     outline-offset: 3px;
 }
-@media (max-width: 640px) {
-    .forge-page .forge-head {
-        grid-template-columns: 1fr;
-    }
-    .forge-transfer {
-        transform: rotate(-90deg);
-    }
-}
-
 @media (prefers-reduced-motion: reduce) {
     #app-shell .home-entry button,
     #app-shell [data-entry-pending] [data-entry-label]::before {
@@ -2450,58 +2361,172 @@ body.dungeon-rooms .raid-clock {
     }
 }
 
-/* Fusion details and materials can scroll independently; the action stays in view. */
+/* The list owns the free space. Review is inserted only after a selection. */
 .forge-page {
     height: 100%;
     min-height: 0;
-    display: grid;
-    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    display: flex;
+    flex-direction: column;
     gap: 7px;
 }
-.forge-page .forge-layout {
-    min-height: 0;
-    align-items: stretch;
+.forge-page > :not(.forge-materials, .forge-empty-state, .forge-panel) {
+    flex: none;
 }
-.forge-page .forge-head {
-    grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
+#app-shell .forge-page .slot-btn {
+    min-height: 44px !important;
+    gap: 2px;
+    padding-block: 3px !important;
 }
-.forge-page .forge-transfer {
-    transform: none;
+#app-shell .forge-page .slot-item {
+    display: none;
+}
+.forge-page .slot-btn .slot-icon {
+    width: 23px;
+    height: 23px;
+}
+.forge-target {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+}
+.forge-target > .slot-icon {
+    width: 31px;
+    height: 31px;
+}
+.forge-target strong,
+.forge-target small {
+    display: block;
+    overflow-wrap: anywhere;
+}
+.forge-target small {
+    font-size: 11px;
+}
+#app-shell .forge-target button,
+#app-shell .forge-panel button,
+#app-shell .forge-materials .paging button {
+    min-height: 44px;
+    padding: 4px 8px;
 }
 .forge-materials {
-    display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
     min-height: 0;
+    padding: 7px;
 }
-.forge-materials .inventory-list,
-.forge-page .forge-panel {
-    overflow-y: auto;
+.forge-section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+.forge-section-heading h2 {
+    font-size: 14px;
+    color: #fff1cd;
+}
+.forge-list,
+.forge-panel,
+.forge-confirm-stats {
     min-height: 0;
+    overflow-y: auto;
     overscroll-behavior: contain;
 }
-.forge-page .forge-panel > * {
-    flex-shrink: 0;
+.forge-list {
+    align-content: start;
+    padding: 2px;
+    scroll-padding: 2px;
+}
+#app-shell .forge-list .item-tile {
+    min-height: 48px !important;
+    gap: 5px;
+    padding: 5px !important;
+}
+.forge-list .item-tile[aria-pressed='true']::after {
+    content: '✓';
+    margin-inline-start: auto;
+    color: #ffdf91;
+}
+.forge-list .slot-icon {
+    width: 24px;
+    height: 24px;
+}
+.forge-materials .paging {
+    margin-top: auto;
+}
+.forge-panel {
+    flex: 0 1 auto;
+    max-height: min(155px, 30dvh);
+    padding: 5px 8px;
+}
+.forge-panel.forge-result {
+    border-color: #a7d99b;
+}
+.forge-consumed-name {
+    font-size: 12px;
+    color: #ffd0ba;
+}
+.forge-stat-rows {
+    list-style: none;
+    padding: 0;
+    margin: 3px 0 0;
+    font-size: 12px;
+}
+.forge-stat-rows li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 6px;
+    padding: 5px 0;
+    border-top: 1px solid #ffffff20;
+    font-variant-numeric: tabular-nums;
+}
+.forge-confirm-stats {
+    max-height: 24dvh;
+    margin-bottom: 5px;
+}
+.forge-empty-state {
+    flex: 1;
+    display: grid;
+    align-content: center;
+    gap: 5px;
+    text-align: center;
+}
+.forge-empty-state p {
+    font-size: 13px;
+    color: #c4d4e7;
 }
 .forge-footer {
     display: grid;
-    gap: 5px;
+    gap: 4px;
 }
 #app-shell .forge-footer > button {
     min-height: 44px;
 }
+#app-shell .forge-footer > button:disabled {
+    color: #e2e8ef;
+    background: #304358;
+    border-color: #6a839b;
+    opacity: 1;
+}
+.forge-footer .gear-return {
+    padding-block-start: 0;
+}
 @media (max-width: 640px) {
-    .forge-page .forge-layout {
-        grid-template-rows: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    .forge-page {
+        gap: 5px;
     }
-    .forge-page .forge-head .item-tile {
-        padding: 5px;
-        min-height: 44px;
+    .forge-list .item-tile small {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
-    .forge-page .forge-head .tile-text small {
-        display: none;
-    }
-    .forge-page .slot-btn {
-        min-height: 44px !important;
+}
+@media (max-height: 590px) {
+    .forge-panel {
+        max-height: 94px;
     }
 }
 
