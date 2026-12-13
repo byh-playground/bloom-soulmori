@@ -235,11 +235,11 @@ function setMenuVisible() {
 function statText(id, value, def) {
     return formatStat(id, value, !(id === 'power' && def.slot === 'weapon'));
 }
-function itemTile(i, action, selected = false, extra = '') {
+function itemTile(i, action, selected = false, extra = '', compact = false) {
     const d = DEFINITIONS[i.defId],
         r = RARITY[i.rarity],
         base = i.stats[d.base];
-    return `<button type="button" class="item-tile${selected ? ' selected' : ''}" ${action} style="border-color:${selected ? '#e9cd8a' : r.color + '77'}">${iconMarkup(d.slot, r.color)}<span class="tile-text"><b style="color:${r.color}">${escapeHTML(d.name)}</b><small>${r.name} · ${i.tier}단계 · ${STAT[d.base].name} ${statText(d.base, base.current, d)}</small>${extra}</span></button>`;
+    return `<button type="button" class="item-tile${selected ? ' selected' : ''}" ${action} style="border-color:${selected ? '#e9cd8a' : r.color + '77'}">${iconMarkup(d.slot, r.color)}<span class="tile-text"><b style="color:${r.color}">${escapeHTML(d.name)}</b><small>${r.name} · ${compact ? '' : `${i.tier}단계 · ${STAT[d.base].name} `}${statText(d.base, base.current, d)}</small>${extra}</span></button>`;
 }
 function rewardTile(item) {
     const profile = current();
@@ -347,16 +347,32 @@ function gearOverview(profile) {
         <div class="gear-overview-stats" aria-label="현재 전투 능력치"><span>공격력 <strong>${formatStat('power', power, false)}</strong></span><span>최대 체력 <strong>${formatStat('hp', hp, false)}</strong></span></div>
     </section>`;
 }
-function pageItems(items, page, action, selected) {
-    const size = 4,
-        pages = Math.max(1, Math.ceil(items.length / size));
-    page = Math.max(0, Math.min(page, pages - 1));
-    return `<div class="inventory-list">${
-        items
-            .slice(page * size, page * size + size)
-            .map((i) => itemTile(i, `data-${action}="${i.id}"`, i.id === selected))
-            .join('') || '<div class="empty" style="grid-column:1/-1">보유 장비가 없습니다.</div>'
-    }</div><div class="paging"><button type="button" data-page-action="${action}" data-page="${page - 1}" ${page === 0 ? 'disabled' : ''} aria-label="이전 페이지">‹</button><span>${page + 1} / ${pages} · ${items.length}개</span><button type="button" data-page-action="${action}" data-page="${page + 1}" ${page + 1 >= pages ? 'disabled' : ''} aria-label="다음 페이지">›</button></div>`;
+function forgeMaterials(items, selected) {
+    const size = 4;
+    const pages = Math.ceil(items.length / size);
+    const page = Math.min(Math.max(0, menuState.donorPage), Math.max(0, pages - 1));
+    return `<div class="inventory-list forge-list">${items
+        .slice(page * size, page * size + size)
+        .map((item) =>
+            itemTile(
+                item,
+                `data-donor="${item.id}" aria-pressed="${item.id === selected}"`,
+                item.id === selected,
+                '',
+                true,
+            ),
+        )
+        .join(
+            '',
+        )}</div>${pages > 1 ? `<div class="paging"><button type="button" data-donor-page="${page - 1}" ${page === 0 ? 'disabled' : ''} aria-label="이전 재료 페이지">‹</button><span>${page + 1} / ${pages}</span><button type="button" data-donor-page="${page + 1}" ${page + 1 >= pages ? 'disabled' : ''} aria-label="다음 재료 페이지">›</button></div>` : ''}`;
+}
+function fusionStatRows(rows, definition) {
+    return `<ul class="forge-stat-rows">${rows
+        .map(
+            ({ id, from, to, capped }) =>
+                `<li><span>${STAT[id].name}</span><span>${statText(id, from, definition)} → <strong>${statText(id, to, definition)}</strong> <b class="gain forge-gain">${formatStat(id, to - from)}${capped ? ' (상한)' : ''}</b></span></li>`,
+        )
+        .join('')}</ul>`;
 }
 function gearItemSummary(item, label, selected = false) {
     if (!item)
@@ -672,31 +688,60 @@ function renderMenu() {
             itemOf(p, menuState.main) ??
             itemOf(p, p.equipped[menuState.slot]) ??
             p.items.find((item) => DEFINITIONS[item.defId].slot === menuState.slot);
+        const back = '<button type="button" data-nav="/equipment">장비로</button>';
         if (!m) {
-            shellContent.innerHTML = `<div class="page forge-page"><div class="page-title"><h2>장비 합성</h2><button type="button" data-nav="/equipment">장비로</button></div>${slotStrip()}<p class="empty">이 부위에 합성할 장비가 없어요.</p>${returnActions}</div>`;
+            shellContent.innerHTML = `<div class="page forge-page">${slotStrip()}<div class="forge-empty-state" role="status"><b>합성할 ${SLOT[menuState.slot]}가 없어요</b><p>던전에서 장비를 주운 뒤 다시 와 주세요.</p></div><div class="forge-footer">${back}${returnActions}</div></div>`;
             return;
         }
         menuState.main = m.id;
-        menuState.slot = DEFINITIONS[m.defId].slot;
+        const def = DEFINITIONS[m.defId];
+        const rarity = RARITY[m.rarity];
+        menuState.slot = def.slot;
         const eligible = p.items.filter(
-            (i) =>
-                DEFINITIONS[i.defId].slot === menuState.slot && i.id !== m.id && !equipped(p, i.id),
+            (item) =>
+                DEFINITIONS[item.defId].slot === def.slot &&
+                item.id !== m.id &&
+                !equipped(p, item.id),
         );
-        let d = itemOf(p, menuState.donor);
-        if (!d || !eligible.some((i) => i.id === d.id)) d = null;
-        menuState.donor = d?.id || null;
+        const d = eligible.find((item) => item.id === menuState.donor);
+        menuState.donor = d?.id ?? null;
         const slots = fusionSlots(m);
         const rows = previewFusion(m, d);
         const possible = slots.remaining > 0 && rows.length > 0;
-        const def = DEFINITIONS[m.defId];
-        shellContent.innerHTML = `<div class="page forge-page"><div class="page-title"><h2>장비 합성</h2><button type="button" data-nav="/equipment">장비로</button></div>${slotStrip()}<div class="forge-head"><div class="forge-keep"><small>대상 장비 · 합성 ${slots.used}/${slots.max}</small>${itemTile(m, `data-nav="/equipment"`)}</div><span class="forge-transfer" aria-hidden="true"></span><div class="forge-consume"><small>재료 장비 · 소모</small>${d ? itemTile(d, 'data-clear-donor') : '<div class="empty forge-empty">재료를 선택하세요</div>'}</div></div>
-        <div class="forge-layout"><div class="panel forge-materials"><b>재료 ${SLOT[menuState.slot]}</b><p class="helptext" style="margin:5px 0 8px">장착 중인 장비는 제외돼요.</p>${pageItems(eligible, menuState.donorPage, 'donor', d?.id)}</div>
-        <div class="panel forge-panel"><b>${possible ? `합성 후 · ${slots.used + 1}/${slots.max}회 사용` : '합성 결과'}</b>
-        ${rows.length ? `<table class="stat-table"><thead><tr><th>스탯</th><th>현재</th><th>증가</th><th>합성 후</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${STAT[r.id].name}</td><td>${statText(r.id, r.from, def)}</td><td class="gain">${formatStat(r.id, r.to - r.from)}${r.capped ? ' (상한)' : ''}</td><td>${statText(r.id, r.to, def)}</td></tr>`).join('')}</tbody></table>` : '<p class="helptext">재료를 선택하면 합성 후 수치가 표시돼요.</p>'}
-        ${!slots.remaining ? '<p class="helptext">합성 한도를 다 사용했어요.</p>' : d && !possible ? '<p class="helptext">추가할 수 있는 스탯이 없어 재료를 소모하지 않아요.</p>' : ''}
-        <p class="helptext">재료의 현재 스탯 50%를 더해요. 재료가 몇 번 합성됐든 대상은 1회만 써요. 고유 효과는 그대로예요.</p>
-        ${menuState.forgeResult ? `<div class="forge-result" tabindex="-1"><b>합성 완료</b><br>${menuState.forgeResult.map((r) => `${STAT[r.id].name}: ${statText(r.id, r.from, def)} → ${statText(r.id, r.to, def)}`).join('<br>')}</div>` : ''}
-        </div></div><div class="forge-footer"><button type="button" class="primary" data-confirm-forge ${!possible || p.run || blocked ? 'disabled' : ''}>합성하기</button>${returnActions}</div></div>`;
+        const completed = menuState.forgeResult;
+        const showMaterials = slots.remaining > 0 && eligible.length > 0;
+        const list = shellContent.querySelector('.forge-list');
+        const scrollTop =
+            list?.dataset.main === m.id && list.dataset.page === String(menuState.donorPage)
+                ? list.scrollTop
+                : 0;
+        const materials = showMaterials
+            ? `<section class="panel forge-materials" aria-labelledby="forge-material-title"><div class="forge-section-heading"><h2 id="forge-material-title">1. 재료 고르기</h2><small>${eligible.length}개</small></div><p class="helptext">같은 부위의 미장착 장비만 쓸 수 있어요.</p>${forgeMaterials(eligible, d?.id)}</section>`
+            : `<div class="forge-empty-state" role="status"><b>${slots.remaining ? '쓸 수 있는 재료가 없어요' : '합성 한도를 다 썼어요'}</b><p>${slots.remaining ? '같은 부위의 미장착 장비가 하나 더 필요해요.' : '다른 장비를 골라 주세요.'}</p></div>`;
+        const result =
+            d || completed
+                ? `<section class="panel forge-panel${completed ? ' forge-result' : ''}" aria-labelledby="forge-result-title" tabindex="-1"><div class="forge-section-heading"><h2 id="forge-result-title">${completed ? '✓ 합성 완료' : '2. 합성 결과'}</h2>${completed ? '<small>재료 1개 사용</small>' : `<button type="button" data-clear-donor>선택 해제</button>`}</div>
+            ${d ? `<p class="forge-consumed-name">${escapeHTML(DEFINITIONS[d.defId].name)} 1개 소모</p>` : ''}
+            ${completed || rows.length ? fusionStatRows(completed || rows, def) : '<p class="helptext">오르는 스탯이 없어 재료를 소모하지 않아요.</p>'}</section>`
+                : '';
+        const label = !slots.remaining
+            ? '합성 한도 도달'
+            : !eligible.length
+              ? '재료 없음'
+              : !d
+                ? '재료를 골라 주세요'
+                : possible
+                  ? '합성 확인'
+                  : '오르는 스탯 없음';
+        shellContent.innerHTML = `<div class="page forge-page">${slotStrip()}
+        <div class="panel forge-target">${iconMarkup(def.slot, rarity.color)}<div><small>유지할 장비 · 합성 ${slots.used}/${slots.max}</small><strong style="color:${rarity.color}">${escapeHTML(def.name)}</strong></div>${back}</div>
+        ${materials}${result}<div class="forge-footer"><button type="button" data-confirm-forge ${possible && !p.run && !blocked ? 'class="primary"' : 'disabled'}>${label}</button>${returnActions}</div></div>`;
+        const nextList = shellContent.querySelector('.forge-list');
+        if (nextList) {
+            nextList.dataset.main = m.id;
+            nextList.dataset.page = menuState.donorPage;
+            nextList.scrollTop = scrollTop;
+        }
     } else {
         const r = p.lastResult;
         const action = r ? resultRaidAction(r.status, r.tier) : null;
@@ -774,6 +819,10 @@ function confirmForge() {
     const dialog = document.getElementById('forge-confirm');
     dialog.querySelector('p').textContent =
         `${DEFINITIONS[d.defId].name} 1개를 소모해요. 남은 합성 횟수 ${remaining} → ${remaining - 1}회.`;
+    dialog.querySelector('.forge-confirm-stats').innerHTML = fusionStatRows(
+        rows,
+        DEFINITIONS[m.defId],
+    );
     dialogReturnFocus = document.activeElement;
     dialog.showModal();
 }
@@ -906,9 +955,10 @@ if (appMode === 'menu' && !reloadingForIsolation) {
                     ?.focus({ preventScroll: true });
                 return;
             }
-            if (b.dataset.pageAction) {
-                menuState.donorPage = Number(b.dataset.page);
+            if (b.dataset.donorPage) {
+                menuState.donorPage = Number(b.dataset.donorPage);
                 renderMenu();
+                shellContent.querySelector('[data-donor]')?.focus({ preventScroll: true });
                 return;
             }
             if (b.dataset.equip) {
@@ -927,15 +977,21 @@ if (appMode === 'menu' && !reloadingForIsolation) {
                 return;
             }
             if (b.dataset.donor) {
-                menuState.donor = b.dataset.donor;
+                menuState.donor = menuState.donor === b.dataset.donor ? null : b.dataset.donor;
                 menuState.forgeResult = null;
                 renderMenu();
-                shellContent.querySelector(`[data-donor="${menuState.donor}"]`)?.focus();
+                const tile = shellContent.querySelector(`[data-donor="${b.dataset.donor}"]`);
+                tile?.focus({ preventScroll: true });
+                tile?.scrollIntoView({ block: 'nearest' });
                 return;
             }
             if (b.hasAttribute('data-clear-donor')) {
+                const previous = menuState.donor;
                 menuState.donor = null;
                 renderMenu();
+                shellContent
+                    .querySelector(`[data-donor="${previous}"]`)
+                    ?.focus({ preventScroll: true });
                 return;
             }
             if (b.hasAttribute('data-confirm-forge')) confirmForge();
@@ -975,7 +1031,7 @@ if (appMode === 'menu' && !reloadingForIsolation) {
             menuState.donor = null;
             menuState.donorPage = 0;
             renderMenu();
-            shellContent.querySelector('.forge-result')?.focus();
+            shellContent.querySelector('.forge-result')?.focus({ preventScroll: true });
             showStatus('합성 완료 · 재료 1개 소모');
         } catch (e) {
             dialog.close();
