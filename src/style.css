@@ -2512,3 +2512,75 @@ body.dungeon-rooms .raid-clock {
 #app-shell .gear-side-slots .slot-btn.empty-slot .slot-icon {
     opacity: 0.62;
 }
+
+#loot-labels {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    overflow: clip;
+}
+.loot-icon {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    --loot-color: #c4d4d5;
+}
+.loot-icon[hidden] {
+    display: none;
+}
+.loot-icon > i {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    margin: -14px 0 0 -14px;
+    color: #f3f5ef;
+    isolation: isolate;
+    animation: loot-icon-drift 1.8s ease-in-out infinite alternate;
+}
+.loot-icon > i::before {
+    content: '';
+    position: absolute;
+    inset: 3px;
+    border-radius: 6px;
+    background: #112330;
+    border: 1.5px solid var(--loot-color);
+    box-shadow:
+        0 0 0 1px #070f17,
+        0 2px 3px #0a121d;
+    transform: rotate(45deg);
+    z-index: -1;
+}
+.loot-icon > i::after {
+    content: '';
+    position: absolute;
+    top: 29px;
+    width: 1px;
+    height: 5px;
+    background: var(--loot-color);
+    opacity: 0.72;
+}
+.loot-icon svg {
+    width: 17px;
+    height: 17px;
+}
+.loot-icon[data-slot='weapon'] svg {
+    transform: rotate(-24deg);
+}
+@keyframes loot-icon-drift {
+    from {
+        transform: translateY(0);
+    }
+    to {
+        transform: translateY(-3px);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .loot-icon > i {
+        animation: none;
+    }
+}
