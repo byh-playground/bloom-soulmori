@@ -7,7 +7,7 @@ import {
 
 const TAU = 2 * Math.PI;
 const DEG = Math.PI / 180;
-const PARTS = ['rig', 'legL', 'legR', 'armL', 'armR', 'bowPivot'];
+const PARTS = ['root', 'rig', 'legL', 'legR', 'armL', 'armR', 'bowPivot'];
 export const DASH_ROLL_RECOVERY_MS = 120;
 
 // Phase, angle, width, height, depth, pivot height, tuck. Only the rendered rig uses these.
@@ -52,7 +52,7 @@ export function createDashRollPresentation() {
     const applied = [];
     return {
         apply(unit, recovering, recovered) {
-            const { rig, legL, legR, armL, armR, bowPivot } = unit;
+            const { root, rig, legL, legR, armL, armR, bowPivot } = unit;
             const raw = rig.rotation.x / TAU;
             const progress = ((raw % 1) + 1) % 1;
             const roll = !recovering || (progress > 0.58 && progress < 1 - 1e-6);
@@ -65,6 +65,14 @@ export function createDashRollPresentation() {
                 captureRaidRenderPose(poses[i], unit[PARTS[i]]);
             }
             applied.push(unit);
+            // Land along the roll axis, then blend only the visible facing.
+            // Foot movement and the first shot still use the normal simulation pose.
+            if (!roll && unit.recoilAnim <= 0.1) {
+                const dashYaw = Math.atan2(unit.dashDirection.x, unit.dashDirection.z);
+                const delta = root.rotation.y - dashYaw;
+                const turn = 1 - recovered * recovered * (3 - 2 * recovered);
+                root.rotation.y -= Math.atan2(Math.sin(delta), Math.cos(delta)) * turn;
+            }
 
             const { angle, sx, sy, sz, pivot, tuck } = sampleDashRoll(
                 roll ? progress : recovered,
