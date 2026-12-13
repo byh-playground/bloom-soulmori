@@ -1,0 +1,364 @@
+import { createDungeonRoute, ROOM_EDGE, SIDES } from './route.js';
+import { createDungeonMob } from './mob-art.js';
+
+const ROSTER = Object.freeze({
+    boar: { hp: 59, speed: 4.6, range: 2.3, tell: 0.31, damage: 13 },
+    mushroom: { hp: 52, speed: 0, range: 14, tell: 0.48, damage: 12 },
+    beetle: { hp: 72, speed: 2.7, range: 8, tell: 0.51, damage: 17 },
+    root: { hp: 64, speed: 3.3, range: 2.9, tell: 0.42, damage: 16 },
+    lantern: { hp: 55, speed: 2.5, range: 4, tell: 0.56, damage: 14 },
+});
+const COOLDOWN = 0.85;
+const MIX = [
+    [-4, 4],
+    [4, 5],
+    [0, -7],
+    [-8, -3],
+];
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+
+export function createDungeonEncounter(THREE, scene, makeBox, seed) {
+    const route = createDungeonRoute(seed);
+    const world = new THREE.Group();
+    world.name = 'Dungeon Expedition';
+    scene.add(world);
+    const doors = [];
+    const enemies = [];
+    const bolts = [];
+    const palette = [0x5f7668, 0x6d7a67, 0x54695e, 0x637365];
+    const floor = makeBox(ROOM_EDGE * 2, 0.26, ROOM_EDGE * 2, 0x52685d, { castShadow: false });
+    floor.position.y = 0.08;
+    world.add(floor);
+    const slabGeom = new THREE.BoxGeometry(3.54, 0.09, 3.54);
+    const tiles = new THREE.InstancedMesh(
+        slabGeom,
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94 }),
+        100,
+    );
+    const transform = new THREE.Matrix4(),
+        color = new THREE.Color();
+    let count = 0;
+    for (let z = 0; z < 10; z++)
+        for (let x = 0; x < 10; x++) {
+            transform.makeTranslation(-16.2 + x * 3.6, 0.233, -16.2 + z * 3.6);
+            tiles.setMatrixAt(count, transform);
+            tiles.setColorAt(count++, color.setHex(palette[(x * 31 + z * 37 + x * z) % 4]));
+        }
+    tiles.receiveShadow = true;
+    world.add(tiles);
+
+    function box(parent, x, y, z, a, b, c, shade, options) {
+        const mesh = makeBox(a, b, c, shade, options);
+        mesh.position.set(x, y, z);
+        parent.add(mesh);
+        return mesh;
+    }
+    for (const [x, z] of SIDES) {
+        const side = new THREE.Group();
+        side.position.set(x * ROOM_EDGE, 0, z * ROOM_EDGE);
+        side.rotation.y = Math.atan2(x, z);
+        world.add(side);
+        for (const sign of [-1, 1]) {
+            box(side, sign * 10.32, 0.64, 0, 15.3, 1.2, 0.83, 0x586c64);
+            box(side, sign * 10.32, 1.29, 0, 15.3, 0.22, 1.0, 0x8b9781);
+            for (let i = 0; i < 4; i++)
+                box(side, sign * (5.4 + i * 3.4), 1.37, 0, 0.93, 0.39, 1.06, 0x718572);
+        }
+        for (const sign of [-1, 1]) {
+            box(side, sign * 2.56, 1.95, 0, 1.05, 3.8, 1.06, 0x6b8072);
+            box(side, sign * 2.5, 3.6, 0, 1.23, 0.38, 1.15, 0x91a18a);
+        }
+        box(side, 0, 3.8, 0, 5.45, 0.68, 1, 0x758a7a);
+        const slab = box(side, 0, 1.76, 0, 4.05, 3.1, 0.43, 0x40544c);
+        const threshold = box(side, 0, 0.28, -0.23, 4.1, 0.27, 1.53, 0x647969, {
+            castShadow: false,
+        });
+        const rune = box(side, 0, 3.86, 0.62, 0.59, 0.48, 0.16, 0x9ca588, {
+            emissive: 0x9ca588,
+            emissiveIntensity: 0.25,
+            castShadow: false,
+        });
+        const marker = box(side, 0, 0.298, -1.17, 1.2, 0.026, 0.72, 0xb1dbc0, {
+            emissive: 0x87b898,
+            emissiveIntensity: 0.7,
+            castShadow: false,
+        });
+        doors.push({ slab, threshold, rune, marker });
+    }
+
+    const tellMaterial = new THREE.MeshBasicMaterial({
+        color: 0xffba70,
+        transparent: true,
+        opacity: 0.53,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+    });
+    const ringGeometry = new THREE.RingGeometry(0.87, 1, 32);
+    const stripGeometry = new THREE.PlaneGeometry(1, 1);
+    const sporeGeometry = new THREE.BoxGeometry(0.43, 0.43, 0.43);
+    const sporeMaterial = new THREE.MeshBasicMaterial({ color: 0xffcb98 });
+    const cursor = new THREE.Vector3();
+    let active = true;
+    let clock = 0;
+    function resetDoors() {
+        for (const [side, d] of doors.entries()) {
+            const open = side !== route.entry && !enemies.some((m) => m.hp > 0);
+            d.slab.visible = !open;
+            d.marker.visible = open;
+            d.threshold.material.color.setHex(open ? 0x92c5a4 : 0x647969);
+            d.rune.material.emissiveIntensity = open ? 1.4 : 0.25;
+        }
+    }
+    function cleanupBolts() {
+        for (const b of bolts) b.mesh.removeFromParent();
+        bolts.length = 0;
+    }
+    function spawn() {
+        cleanupBolts();
+        for (const m of enemies) {
+            m.root.removeFromParent();
+            m.warn.removeFromParent();
+            for (const part of m.art.rig.children) part.material.dispose();
+        }
+        enemies.length = 0;
+        const roster = route.encounter();
+        roster.forEach((kind, i) => {
+            const root = new THREE.Group();
+            const art = createDungeonMob(THREE, kind, makeBox);
+            const [across, forward] = MIX[i];
+            const [sx, sz] = SIDES[route.entry];
+            root.position.set(-sz * across - sx * forward, 0.27, sx * across - sz * forward);
+            root.add(art.rig);
+            world.add(root);
+            const line = kind === 'beetle';
+            const warn = new THREE.Mesh(line ? stripGeometry : ringGeometry, tellMaterial);
+            warn.rotation.x = -Math.PI / 2;
+            warn.visible = false;
+            world.add(warn);
+            const spec = ROSTER[kind];
+            const id = i;
+            const m = {
+                id,
+                kind,
+                spec,
+                root,
+                art,
+                warn,
+                hp: spec.hp,
+                phase: 'idle',
+                age: 0,
+                cooldown: 0.35 + i * 0.17,
+                dir: new THREE.Vector3(0, 0, 1),
+                velocity: new THREE.Vector3(),
+                walking: false,
+                struck: new Set(),
+                seed: null,
+            };
+            enemies.push(m);
+        });
+        resetDoors();
+    }
+    spawn();
+
+    function nearest(pos, range = Infinity, excluded = null) {
+        let nearest = null;
+        for (const m of enemies) {
+            if (m.hp <= 0 || m === excluded) continue;
+            const gap = dist(pos, m.root.position);
+            if (gap <= range) {
+                range = gap;
+                nearest = m;
+            }
+        }
+        return nearest;
+    }
+    function damage(m, amount) {
+        if (!m || m.hp <= 0 || amount <= 0) return 0;
+        const before = m.hp;
+        m.hp = Math.max(0, before - Math.round(amount));
+        if (!m.hp) {
+            m.root.visible = m.warn.visible = false;
+            if (!enemies.some((n) => n.hp > 0)) {
+                cleanupBolts();
+                resetDoors();
+            }
+        }
+        return before - m.hp;
+    }
+    function hitThreat(m, units, hit, radius, directional = false) {
+        for (const u of units) {
+            if (u.hp <= 0 || m.struck.has(u)) continue;
+            const delta = cursor.copy(u.root.position).sub(m.root.position);
+            if (Math.hypot(delta.x, delta.z) > radius || u.root.position.y > 1.75) continue;
+            if (directional && delta.x * m.dir.x + delta.z * m.dir.z < -0.35) continue;
+            m.struck.add(u);
+            hit(u, m.spec.damage, m.root.position, 2, 0);
+        }
+    }
+    const aim = new THREE.Vector3();
+    function warnAt(m) {
+        const line = m.kind === 'beetle';
+        const r =
+            m.kind === 'lantern'
+                ? 4.2
+                : m.kind === 'mushroom'
+                  ? 1.35
+                  : m.kind === 'root'
+                    ? 3.1
+                    : 2.4;
+        m.warn.position.copy(m.root.position);
+        m.warn.position.y = 0.3;
+        m.warn.rotation.z = 0;
+        if (line) {
+            m.warn.position.addScaledVector(m.dir, 4.45);
+            m.warn.rotation.z = Math.atan2(m.dir.x, m.dir.z);
+            m.warn.scale.set(2, 8.9, 1);
+        } else m.warn.scale.set(r, r, 1);
+    }
+    function startBolt(m) {
+        const mesh = new THREE.Mesh(sporeGeometry, sporeMaterial);
+        mesh.position.copy(m.root.position);
+        mesh.position.y += 0.96;
+        world.add(mesh);
+        bolts.push({ mesh, x: m.dir.x, z: m.dir.z, age: 0, damage: m.spec.damage });
+    }
+    function advance(dt, units, hit, onSeed) {
+        clock += dt;
+        const living = units.filter((u) => u.hp > 0 && !u.emergenceKind);
+        for (const m of enemies) {
+            if (m.hp <= 0) continue;
+            if (m.seed) {
+                m.seed.time -= dt;
+                if (m.seed.time <= 0) {
+                    const seed = m.seed;
+                    m.seed = null;
+                    onSeed(m, seed);
+                }
+                if (!m.hp) continue;
+            }
+            m.age += dt;
+            m.cooldown -= dt;
+            m.walking = false;
+            m.velocity.set(0, 0, 0);
+            const p = m.root.position;
+            if (m.phase === 'windup') {
+                m.warn.visible = true;
+                if (m.age >= m.spec.tell) {
+                    m.warn.visible = false;
+                    m.phase = m.kind === 'beetle' ? 'rush' : 'recover';
+                    m.age = 0;
+                    if (m.kind === 'mushroom') startBolt(m);
+                    else if (m.kind !== 'beetle') {
+                        if (m.kind === 'lantern') {
+                            m.warn.visible = true;
+                            warnAt(m);
+                        }
+                        hitThreat(
+                            m,
+                            living,
+                            hit,
+                            m.kind === 'lantern' ? 4.2 : m.kind === 'root' ? 3.1 : 2.65,
+                            m.kind !== 'lantern',
+                        );
+                    }
+                }
+            } else if (m.phase === 'rush') {
+                m.velocity.copy(m.dir).multiplyScalar(22);
+                p.addScaledVector(m.velocity, dt);
+                m.walking = true;
+                hitThreat(m, living, hit, 1.55, true);
+                if (m.age >= 0.37) {
+                    m.phase = 'recover';
+                    m.age = 0;
+                }
+            } else if (m.phase === 'recover') {
+                if (m.age >= 0.16) m.warn.visible = false;
+                if (m.age >= 0.43) {
+                    m.phase = 'idle';
+                    m.age = 0;
+                    m.cooldown = COOLDOWN;
+                }
+            } else if (living.length) {
+                let target = living[0],
+                    gap = dist(p, target.root.position);
+                for (const u of living) {
+                    const near = dist(p, u.root.position);
+                    if (near < gap) {
+                        gap = near;
+                        target = u;
+                    }
+                }
+                aim.copy(target.root.position).sub(p).setY(0);
+                if (aim.lengthSq() > 0.01) m.dir.copy(aim).normalize();
+                m.root.rotation.y = Math.atan2(m.dir.x, m.dir.z);
+                if (gap <= m.spec.range && m.cooldown <= 0) {
+                    m.phase = 'windup';
+                    m.age = 0;
+                    m.struck.clear();
+                    warnAt(m);
+                    m.warn.visible = true;
+                } else if (gap > m.spec.range * 0.77 && m.spec.speed) {
+                    m.velocity.copy(m.dir).multiplyScalar(m.spec.speed);
+                    p.addScaledVector(m.velocity, dt);
+                    m.walking = true;
+                }
+            }
+            p.x = clamp(p.x, -ROOM_EDGE + 1, ROOM_EDGE - 1);
+            p.z = clamp(p.z, -ROOM_EDGE + 1, ROOM_EDGE - 1);
+            m.art.animate({ ...m, clock });
+        }
+        for (let i = bolts.length - 1; i >= 0; i--) {
+            const b = bolts[i];
+            const p = b.mesh.position;
+            b.age += dt;
+            p.x += b.x * 10.8 * dt;
+            p.z += b.z * 10.8 * dt;
+            const u = living.find(
+                (u) => u.root.position.y < 1.48 && dist(u.root.position, p) < 0.94,
+            );
+            if (u) hit(u, b.damage, p, 2, 0);
+            if (u || b.age > 1.65 || Math.max(Math.abs(p.x), Math.abs(p.z)) > ROOM_EDGE) {
+                b.mesh.removeFromParent();
+                bolts.splice(i, 1);
+            }
+        }
+    }
+
+    return {
+        get active() {
+            return active;
+        },
+        get depth() {
+            return route.depth;
+        },
+        get remaining() {
+            return enemies.filter((m) => m.hp > 0).length;
+        },
+        get entry() {
+            return route.entry;
+        },
+        get roster() {
+            return enemies.map((m) => m.kind);
+        },
+        nearest,
+        damage,
+        advance,
+        constrain(p) {
+            p.x = clamp(p.x, -ROOM_EDGE + 0.35, ROOM_EDGE - 0.35);
+            p.z = clamp(p.z, -ROOM_EDGE + 0.35, ROOM_EDGE - 0.35);
+            return p;
+        },
+        tryCross(p) {
+            if (!active) return null;
+            const side = route.crossing(p, !enemies.some((m) => m.hp > 0));
+            if (side < 0 || !route.enter(side)) return null;
+            if (route.boss) {
+                active = false;
+                world.visible = false;
+                cleanupBolts();
+            } else spawn();
+            return { boss: route.boss, entry: SIDES[route.entry] };
+        },
+    };
+}
