@@ -56,6 +56,37 @@ body {
     animation: comicPop 0.72s cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
     white-space: nowrap;
 }
+.ally-hit-pop {
+    --pop-opacity: 0.6;
+}
+.dodge-pop {
+    padding: 2px 7px;
+    border: 1px solid #7de5f6;
+    border-radius: 8px;
+    background: #0d263aec;
+    font-style: normal;
+    animation: dodgePop 380ms ease-out forwards;
+}
+@keyframes dodgePop {
+    0% {
+        opacity: 1;
+        transform: translate(-50%, -6px) scale(0.92);
+    }
+    18%,
+    65% {
+        opacity: 1;
+        transform: translate(-50%, -11px);
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-50%, -15px);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ally-hit-pop {
+        opacity: var(--pop-opacity, 1);
+    }
+}
 @keyframes comicPop {
     0% {
         transform: translate(-50%, 0) scale(0.4) rotate(-8deg);
@@ -63,7 +94,7 @@ body {
     }
     25% {
         transform: translate(-50%, -18px) scale(1.2) rotate(3deg);
-        opacity: 1;
+        opacity: var(--pop-opacity, 1);
     }
     100% {
         transform: translate(-50%, -52px) scale(0.95) rotate(0deg);
