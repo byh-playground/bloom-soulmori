@@ -514,6 +514,7 @@ export async function mountRaid({
         const el = document.createElement('div');
         el.className = style ? `comic-pop ${style}` : 'comic-pop';
         el.style.left = `${x}px`;
+        if (style === 'dodge-pop' && x < 86) el.style.setProperty('--dodge-x', '14px');
         el.style.top = `${y}px`;
         el.style.color = color;
         el.style.fontSize = size;
@@ -2446,7 +2447,7 @@ export async function mountRaid({
                     telegraph.visible = false;
                     hitBossArea(a, a.point, p.radius);
                     spawnBossImpact(a.point, p.radius, 0xf97316);
-                    spawnDebris(a.point, 0xcbd5e1, 22, 12);
+                    spawnDebris(a.point, preview ? 0xcbd5e1 : 0xd5ba8c, preview ? 22 : 14, 12);
                     triggerShake(0.55);
                 }
             } else if (a.kind === 'LEAP') {
