@@ -259,7 +259,6 @@ export function raidEntryHome({
             ${stages}
             <button type="button" class="stage-select" data-nav="/equipment">장비</button>
         </div>
-        <button type="button" class="expedition-entry" data-nav="/expedition" aria-label="던전 탐색, 혼자 플레이" ${blocked ? 'disabled' : ''}>던전 탐색 <small>혼자</small></button>
         <span class="entry-sr-only" data-entry-live role="status" aria-atomic="true"></span>
         ${!totalClears ? '<p class="raid-first-tip" id="raid-first-tip"><span class="keys">WASD 이동 · Space 대시</span><span class="touch">스틱 이동 · 대시 버튼</span> · 다가가면 자동 사격</p>' : ''}
         <div class="home-footer">
