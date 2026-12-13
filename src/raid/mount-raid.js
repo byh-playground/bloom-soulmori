@@ -4672,6 +4672,11 @@ export async function mountRaid({
                 settlement.observe(raid, boundary, settlementFacts);
             },
             onCorrection(event) {
+                // 같은 입력을 다시 실행해 확정 기준점만 옮겼다면 표시 효과를 취소하지 않는다.
+                if (event.maintenance) {
+                    beforeRollback.length = 0;
+                    return;
+                }
                 markVisualCorrection(event);
                 resetRaidEffects(event.type === 'reconciled');
                 refreshRaidAfterCorrection();
@@ -4702,6 +4707,8 @@ export async function mountRaid({
         function frame(now) {
             if (online.connection.ended) return;
             online.advance(now, () => {
+                // 로딩 화면 뒤에서 과거 입력을 따라잡는 동안 표시용 포즈는 폐기된다.
+                if (!online.ready && online.connection.confirmedBacklog > 6) return;
                 updateRaidHud(!corrected);
                 capture(now, corrected);
                 corrected = false;
