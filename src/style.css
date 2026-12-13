@@ -60,39 +60,17 @@ body {
     --pop-opacity: 0.6;
     z-index: 11;
 }
-.volley-hit-pop {
-    z-index: 13;
+.comic-pop.volley-hit-pop {
+    top: 0;
+    left: 0;
+    z-index: 12;
     font-style: normal;
     font-variant-numeric: tabular-nums;
-    animation: volleyHitPop 620ms ease-out both;
+    opacity: 0;
+    animation: none;
 }
 .volley-hit-pop.ally-hit-pop {
     z-index: 11;
-}
-@keyframes volleyHitPop {
-    0% {
-        transform: translate(-50%, 0) scale(0.82);
-        opacity: var(--pop-opacity, 1);
-    }
-    19% {
-        transform: translate(-50%, -6px) scale(1.12);
-    }
-    47%,
-    73% {
-        transform: translate(-50%, -9px) scale(1);
-        opacity: var(--pop-opacity, 1);
-    }
-    100% {
-        transform: translate(-50%, -16px) scale(1);
-        opacity: 0;
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    .comic-pop.volley-hit-pop {
-        animation: none;
-        transform: translateX(-50%);
-        opacity: var(--pop-opacity, 1);
-    }
 }
 .seed-burst-pop {
     padding: 2px 7px;

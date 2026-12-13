@@ -91,6 +91,7 @@ import {
     resonanceBowPose,
     resonanceDamageShare,
 } from './resonance.js';
+import { createVolleyNumbers } from './volley-numbers.js';
 import { createResonanceVfx } from './resonance-vfx.js';
 import { createRaidInput, neutralRaidInput } from './raid-input.js';
 import { SeededPRNG, statelessRandom } from '../vendor/gamekit/deterministic.js';
@@ -428,6 +429,7 @@ export async function mountRaid({
     scene.add(debrisBatch);
     const shockwaves = [];
     const resonanceVfx = createResonanceVfx(THREE, scene);
+    const volleyNumbers = createVolleyNumbers(THREE);
     const arrows = [];
     const flashing = new Set();
     let hurtFlash = 0;
@@ -517,7 +519,14 @@ export async function mountRaid({
         shockwaves.push({ mesh: ring, age: 0, maxAge: 0.42, maxRadius: radius, kind: 'bossRing' });
     }
 
-    function spawnComicText(worldPos, text, color = '#ffffff', size = '18px', style = '') {
+    function spawnComicText(
+        worldPos,
+        text,
+        color = '#ffffff',
+        size = '18px',
+        style = '',
+        volley = null,
+    ) {
         if (replayingRaid) return;
         // A teammate volley must not consume the space for dodge, damage or rescue feedback.
         if (
@@ -526,22 +535,21 @@ export async function mountRaid({
                 document.querySelectorAll('.comic-pop.ally-hit-pop').length >= ALLY_HIT_POP_LIMIT)
         )
             return;
+        if (volley) {
+            const el = document.createElement('div');
+            el.className = `comic-pop ${style}`;
+            el.style.color = color;
+            el.style.fontSize = size;
+            el.textContent = text;
+            document.body.appendChild(el);
+            volleyNumbers.add(el, volley, Number.parseFloat(size), volleyNumberClock());
+            return el;
+        }
         const p = worldPos.clone();
         p.y += 2.0;
         p.project(camera);
-        let x = (p.x * 0.5 + 0.5) * window.innerWidth;
-        let y = (-(p.y * 0.5) + 0.5) * window.innerHeight;
-        let lane;
-        if (style.includes('volley-hit-pop')) {
-            const active = document.querySelectorAll('.volley-hit-pop:not([data-rollback-fading])');
-            const taken = new Set(Array.from(active, (node) => Number(node.dataset.lane)));
-            lane = 0;
-            while (taken.has(lane)) lane++;
-            // Keep separate arrows readable even when they land in the same tick.
-            const center = (lane % 5) - 2;
-            x = clamp(x, 116, window.innerWidth - 116) + center * 43;
-            y = clamp(y, 110, window.innerHeight - 95) - Math.floor(lane / 5) * 25;
-        }
+        const x = (p.x * 0.5 + 0.5) * window.innerWidth;
+        const y = (-(p.y * 0.5) + 0.5) * window.innerHeight;
 
         const el = document.createElement('div');
         el.className = style ? `comic-pop ${style}` : 'comic-pop';
@@ -551,7 +559,6 @@ export async function mountRaid({
         el.style.color = color;
         el.style.fontSize = size;
         el.textContent = text;
-        if (lane !== undefined) el.dataset.lane = String(lane);
         document.body.appendChild(el);
         setTimeout(() => el.remove(), style === 'dodge-pop' ? 380 : 720);
         return el;
@@ -783,7 +790,7 @@ export async function mountRaid({
             // Leave the space over the boss clear during a projectile launch.
             const ownSeedBurst = !preview && localHit && shot === 'seedBurst';
             const popAt =
-                boss.action?.kind === 'BOLT'
+                !volley && boss.action?.kind === 'BOLT'
                     ? hitPos.clone().add(new THREE.Vector3(2.6, 0, -2.6))
                     : hitPos;
             const damagePop = spawnComicText(
@@ -793,8 +800,8 @@ export async function mountRaid({
                     (attacker.isUserSoul ? '#c4b5fd' : isScatter ? '#fde047' : '#e0f2fe'),
                 volley
                     ? ownVolley
-                        ? '19px'
-                        : '14px'
+                        ? '15px'
+                        : '12px'
                     : preview
                       ? isScatter
                           ? '18px'
@@ -813,6 +820,7 @@ export async function mountRaid({
                       : preview || localHit || attacker.ownerId === player.id
                         ? ''
                         : 'ally-hit-pop',
+                volley,
             );
             damagePop?.classList.add('boss-hit-pop');
         }
@@ -4028,6 +4036,7 @@ export async function mountRaid({
     let lastMotion = null,
         motionFrame = 0;
     if (debug) window.__soulmoriMotion = () => lastMotion;
+    const volleyNumberClock = () => (manualTest ? simTimeMs : performance.now());
     function drawRaidWorld(view, timeMs, motionTick = simTick) {
         const ending = finaleStarted !== null ? raid.reason : null;
         const endMs = !ending
@@ -4050,6 +4059,7 @@ export async function mountRaid({
         }
         const normalView = view;
         view = deathFx.frame(view, player, simTick, ending, endMs, reduced);
+        volleyNumbers.draw(view, volleyNumberClock(), innerWidth, innerHeight, reduced);
         const triumph = deathFx.victoryPose(ending, endMs, reduced);
         const action = ending ? null : boss.action;
         const pattern = action?.pattern;
