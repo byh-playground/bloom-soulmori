@@ -2504,3 +2504,11 @@ body.dungeon-rooms .raid-clock {
         min-height: 44px !important;
     }
 }
+
+/* Empty slots retain their silhouettes, not placeholder equipment. */
+#app-shell .gear-side-slots .slot-btn.empty-slot {
+    box-shadow: none;
+}
+#app-shell .gear-side-slots .slot-btn.empty-slot .slot-icon {
+    opacity: 0.62;
+}

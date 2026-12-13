@@ -339,30 +339,23 @@ function rollItem(profile, rng, tier, defId, rarity) {
     return makeItem(profile, defId, tier, rarity, values);
 }
 function defaultProfile(seed) {
-    const p = {
+    return {
         look: normalizeLook(),
         nextId: 1,
         nextRun: 1,
         seed: seed >>> 0,
         items: [],
-        equipped: {},
+        equipped: Object.fromEntries(Object.keys(SLOT).map((slot) => [slot, null])),
         clears: Array(LOOT.tiers).fill(0),
         run: null,
         lastResult: null,
     };
-    for (const [id, d] of Object.entries(DEFINITIONS)) {
-        if (d.starter === undefined) continue;
-        const item = makeItem(p, id, 1, 0, { [d.base]: d.starter });
-        p.items.push(item);
-        p.equipped[d.slot] = item.id;
-    }
-    return p;
 }
 function itemOf(p, id) {
     return p.items.find((i) => i.id === id);
 }
 function equipped(p, id) {
-    return Object.values(p.equipped).includes(id);
+    return typeof id === 'string' && Object.values(p.equipped).includes(id);
 }
 function validateProfile(p) {
     const ok = (x, msg) => {
@@ -424,8 +417,10 @@ function validateProfile(p) {
         }
     }
     ok(Object.keys(p.equipped).length === Object.keys(SLOT).length);
-    for (const slot of Object.keys(SLOT))
-        ok(DEFINITIONS[itemOf(p, p.equipped[slot])?.defId]?.slot === slot);
+    for (const slot of Object.keys(SLOT)) {
+        const id = p.equipped[slot];
+        ok(id === null || DEFINITIONS[itemOf(p, id)?.defId]?.slot === slot);
+    }
     if (p.run !== null) {
         ok(
             p.run &&
@@ -436,13 +431,15 @@ function validateProfile(p) {
                 p.run.tier <= LOOT.tiers &&
                 nat(p.run.seed) &&
                 p.run.seed <= 0xffffffff &&
+                p.run.loadout &&
                 typeof p.run.loadout === 'object' &&
+                Object.keys(p.run.loadout).length === Object.keys(SLOT).length &&
                 (p.run.mode === undefined || ['local', 'online'].includes(p.run.mode)),
         );
         for (const k of Object.keys(SLOT)) {
             ok(
-                p.run.loadout[k] &&
-                    JSON.stringify(p.run.loadout[k]) === JSON.stringify(itemOf(p, p.equipped[k])),
+                JSON.stringify(p.run.loadout[k]) ===
+                    JSON.stringify(itemOf(p, p.equipped[k]) ?? null),
                 '진행 중 장비가 변경됨',
             );
         }
@@ -463,7 +460,7 @@ function validateProfile(p) {
 }
 function getLoadout(p) {
     return Object.fromEntries(
-        Object.keys(SLOT).map((k) => [k, structuredClone(itemOf(p, p.equipped[k]))]),
+        Object.keys(SLOT).map((k) => [k, structuredClone(itemOf(p, p.equipped[k]) ?? null)]),
     );
 }
 function requireMenu(p) {
@@ -596,11 +593,22 @@ function settleRun(p, id, status, details = {}) {
     return p.lastResult;
 }
 export function validateRaidLoadout(loadout, look) {
-    if (!loadout || Object.keys(loadout).length !== Object.keys(SLOT).length)
+    const slots = Object.keys(SLOT);
+    if (
+        !loadout ||
+        Object.keys(loadout).length !== slots.length ||
+        slots.some(
+            (slot) =>
+                !Object.hasOwn(loadout, slot) ||
+                (loadout[slot] !== null &&
+                    (typeof loadout[slot]?.id !== 'string' ||
+                        !/^i[1-9]\d*$/.test(loadout[slot].id))),
+        )
+    )
         throw Error('잘못된 레이드 장비');
-    const items = Object.values(loadout);
-    const nextId = Math.max(...items.map((item) => Number(item.id.slice(1)))) + 1;
-    const equipped = Object.fromEntries(Object.keys(SLOT).map((slot) => [slot, loadout[slot].id]));
+    const items = slots.map((slot) => loadout[slot]).filter((item) => item !== null);
+    const nextId = Math.max(0, ...items.map((item) => Number(item.id.slice(1)))) + 1;
+    const equipped = Object.fromEntries(slots.map((slot) => [slot, loadout[slot]?.id ?? null]));
     validateProfile({
         items,
         nextId,
@@ -616,6 +624,7 @@ export function validateRaidLoadout(loadout, look) {
 function computeProfile(loadout, look) {
     const sum = Object.fromEntries(Object.keys(STAT).map((k) => [k, 0]));
     for (const i of Object.values(loadout)) {
+        if (i === null) continue;
         const d = DEFINITIONS[i.defId];
         for (const [k, v] of Object.entries(i.stats)) sum[k] += v.current;
         for (const [k, v] of Object.entries(d.fixed)) sum[k] += v;
@@ -624,7 +633,7 @@ function computeProfile(loadout, look) {
     const rate = cap(BASE.rate + s('rate'), BASE.rate, 4);
     return Object.freeze({
         look: normalizeLook(look),
-        power: sum.power || BASE.power,
+        power: sum.power + (loadout.weapon ? 0 : BASE.power),
         hp: Math.round((BASE.hp + s('hp')) * 10) / 10,
         crit: s('crit'),
         critMult: 1.5 + s('critMult'),
