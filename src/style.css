@@ -60,6 +60,39 @@ body {
     --pop-opacity: 0.6;
     z-index: 11;
 }
+.seed-burst-pop {
+    padding: 2px 7px;
+    border: 1px solid #9dda56;
+    border-radius: 7px;
+    background: #172a19f5;
+    font-style: normal;
+    z-index: 13;
+    animation: seedBurstPop 720ms ease-out forwards;
+}
+@keyframes seedBurstPop {
+    0% {
+        transform: translate(-50%, -36px) scale(0.86);
+        opacity: 1;
+    }
+    16% {
+        transform: translate(-50%, -42px) scale(1.06);
+    }
+    30%,
+    70% {
+        transform: translate(-50%, -42px);
+        opacity: 1;
+    }
+    100% {
+        transform: translate(-50%, -47px);
+        opacity: 0;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .comic-pop.seed-burst-pop {
+        animation: none;
+        transform: translate(-50%, -42px);
+    }
+}
 .dodge-pop {
     --dodge-x: calc(-100% - 12px);
 
