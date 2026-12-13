@@ -152,7 +152,7 @@ export function createArrowPresentation(THREE, scene, makeBox) {
         const count = orderedTrails.length;
         trails.visible = count > 0;
         if (!count) return;
-        orderedTrails.sort((a, b) => b.depth - a.depth || a.arrow.group.id - b.arrow.group.id);
+        orderedTrails.sort((a, b) => b.depth - a.depth || a.arrow.order - b.arrow.order);
         trailGeometry.boundingSphere.center.copy(orderedTrails[Math.floor(count / 2)].center);
         trailGeometry.setDrawRange(0, count * 2);
         for (let i = 0; i < count; i++) {
