@@ -1376,6 +1376,7 @@ function makeDioramaPost(THREE, renderer, mobile, pixelHeight = 0) {
         },
         render(scene, camera, focus, reference, enabled = true, actorFrame) {
             if (!enabled) {
+                actorFrame?.archer.render(actorFrame.units, camera);
                 renderer.setRenderTarget(null);
                 renderer.render(scene, camera);
                 return;
@@ -1416,6 +1417,8 @@ function makeDioramaPost(THREE, renderer, mobile, pixelHeight = 0) {
                     actorFrame,
                 );
             }
+            // Submit full color only on the non-atlas path (including capacity fallback).
+            actorFrame?.archer.render(actorFrame.units, camera, undefined, withActors);
             if (withActors) actors.mode.value = -1;
             try {
                 renderer.setRenderTarget(rt);

@@ -105,52 +105,67 @@ export function createArcherPresentation(
         },
         // Store pose relative to the world root; translating the entire rig cannot dirty
         // a slot. Changed material, equipment visibility and hit flash still invalidate it.
-        createSignature({root}) {
+        createSignature({ root }) {
             return new Float64Array(rigs.get(root).length * PART_WORDS).fill(NaN);
         },
         changed({ root }, signature) {
             const origin = root.matrixWorld.elements;
             let changed = false;
             let i = 0;
-            for(const {node} of rigs.get(root)){
+            for (const { node } of rigs.get(root)) {
                 const visible = Number(node.visible && node.parent.visible);
-                if(signature[i]!==visible){
-                    changed=true;
-                    signature[i]=visible;
+                if (signature[i] !== visible) {
+                    changed = true;
+                    signature[i] = visible;
                 }
-                if(!visible){
-                    i+=PART_WORDS;
+                if (!visible) {
+                    i += PART_WORDS;
                     continue;
                 }
                 i++;
-                const a=node.matrixWorld.elements;
-                for(const field of RIG_AFFINE){
-                    const value=Math.round((a[field]-(field>=12?origin[field]:0))*1000000);
-                    if(signature[i]!==value){changed=true;signature[i]=value;}
+                const a = node.matrixWorld.elements;
+                for (const field of RIG_AFFINE) {
+                    const value = Math.round(
+                        (a[field] - (field >= 12 ? origin[field] : 0)) * 1000000,
+                    );
+                    if (signature[i] !== value) {
+                        changed = true;
+                        signature[i] = value;
+                    }
                     i++;
                 }
-                const { color,emissive,opacity,emissiveIntensity }=node.material;
-                if(signature[i]!==color.r||signature[i+1]!==color.g||signature[i+2]!==color.b||
-                    signature[i+3]!==emissive.r||signature[i+4]!==emissive.g||signature[i+5]!==emissive.b||
-                    signature[i+6]!==opacity||signature[i+7]!==emissiveIntensity){
-                    changed=true;
-                    color.toArray(signature,i);
-                    emissive.toArray(signature,i+3);
-                    signature[i+6]=opacity;
-                    signature[i+7]=emissiveIntensity;
+                const { color, emissive, opacity, emissiveIntensity } = node.material;
+                if (
+                    signature[i] !== color.r ||
+                    signature[i + 1] !== color.g ||
+                    signature[i + 2] !== color.b ||
+                    signature[i + 3] !== emissive.r ||
+                    signature[i + 4] !== emissive.g ||
+                    signature[i + 5] !== emissive.b ||
+                    signature[i + 6] !== opacity ||
+                    signature[i + 7] !== emissiveIntensity
+                ) {
+                    changed = true;
+                    color.toArray(signature, i);
+                    emissive.toArray(signature, i + 3);
+                    signature[i + 6] = opacity;
+                    signature[i + 7] = emissiveIntensity;
                 }
-                i+=8;
+                i += 8;
             }
             return changed;
         },
-        render(units, camera, pixels) {
+        render(units, camera, pixels, shadowsOnly = false) {
             for (const layer of layers.values()) layer.begin();
             transparentParts.length = 0;
             camera.updateWorldMatrix(true, false);
             const view = camera.matrixWorldInverse.elements;
             for (const { root, rig, isUserSoul } of units) {
                 if (!root.visible || !rig.visible) continue;
-                if (!pixels) root.updateMatrixWorld(true);
+                // Atlas preparation has already updated the matrices. Souls cast
+                // no shadow and their color is submitted only for dirty tiles.
+                if (shadowsOnly && isUserSoul) continue;
+                if (!pixels && !shadowsOnly) root.updateMatrixWorld(true);
                 for (const part of rigs.get(root)) {
                     if (!part.node.visible || !part.node.parent.visible) continue;
                     if (isUserSoul) {

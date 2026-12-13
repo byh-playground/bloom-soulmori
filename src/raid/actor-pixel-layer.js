@@ -284,6 +284,7 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade, densit
                 const { root, rig, isUserSoul } = u;
                 if (!root.visible || !rig.visible) continue;
                 if (i >= maxActors) return false;
+                root.updateMatrixWorld(true);
                 const slot = i++;
                 let r = tracked.get(root);
                 if (!r) {
