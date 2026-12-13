@@ -3,6 +3,8 @@ import { InstanceLayer } from '../vendor/gamekit/three-kit.js';
 // All three outfits and their soul variants use the same fixed box budget.
 const PARTS_PER_ARCHER = 24;
 const RIG_AFFINE = [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14];
+// Visibility, the 3x4 affine transform, RGB, emissive RGB, opacity and intensity.
+const PART_WORDS = 1 + RIG_AFFINE.length + 8;
 const OPAQUE_PACKS = ['stone', 'trim', 'wood', 'cloth', 'skin', 'generic', 'emissive'];
 
 export function createArcherPresentation(
@@ -103,33 +105,42 @@ export function createArcherPresentation(
         },
         // Store pose relative to the world root; translating the entire rig cannot dirty
         // a slot. Changed material, equipment visibility and hit flash still invalidate it.
+        createSignature({root}) {
+            return new Float64Array(rigs.get(root).length * PART_WORDS).fill(NaN);
+        },
         changed({ root }, signature) {
             const origin = root.matrixWorld.elements;
-            let changed = false,
-                i = 0;
-            const keep = (value) => {
-                if (signature[i] !== value) changed = true;
-                signature[i++] = value;
-            };
-            for (const { node } of rigs.get(root)) {
-                const visible = node.visible && node.parent.visible;
-                keep(visible);
-                if (!visible) continue;
-                const a = node.matrixWorld.elements;
-                for (const field of RIG_AFFINE) {
-                    keep(Math.round((a[field] - (field >= 12 ? origin[field] : 0)) * 1000000));
+            let changed = false;
+            let i = 0;
+            for(const {node} of rigs.get(root)){
+                const visible = Number(node.visible && node.parent.visible);
+                if(signature[i]!==visible){
+                    changed=true;
+                    signature[i]=visible;
                 }
-                const m = node.material;
-                keep(m.color.r);
-                keep(m.color.g);
-                keep(m.color.b);
-                keep(m.emissive.r);
-                keep(m.emissive.g);
-                keep(m.emissive.b);
-                keep(m.opacity);
-                keep(m.emissiveIntensity);
+                if(!visible){
+                    i+=PART_WORDS;
+                    continue;
+                }
+                i++;
+                const a=node.matrixWorld.elements;
+                for(const field of RIG_AFFINE){
+                    const value=Math.round((a[field]-(field>=12?origin[field]:0))*1000000);
+                    if(signature[i]!==value){changed=true;signature[i]=value;}
+                    i++;
+                }
+                const { color,emissive,opacity,emissiveIntensity }=node.material;
+                if(signature[i]!==color.r||signature[i+1]!==color.g||signature[i+2]!==color.b||
+                    signature[i+3]!==emissive.r||signature[i+4]!==emissive.g||signature[i+5]!==emissive.b||
+                    signature[i+6]!==opacity||signature[i+7]!==emissiveIntensity){
+                    changed=true;
+                    color.toArray(signature,i);
+                    emissive.toArray(signature,i+3);
+                    signature[i+6]=opacity;
+                    signature[i+7]=emissiveIntensity;
+                }
+                i+=8;
             }
-            signature.length = i;
             return changed;
         },
         render(units, camera, pixels) {

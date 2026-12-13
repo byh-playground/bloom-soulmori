@@ -4,6 +4,8 @@ export const RAID_RENDER_MIN_HZ = 30;
 
 // GameKit reads own data properties only. Three.Euler x/y/z are prototype accessors.
 export class RaidRenderPose extends RenderObject {
+    static capture=captureRaidRenderPose;
+    static apply=applyRaidRenderPose;
     static renderSchema = {
         x: this.POSITION_X,
         y: this.POSITION_Y,
@@ -16,6 +18,25 @@ export class RaidRenderPose extends RenderObject {
         sz: this.LINEAR,
         flight: this.LINEAR,
     };
+}
+
+// Only these four joint channels change between combat ticks. Tumble and
+// roll offsets are applied and restored separately during drawing.
+export class RaidLimbPose extends RenderObject {
+    static renderSchema={leftStride:this.ANGLE,rightStride:this.ANGLE,pull:this.LINEAR,recoil:this.LINEAR};
+    static capture(out,unit){
+        out.leftStride=unit.legL.rotation.x;
+        out.rightStride=unit.legR.rotation.x;
+        out.pull=unit.armR.position.z;
+        out.recoil=unit.bowPivot.position.z;
+        return out;
+    }
+    static apply(unit,pose){
+        unit.legL.rotation.x=pose.leftStride;
+        unit.legR.rotation.x=pose.rightStride;
+        unit.armR.position.z=pose.pull;
+        unit.bowPivot.position.z=pose.recoil;
+    }
 }
 
 export function captureRaidRenderPose(out, node, flight = 0) {

@@ -288,7 +288,7 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade, densit
                 let r = tracked.get(root);
                 if (!r) {
                     r = {
-                        signature: [],
+                        signature: archer.createSignature(u),
                         motion: createPixelMotion(T, frame.tickMs, 3),
                         projected: new T.Vector3(),
                     };
