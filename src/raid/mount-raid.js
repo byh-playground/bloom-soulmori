@@ -1451,6 +1451,8 @@ export async function mountRaid({
     const pointer = document.createElement('span');
     const pointerPoint = new THREE.Vector3();
     let revealedAt = null;
+    let revealedDeath = -1;
+    pointer.className = 'local-archer-pointer';
     pointer.style.cssText =
         'z-index:1;font-size:13px;line-height:1;text-align:center;white-space:pre;text-shadow:0 1px 2px #071d2c,0 0 3px #071d2c';
     pointer.hidden = true;
@@ -1463,15 +1465,27 @@ export async function mountRaid({
     }
     function pointToPlayer(view, charging, release) {
         if (preview || referenceArt) return;
-        pointer.toggleAttribute('hidden', !playerRing.visible || raid.status !== 'playing');
+        pointer.toggleAttribute(
+            'hidden',
+            !playerRing.visible || player.hp <= 0 || raid.status !== 'playing',
+        );
         if (pointer.hidden) return;
         pointerPoint.copy(player.root.position);
         pointerPoint.y += 2.95;
         pointerPoint.project(view);
         projectLabel(pointer, pointerPoint);
         pointer.style.color = charging ? '#ffdf4c' : release ? '#fffbe5' : '#72fcff';
+        // The first visible living frame after a death may be a long way from
+        // the old body. Reuse the entry marker, not another floating popup.
+        if (player.deathTick > revealedDeath) {
+            revealedDeath = player.deathTick;
+            revealedAt = simTimeMs;
+        }
         revealedAt ??= simTimeMs;
-        const caption = simTimeMs - revealedAt < 2500 ? '나\n▼' : '▼';
+        const age = simTimeMs - revealedAt;
+        const identify = player.deathTick === revealedDeath && age >= 0 && age < 2500;
+        const caption = identify ? '나\n▼' : '▼';
+        pointer.toggleAttribute('data-returning', identify && revealedDeath >= 0);
         if (pointer.textContent !== caption) pointer.textContent = caption;
     }
 

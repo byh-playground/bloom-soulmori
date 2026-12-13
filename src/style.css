@@ -1604,6 +1604,12 @@ body.preview-mode #mobile-controls {
     white-space: nowrap;
 }
 
+#multiplayer-labels .local-archer-pointer[data-returning] {
+    padding: 3px 5px 1px;
+    border-radius: 6px;
+    background: #0c2638ee;
+}
+
 /* Scene surfaces: menu routes, saved result, and connect/recovery presentation. */
 #app-shell .app-content:not(.home) {
     background: radial-gradient(ellipse at top, #233750, #101c2b 68%);
