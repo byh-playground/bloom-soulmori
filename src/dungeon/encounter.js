@@ -1,14 +1,57 @@
 import { chooseDungeonDoor, createDungeonRoute, ROOM_EDGE, SIDES } from './route.js';
 import { createDungeonMob } from './mob-art.js';
+import { createCombatRules, time } from '../raid/rules.js';
 
-const ROSTER = Object.freeze({
-    boar: { hp: 59, speed: 4.6, range: 2.3, tell: 0.31, damage: 13 },
-    mushroom: { hp: 52, speed: 0, range: 14, tell: 0.48, damage: 12 },
-    beetle: { hp: 72, speed: 2.7, range: 8, tell: 0.51, damage: 17 },
-    root: { hp: 64, speed: 3.3, range: 2.9, tell: 0.42, damage: 16 },
-    lantern: { hp: 55, speed: 2.5, range: 4, tell: 0.56, damage: 14 },
+// Derive cadence and reach from the existing bosses, not a separate difficulty clock.
+const bear = createCombatRules(1);
+const charge = createCombatRules(2);
+const { SLAM, SWEEP, LEAP, BOLT, SPIN } = bear.bossPatterns;
+const midpoint = ({ min, max }) => (min + max) / 2;
+const tickSeconds = (ms) => (time.ceilTicks(ms) * time.stepMs) / 1000;
+const pattern = ({ windupMs, recoveryMs, damage }, tellMs, radius, damageScale) => ({
+    tell: tickSeconds(tellMs ?? midpoint(windupMs)),
+    recover: tickSeconds(recoveryMs),
+    radius,
+    damage: Math.round(damage * damageScale),
 });
-const COOLDOWN = 0.85;
+const ROSTER = Object.freeze({
+    boar: {
+        ...pattern(SLAM, SLAM.windupMs.min, midpoint(SLAM.radius) * 0.7, 0.35),
+        hp: 59,
+        speed: bear.bossMoveSpeed,
+        range: midpoint(SLAM.radius) * 0.6,
+    },
+    mushroom: {
+        ...pattern(BOLT, BOLT.windupMs.min * 0.75, 0.94, 0.3),
+        hp: 52,
+        speed: 0,
+        range: bear.bowRange * 1.1,
+        boltSpeed: (14 / (midpoint(BOLT.activeMs) / 1000)) * 1.15,
+    },
+    beetle: {
+        ...pattern(charge.bossPatterns.LEAP, LEAP.windupMs.min, 1.55, 0.4),
+        hp: 72,
+        speed: bear.bossMoveSpeed * 0.65,
+        range: charge.leapReach * 0.5,
+        rushTime: tickSeconds(midpoint(LEAP.activeMs)),
+        rushSpeed: (charge.leapReach / (midpoint(LEAP.activeMs) / 1000)) * 0.65,
+    },
+    root: {
+        ...pattern(SWEEP, null, midpoint(SWEEP.radius) * 0.5, 0.4),
+        hp: 64,
+        speed: bear.bossMoveSpeed * 0.8,
+        range: midpoint(SWEEP.radius) * 0.4,
+    },
+    lantern: {
+        ...pattern(SPIN, null, midpoint(SPIN.radius) * 0.6, 0.35),
+        hp: 55,
+        speed: bear.bossMoveSpeed * 0.65,
+        range: midpoint(SPIN.radius) * 0.45,
+    },
+});
+const BETWEEN_CASTS = tickSeconds(SLAM.recoveryMs);
+const reached = (age, duration) => age + 1e-9 >= duration;
+const WALL_MARGIN = 1;
 const MIX = [
     [-4, 4],
     [4, 5],
@@ -95,6 +138,7 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
         side: THREE.DoubleSide,
     });
     const ringGeometry = new THREE.RingGeometry(0.87, 1, 32);
+    const halfRingGeometry = new THREE.RingGeometry(0.87, 1, 16, 1, Math.PI, Math.PI);
     const stripGeometry = new THREE.PlaneGeometry(1, 1);
     const sporeGeometry = new THREE.BoxGeometry(0.43, 0.43, 0.43);
     const sporeMaterial = new THREE.MeshBasicMaterial({ color: 0xffcb98 });
@@ -137,12 +181,17 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
             const [sx, sz] = SIDES[route.entry];
             root.position.set(-sz * across - sx * forward, 0.27, sx * across - sz * forward);
             root.add(art.rig);
-            const line = kind === 'beetle';
-            const warn = new THREE.Mesh(line ? stripGeometry : ringGeometry, tellMaterial);
+            const spec = ROSTER[kind];
+            const area =
+                spec.rushSpeed || spec.boltSpeed
+                    ? stripGeometry
+                    : kind === 'lantern'
+                      ? ringGeometry
+                      : halfRingGeometry;
+            const warn = new THREE.Mesh(area, tellMaterial);
             warn.rotation.x = -Math.PI / 2;
             warn.visible = false;
             world.add(warn);
-            const spec = ROSTER[kind];
             const id = i;
             const m = {
                 id,
@@ -212,30 +261,32 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
                 : m.root.position;
             const delta = cursor.copy(u.root.position).sub(contact);
             if (Math.hypot(delta.x, delta.z) > radius || u.root.position.y > 1.75) continue;
-            if (directional && delta.x * m.dir.x + delta.z * m.dir.z < -0.35) continue;
+            if (directional && delta.x * m.dir.x + delta.z * m.dir.z < 0) continue;
             m.struck.add(u.id);
             hit(u, m.spec.damage, contact, 2, 0);
         }
     }
     const aim = new THREE.Vector3();
+    function edgeDistance(p, direction, edge) {
+        const axis = (position, delta) =>
+            delta === 0 ? Infinity : ((delta > 0 ? edge : -edge) - position) / delta;
+        return Math.max(0, Math.min(axis(p.x, direction.x), axis(p.z, direction.z)));
+    }
     function warnAt(m) {
-        const line = m.kind === 'beetle';
-        const r =
-            m.kind === 'lantern'
-                ? 4.2
-                : m.kind === 'mushroom'
-                  ? 1.35
-                  : m.kind === 'root'
-                    ? 3.1
-                    : 2.4;
+        const spec = m.spec;
         m.warn.position.copy(m.root.position);
         m.warn.position.y = 0.3;
-        m.warn.rotation.z = 0;
-        if (line) {
-            m.warn.position.addScaledVector(m.dir, 4.45);
-            m.warn.rotation.z = Math.atan2(m.dir.x, m.dir.z);
-            m.warn.scale.set(2, 8.9, 1);
-        } else m.warn.scale.set(r, r, 1);
+        m.warn.rotation.z = Math.atan2(m.dir.x, m.dir.z);
+        if (spec.rushSpeed || spec.boltSpeed) {
+            const length = spec.rushSpeed
+                ? Math.min(
+                      spec.rushSpeed * spec.rushTime,
+                      edgeDistance(m.root.position, m.dir, ROOM_EDGE - WALL_MARGIN),
+                  )
+                : edgeDistance(m.root.position, m.dir, ROOM_EDGE);
+            m.warn.position.addScaledVector(m.dir, length / 2);
+            m.warn.scale.set(spec.radius * 2, length, 1);
+        } else m.warn.scale.set(spec.radius, spec.radius, 1);
     }
     function addBolt(position, x, z, age, damage) {
         const mesh = new THREE.Mesh(sporeGeometry, sporeMaterial);
@@ -268,7 +319,7 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
             const p = m.root.position;
             if (m.phase === 'windup') {
                 m.warn.visible = true;
-                if (m.age >= m.spec.tell) {
+                if (reached(m.age, m.spec.tell)) {
                     m.warn.visible = false;
                     m.phase = m.kind === 'beetle' ? 'rush' : 'recover';
                     m.age = 0;
@@ -278,33 +329,26 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
                             m.warn.visible = true;
                             warnAt(m);
                         }
-                        hitThreat(
-                            m,
-                            living,
-                            hit,
-                            m.kind === 'lantern' ? 4.2 : m.kind === 'root' ? 3.1 : 2.65,
-                            m.kind !== 'lantern',
-                        );
+                        hitThreat(m, living, hit, m.spec.radius, m.kind !== 'lantern');
                     }
                 }
             } else if (m.phase === 'rush') {
-                m.velocity.copy(m.dir).multiplyScalar(22);
+                const step = m.spec.rushSpeed * dt;
+                const travel = Math.min(step, edgeDistance(p, m.dir, ROOM_EDGE - WALL_MARGIN));
                 previousPosition.copy(p);
-                p.addScaledVector(m.velocity, dt);
-                p.x = clamp(p.x, -ROOM_EDGE + 1, ROOM_EDGE - 1);
-                p.z = clamp(p.z, -ROOM_EDGE + 1, ROOM_EDGE - 1);
-                m.walking = true;
-                hitThreat(m, living, hit, 1.55, true, previousPosition);
-                if (m.age >= 0.37) {
+                p.addScaledVector(m.dir, travel);
+                m.walking = travel > 0;
+                hitThreat(m, living, hit, m.spec.radius, true, previousPosition);
+                if (travel < step || reached(m.age, m.spec.rushTime)) {
                     m.phase = 'recover';
                     m.age = 0;
                 }
             } else if (m.phase === 'recover') {
                 if (m.age >= 0.16) m.warn.visible = false;
-                if (m.age >= 0.43) {
+                if (reached(m.age, m.spec.recover)) {
                     m.phase = 'idle';
                     m.age = 0;
-                    m.cooldown = COOLDOWN;
+                    m.cooldown = BETWEEN_CASTS + (m.id * time.stepMs) / 1000;
                 }
             } else if (living.length) {
                 let target = living[0],
@@ -340,15 +384,15 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actors) {
             const p = b.mesh.position;
             b.age += dt;
             previousPosition.copy(p);
-            p.x += b.x * 10.8 * dt;
-            p.z += b.z * 10.8 * dt;
+            p.x += b.x * ROSTER.mushroom.boltSpeed * dt;
+            p.z += b.z * ROSTER.mushroom.boltSpeed * dt;
             const u = living.find(
                 (u) =>
                     u.root.position.y < 1.48 &&
                     dist(
                         u.root.position,
                         nearestTravelPoint(u.root.position, previousPosition, p),
-                    ) < 0.94,
+                    ) <= ROSTER.mushroom.radius,
             );
             if (u) hit(u, b.damage, contactPosition, 2, 0);
             if (u || b.age > 1.65 || Math.max(Math.abs(p.x), Math.abs(p.z)) > ROOM_EDGE) {
