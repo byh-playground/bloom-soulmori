@@ -235,11 +235,11 @@ function setMenuVisible() {
 function statText(id, value, def) {
     return formatStat(id, value, !(id === 'power' && def.slot === 'weapon'));
 }
-function itemTile(i, action, selected = false, extra = '') {
+function itemTile(i, action, selected = false, extra = '', compact = false) {
     const d = DEFINITIONS[i.defId],
         r = RARITY[i.rarity],
         base = i.stats[d.base];
-    return `<button type="button" class="item-tile${selected ? ' selected' : ''}" ${action} style="border-color:${selected ? '#e9cd8a' : r.color + '77'}">${iconMarkup(d.slot, r.color)}<span class="tile-text"><b style="color:${r.color}">${escapeHTML(d.name)}</b><small>${r.name} · ${i.tier}단계 · ${STAT[d.base].name} ${statText(d.base, base.current, d)}</small>${extra}</span></button>`;
+    return `<button type="button" class="item-tile${selected ? ' selected' : ''}" ${action} style="border-color:${selected ? '#e9cd8a' : r.color + '77'}">${iconMarkup(d.slot, r.color)}<span class="tile-text"><b style="color:${r.color}">${escapeHTML(d.name)}</b><small>${r.name} · ${compact ? '' : `${i.tier}단계 · ${STAT[d.base].name} `}${statText(d.base, base.current, d)}</small>${extra}</span></button>`;
 }
 function rewardTile(item) {
     const profile = current();
@@ -358,6 +358,8 @@ function forgeMaterials(items, selected) {
                 item,
                 `data-donor="${item.id}" aria-pressed="${item.id === selected}"`,
                 item.id === selected,
+                '',
+                true,
             ),
         )
         .join(
@@ -368,7 +370,7 @@ function fusionStatRows(rows, definition) {
     return `<ul class="forge-stat-rows">${rows
         .map(
             ({ id, from, to, capped }) =>
-                `<li><span>${STAT[id].name}</span><span>${statText(id, from, definition)} → <strong>${statText(id, to, definition)}</strong> <b class="gain">${formatStat(id, to - from)}${capped ? ' (상한)' : ''}</b></span></li>`,
+                `<li><span>${STAT[id].name}</span><span>${statText(id, from, definition)} → <strong>${statText(id, to, definition)}</strong> <b class="gain forge-gain">${formatStat(id, to - from)}${capped ? ' (상한)' : ''}</b></span></li>`,
         )
         .join('')}</ul>`;
 }
@@ -733,7 +735,7 @@ function renderMenu() {
                   : '오르는 스탯 없음';
         shellContent.innerHTML = `<div class="page forge-page">${slotStrip()}
         <div class="panel forge-target">${iconMarkup(def.slot, rarity.color)}<div><small>유지할 장비 · 합성 ${slots.used}/${slots.max}</small><strong style="color:${rarity.color}">${escapeHTML(def.name)}</strong></div>${back}</div>
-        ${materials}${result}<div class="forge-footer"><button type="button" class="primary" data-confirm-forge ${!possible || p.run || blocked ? 'disabled' : ''}>${label}</button>${returnActions}</div></div>`;
+        ${materials}${result}<div class="forge-footer"><button type="button" data-confirm-forge ${possible && !p.run && !blocked ? 'class="primary"' : 'disabled'}>${label}</button>${returnActions}</div></div>`;
         const nextList = shellContent.querySelector('.forge-list');
         if (nextList) {
             nextList.dataset.main = m.id;

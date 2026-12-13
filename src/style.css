@@ -2410,7 +2410,7 @@ body.dungeon-rooms .raid-clock {
     padding: 4px 8px;
 }
 .forge-materials {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -2483,6 +2483,13 @@ body.dungeon-rooms .raid-clock {
     border-top: 1px solid #ffffff20;
     font-variant-numeric: tabular-nums;
 }
+.forge-gain {
+    display: inline-block;
+    margin-inline-start: 4px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: #75b66e25;
+}
 .forge-confirm-stats {
     max-height: 24dvh;
     margin-bottom: 5px;
@@ -2499,6 +2506,7 @@ body.dungeon-rooms .raid-clock {
     color: #c4d4e7;
 }
 .forge-footer {
+    margin-top: auto;
     display: grid;
     gap: 4px;
 }
