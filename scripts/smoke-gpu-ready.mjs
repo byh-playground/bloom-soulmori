@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { startLocalRelay } from '../server/local.js';
 
+// Use --online-runs=3 to report repeated cold online starts without a solo run.
+const repeatOption = process.argv.find((arg) => arg.startsWith('--online-runs='));
+const onlineRuns = repeatOption ? Number(repeatOption.split('=')[1]) : 1;
+assert.ok(Number.isSafeInteger(onlineRuns) && onlineRuns >= 1 && onlineRuns <= 20);
 const sampleMs = 7000;
 const relay = await startLocalRelay({ port: 0 });
 const health = relay.url + '/health';
@@ -16,9 +20,11 @@ function instrument() {
     window.raidGpuTrace = trace;
     let loading,
         frame = 0,
+        frameStart = 0,
         gl;
     const begin = () => {
         frame++;
+        frameStart = performance.now();
         requestAnimationFrame(begin);
     };
     requestAnimationFrame(begin);
@@ -55,7 +61,7 @@ function instrument() {
                 let batch = trace.frames.at(-1);
                 if (batch?.frame !== frame) {
                     checkReady();
-                    batch = { frame, at: performance.now(), draws: 0 };
+                    batch = { frame, frameStart, at: performance.now(), draws: 0 };
                     trace.frames.push(batch);
                 }
                 batch.draws++;
@@ -99,6 +105,9 @@ function report(mode, { ready, programs, frames, gpu, stats, online, fenceAt }) 
         gaps.push({
             at: round(at - ready),
             ms: round(ms),
+            // Split delayed rAF delivery from the work before the next WebGL draw.
+            rafIntervalMs: round(live[i + 1].frameStart - live[i].frameStart),
+            beforeDrawMs: round(live[i + 1].at - live[i + 1].frameStart),
             programMs: round(blocked.reduce((sum, e) => sum + e.ms, 0)),
         });
     });
@@ -196,7 +205,15 @@ async function run(mode) {
 
 try {
     // Emit both reports before checking for missed first-use shader work.
-    const results = [await run('R4'), await run('online')];
+    const results = repeatOption ? [] : [await run('R4')];
+    for (let i = 0; i < onlineRuns; i++) results.push(await run('online'));
+    if (repeatOption) {
+        console.log('Online cold starts', {
+            runs: onlineRuns,
+            worstFrameMs: distribution(results.map((r) => r.frameMs.max)),
+            gapsOver40ms: results.map((r) => r.gaps.length),
+        });
+    }
     for (const { mode, calls, fenceBeforeReadyMs } of results) {
         assert.ok(
             fenceBeforeReadyMs !== null && fenceBeforeReadyMs >= 0,

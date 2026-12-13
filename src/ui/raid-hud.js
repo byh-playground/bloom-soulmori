@@ -1,6 +1,45 @@
 import { DUNGEON, time } from '../raid/rules.js';
 import { bossForTier } from '../raid/boss-roster.js';
 
+// Browser compositing and WebGL have separate first-use costs. Submit the
+// fill, hit and timer layers underneath the loader before starting the socket.
+export async function prepareRaidOverlay(loading) {
+    if (document.hidden) return;
+    const hud = document.getElementById('hud');
+    const samples = document.createElement('div');
+    samples.inert = true;
+    samples.className = 'raid-overlay-samples';
+    samples.innerHTML = `<div class="comic-pop boss-hit-pop">0123456789</div>
+        <div class="comic-pop">본체 복귀!</div>
+        <div class="soul-timer" data-tone="mine" data-owner="◆"><i></i></div>`;
+    document.body.append(samples);
+    const previous = hud.inert;
+    hud.inert = true;
+    loading.classList.add('preparing-raid');
+    try {
+        // Paint the initial layers and the first animated composite. Bound
+        // waiting if a background tab stops receiving animation frames.
+        await new Promise((resolve) => {
+            let remaining = 3;
+            let id = requestAnimationFrame(paint);
+            const timer = setTimeout(done, 600);
+            function paint() {
+                if (--remaining) id = requestAnimationFrame(paint);
+                else done();
+            }
+            function done() {
+                cancelAnimationFrame(id);
+                clearTimeout(timer);
+                resolve();
+            }
+        });
+    } finally {
+        samples.remove();
+        loading.classList.remove('preparing-raid');
+        hud.inert = previous;
+    }
+}
+
 function setText(element, text) {
     if (element.textContent !== text) element.textContent = text;
 }
@@ -191,7 +230,7 @@ export function createRaidHud({
         else if (isCharge(form, action) && action.phase === 'RECOVER')
             message = '돌진 종료 · 집중 공격!';
         else if (danger) message = attackCue(form, action, combat.bossPatterns[action.kind], ready);
-        call.hidden = !message;
+        call.toggleAttribute('hidden', !message);
         call.classList.toggle('danger', !outcome && danger);
         // Only label the extremes. Actual size and timing are continuous.
         const roll = !outcome && danger ? (action.roll ?? 0.5) : 0.5;
@@ -232,7 +271,7 @@ export function createRaidHud({
         updateClock(state.remainingMs);
         updateSpectator(eliminated, state.spectating);
         const danger = updateBoss(outcome, ready, eliminated);
-        seedCount.hidden = !state.markedSeeds || Boolean(outcome);
+        seedCount.toggleAttribute('hidden', !state.markedSeeds || Boolean(outcome));
         if (!seedCount.hidden) setText(seedCount, `씨앗 ${state.markedSeeds}`);
         updateDash(player, ready);
         const down = player.hp <= 0;
@@ -261,7 +300,7 @@ export function createRaidHud({
         const count = charged ? every : player.shotCount;
         root.classList.toggle('scatter-ready', !down && count === every - 1);
         shots.forEach((pip, i) => {
-            pip.hidden = i >= every;
+            pip.toggleAttribute('hidden', i >= every);
             pip.classList.toggle('active', i < count);
             pip.classList.toggle('special', i === every - 1);
         });
@@ -270,7 +309,7 @@ export function createRaidHud({
             `${player.specialty?.attack ?? '강화 사격'} ${count}/${every}`,
         );
         setText(party, online ? `${fighters}명` : `전력 ${fighters}`);
-        soulCount.hidden = souls === 0;
+        soulCount.toggleAttribute('hidden', souls === 0);
         setText(soulCount, `영혼 ${activeSouls}/${souls}`);
         guide.classList.toggle(
             'soul-tip',

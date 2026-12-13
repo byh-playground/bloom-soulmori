@@ -70,6 +70,52 @@
     display: none;
 }
 
+/* Keep these surfaces composited but visually covered until the first paint. */
+body.product-raid #loading.preparing-raid {
+    background: #0d1727fe;
+}
+.raid-overlay-samples {
+    position: fixed;
+    inset: 0;
+    z-index: 13;
+    pointer-events: none;
+}
+.raid-overlay-samples .comic-pop {
+    top: 43%;
+    left: 50%;
+    font-size: 14px;
+    animation-delay: -110ms;
+}
+.raid-overlay-samples .comic-pop + .comic-pop {
+    top: 60%;
+    font-size: 16px;
+    animation-delay: -200ms;
+}
+.raid-overlay-samples .soul-timer {
+    width: 26px;
+    transform: translate(40vw, 40vh);
+    --owner-color: #61f6ea;
+}
+.raid-overlay-samples .soul-timer i {
+    width: 90%;
+}
+body:has(#loading.preparing-raid) #hurt-overlay {
+    opacity: 0.6;
+}
+#loading.preparing-raid ~ #hud :is(#boss-hp-fill, #stagger-fill, #player-hp-bar) {
+    transform: scaleX(0.83) !important;
+    transition: none;
+}
+#loading.preparing-raid ~ #hud #boss-call {
+    display: block;
+}
+#loading.preparing-raid ~ #hud #boss-call svg {
+    display: inline-block;
+}
+#loading.preparing-raid ~ #hud #boss-call::after {
+    content: '공격 준비';
+}
+
 /* The HUD shares one safe rectangle. Only the controls and connection details intercept taps. */
 #hud {
     --ink: #f1f7ff;
@@ -159,6 +205,9 @@
     z-index: 1;
     --gk-status-bg: #14263def;
     --gk-status-font-size: 11px;
+}
+#multiplayer-status summary {
+    border-radius: 0;
 }
 #multiplayer-status dl {
     touch-action: pan-y;
@@ -272,7 +321,6 @@
     flex: 1;
     height: 6px;
     background: #08172a;
-    border-radius: 1px;
     border: 1px solid #57718d;
 }
 #armor-pips i:not(.broken),
@@ -292,6 +340,13 @@
     text-align: center;
     font-size: 14px;
     word-break: keep-all;
+}
+/* Frequently changing labels use a single hard edge like the voxel HUD. */
+#boss-call,
+#raid-guide,
+#mori-card {
+    border-radius: 0;
+    box-shadow: 0 2px #08192d;
 }
 #boss-call {
     top: calc(100% + 6px);
@@ -316,7 +371,6 @@
     display: inline-block;
     margin-right: 6px;
     padding: 2px 5px;
-    border-radius: 3px;
     background: #fff3a1;
     color: #43200e;
     font-size: 0.93em;
@@ -533,7 +587,7 @@
     line-height: 0;
 }
 #raid-emotes[hidden],
-#loading:not([hidden]) ~ #hud #raid-emotes,
+#loading:not([hidden], .preparing-raid) ~ #hud #raid-emotes,
 #hud:has(+ #raid-result:not([hidden])) #raid-emotes {
     display: none;
 }
