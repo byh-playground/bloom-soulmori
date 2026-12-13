@@ -522,7 +522,7 @@ export async function mountRaid({
 
         const el = document.createElement('div');
         el.className = style ? `comic-pop ${style}` : 'comic-pop';
-        el.style.left = `${x}px`;
+        el.style.left = `${style === 'seed-burst-pop' ? clamp(x, 65, window.innerWidth - 65) : x}px`;
         if (style === 'dodge-pop' && x < 86) el.style.setProperty('--dodge-x', '14px');
         el.style.top = `${y}px`;
         el.style.color = color;
@@ -741,13 +741,14 @@ export async function mountRaid({
                 triggerShake(shake);
             }
             // Leave the space over the boss clear during a projectile launch.
+            const ownSeedBurst = !preview && localHit && shot === 'seedBurst';
             const popAt =
                 boss.action?.kind === 'BOLT'
                     ? hitPos.clone().add(new THREE.Vector3(2.6, 0, -2.6))
                     : hitPos;
             const damagePop = spawnComicText(
                 popAt,
-                String(damage),
+                ownSeedBurst ? `씨앗 폭발 ${damage}` : String(damage),
                 impact?.text ??
                     (attacker.isUserSoul ? '#c4b5fd' : isScatter ? '#fde047' : '#e0f2fe'),
                 preview
@@ -759,7 +760,11 @@ export async function mountRaid({
                       : isScatter && localHit
                         ? '17px'
                         : '14px',
-                preview || localHit || attacker.ownerId === player.id ? '' : 'ally-hit-pop',
+                ownSeedBurst
+                    ? 'seed-burst-pop'
+                    : preview || localHit || attacker.ownerId === player.id
+                      ? ''
+                      : 'ally-hit-pop',
             );
             damagePop?.classList.add('boss-hit-pop');
         }
@@ -1603,7 +1608,7 @@ export async function mountRaid({
         const { pen, penRatio } = owner.participant.profile;
         const damage = mitigatedDamage(raw, tierCombat.armor, 0, pen, penRatio);
         if (preview) spawnDebris(pos, 0xa3e635, 6, 4);
-        if (preview || owner === player) {
+        if (preview) {
             const label = pos.clone().add(new THREE.Vector3(0, 2, 0));
             spawnComicText(label, '씨앗 폭발!', '#d9f99d', '16px');
         }
