@@ -7,6 +7,7 @@ export const SHOT = Object.freeze({
     burst: 3,
     resonance: 4,
     resonanceEcho: 5,
+    resonanceEncore: 6,
 });
 
 const specialties = Object.freeze({

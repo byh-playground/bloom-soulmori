@@ -1,7 +1,7 @@
-import { SHOT } from './archer-specialties.js';
+import { SHOT, archerSpecialty } from './archer-specialties.js';
 
 // Charge applies to an automatic volley that lands at least one arrow, not each arrow.
-export const RESONANCE = Object.freeze({ volleys: 12, stillTicks: 2, power: 5 });
+export const RESONANCE = Object.freeze({ volleys: 12, stillTicks: 2, power: 5, windupMs: 130 });
 
 export function canUseResonance(unit) {
     return (
@@ -26,4 +26,22 @@ export function creditResonance(arrow, arrows) {
     for (const sibling of arrows) {
         if (sibling.shooter === body && sibling.chargeGroup === volley) sibling.chargeGroup = null;
     }
+}
+
+export const isResonance = (shot) =>
+    shot === SHOT.resonance || shot === SHOT.resonanceEcho || shot === SHOT.resonanceEncore;
+
+export function arrowFamily(arrow) {
+    return isResonance(arrow.shot)
+        ? archerSpecialty(arrow.shooter.participant.profile.look).shot
+        : arrow.shot;
+}
+
+// Presentation timing is derived from the checkpointed projectile clock.
+export function resonanceBowPose(age, encore = false) {
+    const seconds = RESONANCE.windupMs / 1000;
+    if (age < -seconds - 0.001 || age > 0.115 || (encore && age < 0)) return null;
+    return age < 0
+        ? { draw: 0.44 * (1 + age / seconds), visible: true }
+        : { draw: -0.19 * (1 - age / 0.115), visible: false };
 }

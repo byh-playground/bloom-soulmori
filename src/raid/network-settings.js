@@ -17,7 +17,7 @@ export function nextRaidSealTick(nextTick) {
 }
 
 export const RAID_NETWORK_SETTINGS = Object.freeze({
-    protocol: 'soulmori-raid-6',
+    protocol: 'soulmori-raid-7',
     tickRate: RAID_COMBAT_TPS,
     topology: 'star-command',
     profile: 'interpolated',

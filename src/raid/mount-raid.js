@@ -81,7 +81,13 @@ import { CorrectionOffset } from '../vendor/gamekit/multiplayer.js';
 import * as THREE from 'three';
 import { createLoop, FramePacer } from '../vendor/gamekit/simloop.js';
 import { ActionState, createDOMInput } from '../vendor/gamekit/input.js';
-import { RESONANCE, canUseResonance, creditResonance } from './resonance.js';
+import {
+    RESONANCE,
+    arrowFamily,
+    canUseResonance,
+    creditResonance,
+    resonanceBowPose,
+} from './resonance.js';
 import { createRaidInput, neutralRaidInput } from './raid-input.js';
 import { SeededPRNG, statelessRandom } from '../vendor/gamekit/deterministic.js';
 import { createPoseCorrection, RenderStats, waitForGpu } from '../vendor/gamekit/three-kit.js';
@@ -1556,6 +1562,7 @@ export async function mountRaid({
             chargeGroup,
         };
         arrows.push(arrow);
+        return arrow;
     }
 
     function fireBowVolley(u) {
@@ -1597,6 +1604,10 @@ export async function mountRaid({
                     group,
                 );
             u.recoilAnim = 1;
+            if (u === player) {
+                const color = archerImpact[shot].color;
+                spawnDebris(muzzle, color, shot === SHOT.heavy ? 6 : 3, 5);
+            }
         } else if (!isScatter) {
             const aimDist = Math.max(0.8, dist - COMBAT.bossRadius * 0.55);
             const land = new THREE.Vector3(
@@ -1658,30 +1669,51 @@ export async function mountRaid({
         if (!canUseResonance(u) || boss.hp <= 0) return;
         u.resonanceCharge = 0;
         const target = nearestBody(u.root.position);
-        const yaw = Math.atan2(target.x - u.root.position.x, target.z - u.root.position.z);
+        const family = u.specialty.shot;
         const land = target.clone().add(new THREE.Vector3(0, 1.35, 0));
-        const muzzle = u.root.position
-            .clone()
-            .add(new THREE.Vector3(Math.sin(yaw) * 0.7, 1.15, Math.cos(yaw) * 0.7));
-        u.root.rotation.y = yaw;
-        u.recoilAnim = 1;
-        if (u === player) cue('scatter');
-        spawnShockwaveRing(u.root.position, 2.2, 0xd8b4fe);
-        spawnArrowProjectile(
-            u,
-            muzzle,
-            land,
-            true,
-            u.participant.profile.power * RESONANCE.power,
-            SHOT.resonance,
-        );
-        // The body always supplies the one damaging shot. Soul echoes share the visual,
-        // not damage, stagger, lifesteal, RNG or charge; dying gives no multiplier.
+        const volley = (shooter) => {
+            const origin = shooter.root.position;
+            const yaw = Math.atan2(target.x - origin.x, target.z - origin.z);
+            const muzzle = origin
+                .clone()
+                .add(new THREE.Vector3(Math.sin(yaw) * 0.7, 1.15, Math.cos(yaw) * 0.7));
+            const body = shooter === u;
+            const first = spawnArrowProjectile(
+                shooter,
+                muzzle,
+                land,
+                body,
+                body ? u.participant.profile.power * RESONANCE.power : 0,
+                body ? SHOT.resonance : SHOT.resonanceEcho,
+                RESONANCE.windupMs,
+            );
+            if (family === SHOT.heavy) {
+                first.arcHeight *= 0.18;
+                first.flightTime = 0.32;
+            } else if (family === SHOT.seed) {
+                first.arcHeight = Math.max(2.1, first.arcHeight + 1.6);
+                // Earlier seeds reach the boss in succession; the body closes the volley.
+                first.flightTime = body ? 0.59 : 0.34 + (shooter.id % 5) * 0.043;
+            } else {
+                first.arcHeight *= 0.48;
+                first.flightTime = 0.39;
+                const second = spawnArrowProjectile(
+                    shooter,
+                    muzzle,
+                    land,
+                    false,
+                    0,
+                    SHOT.resonanceEncore,
+                    RESONANCE.windupMs + u.specialty.gapMs,
+                );
+                second.arcHeight = first.arcHeight;
+                second.flightTime = first.flightTime;
+            }
+        };
+        volley(u);
         for (const soul of units) {
-            if (!soul.isUserSoul || soul.ownerId !== u.id || soul.hp <= 0 || isSoulEmerging(soul))
-                continue;
-            const start = soul.root.position.clone().add(new THREE.Vector3(0, 1.15, 0));
-            spawnArrowProjectile(u, start, land, false, 0, SHOT.resonanceEcho);
+            if (soul.isUserSoul && soul.ownerId === u.id && soul.hp > 0 && !isSoulEmerging(soul))
+                volley(soul);
         }
     }
 
@@ -1709,7 +1741,18 @@ export async function mountRaid({
     }
 
     function resolveArrowImpact(ar) {
-        if (ar.shot === SHOT.resonanceEcho) return;
+        if (ar.shot === SHOT.resonanceEcho || ar.shot === SHOT.resonanceEncore) {
+            if (
+                !replayingRaid &&
+                ar.shooter.ownerId === player.id &&
+                arrowFamily(ar) === SHOT.seed &&
+                planarDistance(ar.end, nearestBody(ar.end)) <= COMBAT.bossRadius + 1.05
+            ) {
+                // The earlier arrivals remain as luminous seeds until the main shot blooms.
+                stuckArrows.attach(ar.end, ar.group.rotation, false, true);
+            }
+            return;
+        }
         const profile = ar.shooter.participant.profile;
         const pos = ar.end;
         if (boss.hp > 0 && planarDistance(pos, nearestBody(pos)) <= COMBAT.bossRadius + 1.05) {
@@ -1722,6 +1765,14 @@ export async function mountRaid({
             const damage = mitigatedDamage(raw, tierCombat.armor, 0, profile.pen, profile.penRatio);
             if (damage > 0) creditResonance(ar, arrows);
             damageBoss(damage, pos, ar.shooter, ar.isScatter, ar.shot);
+            if (
+                ar.shot === SHOT.resonance &&
+                ar.shooter === player &&
+                arrowFamily(ar) === SHOT.seed
+            ) {
+                spawnDebris(pos, 0xc9f879, 9, 7);
+                spawnShockwaveRing(pos, 2.7, 0xb2ec68);
+            }
             if (ar.shooter.isPlayer && ar.shooter.hp > 0 && profile.steal > 0) {
                 ar.shooter.hp = Math.min(
                     ar.shooter.maxHp,
@@ -3646,8 +3697,20 @@ export async function mountRaid({
     function advanceArrows(dt) {
         for (let i = arrows.length - 1; i >= 0; i--) {
             const ar = arrows[i];
+            const waiting = ar.age < -1e-8;
             ar.age += dt;
             if (ar.age < -1e-8) continue;
+            if (waiting && ar.shot === SHOT.resonance && ar.shooter === player) {
+                const family = arrowFamily(ar);
+                cue(
+                    family === SHOT.heavy
+                        ? 'scatter'
+                        : family === SHOT.seed
+                          ? 'seedHit'
+                          : 'quickHit',
+                );
+                spawnShockwaveRing(ar.start, 1.7, archerImpact[family].color);
+            }
             ar.group.visible = true;
             const t = arrowProgress(ar);
 
@@ -3873,12 +3936,24 @@ export async function mountRaid({
     let lastStatsAt = -1000;
     let demoAnnounced = false;
     const paintLocal = new FramePacer({ minHz: RAID_RENDER_MIN_HZ });
+    const resonanceDraws = new Map();
+    const volleyPoseBackups = [];
+    function recordResonancePose(shot) {
+        const pose = resonanceBowPose(shot.age, shot.shot === SHOT.resonanceEncore);
+        if (!pose) return;
+        const previous = resonanceDraws.get(shot.shooter);
+        // During rabbit's second shot use the newest release, not the earlier recoil.
+        if (!previous || (shot.age >= 0 && shot.age < previous.age))
+            resonanceDraws.set(shot.shooter, { shot, pose, age: shot.age });
+    }
     function renderFlyingArrows(camera, presentedFlight) {
+        resonanceDraws.clear();
         arrowPresentation.render(
             finaleStarted == null ? arrows : [],
             camera,
             arrowProgress,
             presentedFlight,
+            recordResonancePose,
         );
     }
     const actorFrame = {
@@ -4020,6 +4095,25 @@ export async function mountRaid({
             deathFx.begin(players, simTick, ending, endMs, reduced);
             dashTrail?.draw(player, localRoll, timeMs);
             soulOwners.prepare(players, player, units, soulWisps);
+            for (const [unit, { shot, pose }] of resonanceDraws) {
+                // Visual only. Dash, movement, automatic fire and checkpoints keep their own pose.
+                if (unit.hp <= 0 || unit.airborne || unit.dashRemaining > 0 || isSoulEmerging(unit))
+                    continue;
+                volleyPoseBackups.push([
+                    unit,
+                    unit.root.rotation.y,
+                    unit.bowString.position.z,
+                    unit.nockedArrow.position.z,
+                    unit.nockedArrow.visible,
+                    unit.armR.position.z,
+                ]);
+                const { x, z } = unit.root.position;
+                unit.root.rotation.y = Math.atan2(shot.end.x - x, shot.end.z - z);
+                unit.bowString.position.z = -0.28 - pose.draw;
+                unit.nockedArrow.position.z = 0.15 - pose.draw;
+                unit.nockedArrow.visible = pose.visible;
+                unit.armR.position.z = 0.1 - pose.draw * 0.9;
+            }
             archerPresentation.render(units, view);
             artLandscape.update(timeMs / 1000);
             artPost.render(
@@ -4047,6 +4141,14 @@ export async function mountRaid({
                 deathFx.returning,
             );
         } finally {
+            for (const [unit, yaw, stringZ, arrowZ, nocked, armZ] of volleyPoseBackups) {
+                unit.root.rotation.y = yaw;
+                unit.bowString.position.z = stringZ;
+                unit.nockedArrow.position.z = arrowZ;
+                unit.nockedArrow.visible = nocked;
+                unit.armR.position.z = armZ;
+            }
+            volleyPoseBackups.length = 0;
             for (const item of renderBackups) applyRaidRenderPose(item.node, item.pose);
             deathFx.restore();
             arrow.scale.x = arrowWidth;
