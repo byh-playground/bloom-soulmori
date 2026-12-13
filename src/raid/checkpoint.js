@@ -1,7 +1,7 @@
 import { ByteBuffer } from '../vendor/gamekit/deterministic.js';
 
 // Gameplay checkpoint: no Three.js meshes, materials, camera or cosmetic RNG.
-export const RAID_CHECKPOINT_VERSION = 7;
+export const RAID_CHECKPOINT_VERSION = 8;
 const UNIT_FIELDS = [
     'hp',
     'soulRemaining',
