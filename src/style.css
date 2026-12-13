@@ -49,10 +49,10 @@ body {
     pointer-events: none;
     z-index: 12;
     text-shadow:
-        0 3px 0 #091526,
-        2px 0 0 #091526,
-        -2px 0 0 #091526,
-        0 -2px 0 #091526;
+        0 2px #091526,
+        1px 0 #091526,
+        -1px 0 #091526,
+        0 -1px #091526;
     animation: comicPop 0.72s cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
     white-space: nowrap;
 }
@@ -185,7 +185,8 @@ body.raid-ending .comic-pop {
     inset: 0;
     pointer-events: none;
     z-index: 3;
-    box-shadow: inset 0 0 90px 18px rgba(239, 68, 68, 0.55);
+    background: radial-gradient(ellipse, transparent 52%, rgba(239, 68, 68, 0.55) 100%);
+    will-change: opacity;
     opacity: 0;
 }
 
@@ -1559,13 +1560,13 @@ body.preview-mode #mobile-controls {
 }
 #multiplayer-labels span {
     position: absolute;
+    top: 0;
+    left: 0;
     transform: translate(-50%, -100%);
     color: #fff;
     font-size: 10px;
     font-weight: 700;
-    text-shadow:
-        0 1px 3px #111,
-        0 0 4px #111;
+    text-shadow: 0 1px 1px #111;
     white-space: nowrap;
 }
 

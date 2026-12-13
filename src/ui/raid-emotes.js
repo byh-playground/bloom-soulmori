@@ -105,6 +105,13 @@ export function createRaidEmotes({ controls, players, localId, send, point }) {
     return {
         receive,
         draw,
+        // Slot zero belongs to the local player even before the first welcome.
+        assignLocalId(id) {
+            slotById.delete(localId);
+            localId = id;
+            ids[0] = id;
+            slotById.set(id, 0);
+        },
         setConnected(value) {
             connected = value;
             controls.hidden = !value;

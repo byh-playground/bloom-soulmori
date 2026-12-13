@@ -30,7 +30,7 @@ import { createDeathPresentation, resultDelay } from './death-presentation.js';
 import { createSoulOwners } from '../ui/soul-owners.js';
 import { createSoulTimers } from '../ui/soul-timers.js';
 import { createRaidEmotes } from '../ui/raid-emotes.js';
-import { createRaidHud } from '../ui/raid-hud.js';
+import { createRaidHud, prepareRaidOverlay } from '../ui/raid-hud.js';
 import { createVolley, volleyHazard } from './volley.js';
 import { createVolleyVisuals } from './volley-visuals.js';
 import { createGroundWarning } from './ground-warning.js';
@@ -1441,15 +1441,20 @@ export async function mountRaid({
         'z-index:1;font-size:13px;line-height:1;text-align:center;white-space:pre;text-shadow:0 1px 2px #071d2c,0 0 3px #071d2c';
     pointer.hidden = true;
     if (!preview && !referenceArt) labels.append(pointer);
+    // Keep projected labels anchored at the origin and only move the composited layer.
+    function projectLabel(label, point) {
+        const x = Math.round((point.x + 1) * innerWidth * 0.5);
+        const y = Math.round((1 - point.y) * innerHeight * 0.5);
+        label.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%, -100%)`;
+    }
     function pointToPlayer(view, charging, release) {
         if (preview || referenceArt) return;
-        pointer.hidden = !playerRing.visible || raid.status !== 'playing';
+        pointer.toggleAttribute('hidden', !playerRing.visible || raid.status !== 'playing');
         if (pointer.hidden) return;
         pointerPoint.copy(player.root.position);
         pointerPoint.y += 2.95;
         pointerPoint.project(view);
-        pointer.style.left = (pointerPoint.x + 1) * 50 + '%';
-        pointer.style.top = (1 - pointerPoint.y) * 50 + '%';
+        projectLabel(pointer, pointerPoint);
         pointer.style.color = charging ? '#ffdf4c' : release ? '#fffbe5' : '#72fcff';
         revealedAt ??= simTimeMs;
         const caption = simTimeMs - revealedAt < 2500 ? '나\n▼' : '▼';
@@ -4151,7 +4156,7 @@ export async function mountRaid({
                 appliedFlashes.push(track);
             }
         }
-        function collectPoseTrack(node, local = false, flight = 0) {
+        function collectPoseTrack(node, flight = 0) {
             let track = poseTracks.get(node);
             if (!track) {
                 track = {
@@ -4161,20 +4166,17 @@ export async function mountRaid({
                     source: {},
                     restore: {},
                     node,
-                    local,
                 };
                 poseTracks.set(node, track);
             }
-            track.local = local;
             captureRaidRenderPose(track.source, node, flight);
             presentationTracks.push(track);
         }
         function collectPoseTracks() {
             presentationTracks.length = 0;
-            collectPoseTrack(camera, true);
-            collectPoseTrack(playerRing, true);
+            // The camera, local player and ring already use the predicted pose.
             // Reuse the linearly interpolated flight channel as the rig's presentation clock.
-            collectPoseTrack(boss.root, false, simTick);
+            collectPoseTrack(boss.root, simTick);
             poseTracks.get(boss.root).source.ry = motion.get(simTick)?.yaw ?? boss.root.rotation.y;
             collectPoseTrack(boss.torso);
             collectPoseTrack(boss.leftLeg);
@@ -4182,16 +4184,16 @@ export async function mountRaid({
             collectPoseTrack(boss.leftArmPivot);
             collectPoseTrack(boss.rightArmPivot);
             for (const unit of units) {
-                const local = unit === player;
-                collectPoseTrack(unit.root, local);
-                collectPoseTrack(unit.rig, local);
-                collectPoseTrack(unit.legL, local);
-                collectPoseTrack(unit.legR, local);
-                collectPoseTrack(unit.armL, local);
-                collectPoseTrack(unit.armR, local);
-                collectPoseTrack(unit.bowPivot, local);
+                if (unit === player) continue;
+                collectPoseTrack(unit.root);
+                collectPoseTrack(unit.rig);
+                collectPoseTrack(unit.legL);
+                collectPoseTrack(unit.legR);
+                collectPoseTrack(unit.armL);
+                collectPoseTrack(unit.armR);
+                collectPoseTrack(unit.bowPivot);
             }
-            for (const arrow of arrows) collectPoseTrack(arrow.group, false, arrowProgress(arrow));
+            for (const arrow of arrows) collectPoseTrack(arrow.group, arrowProgress(arrow));
             for (const wisp of soulWisps) collectPoseTrack(wisp.group);
         }
         function capture(now, reset = false) {
@@ -4209,14 +4211,15 @@ export async function mountRaid({
                 online.connection,
             );
         }
+        const labelPoint = new THREE.Vector3();
+        const beacons = [];
         function syncNames() {
-            const current = new Set(players.keys());
-            const beacons = [];
+            beacons.length = 0;
             for (const body of players.values())
                 if (body.participant.phase === 'eliminated' && body.deathOrigin)
                     beacons.push(body.deathOrigin);
             for (const [id, label] of names) {
-                if (!current.has(id)) {
+                if (!players.has(id)) {
                     label.remove();
                     names.delete(id);
                 }
@@ -4230,22 +4233,21 @@ export async function mountRaid({
                     names.set(id, label);
                 }
                 const style = soulOwners.owners.get(body.id);
-                label.textContent = style ? style.marker + ' · ' + body.nickname : body.nickname;
+                const caption = style ? style.marker + ' · ' + body.nickname : body.nickname;
+                if (label.textContent !== caption) label.textContent = caption;
                 label.style.color = style?.color ?? '';
-                label.hidden =
+                const hidden =
                     !body.root.visible ||
                     body.hp <= 0 ||
                     beacons.some(
                         (origin) =>
                             planarDistance(origin, body.root.position) <= DUNGEON.rescueRadius,
                     );
-                if (label.hidden) continue;
-                const point = body.root.position
-                    .clone()
-                    .add(new THREE.Vector3(0, 2.8, 0))
-                    .project(camera);
-                label.style.left = (point.x + 1) * 50 + '%';
-                label.style.top = (1 - point.y) * 50 + '%';
+                label.toggleAttribute('hidden', hidden);
+                if (hidden) continue;
+                labelPoint.copy(body.root.position);
+                labelPoint.y += 2.8;
+                projectLabel(label, labelPoint.project(camera));
             }
         }
         function state(status, failed) {
@@ -4292,7 +4294,10 @@ export async function mountRaid({
                 emotes?.receive(id, bytes);
             },
             onWelcome(id) {
-                if (id !== localPlayerId) destroyEmotes();
+                if (id !== localPlayerId) {
+                    if (localPlayerId === 'local') emotes?.assignLocalId(id);
+                    else destroyEmotes();
+                }
                 localPlayerId = id;
             },
             onMissedRound() {
@@ -4357,6 +4362,17 @@ export async function mountRaid({
                 view.focus({ preventScroll: true });
             }
         });
+        // Paint the actual lobby controls and composited world before joining.
+        // A WebGL fence alone can't cover the browser's separate UI raster work.
+        enableEmotes();
+        online.controller.updateBadge({
+            now: performance.now(),
+            connection: online.connection,
+            visible: true,
+            locale: 'ko',
+        });
+        await prepareRaidOverlay(loading);
+        await waitForGpu(renderer);
         const connected = online.connect();
         function frame(now) {
             if (online.connection.ended) return;
@@ -4389,8 +4405,6 @@ export async function mountRaid({
             try {
                 if (viewFrame) {
                     for (const track of presentationTracks) {
-                        // Our body is already the predicted simulation, not a remote interpolation sample.
-                        if (track.local) continue;
                         const pose = viewFrame.modelFor(track.source);
                         if (!pose) continue;
                         captureRaidRenderPose(track.restore, track.node);
@@ -4556,7 +4570,7 @@ export async function mountRaid({
             if (!referenceArt) {
                 // Replacing the atlas occupants also exercises dirty-tile clearing.
                 draw(onlineConfig ? [samples[1]] : units);
-                if (onlineConfig) renderer.clear();
+                if (onlineConfig) draw(units);
                 archerPresentation.render(units, camera);
             }
             const ready = await waitForGpu(renderer, { timeoutMs: 5000 });
