@@ -2424,24 +2424,6 @@ body.product-raid #loading {
     }
 }
 
-.expedition-entry {
-    border: 1px solid #6a8275;
-    border-radius: 9px;
-    background: #213731;
-    color: #e3ead5;
-    font: inherit;
-    font-weight: 800;
-    min-height: 36px;
-    margin-top: 5px;
-    padding: 5px 13px;
-    justify-self: start;
-}
-.expedition-entry small {
-    font-size: 0.72em;
-    font-weight: 650;
-    opacity: 0.8;
-    margin-left: 0.3em;
-}
 .expedition-room:not([hidden]) {
     align-self: start;
     padding: 7px 12px;

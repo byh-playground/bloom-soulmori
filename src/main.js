@@ -53,7 +53,6 @@ function guestLabel() {
 }
 const routeNow = () => location.hash.slice(1) || '/';
 const raidRoute = (r) => /^\/raid\/([1-9]\d*)$/.exec(r);
-const expeditionRoute = '/expedition';
 const homeRoutes = new Set(['/', '/dungeons', '/equipment', '/forge', '/result']);
 const seedNow = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const escapeHTML = (v) =>
@@ -133,10 +132,7 @@ if (laboratory) {
     }
 } else if (save && !saveFailure) {
     const match = raidRoute(routeNow());
-    if (routeNow() === expeditionRoute) {
-        appMode = 'raid';
-        document.body.classList.add('product-raid');
-    } else if (match && save.data.run && String(save.data.run.id) === match[1]) {
+    if (match && save.data.run && String(save.data.run.id) === match[1]) {
         activeRun = structuredClone(save.data.run);
         appMode = 'raid';
         document.body.classList.add('product-raid');
@@ -148,10 +144,9 @@ if (laboratory) {
         );
     }
 }
-const dungeonExpedition = !laboratory && appMode === 'raid' && routeNow() === expeditionRoute;
 const launchProfile = computeProfile(
-    activeRun ? activeRun.loadout : getLoadout(dungeonExpedition ? save.data : defaultProfile(1)),
-    laboratory ? query.get('look') : dungeonExpedition ? save.data.look : activeRun?.look,
+    activeRun?.loadout ?? getLoadout(defaultProfile(1)),
+    laboratory ? query.get('look') : activeRun?.look,
 );
 // Only isolated demos and R4 rehearsals accept a URL tier. Product raids use their ticket.
 const requestedTier = query.get('tier');
@@ -159,14 +154,7 @@ const validTier = /^[1-9]\d*$/.test(requestedTier) && Number(requestedTier) <= L
 const rehearsal = artLab && query.get('scene') === 'R4' && validTier;
 const dungeonTier =
     activeRun?.tier || ((preview || rehearsal) && validTier ? Number(requestedTier) : 1);
-const debugExpeditionSeed =
-    ['localhost', '127.0.0.1'].includes(location.hostname) &&
-    query.get('debug') === '1' &&
-    /^\d{1,10}$/.test(query.get('seed') ?? '')
-        ? Number(query.get('seed')) >>> 0
-        : null;
-const launchSeed =
-    activeRun?.seed ?? (dungeonExpedition ? (debugExpeditionSeed ?? seedNow()) : 1209);
+const launchSeed = activeRun?.seed ?? 1209;
 
 let menuState = {
     tier: null,
@@ -987,7 +975,7 @@ if (!laboratory && !reloadingForIsolation) {
         const guestDialog = document.getElementById('guest-confirm');
         if (guestDialog.open) guestDialog.close();
         const match = raidRoute(routeNow());
-        if (appMode === 'menu' && !match && routeNow() !== expeditionRoute) {
+        if (appMode === 'menu' && !match) {
             // A late probe must not launch a raid or clear the new screen's own pending state.
             pendingEntry = null;
             renderMenu();
@@ -1038,7 +1026,6 @@ async function launchRaid() {
         await mountRaid({
             firstRaid: Boolean(activeRun && !save.data.clears.some(Boolean)),
             rehearsal,
-            dungeonExpedition,
             launchSeed,
             launchProfile,
             dungeonTier,

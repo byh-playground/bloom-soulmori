@@ -1,4 +1,4 @@
-import { createDungeonRoute, ROOM_EDGE, SIDES } from './route.js';
+import { chooseDungeonDoor, createDungeonRoute, ROOM_EDGE, SIDES } from './route.js';
 import { createDungeonMob } from './mob-art.js';
 
 const ROSTER = Object.freeze({
@@ -101,7 +101,6 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
     const cursor = new THREE.Vector3();
     const previousPosition = new THREE.Vector3();
     const contactPosition = new THREE.Vector3();
-    let active = true;
     let clock = 0;
     function resetDoors() {
         for (const [side, d] of doors.entries()) {
@@ -118,6 +117,8 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
     }
     function spawn() {
         cleanupBolts();
+        clock = 0;
+        world.visible = !route.boss;
         for (const m of enemies) {
             m.warn.removeFromParent();
             for (const part of m.art.rig.children) part.material.dispose();
@@ -157,6 +158,7 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
                 struck: new Set(),
                 seed: null,
             };
+            m.art.animate({ ...m, clock });
             enemies.push(m);
         });
         resetDoors();
@@ -198,14 +200,14 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
     }
     function hitThreat(m, units, hit, radius, directional = false, start = null) {
         for (const u of units) {
-            if (u.hp <= 0 || m.struck.has(u)) continue;
+            if (u.hp <= 0 || m.struck.has(u.id)) continue;
             const contact = start
                 ? nearestTravelPoint(u.root.position, start, m.root.position)
                 : m.root.position;
             const delta = cursor.copy(u.root.position).sub(contact);
             if (Math.hypot(delta.x, delta.z) > radius || u.root.position.y > 1.75) continue;
             if (directional && delta.x * m.dir.x + delta.z * m.dir.z < -0.35) continue;
-            m.struck.add(u);
+            m.struck.add(u.id);
             hit(u, m.spec.damage, contact, 2, 0);
         }
     }
@@ -229,16 +231,19 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
             m.warn.scale.set(2, 8.9, 1);
         } else m.warn.scale.set(r, r, 1);
     }
-    function startBolt(m) {
+    function addBolt(position, x, z, age, damage) {
         const mesh = new THREE.Mesh(sporeGeometry, sporeMaterial);
-        mesh.position.copy(m.root.position);
-        mesh.position.y += 0.96;
+        mesh.position.fromArray(position);
         world.add(mesh);
-        bolts.push({ mesh, x: m.dir.x, z: m.dir.z, age: 0, damage: m.spec.damage });
+        bolts.push({ mesh, x, z, age, damage });
+    }
+    function startBolt(m) {
+        const { x, y, z } = m.root.position;
+        addBolt([x, y + 0.96, z], m.dir.x, m.dir.z, 0, m.spec.damage);
     }
     function advance(dt, units, hit, onSeed) {
         clock += dt;
-        const living = units.filter((u) => u.hp > 0 && !u.emergenceKind);
+        const living = units.filter((u) => u.hp > 0 && !u.offline && !u.emergenceKind);
         for (const m of enemies) {
             if (m.hp <= 0) continue;
             if (m.seed) {
@@ -347,13 +352,123 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
         }
     }
 
+    // Only deterministic, bounded state is retained in each confirmed graph.
+    function snapshot() {
+        return {
+            route: route.snapshot(),
+            clock,
+            mobs: enemies.map((m) => ({
+                hp: m.hp,
+                position: m.root.position.toArray(),
+                dir: m.dir.toArray(),
+                phase: m.phase,
+                age: m.age,
+                cooldown: m.cooldown,
+                walking: m.walking,
+                struck: [...m.struck],
+                seed: m.seed && { ...m.seed },
+            })),
+            bolts: bolts.map((b) => ({
+                position: b.mesh.position.toArray(),
+                x: b.x,
+                z: b.z,
+                age: b.age,
+                damage: b.damage,
+            })),
+        };
+    }
+    const validVec = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+    const validId = (id) => Number.isSafeInteger(id) && id >= 0;
+    const phases = ['idle', 'windup', 'rush', 'recover'];
+    function restore(data) {
+        if (
+            !Number.isFinite(data?.clock) ||
+            data.clock < 0 ||
+            !Array.isArray(data.mobs) ||
+            !Array.isArray(data.bolts) ||
+            data.bolts.length > 16
+        )
+            throw Error('잘못된 던전 상태');
+        if (route.restore(data.route)) spawn();
+        if (data.mobs.length !== enemies.length || (route.boss && data.bolts.length))
+            throw Error('잘못된 방 구성');
+        clock = data.clock;
+        for (const [i, saved] of data.mobs.entries()) {
+            const m = enemies[i];
+            if (
+                !Number.isInteger(saved.hp) ||
+                saved.hp < 0 ||
+                saved.hp > m.spec.hp ||
+                !validVec(saved.position) ||
+                !validVec(saved.dir) ||
+                !phases.includes(saved.phase) ||
+                !Number.isFinite(saved.age) ||
+                saved.age < 0 ||
+                !Number.isFinite(saved.cooldown) ||
+                typeof saved.walking !== 'boolean' ||
+                !Array.isArray(saved.struck) ||
+                saved.struck.length > 256 ||
+                !saved.struck.every(validId) ||
+                (saved.seed &&
+                    (!validId(saved.seed.attackerId) ||
+                        !Number.isFinite(saved.seed.amount) ||
+                        saved.seed.amount < 0 ||
+                        !Number.isFinite(saved.seed.time) ||
+                        saved.seed.time < 0))
+            )
+                throw Error('잘못된 던전 몹 상태');
+            m.hp = saved.hp;
+            m.root.position.fromArray(saved.position);
+            m.dir.fromArray(saved.dir);
+            m.root.rotation.y = Math.atan2(m.dir.x, m.dir.z);
+            m.phase = saved.phase;
+            m.age = saved.age;
+            m.cooldown = saved.cooldown;
+            m.walking = saved.walking;
+            m.seed = saved.seed && { ...saved.seed };
+            m.struck.clear();
+            for (const id of saved.struck) m.struck.add(id);
+            m.root.visible = m.hp > 0;
+            m.warn.visible =
+                m.root.visible &&
+                (m.phase === 'windup' ||
+                    (m.kind === 'lantern' && m.phase === 'recover' && m.age < 0.16));
+            if (m.warn.visible) warnAt(m);
+            m.art.animate({ ...m, clock });
+        }
+        for (const [i, b] of data.bolts.entries()) {
+            if (
+                !validVec(b.position) ||
+                ![b.x, b.z, b.age, b.damage].every(Number.isFinite) ||
+                b.age < 0 ||
+                b.damage !== ROSTER.mushroom.damage
+            )
+                throw Error('잘못된 던전 투사체 상태');
+            const old = bolts[i];
+            if (old) {
+                old.mesh.position.fromArray(b.position);
+                Object.assign(old, { x: b.x, z: b.z, age: b.age, damage: b.damage });
+            } else addBolt(b.position, b.x, b.z, b.age, b.damage);
+        }
+        for (const b of bolts.splice(data.bolts.length)) b.mesh.removeFromParent();
+        resetDoors();
+    }
     return {
+        snapshot,
+        restore,
+        restart(sharedSeed) {
+            route.restore({ seed: sharedSeed, path: [] });
+            spawn();
+        },
+        get roomKey() {
+            return route.key;
+        },
         appendActors(output) {
-            if (!active) return;
+            if (route.boss) return;
             for (const enemy of enemies) if (enemy.root.visible) output.push(enemy);
         },
         get active() {
-            return active;
+            return !route.boss;
         },
         get depth() {
             return route.depth;
@@ -375,15 +490,11 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
             p.z = clamp(p.z, -ROOM_EDGE + 0.35, ROOM_EDGE - 0.35);
             return p;
         },
-        tryCross(p) {
-            if (!active) return null;
-            const side = route.crossing(p, !enemies.some((m) => m.hp > 0));
+        tryCross(bodies) {
+            if (route.boss || enemies.some((m) => m.hp > 0)) return null;
+            const side = chooseDungeonDoor(route, bodies);
             if (side < 0 || !route.enter(side)) return null;
-            if (route.boss) {
-                active = false;
-                world.visible = false;
-                cleanupBolts();
-            } else spawn();
+            spawn();
             return { boss: route.boss, entry: SIDES[route.entry] };
         },
     };

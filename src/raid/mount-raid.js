@@ -1,5 +1,5 @@
 import { createDungeonEncounter } from '../dungeon/encounter.js';
-import { BOSS_DEPTH } from '../dungeon/route.js';
+import { BOSS_DEPTH, MAX_DUNGEON_MOBS, SIDES } from '../dungeon/route.js';
 import { buildGiantRig } from './giant-rig.js';
 import { createBossMotion, readProbes, twinPose } from './boss-motion.js';
 import {
@@ -318,7 +318,9 @@ export async function mountRaid({
         createMaterial: artLandscape.createMaterial,
         inferPack,
     });
-    const maxArchers = RAID_NETWORK_SETTINGS.capacity * (DUNGEON.maxRevives + 2);
+    const maxArchers =
+        RAID_NETWORK_SETTINGS.capacity * (DUNGEON.maxRevives + 2) +
+        (activeRun ? MAX_DUNGEON_MOBS : 0);
     const actorPixels =
         paramsArt.get('debug') === '1' && paramsArt.get('actorpixel') === '0'
             ? null
@@ -672,20 +674,16 @@ export async function mountRaid({
             scene.add(twin.root);
         }
     } else bossPresentation.register(boss.root);
-    const dungeon =
-        dungeonExpedition && !onlineConfig && !preview
-            ? createDungeonEncounter(THREE, scene, makeBox, launchSeed, archerPresentation)
-            : null;
+    const dungeon = activeRun
+        ? createDungeonEncounter(THREE, scene, makeBox, launchSeed, archerPresentation)
+        : null;
     const roomNotice = dungeon && document.getElementById('expedition-room');
-    let bossEnteredAt = 0;
-    if (dungeon) {
-        boss.maxHp = boss.hp = Math.round(boss.maxHp * 0.6);
-        boss.root.visible = false;
-        if (twin) twin.root.visible = false;
-        bossCoreLight.visible = false;
-        roomNotice.hidden = false;
-        document.body.classList.add('dungeon-rooms');
+    function syncDungeonBoss() {
+        if (!dungeon) return;
+        bossCoreLight.visible = boss.root.visible = !dungeon.active;
+        if (twin) twin.root.visible = !dungeon.active;
     }
+    syncDungeonBoss();
     const drawEncounter = createEncounterFx(THREE, scene, { charge, twins, wave });
     function secondBoar() {
         const a = boss.action;
@@ -905,7 +903,7 @@ export async function mountRaid({
         document.getElementById('hud').inert = true;
         document.getElementById('raid-result').dataset.outcome = facts.outcome;
         document.getElementById('raid-result-stage').textContent = dungeon
-            ? `던전 탐색 · ${dungeon.depth}/${BOSS_DEPTH}방`
+            ? `${dungeonTier}단계 · ${dungeon.depth}/${BOSS_DEPTH}방`
             : `천공섬 · ${dungeonTier}단계`;
         document.getElementById('raid-result-title').textContent =
             facts.outcome === 'cleared'
@@ -997,10 +995,7 @@ export async function mountRaid({
         } else {
             document.getElementById('raid-reward-state').textContent = rehearsal
                 ? '연습 전투 · 저장 및 보상 없음'
-                : dungeon
-                  ? '던전 탐색 · 저장 및 보상 없음'
-                  : '그래픽 실험실 · 저장 및 보상 없음';
-            if (dungeon) document.getElementById('retry-raid').textContent = '던전 다시 탐색';
+                : '그래픽 실험실 · 저장 및 보상 없음';
             document.getElementById('retry-raid').focus();
         }
     }
@@ -1835,7 +1830,8 @@ export async function mountRaid({
     }
 
     function burstDungeonSeed(target, mark) {
-        hitDungeonMob(target, mark.amount, mark.attacker, 0xa3e635, true);
+        const attacker = units.find((u) => u.id === mark.attackerId);
+        if (attacker) hitDungeonMob(target, mark.amount, attacker, 0xa3e635, true);
     }
 
     function resolveDungeonArrow(ar) {
@@ -1859,14 +1855,14 @@ export async function mountRaid({
         creditResonance(ar, arrows);
         if (ar.shooter.isPlayer && ar.shooter.hp > 0 && steal > 0)
             ar.shooter.hp = Math.min(ar.shooter.maxHp, ar.shooter.hp + dealt * steal);
-        if (target.hp && target.seed && target.seed.attacker !== ar.shooter) {
+        if (target.hp && target.seed && target.seed.attackerId !== ar.shooter.id) {
             const mark = target.seed;
             target.seed = null;
             burstDungeonSeed(target, mark);
         }
         if (target.hp && ar.shot === SHOT.seed)
             target.seed = {
-                attacker: ar.shooter,
+                attackerId: ar.shooter.id,
                 amount: power * ar.shooter.specialty.seedPower,
                 time: ar.shooter.specialty.seedMs / 1000,
             };
@@ -2219,13 +2215,10 @@ export async function mountRaid({
     });
 
     if (rehearsal) document.getElementById('raid-mode').textContent = '연습';
-    if (dungeon) {
-        document.getElementById('raid-mode').textContent = '혼자 탐색';
-        document.getElementById('raid-stage').textContent = '천공섬 던전';
-    }
     let lastRoomHint = '';
     function updateDungeonHint() {
         if (!roomNotice) return;
+        document.body.classList.toggle('dungeon-rooms', dungeon.active);
         const message = dungeon.active
             ? `방 ${dungeon.depth}/${BOSS_DEPTH} · ${dungeon.remaining ? `남은 몹 ${dungeon.remaining}` : '문이 열렸어요 · 세 문 중 하나로 이동'}`
             : `마지막 방 ${BOSS_DEPTH}/${BOSS_DEPTH}`;
@@ -2269,7 +2262,7 @@ export async function mountRaid({
         renderHud({
             personalWarning,
             animateDashCharge,
-            remainingMs: Math.max(0, DUNGEON.raidLimitMs - time.tickToMs(simTick - bossEnteredAt)),
+            remainingMs: Math.max(0, DUNGEON.raidLimitMs - time.tickToMs(simTick)),
             spectating,
             player,
             outcome,
@@ -3077,10 +3070,12 @@ export async function mountRaid({
     function getBotDirection(u) {
         if (dungeon?.active) {
             const enemy = dungeon.nearest(u.root.position);
-            if (!enemy)
-                return toward(u.root.position, player.root.position)
-                    .normalize()
-                    .multiplyScalar(0.45);
+            if (!enemy) {
+                const owner = units.find((body) => body.isPlayer && body.id === u.ownerId);
+                return owner
+                    ? toward(u.root.position, owner.root.position).normalize().multiplyScalar(0.45)
+                    : new THREE.Vector3();
+            }
             const direction = toward(u.root.position, enemy.root.position);
             return direction.length() > u.attackRange * 0.77
                 ? direction.normalize()
@@ -3551,57 +3546,46 @@ export async function mountRaid({
         simulateRaidTick(commands);
         recordMotion();
     }
+    function dungeonArrival(entry, index) {
+        const [x, z] = entry;
+        const lateral = (((index + 4) % 9) - 4) * 1.2;
+        const inward = 13.8 - (Math.floor(index / 9) % 6) * 1.35;
+        return new THREE.Vector3(x * inward - z * lateral, 0, z * inward + x * lateral);
+    }
     function advanceDungeonDoor() {
-        if (!dungeon?.active || player.hp <= 0 || isSoulEmerging(player)) return;
-        const next = dungeon.tryCross(player.root.position);
+        if (!dungeon?.active) return;
+        const next = dungeon.tryCross(players.values());
         if (!next) return;
         for (const arrow of arrows.splice(0)) arrow.group.removeFromParent();
-        resetRaidEffects(false);
-        const [x, z] = next.entry;
-        const arrival = new THREE.Vector3(x * 13.8, 0, z * 13.8);
+        if (!replayingRaid) resetRaidEffects(false);
+
+        // Carry the shared bodies, souls and rescue anchors, not old room projectiles.
         for (const [i, u] of units.entries()) {
-            const destination = arrival
-                .clone()
-                .add(
-                    new THREE.Vector3(
-                        -z * ((i % 3) - 1) * (i ? 1.7 : 0),
-                        0,
-                        x * ((i % 3) - 1) * (i ? 1.7 : 0),
-                    ),
-                );
-            if (i >= 3) destination.addScaledVector(arrival, -0.15);
+            const destination = dungeonArrival(next.entry, i);
             const shift = destination.clone().sub(u.root.position);
             for (const anchor of [u.birthOrigin, u.emergenceTarget, u.deathOrigin])
-                anchor?.add(shift);
+                if (anchor) dungeon.constrain(anchor.add(shift));
             u.root.position.copy(destination);
             u.vel.set(0, 0, 0);
+            u.airVel = 0;
             u.dashRemaining = 0;
             u.dashVisualClock = 0;
             u.airborne = false;
             u.rig.rotation.set(0, 0, 0);
             setFlip(u, 0);
         }
-        for (const [i, wisp] of soulWisps.entries())
-            wisp.group.position.set(
-                arrival.x - z * (i + 1) * 0.65,
-                0.2,
-                arrival.z + x * (i + 1) * 0.65,
-            );
-        camera.position.copy(arrival.clone().multiplyScalar(0.45).setY(1.5).add(camOffset));
-        camera.lookAt(camera.position.clone().sub(camOffset));
-        if (next.boss) {
-            bossEnteredAt = simTick;
-            boss.root.visible = true;
-            if (twin) twin.root.visible = true;
-            bossCoreLight.visible = true;
-            document.body.classList.remove('dungeon-rooms');
+        for (const [i, wisp] of soulWisps.entries()) {
+            wisp.group.position.copy(dungeonArrival(next.entry, i + units.length)).setY(0.75);
+            wisp.vel.set(0, 0, 0);
+        }
+        syncDungeonBoss();
+        if (next.boss && !replayingRaid)
             spawnComicText(
                 boss.root.position.clone().add(new THREE.Vector3(0, 4, 0)),
                 '마지막 방 · 보스',
                 '#f7de9c',
                 '23px',
             );
-        }
     }
 
     function simulateRaidTick(commands) {
@@ -3641,7 +3625,7 @@ export async function mountRaid({
         if (raid.status !== 'playing') return;
         // A killing hit on the last playable tick wins. A late join restores
         // simTick from the shared checkpoint, never a new personal deadline.
-        if (!dungeon?.active && simTick - bossEnteredAt >= limitTicks) {
+        if (simTick >= limitTicks) {
             finishRaid('failed', 'timeout');
             return;
         }
@@ -3707,13 +3691,14 @@ export async function mountRaid({
                 ? guest.nickname + (formatGuestDisplayTag(guest.displayId) ?? '')
                 : '게스트';
             const angle = players.size === 0 ? Math.PI / 2 : nextUnitId * 2.399963;
-            const body = joinPlayer(
-                id,
-                profile,
-                players.size === 0 ? 0 : 12 * Math.cos(angle),
-                12 * Math.sin(angle),
-                label,
-            );
+            const point = dungeon?.active
+                ? dungeonArrival(SIDES[dungeon.entry], players.size)
+                : new THREE.Vector3(
+                      players.size ? 12 * Math.cos(angle) : 0,
+                      0,
+                      12 * Math.sin(angle),
+                  );
+            const body = joinPlayer(id, profile, point.x, point.z, label);
             if (id === localPlayerId) setLocalBody(body);
         } else if (type === 'leave') {
             removePlayer(id);
@@ -3731,6 +3716,7 @@ export async function mountRaid({
             castSequence,
             nextUnitId,
             rng: campaignRng.state,
+            dungeon: dungeon?.snapshot() ?? null,
             raid: { ...raid },
             boss: format.boss(boss),
             players: [...players].map(([id, body]) => ({
@@ -3747,6 +3733,7 @@ export async function mountRaid({
     function loadCheckpoint(data, correction = false) {
         if (
             data?.version !== RAID_CHECKPOINT_VERSION ||
+            Boolean(data.dungeon) !== Boolean(dungeon) ||
             !(correction
                 ? ['playing', 'cleared', 'failed'].includes(data?.raid?.status)
                 : data?.raid?.status === 'playing') ||
@@ -3826,7 +3813,9 @@ export async function mountRaid({
             if (local) setLocalBody(local);
             else if (player.id !== -1) player = placeholder();
             for (const old of oldUnits.values()) clearEntity(old);
+            dungeon?.restore(data.dungeon);
             restoreBoss(boss, data.boss, vector);
+            syncDungeonBoss();
             if (boss.action) {
                 boss.action.pattern = resolvePattern(
                     COMBAT.bossPatterns[boss.action.kind],
@@ -4710,7 +4699,16 @@ export async function mountRaid({
             for (const arrow of arrows) collectPoseTrack(arrow.group, arrowProgress(arrow));
             for (const wisp of soulWisps) collectPoseTrack(wisp.group);
         }
+        let lastRoomKey = null;
         function capture(now, reset = false) {
+            const roomKey = dungeon?.roomKey ?? null;
+            if (roomKey !== lastRoomKey) {
+                lastRoomKey = roomKey;
+                revision++;
+                sequence = 0;
+                reset = true;
+                resetVisualCorrections();
+            }
             collectPoseTracks();
             online.controller.capturePresentation(
                 presentation,
@@ -4829,6 +4827,8 @@ export async function mountRaid({
                 else {
                     campaignRng.state = message.seed;
                     boss.patternSeed = message.seed;
+                    dungeon?.restart(message.seed);
+                    syncDungeonBoss();
                 }
                 revision++;
                 sequence = 0;
@@ -5216,7 +5216,6 @@ export async function mountRaid({
                         entry: dungeon.entry,
                         remaining: dungeon.remaining,
                         roster: dungeon.roster,
-                        bossEnteredAt,
                     },
                     playerHp: player.hp,
                     position: player.root.position.toArray(),

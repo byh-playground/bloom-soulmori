@@ -51,7 +51,7 @@ test('dungeon route selection repeats independently of combat draws; the room ca
     assert.deepEqual([...species].sort(), ['beetle', 'boar', 'lantern', 'mushroom', 'root']);
 });
 
-test('the third-room beetle hits a player crossed between ticks only once per rush', () => {
+function encounter(seed = 42) {
     const geometry = new THREE.BoxGeometry();
     function makeBox(x, y, z, color, { castShadow = true, ...options } = {}) {
         const m = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, ...options }));
@@ -59,13 +59,68 @@ test('the third-room beetle hits a player crossed between ticks only once per ru
         m.castShadow = castShadow;
         return m;
     }
-    const room = createDungeonEncounter(THREE, new THREE.Scene(), makeBox, 42, {
+    return createDungeonEncounter(THREE, new THREE.Scene(), makeBox, seed, {
         makePart: makeBox,
         register() {},
     });
+}
+function doorBody(id, side, overrides = {}) {
+    const [x, z] = SIDES[side];
+    return {
+        id,
+        hp: 100,
+        root: { position: new THREE.Vector3(x * (ROOM_EDGE - 0.5), 0, z * (ROOM_EDGE - 0.5)) },
+        ...overrides,
+    };
+}
+function clear(room) {
+    for (let target; (target = room.nearest(new THREE.Vector3()));) room.damage(target, 1000);
+}
+
+test('concurrent door arrivals converge, rollback restores the old room, and rejoin restores the shared route', () => {
+    const host = encounter(42),
+        other = encounter(999);
+    other.restore(host.snapshot());
+    const west = doorBody(1, 3),
+        north = doorBody(2, 0);
+    assert.equal(host.tryCross([west, north]), null, 'live mobs keep all exits shut');
+    clear(host);
+    clear(other);
+    const before = host.snapshot();
+    assert.equal(host.tryCross([north, doorBody(0, 2), west]).entry, SIDES[1]);
+    assert.deepEqual(other.tryCross([west, north]), { boss: false, entry: SIDES[1] });
+    assert.deepEqual(host.snapshot(), other.snapshot());
+    assert.equal(host.tryCross([north, west]), null, 'a racing input cannot skip the new room');
+    const joined = encounter(198);
+    joined.restore(host.snapshot());
+    assert.deepEqual(joined.snapshot(), host.snapshot());
+
+    other.restore(before);
+    assert.equal(other.depth, 1);
+    assert.deepEqual(other.snapshot(), before);
+    assert.deepEqual(other.tryCross([doorBody(1, 3, { offline: true }), north]), {
+        boss: false,
+        entry: SIDES[2],
+    });
+    assert.notDeepEqual(other.snapshot().route, host.snapshot().route);
+    assert.throws(() => createDungeonRoute(0).restore({ seed: 0, path: [0, 2] }), /문/);
+
+    clear(host);
+    assert.equal(host.tryCross([doorBody(0, 1)]), null, 'entry stays locked');
+    assert.equal(host.tryCross([north]).boss, false);
+    clear(host);
+    assert.equal(host.tryCross([north]).boss, true);
+    joined.restore(host.snapshot());
+    assert.equal(joined.active, false);
+    assert.equal(joined.depth, BOSS_DEPTH);
+    assert.deepEqual(joined.snapshot(), host.snapshot());
+});
+
+test('the third-room beetle hits a player crossed between ticks only once per rush', () => {
+    const room = encounter();
     for (let depth = 1; depth < 3; depth++) {
         for (let target; (target = room.nearest(new THREE.Vector3()));) room.damage(target, 1000);
-        assert.ok(room.tryCross(new THREE.Vector3(0, 0, -ROOM_EDGE + 0.5)));
+        assert.ok(room.tryCross([doorBody(0, 0)]));
     }
     const enemies = [];
     room.appendActors(enemies);
@@ -73,7 +128,7 @@ test('the third-room beetle hits a player crossed between ticks only once per ru
     assert.ok(beetle);
     for (const enemy of enemies) if (enemy !== beetle) room.damage(enemy, 1000);
 
-    const body = { hp: 100, root: new THREE.Group() };
+    const body = { id: 7, hp: 100, root: new THREE.Group() };
     body.root.position.copy(beetle.root.position).x += 4;
     const hit = (_body, damage) => (body.hp -= damage);
     const burst = () => {};
@@ -86,6 +141,12 @@ test('the third-room beetle hits a player crossed between ticks only once per ru
     for (const point of [start, end]) assert.ok(body.root.position.distanceTo(point) > 1.55);
     room.advance(DT, [body], hit, burst);
     assert.equal(body.hp, 83);
+    const during = room.snapshot();
+    const joined = encounter(10);
+    joined.restore(during);
+    assert.deepEqual(joined.snapshot(), during);
     room.advance(DT, [body], hit, burst);
-    assert.equal(body.hp, 83);
+    joined.advance(DT, [body], hit, burst);
+    assert.equal(body.hp, 83, 'a restored rush does not hit the same player twice');
+    assert.deepEqual(joined.snapshot(), room.snapshot());
 });
