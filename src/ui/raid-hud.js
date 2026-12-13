@@ -154,6 +154,7 @@ export function createRaidHud({
     variantTag.className = 'attack-variant';
     callText.before(variantTag);
     const stagger = byId('stagger-fill');
+    const staggerMeter = stagger.parentElement;
     const armor = pips('armor-pips', boss.armorChunks.length);
     const shots = pips('shot-pips', Math.max(5, combat.scatterEvery));
     const lives = pips('life-pips', DUNGEON.maxRevives);
@@ -212,9 +213,20 @@ export function createRaidHud({
         bossHp.style.transform = 'scaleX(' + percent / 100 + ')';
         setText(bossPercent, Math.ceil(percent * 10) / 10 + '%');
         setText(phase, outcome === 'cleared' ? '토벌 완료' : phases[boss.phase2 ? 1 : 0]);
-        const progress = Math.min(1, boss.staggerDamage / (boss.maxHp * combat.stagger.fraction));
+        const down = !outcome && boss.state === 'DOWN';
+        const remainingDown = down ? time.remainingMs(boss.downTimer) : 0;
+        const progress = Math.min(
+            1,
+            down
+                ? remainingDown / combat.stagger.downMs
+                : boss.staggerDamage / (boss.maxHp * combat.stagger.fraction),
+        );
+        staggerMeter.toggleAttribute('data-exposed', down);
         stagger.style.transform = 'scaleX(' + progress + ')';
-        stagger.parentElement.setAttribute('aria-valuenow', Math.round(progress * 100));
+        staggerMeter.setAttribute('aria-valuenow', Math.round(progress * 100));
+        const meterLabel = down ? '공격 기회 남은 비율' : '자세 붕괴 누적';
+        if (staggerMeter.getAttribute('aria-label') !== meterLabel)
+            staggerMeter.setAttribute('aria-label', meterLabel);
         let intact = 0;
         armor.forEach((pip, i) => {
             const visible = boss.armorChunks[i].visible;
@@ -231,7 +243,9 @@ export function createRaidHud({
         let message = '';
         if (outcome) message = outcome === 'cleared' ? '보스 토벌 완료!' : '전투 종료';
         else if (eliminated) message = danger ? combat.bossPatterns[action.kind].name : '';
-        else if (boss.state === 'DOWN') message = '자세 붕괴 · 집중 공격!';
+        else if (down)
+            message =
+                remainingDown <= 400 ? '곧 기상 반격 · 물러날 준비!' : '자세 붕괴 · 집중 공격!';
         else if (isCharge(form, action) && action.phase === 'RECOVER')
             message = '돌진 종료 · 집중 공격!';
         else if (danger) {

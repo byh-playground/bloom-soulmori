@@ -318,6 +318,9 @@ body:has(#loading.preparing-raid) #hurt-overlay {
 #dash-meter {
     background: var(--ice);
 }
+.boss-stagger[data-exposed] #stagger-fill {
+    background: var(--gold);
+}
 #armor-pips i,
 #life-pips i,
 #shot-pips i {
