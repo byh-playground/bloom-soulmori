@@ -5,6 +5,9 @@ import {
     beginRun,
     getStageProgress,
     LOOT,
+    BASE,
+    SLOT,
+    computeProfile,
     defaultProfile,
     equipItem,
     fuseItem,
@@ -19,6 +22,32 @@ import {
     validateProfile,
 } from '../src/progression/model.js';
 
+test('new saves are empty and fight with the same innate archery, even before first equipment', () => {
+    const profile = defaultProfile(4);
+    assert.deepEqual(profile.items, []);
+    const empty = Object.fromEntries(Object.keys(SLOT).map((slot) => [slot, null]));
+    assert.deepEqual(profile.equipped, empty);
+    assert.deepEqual(getLoadout(profile), empty);
+    assert.equal(validateRaidLoadout(empty).power, BASE.power);
+    assert.equal(validateRaidLoadout(empty).hp, BASE.hp);
+    const accessory = issueBow(profile, {
+        defId: 'skyRing',
+        rarity: 1,
+        stats: { crit: { original: 0.04, current: 0.04 }, power: { original: 6, current: 6 } },
+    });
+    equipItem(profile, accessory.id);
+    assert.equal(computeProfile(getLoadout(profile)).power, BASE.power + 6);
+    assert.equal(profile.equipped.weapon, null);
+    const bow = issueBow(profile, { stats: { power: { original: 28, current: 28 } } });
+    equipItem(profile, bow.id);
+    const ticket = beginRun(profile, 1, 'online');
+    assert.equal(validateRaidLoadout(ticket.loadout).power, 34);
+    assert.equal(ticket.loadout.armor, null);
+    assert.doesNotThrow(() => validateProfile(JSON.parse(JSON.stringify(profile))));
+    assert.throws(() => validateRaidLoadout({ ...empty, weapon: undefined }));
+    assert.throws(() => validateRaidLoadout({ ...empty, weapon: ticket.loadout.accessory }));
+});
+
 test('confirmed physical pickups are persistent and idempotent; clearing alone grants no loot', () => {
     const profile = defaultProfile(42);
     const run = beginRun(profile, 1);
@@ -27,9 +56,9 @@ test('confirmed physical pickups are persistent and idempotent; clearing alone g
     const first = { receipts: [{ key: 32, rollSeed: 7, rarity: 0 }], firstRoom: true };
     assert.equal(collectFieldLoot(profile, run.id, first), true);
     assert.equal(collectFieldLoot(profile, run.id, first), false);
-    assert.equal(profile.items.length, 7);
+    assert.equal(profile.items.length, 1);
     const result = settleRun(profile, run.id, 'failed', first);
-    assert.deepEqual(result.items, ['i7']);
+    assert.deepEqual(result.items, ['i1']);
     assert.equal(settleRun(profile, run.id, 'failed', first), null);
     assert.equal(profile.clears[0], 0);
     const next = beginRun(profile, 1);
@@ -45,7 +74,7 @@ test('failure and abandonment grant nothing; a pending run locks equipment', () 
         const run = beginRun(profile, 1);
         assert.throws(() => equipItem(profile, profile.equipped.weapon));
         assert.deepEqual(settleRun(profile, run.id, outcome).items, []);
-        assert.equal(profile.items.length, 6);
+        assert.equal(profile.items.length, 0);
         assert.equal(profile.run, null);
     }
     assert.equal(tierInfo(6).hp, 121500);
@@ -66,9 +95,13 @@ function issueBow(profile, options = {}) {
 
 test('nested donor gives half current stats including new options for one slot, deterministic and non-destructive', () => {
     const profile = defaultProfile(42);
-    const main = itemOf(profile, profile.equipped.weapon);
-    delete main.fusions; // Existing saves start with zero used slots without losing old upgrades.
-    main.stats.power.current = 24;
+    const main = issueBow(profile, {
+        defId: 'starterBow',
+        stats: { power: { original: 22, current: 24 } },
+    });
+    equipItem(profile, main.id);
+    // Existing saves start with zero used slots without losing old upgrades.
+    assert.equal(main.fusions, undefined);
     const donor = issueBow(profile, {
         defId: 'stormBow',
         rarity: 1,
@@ -84,7 +117,7 @@ test('nested donor gives half current stats including new options for one slot, 
     const expected = previewFusion(main, donor);
     assert.equal(expected.find((r) => r.id === 'power').to, 39.5);
     assert.equal(fusionSlots(main).used, 0);
-    assert.equal(profile.items.length, 7);
+    assert.equal(profile.items.length, 2);
     assert.deepEqual(fuseItem(profile, main.id, donor.id), expected);
     assert.deepEqual(fusionSlots(main), { used: 1, max: 5, remaining: 4 });
     assert.equal(itemOf(profile, donor.id), undefined);
@@ -116,7 +149,13 @@ test('all rarity limits, lower grade donors, cross-slot locks and one remaining 
         },
     });
     const donor = issueBow(profile);
-    assert.deepEqual(previewFusion(main, itemOf(profile, profile.equipped.head)), []);
+    const worn = issueBow(profile);
+    equipItem(profile, worn.id);
+    const head = issueBow(profile, {
+        defId: 'skyHood',
+        stats: { hp: { original: 10, current: 10 } },
+    });
+    assert.deepEqual(previewFusion(main, head), []);
     assert.throws(() => fuseItem(profile, main.id, profile.equipped.weapon), /장착 중/);
     fuseItem(profile, main.id, donor.id);
     assert.deepEqual(fusionSlots(main), { used: 7, max: 7, remaining: 0 });

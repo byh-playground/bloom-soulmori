@@ -331,10 +331,10 @@ function statsStrip() {
 }
 function slotButton(profile, slot, compact = false) {
     const item = itemOf(profile, profile.equipped[slot]);
-    const def = DEFINITIONS[item.defId];
-    const rarity = RARITY[item.rarity];
+    const name = item ? DEFINITIONS[item.defId].name : '미장착';
+    const color = item ? RARITY[item.rarity].color : '#9daebf';
     const selected = menuState.slot === slot;
-    return `<button type="button" data-slot="${slot}" class="slot-btn ${selected ? 'selected' : ''}" aria-pressed="${selected}" ${compact ? `aria-label="${SLOT[slot]} · ${escapeHTML(def.name)} 장착 중" style="--slot-rarity:${rarity.color}"` : ''}>${iconMarkup(slot, rarity.color)}<span class="slot-name">${SLOT[slot]}</span><span class="slot-item" style="color:${rarity.color}">${escapeHTML(def.name)}</span></button>`;
+    return `<button type="button" data-slot="${slot}" class="slot-btn ${selected ? 'selected' : ''}${item ? '' : ' empty-slot'}" aria-pressed="${selected}" aria-label="${SLOT[slot]} · ${escapeHTML(name)}${item ? ' 장착 중' : ''}" ${compact ? `style="--slot-rarity:${color}"` : ''}>${iconMarkup(slot, color)}<span class="slot-name">${SLOT[slot]}</span><span class="slot-item" style="color:${color}">${escapeHTML(name)}</span></button>`;
 }
 function slotStrip() {
     const profile = current();
@@ -369,6 +369,8 @@ function pageItems(items, page, action, selected) {
     }</div><div class="paging"><button type="button" data-page-action="${action}" data-page="${page - 1}" ${page === 0 ? 'disabled' : ''} aria-label="이전 페이지">‹</button><span>${page + 1} / ${pages} · ${items.length}개</span><button type="button" data-page-action="${action}" data-page="${page + 1}" ${page + 1 >= pages ? 'disabled' : ''} aria-label="다음 페이지">›</button></div>`;
 }
 function gearItemSummary(item, label, selected = false) {
+    if (!item)
+        return `<article class="gear-item-card gear-vacant"><small>${label}</small><b>미장착</b></article>`;
     const def = DEFINITIONS[item.defId];
     const rarity = RARITY[item.rarity];
     return `<article class="gear-item-card ${selected ? 'gear-candidate' : ''}" style="--item-tier:${rarity.color}">
@@ -431,22 +433,37 @@ function gearDeltaRows(profile, selected) {
 function gearComparison(profile, selected, alternatives) {
     const def = DEFINITIONS[selected.defId];
     const current = itemOf(profile, profile.equipped[def.slot]);
-    const same = current.id === selected.id;
+    const same = current?.id === selected.id;
     const changes = same ? [] : gearDeltaRows(profile, selected);
     const focusTitle = same ? '현재 장착' : '장착하면 이렇게 바뀌어요';
-    const changedEffect =
-        current.defId !== selected.defId && DEFINITIONS[current.defId].effect !== def.effect;
+    const currentEffect = current ? DEFINITIONS[current.defId].effect : '없음';
+    const changedEffect = currentEffect !== def.effect;
     return `<section class="panel gear-compare" aria-labelledby="gear-comparison-heading">
         <h2 id="gear-comparison-heading">${focusTitle}</h2>
         <div class="gear-compare-cards ${same ? 'gear-current-only' : ''}">${gearItemSummary(current, '장착 중')}${same ? '' : gearItemSummary(selected, '선택 장비', true)}</div>
         ${same && alternatives !== null ? `<p class="gear-hint">${alternatives ? '보관함에서 다른 장비를 고르면 바뀌는 수치만 보여줘요.' : '이 슬롯에 비교할 장비가 없어요. 레이드 보상에서 장비를 얻을 수 있어요.'}</p>` : ''}
         ${!same ? `<div class="gear-deltas" aria-label="장착 시 능력치 변화">${changes.join('') || '<p class="gear-hint">장착 후 달라지는 능력치가 없어요.</p>'}</div>` : ''}
         <details class="gear-effect"${changedEffect ? ' open' : ''}><summary>고유 효과${changedEffect ? ' 변화' : ''}</summary>
-            ${changedEffect ? `<p>현재 · ${escapeHTML(DEFINITIONS[current.defId].effect)}</p>` : ''}<p>${changedEffect ? '장착 후 · ' : ''}${escapeHTML(def.effect)}</p>
+            ${changedEffect ? `<p>현재 · ${escapeHTML(currentEffect)}</p>` : ''}<p>${changedEffect ? '장착 후 · ' : ''}${escapeHTML(def.effect)}</p>
         </details>
     </section>`;
 }
+function hasFusionMaterials(profile) {
+    const unequipped = new Map();
+    for (const item of profile.items) {
+        if (equipped(profile, item.id)) continue;
+        const { slot } = DEFINITIONS[item.defId];
+        unequipped.set(slot, (unequipped.get(slot) ?? 0) + 1);
+    }
+    return profile.items.some(
+        (item) =>
+            fusionSlots(item).remaining &&
+            (unequipped.get(DEFINITIONS[item.defId].slot) ?? 0) >=
+                (equipped(profile, item.id) ? 1 : 2),
+    );
+}
 function gearActions(profile, selected, blocked) {
+    if (!selected) return '';
     const def = DEFINITIONS[selected.defId];
     const same = equipped(profile, selected.id);
     const slots = fusionSlots(selected);
@@ -475,6 +492,10 @@ function gearActions(profile, selected, blocked) {
     </div></div>`;
 }
 function gearSelection(profile, selected) {
+    if (!selected)
+        return `<div class="gear-selection">
+        <span><small>${SLOT[menuState.slot]}</small><b>미장착</b></span>
+        <button type="button" data-gear-details="stats">능력치</button></div>`;
     const def = DEFINITIONS[selected.defId];
     const same = equipped(profile, selected.id);
     return `<div class="gear-selection">
@@ -487,20 +508,24 @@ function gearInventory(profile, items, selected) {
     const rewards = new Set(gearOrigin() ? profile.lastResult.items : []);
     return `<section class="panel gear-bag" data-gear-slot="${menuState.slot}" aria-labelledby="gear-bag-title"><div class="gear-bag-head">
         <h2 id="gear-bag-title">${SLOT[menuState.slot]} 보관함</h2><small>${items.length}개</small></div>
-        <div class="gear-bag-scroll" role="region" aria-label="보유 장비 목록" tabindex="0"><div class="inventory-list">${items
-            .map((item) =>
-                itemTile(
-                    item,
-                    `data-item="${item.id}" aria-pressed="${selected.id === item.id}"`,
-                    selected.id === item.id,
-                    equipped(profile, item.id)
-                        ? '<span class="equipped-tag">장착 중</span>'
-                        : rewards.has(item.id)
-                          ? '<span class="gear-reward-tag">이번 보상</span>'
-                          : '',
-                ),
-            )
-            .join('')}</div></div>
+        <div class="gear-bag-scroll" role="region" aria-label="보유 장비 목록" tabindex="0"><div class="inventory-list">${
+            items.length
+                ? items
+                      .map((item) =>
+                          itemTile(
+                              item,
+                              `data-item="${item.id}" aria-pressed="${selected?.id === item.id}"`,
+                              selected?.id === item.id,
+                              equipped(profile, item.id)
+                                  ? '<span class="equipped-tag">장착 중</span>'
+                                  : rewards.has(item.id)
+                                    ? '<span class="gear-reward-tag">이번 보상</span>'
+                                    : '',
+                          ),
+                      )
+                      .join('')
+                : '<p class="empty">보유 장비가 없어요. 던전에서 장비를 주울 수 있어요.</p>'
+        }</div></div>
     </section>`;
 }
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -569,7 +594,7 @@ function renderMenu() {
             nextTier,
             completed,
             totalClears: p.clears.reduce((total, count) => total + count, 0),
-            canForge: p.items.some((item) => !equipped(p, item.id)),
+            canForge: hasFusionMaterials(p),
             blocked: changedElsewhere,
         });
         if (pendingEntry) setEntryFeedback(shellContent, true);
@@ -629,8 +654,10 @@ function renderMenu() {
             );
         const item =
             list.find((item) => item.id === menuState.item) ??
-            itemOf(p, p.equipped[menuState.slot]);
-        menuState.item = item.id;
+            itemOf(p, p.equipped[menuState.slot]) ??
+            list[0] ??
+            null;
+        menuState.item = item?.id ?? null;
         const previousBag = shellContent.querySelector('.gear-bag-scroll');
         const sameBag = previousBag?.closest('.gear-bag').dataset.gearSlot === menuState.slot;
         const scrollTop = firstReward || !sameBag ? 0 : previousBag.scrollTop;
@@ -651,7 +678,14 @@ function renderMenu() {
             else if (tile.bottom > viewport.bottom) bag.scrollTop += tile.bottom - viewport.bottom;
         }
     } else if (path === '/forge') {
-        let m = itemOf(p, menuState.main) || itemOf(p, p.equipped[menuState.slot]);
+        const m =
+            itemOf(p, menuState.main) ??
+            itemOf(p, p.equipped[menuState.slot]) ??
+            p.items.find((item) => DEFINITIONS[item.defId].slot === menuState.slot);
+        if (!m) {
+            shellContent.innerHTML = `<div class="page forge-page"><div class="page-title"><h2>장비 합성</h2><button type="button" data-nav="/equipment">장비로</button></div>${slotStrip()}<p class="empty">이 부위에 합성할 장비가 없어요.</p>${returnActions}</div>`;
+            return;
+        }
         menuState.main = m.id;
         menuState.slot = DEFINITIONS[m.defId].slot;
         const eligible = p.items.filter(
@@ -855,7 +889,7 @@ if (appMode === 'menu' && !reloadingForIsolation) {
             if (b.dataset.gearDetails) {
                 const profile = current();
                 const selected = itemOf(profile, menuState.item);
-                const compare = b.dataset.gearDetails === 'compare';
+                const compare = b.dataset.gearDetails === 'compare' && selected;
                 gearDialog.querySelector('h3').textContent = compare
                     ? '장비 상세 및 비교'
                     : '현재 능력치';
