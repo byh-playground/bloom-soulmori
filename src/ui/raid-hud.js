@@ -1,3 +1,4 @@
+import { RESONANCE } from '../raid/resonance.js';
 import { DUNGEON, time } from '../raid/rules.js';
 import { bossForTier } from '../raid/boss-roster.js';
 
@@ -178,6 +179,9 @@ export function createRaidHud({
     const status = byId('player-status-tag');
     const dash = byId('dash-button');
     const caption = byId('dash-caption');
+    const actionLabel = byId('dash-action-label');
+    const resonanceGauge = byId('resonance-gauge');
+    resonanceGauge.max = RESONANCE.volleys;
     const meter = byId('dash-meter');
     const reducedDashMotion = matchMedia('(prefers-reduced-motion: reduce)');
     let lastDashPlayer = null,
@@ -262,12 +266,11 @@ export function createRaidHud({
         return danger;
     }
 
-    function updateDash(player, ready, live) {
+    function updateDash(player, ready, live, resonanceReady) {
         const remainingMs = time.remainingMs(player.dashCooldown);
         const state = dashState(player, ready);
         if (root.dataset.dash !== state) {
             root.dataset.dash = state;
-            dash.setAttribute('aria-disabled', String(!ready));
         }
         const slots = player.dash.charges;
         const charged = player.dashCharges;
@@ -300,6 +303,17 @@ export function createRaidHud({
                 : state === 'cooldown'
                   ? seconds(remainingMs)
                   : dashLabels[state];
+        dash.toggleAttribute('data-resonance', resonanceReady);
+        const ariaDisabled = String(!ready && !resonanceReady);
+        if (dash.getAttribute('aria-disabled') !== ariaDisabled)
+            dash.setAttribute('aria-disabled', ariaDisabled);
+        setText(actionLabel, resonanceReady ? '공명' : '대시');
+        if (resonanceReady) {
+            dash.setAttribute('aria-label', '영혼 공명');
+            setText(caption, '발동');
+            setText(status, '영혼 공명 · Space');
+            return;
+        }
         dash.setAttribute('aria-label', slots > 1 ? `대시 ${player.dashCharges}/${slots}` : '대시');
         setText(caption, label);
         setText(status, ready || state === 'cooldown' ? '대시 ' + label : label);
@@ -318,7 +332,10 @@ export function createRaidHud({
         const danger = updateBoss(outcome, ready, eliminated, state.personalWarning ?? true);
         seedCount.toggleAttribute('hidden', !state.markedSeeds || Boolean(outcome));
         if (!seedCount.hidden) setText(seedCount, `씨앗 ${state.markedSeeds}`);
-        updateDash(player, ready, state.animateDashCharge);
+        updateDash(player, ready, state.animateDashCharge, Boolean(state.resonanceReady));
+        const charge = player.resonanceCharge ?? 0;
+        if (resonanceGauge.value !== charge) resonanceGauge.value = charge;
+        resonanceGauge.parentElement.toggleAttribute('data-charged', charge >= RESONANCE.volleys);
         const down = player.hp <= 0;
         const reviving = player.participant.phase === 'reviving';
         const shield = Math.ceil(player.shieldHp);

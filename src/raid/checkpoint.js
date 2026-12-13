@@ -1,7 +1,7 @@
 import { ByteBuffer } from '../vendor/gamekit/deterministic.js';
 
 // Gameplay checkpoint: no Three.js meshes, materials, camera or cosmetic RNG.
-export const RAID_CHECKPOINT_VERSION = 6;
+export const RAID_CHECKPOINT_VERSION = 7;
 const UNIT_FIELDS = [
     'hp',
     'soulRemaining',
@@ -12,6 +12,8 @@ const UNIT_FIELDS = [
     'attackIntervalMs',
     'shotCharge',
     'shotCount',
+    'resonanceCharge',
+    'resonanceStill',
     'recoilAnim',
     'lastShotScatter',
     'dashCharges',
@@ -190,6 +192,7 @@ export function captureArrow(arrow) {
         isScatter: arrow.isScatter,
         shot: arrow.shot ?? 0,
         damage: arrow.damage,
+        chargeGroup: arrow.chargeGroup ?? null,
         pose: capturePose(arrow.group),
     };
 }
@@ -214,7 +217,7 @@ const HEADER_BYTES = WORD_BYTES;
 const POSE_WORDS = 10;
 const MAX_UNIT_WORDS =
     4 + UNIT_FIELDS.length + UNIT_VECTORS.length * 4 + UNIT_POSES.length * POSE_WORDS;
-const ARROW_WORDS = 13 + POSE_WORDS;
+const ARROW_WORDS = 14 + POSE_WORDS;
 const WISP_WORDS = 7;
 const scalar = (value) => (Number.isFinite(value) ? value + 0 : null);
 
@@ -307,6 +310,7 @@ export function createRaidCheckpointCodec(capture) {
             words[used++] = arrow.isScatter;
             words[used++] = arrow.shot ?? 0;
             words[used++] = arrow.damage;
+            words[used++] = arrow.chargeGroup ?? NaN;
             writePose(arrow.group);
             return offset;
         },
@@ -405,6 +409,7 @@ export function createRaidCheckpointCodec(capture) {
                     isScatter: Boolean(values[cursor++]),
                     shot: readScalar(),
                     damage: readScalar(),
+                    chargeGroup: readScalar(),
                     pose: readPose(),
                 };
             });

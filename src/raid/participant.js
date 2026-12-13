@@ -1,3 +1,4 @@
+import { RAID_EDGE, isRaidMoving } from './network-settings.js';
 import { DUNGEON, time } from './rules.js';
 import { normalizeLook } from '../progression/looks.js';
 
@@ -101,7 +102,7 @@ export class RaidParticipant {
             payload.length !== 3 ||
             payload[0] === 0 ||
             payload[1] === 0 ||
-            payload[2] > 1
+            payload[2] > RAID_EDGE.resonance
         ) {
             throw Error('잘못된 레이드 입력');
         }
@@ -146,8 +147,9 @@ export class RaidParticipant {
     }
 }
 
-export function applyRaidCommands(players, commands, onDash) {
-    for (const { playerId, payload } of commands) {
+export function applyRaidCommands(players, commands, onDash, onResonance) {
+    for (let index = 0; index < commands.length; index++) {
+        const { playerId, payload } = commands[index];
         const body = players.get(playerId);
         if (!body || body.offline) continue;
         if (
@@ -155,11 +157,34 @@ export function applyRaidCommands(players, commands, onDash) {
             payload.length !== 3 ||
             !payload[0] ||
             !payload[1] ||
-            payload[2] > 1 ||
+            payload[2] > RAID_EDGE.resonance ||
             (payload[2] && (payload[0] !== 128 || payload[1] !== 128))
         )
             continue;
-        if (body.participant.applyInput(payload)) onDash(body);
+        if (!body.participant.applyInput(payload)) continue;
+        if (payload[2] === RAID_EDGE.resonance) {
+            // Independent pointer events can be sealed in either order in the same tick.
+            let direction = null;
+            for (let after = index + 1; after < commands.length; after++) {
+                const next = commands[after];
+                const axes = next.payload;
+                if (
+                    next.playerId === playerId &&
+                    axes instanceof Uint8Array &&
+                    axes.length === 3 &&
+                    axes[0] &&
+                    axes[1] &&
+                    !axes[2] &&
+                    isRaidMoving(axes)
+                ) {
+                    direction = axes;
+                    break;
+                }
+            }
+            if (direction || body.participant.moveX || body.participant.moveY)
+                onDash(body, direction);
+            else onResonance?.(body);
+        } else onDash(body);
     }
 }
 
