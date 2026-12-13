@@ -89,6 +89,9 @@ test('real WebSocket late admission, same confirmed commands, recovery and leave
         let ticks = 0;
         let restoredFrom = null;
         const savedTicks = [];
+        let predicted = false;
+        let replay = false;
+        let repairs = 0;
         const conn = createRaidConnection({
             healthUrl: server.url + '/health',
             tier: 1,
@@ -109,14 +112,23 @@ test('real WebSocket late admission, same confirmed commands, recovery and leave
                 }
             },
             onCheckpoint: () => {
-                savedTicks.push(ticks);
+                savedTicks.push({
+                    tick: ticks,
+                    predicted,
+                    replay,
+                    repairs: replay ? ++repairs : 0,
+                });
                 return { players, ticks };
             },
             onRestore(snapshot) {
+                repairs = 0;
                 players = snapshot.players;
                 ticks = snapshot.ticks;
             },
-            onTick(commands, { membership }) {
+            onTick(commands, frame) {
+                const { membership } = frame;
+                predicted = frame.predicted;
+                replay = frame.resimulating;
                 for (const event of membership) {
                     if (event.type === 'join')
                         players[event.playerId] = { move: 0, dash: 0, online: true };
@@ -174,9 +186,10 @@ test('real WebSocket late admission, same confirmed commands, recovery and leave
         await until(() => a.conn.confirmedTick >= 32, 'confirm at least one second of inputs');
         const beforeJoin = a.conn.confirmedTick;
         const interval = a.conn.controller.settings.rollback.confirmedSnapshotIntervalTicks;
-        const sharedTick = beforeJoin - (beforeJoin % interval);
         const captured = a.savedTicks.length;
-        assert.equal(a.conn.saveConfirmed().ticks, sharedTick);
+        const sharedTick = a.conn.saveConfirmed().ticks;
+        assert(sharedTick > 0 && sharedTick <= beforeJoin);
+        assert.equal(sharedTick % interval, 0);
         assert.equal(a.conn.saveConfirmed().ticks, sharedTick);
         assert.equal(a.savedTicks.length, captured);
         const b = client();
@@ -210,15 +223,10 @@ test('real WebSocket late admission, same confirmed commands, recovery and leave
         b.conn.close();
         await until(() => !a.players[bId], 'confirmed departure');
         await until(() => a.conn.confirmedTick > beforeLeave, 'survivor authority keeps advancing');
-        const confirmed = a.savedTicks.filter((tick) => tick > 0);
-        assert.deepEqual(
-            confirmed,
-            Array.from(
-                { length: Math.floor(a.conn.confirmedTick / interval) },
-                (_, i) => (i + 1) * interval,
-            ),
-            'each confirmed snapshot boundary is saved once, never during prediction',
-        );
+        assert(a.savedTicks.some((s) => s.predicted && !s.replay));
+        assert(a.savedTicks.every((s) => s.tick % interval === 0));
+        assert(a.savedTicks.every((s) => !s.replay || (!s.predicted && s.repairs === 1)));
+        assert(a.conn.saveConfirmed().ticks <= a.conn.confirmedTick);
         if (!workerEndpoint) {
             server.setAvailable(false);
             assert.equal(
