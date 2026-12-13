@@ -504,6 +504,7 @@ function syncDemo() {
     }
     if (
         routeNow() !== '/' ||
+        pendingEntry !== null ||
         document.hidden ||
         query.get('preview') === '0' ||
         reducedMotion.matches
@@ -699,6 +700,9 @@ async function startAttempt(tier) {
     if (pendingEntry) return;
     const request = Symbol('raid-entry');
     pendingEntry = request;
+    const hadDemo = Boolean(demoFrame);
+    // The static hero remains on screen, but no second arena renders during entry.
+    if (hadDemo) syncDemo();
     const usesInlineStatus = appMode === 'menu' && setEntryFeedback(shellContent, true);
     if (!usesInlineStatus) showStatus('레이드에 연결하는 중…', true);
     try {
@@ -716,6 +720,7 @@ async function startAttempt(tier) {
             pendingEntry = null;
             if (usesInlineStatus) setEntryFeedback(shellContent, false);
             else shellStatus.hidden = true;
+            if (hadDemo && routeNow() === '/') syncDemo();
         }
     }
 }
