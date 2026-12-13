@@ -2423,3 +2423,47 @@ body.product-raid #loading {
         display: none;
     }
 }
+
+.expedition-entry {
+    border: 1px solid #6a8275;
+    border-radius: 9px;
+    background: #213731;
+    color: #e3ead5;
+    font: inherit;
+    font-weight: 800;
+    min-height: 36px;
+    margin-top: 5px;
+    padding: 5px 13px;
+    justify-self: start;
+}
+.expedition-entry small {
+    font-size: 0.72em;
+    font-weight: 650;
+    opacity: 0.8;
+    margin-left: 0.3em;
+}
+.expedition-room:not([hidden]) {
+    align-self: start;
+    padding: 7px 12px;
+    border: 1px solid #a4b899;
+    border-radius: 8px;
+    background: #172928f2;
+    color: #eff4d8;
+    font-size: clamp(13px, 2vw, 16px);
+    font-weight: 800;
+    text-align: center;
+    pointer-events: none;
+}
+body.dungeon-rooms .boss-wrap,
+body.dungeon-rooms .raid-clock {
+    display: none;
+}
+
+@media (max-width: 479px) {
+    body.dungeon-rooms .expedition-room {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        justify-self: center;
+        max-width: 100%;
+    }
+}
