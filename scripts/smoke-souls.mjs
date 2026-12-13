@@ -35,6 +35,11 @@ try {
         const soul = () => game.checkpoint().units.find((u) => u.isUserSoul);
         // Isolate natural expiry from attacks and keep the owner outside the pickup radius.
         const initial = game.checkpoint();
+        // Use the boss room so dungeon mobs cannot interrupt the isolated timer and pickup.
+        const { BOSS_DEPTH } = await import('/src/dungeon/route.js');
+        initial.dungeon.route.path = Array(BOSS_DEPTH - 1).fill(0);
+        initial.dungeon.mobs = [];
+        initial.dungeon.bolts = [];
         initial.boss.fields.state = 'DOWN';
         initial.boss.fields.downTimer = time.start(60_000);
         initial.boss.action = null;
@@ -110,7 +115,7 @@ try {
         const struck = game.checkpoint().wisps;
         lifecycle.struck = bars();
         game.restore(setup);
-        game.step(299 - waitForOwner);
+        game.step(time.ceilTicks(time.remainingMs(soul().fields.soulRemaining)) - 1);
         const before = soul();
         const rollback = codec.load(codec.save());
         game.step(1);
@@ -253,7 +258,7 @@ try {
     assert.equal(result.restored, result.start);
     assert.equal(result.count, 0);
     console.log(
-        'Soul active for 300 ticks. Owner-only guidance, attraction, collection and rollback passed.',
+        'Soul active for 10 seconds. Owner-only guidance, attraction, collection and rollback passed.',
     );
 } finally {
     await browser?.close();
