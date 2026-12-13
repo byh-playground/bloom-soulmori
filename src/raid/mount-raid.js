@@ -1647,10 +1647,14 @@ export async function mountRaid({
     pointer.hidden = true;
     if (!preview && !referenceArt) labels.append(pointer);
     // Keep projected labels anchored at the origin and only move the composited layer.
-    function projectLabel(label, point) {
+    const pointerEntry = { label: pointer };
+    function projectLabel(entry, point) {
         const x = Math.round((point.x + 1) * innerWidth * 0.5);
         const y = Math.round((1 - point.y) * innerHeight * 0.5);
-        label.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%, -100%)`;
+        if (entry.x === x && entry.y === y) return;
+        entry.x = x;
+        entry.y = y;
+        entry.label.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%, -100%)`;
     }
     function pointToPlayer(view, charging, release) {
         if (preview || referenceArt) return;
@@ -1662,7 +1666,7 @@ export async function mountRaid({
         pointerPoint.copy(player.root.position);
         pointerPoint.y += 2.95;
         pointerPoint.project(view);
-        projectLabel(pointer, pointerPoint);
+        projectLabel(pointerEntry, pointerPoint);
         pointer.style.color = charging ? '#ffdf4c' : release ? '#fffbe5' : '#72fcff';
         // The first visible living frame after a death may be a long way from
         // the old body. Reuse the entry marker, not another floating popup.
@@ -1750,7 +1754,8 @@ export async function mountRaid({
             chargeGroup,
             resonanceBoosted: null,
         };
-        actors.addEffect(scene, arrow, ArrowPose);
+        // The instanced arrow batch reads local transforms. Its empty Group needs no scene traversal.
+        actors.addEffect(null, arrow, ArrowPose);
         arrows.push(arrow);
         return arrow;
     }
@@ -2368,8 +2373,10 @@ export async function mountRaid({
                 ? `${message} · 주울 장비 ${fieldLoot.drops.length}`
                 : message;
         if (hint !== lastRoomHint) roomNotice.textContent = lastRoomHint = hint;
-        roomNotice.hidden =
-            (!dungeon.active && raid.lootUntil === null) || raid.status !== 'playing';
+        roomNotice.toggleAttribute(
+            'hidden',
+            (!dungeon.active && raid.lootUntil === null) || raid.status !== 'playing',
+        );
     }
     onActionModeChange = updateRaidHud;
     function updateRaidHud(animateDashCharge = false) {
@@ -4142,7 +4149,7 @@ export async function mountRaid({
             ar.group.position.copy(curPos);
 
             const tangent = arrowDirection.copy(curPos).sub(prevPos);
-            // Arrows are direct children of the untransformed scene. Keep checkpoint
+            // Arrow transforms use world coordinates. Keep checkpoint
             // rotations without updating the world hierarchy for every replay step.
             if (tangent.lengthSq() > 1e-6 && !(replayingRaid && t >= 1)) {
                 arrowFacing.lookAt(curPos.add(tangent), ar.group.position, ar.group.up);
@@ -4837,6 +4844,17 @@ export async function mountRaid({
                 track.correction?.reset();
                 track.endTime = -Infinity;
             } else if (poseCorrectionPending) {
+                const { shown } = track;
+                if (
+                    (!position || shown.position.equals(node.position)) &&
+                    shown.quaternion.equals(node.quaternion) &&
+                    shown.scale.equals(node.scale)
+                ) {
+                    // A new correction supersedes any prior blend, even when already aligned.
+                    track.endTime = -Infinity;
+                    track.frame = displayedFrame;
+                    return;
+                }
                 track.correction ??= createPoseCorrection(THREE, {
                     durationMs: ROLLBACK_BLEND_MS,
                     position,
@@ -4930,7 +4948,7 @@ export async function mountRaid({
             for (const body of players.values())
                 if (body.participant.phase === 'eliminated' && body.deathOrigin)
                     beacons.push(body.deathOrigin);
-            for (const [id, label] of names) {
+            for (const [id, { label }] of names) {
                 if (!players.has(id)) {
                     label.remove();
                     names.delete(id);
@@ -4938,16 +4956,22 @@ export async function mountRaid({
             }
             for (const [id, body] of players) {
                 if (id === localPlayerId) continue;
-                let label = names.get(id);
-                if (!label) {
-                    label = document.createElement('span');
-                    labels.append(label);
-                    names.set(id, label);
+                let entry = names.get(id);
+                if (!entry) {
+                    entry = { label: document.createElement('span') };
+                    labels.append(entry.label);
+                    names.set(id, entry);
                 }
+                const { label } = entry;
                 const style = soulOwners.owners.get(body.id);
-                const caption = style ? style.marker + ' · ' + body.nickname : body.nickname;
-                if (label.textContent !== caption) label.textContent = caption;
-                label.style.color = style?.color ?? '';
+                if (entry.style !== style || entry.nickname !== body.nickname) {
+                    label.textContent = style
+                        ? style.marker + ' · ' + body.nickname
+                        : body.nickname;
+                    label.style.color = style?.color ?? '';
+                    entry.style = style;
+                    entry.nickname = body.nickname;
+                }
                 const hidden =
                     !body.root.visible ||
                     body.hp <= 0 ||
@@ -4959,7 +4983,7 @@ export async function mountRaid({
                 if (hidden) continue;
                 labelPoint.copy(body.root.position);
                 labelPoint.y += 2.8;
-                projectLabel(label, labelPoint.project(camera));
+                projectLabel(entry, labelPoint.project(camera));
             }
         }
         function state(status, failed) {

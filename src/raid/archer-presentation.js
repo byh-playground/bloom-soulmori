@@ -75,6 +75,16 @@ export function createArcherPresentation(
         layer.add(node.matrixWorld, material.color, material.opacity, 0, emissive);
     }
 
+    function submitSouls(pixel) {
+        transparentParts.sort((a, b) => a.depth - b.depth || a.node.id - b.node.id);
+        if (transparentParts.length) {
+            const middle = transparentParts[Math.floor(transparentParts.length / 2)].node;
+            soulBounds.center.setFromMatrixPosition(middle.matrixWorld);
+        }
+        for (const part of transparentParts) submit(part, pixel);
+        transparentParts.length = 0;
+    }
+
     return {
         makePart(w, h, d, color, opts = {}) {
             // The detached rig keeps its original transforms and per-part hit-flash state.
@@ -170,26 +180,22 @@ export function createArcherPresentation(
                 // no shadow and their color is submitted only for dirty tiles.
                 if (shadowsOnly && isUserSoul) continue;
                 if (!pixels && !shadowsOnly) root.updateMatrixWorld(true);
+                const pixel = pixels?.get(root);
                 for (const part of rigs.get(root)) {
                     if (!part.node.visible || !part.node.parent.visible) continue;
                     if (isUserSoul) {
                         const matrix = part.node.matrixWorld.elements;
                         part.depth =
                             view[2] * matrix[12] + view[6] * matrix[13] + view[10] * matrix[14];
-                        part.pixel = pixels?.get(root);
                         transparentParts.push(part);
                     } else {
-                        submit(part, pixels?.get(root));
+                        submit(part, pixel);
                     }
                 }
+                // Atlas fragments are clipped to one tile. Only parts in that tile can overlap.
+                if (pixels && isUserSoul) submitSouls(pixel);
             }
-            // Retain back-to-front ordering within the translucent soul draw.
-            transparentParts.sort((a, b) => a.depth - b.depth || a.node.id - b.node.id);
-            if (transparentParts.length) {
-                const middle = transparentParts[Math.floor(transparentParts.length / 2)].node;
-                soulBounds.center.setFromMatrixPosition(middle.matrixWorld);
-            }
-            for (const part of transparentParts) submit(part, part.pixel);
+            if (!pixels) submitSouls();
             for (const layer of layers.values()) {
                 layer.end();
                 if (!pixels || !layer.count) continue;

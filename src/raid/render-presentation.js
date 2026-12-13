@@ -7,7 +7,15 @@ export class RaidRenderPose extends TransformPose {
     static capture(out, node) {
         return captureRaidRenderPose(out, node);
     }
-    static apply = applyRaidRenderPose;
+    static apply(node, pose) {
+        // Euler setters recompute the quaternion even for an unchanged angle.
+        const rotation = node.rotation;
+        if (rotation.x !== pose.rx || rotation.y !== pose.ry || rotation.z !== pose.rz) {
+            rotation.set(pose.rx, pose.ry, pose.rz);
+        }
+        node.position.set(pose.x, pose.y, pose.z);
+        node.scale.set(pose.sx, pose.sy, pose.sz);
+    }
     static renderSchema = {
         ...TransformPose.renderSchema,
         sx: this.LINEAR,
@@ -34,8 +42,8 @@ export class RaidLimbPose extends RenderObject {
         return out;
     }
     static apply(unit, pose) {
-        unit.legL.rotation.x = pose.leftStride;
-        unit.legR.rotation.x = pose.rightStride;
+        if (unit.legL.rotation.x !== pose.leftStride) unit.legL.rotation.x = pose.leftStride;
+        if (unit.legR.rotation.x !== pose.rightStride) unit.legR.rotation.x = pose.rightStride;
         unit.armR.position.z = pose.pull;
         unit.bowPivot.position.z = pose.recoil;
     }
