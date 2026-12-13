@@ -18,6 +18,8 @@ import {
     itemOf,
     settleRun,
     collectFieldLoot,
+    fieldLootSlot,
+    DEFINITIONS,
     tierInfo,
     validateProfile,
 } from '../src/progression/model.js';
@@ -68,6 +70,25 @@ test('confirmed physical pickups are persistent and idempotent; clearing alone g
     assert.doesNotThrow(() => validateProfile(profile));
 });
 
+test('the world loot icon always agrees with the collected item slot', () => {
+    const profile = defaultProfile(42);
+    const run = beginRun(profile, 1);
+    const receipts = Array.from({ length: 55 }, (_, i) => ({
+        key: 32 + i,
+        rollSeed: (Math.imul(i + 1, 2654435761) ^ 0x493a812e) >>> 0,
+        rarity: i % 5,
+    }));
+    collectFieldLoot(profile, run.id, { receipts });
+    const slots = new Set();
+    for (const { key, rollSeed, rarity } of receipts) {
+        const item = itemOf(profile, profile.run.loot[key]);
+        const slot = fieldLootSlot(rollSeed);
+        slots.add(slot);
+        assert.equal(DEFINITIONS[item.defId].slot, slot);
+        assert.equal(item.rarity, rarity);
+    }
+    assert.equal(slots.size, Object.keys(SLOT).length);
+});
 test('failure and abandonment grant nothing; a pending run locks equipment', () => {
     for (const outcome of ['failed', 'abandoned']) {
         const profile = defaultProfile(42);

@@ -33,6 +33,7 @@ import { createMainSouls } from '../ui/main-souls.js';
 import { createDeathPresentation, resultDelay } from './death-presentation.js';
 import { createSoulOwners } from '../ui/soul-owners.js';
 import { createSoulTimers } from '../ui/soul-timers.js';
+import { createLootIcons } from '../ui/loot-icons.js';
 import { createRaidEmotes } from '../ui/raid-emotes.js';
 import { createRaidHud, prepareRaidOverlay } from '../ui/raid-hud.js';
 import { createVolley, volleyHazard } from './volley.js';
@@ -703,6 +704,9 @@ export async function mountRaid({
         : null;
     const fieldLoot = dungeon ? createFieldLoot(launchSeed, dungeonTier) : null;
     const drawLootMarkers = fieldLoot ? createLootMarkers(THREE, scene) : null;
+    const drawLootIcons = fieldLoot
+        ? createLootIcons(document.getElementById('loot-labels'), new THREE.Vector3())
+        : null;
     const lootTimeline = new Map();
     let lootRevision = -1;
     let savedLootStamp = '';
@@ -4583,6 +4587,7 @@ export async function mountRaid({
                 view === normalView ? actorFrame : undefined,
             );
             pointToPlayer(view, charging, release);
+            drawLootIcons?.(fieldLoot, view, raid.status === 'playing');
             emotes?.draw(view);
             if (!preview && !referenceArt)
                 soulOwners.drawDrops(soulWisps, view, raid.status === 'playing');

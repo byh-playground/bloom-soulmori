@@ -289,6 +289,12 @@ const POOL = Object.freeze({
     soul: ['pickup', 'soulPower', 'soulMove', 'soulRate', 'soulRange'],
 });
 const DROP = Object.keys(DEFINITIONS).filter((id) => DEFINITIONS[id].starter === undefined);
+function rollFieldDefinition(rng) {
+    return DROP[rng.nextInt(DROP.length)];
+}
+export function fieldLootSlot(rollSeed) {
+    return DEFINITIONS[rollFieldDefinition(new SeededPRNG(rollSeed))].slot;
+}
 const scaleTier = (tier) => LOOT.scale ** (tier - 1);
 const tierInfo = (tier) => ({
     tier,
@@ -567,7 +573,7 @@ function collectFieldLoot(p, id, details = {}) {
         run.loot ??= {};
         if (Object.hasOwn(run.loot, key)) continue;
         const rng = new SeededPRNG(rollSeed);
-        const item = rollItem(p, rng, run.tier, DROP[rng.nextInt(DROP.length)], rarity);
+        const item = rollItem(p, rng, run.tier, rollFieldDefinition(rng), rarity);
         p.items.push(item);
         run.loot[key] = item.id;
         changed = true;
