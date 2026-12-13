@@ -609,9 +609,9 @@ export async function mountRaid({
     };
 
     const tierCombat = tierInfo(dungeonTier);
-    const equippedWeapon = activeRun
-        ? DEFINITIONS[activeRun.loadout.weapon.defId]
-        : DEFINITIONS.starterBow;
+    const equippedWeapon = activeRun?.loadout.weapon
+        ? DEFINITIONS[activeRun.loadout.weapon.defId].name
+        : '기본 활';
     const raid = {
         status: 'playing',
         reason: null,
@@ -2354,7 +2354,7 @@ export async function mountRaid({
         boss,
         combat: COMBAT,
         dungeonTier,
-        weapon: equippedWeapon.name,
+        weapon: equippedWeapon,
         online: Boolean(onlineConfig),
     });
 
