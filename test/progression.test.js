@@ -11,25 +11,28 @@ import {
     inheritance,
     itemOf,
     settleRun,
+    collectFieldLoot,
     tierInfo,
     validateProfile,
 } from '../src/progression/model.js';
 import { SeededPRNG } from '../src/vendor/gamekit/deterministic.js';
 
-test('seed 42 preserves the original tier-1 settlement', () => {
+test('confirmed physical pickups are persistent and idempotent; clearing alone grants no loot', () => {
     const profile = defaultProfile(42);
     const run = beginRun(profile, 1);
     assert.equal(run.seed, 2581720956);
-    const result = settleRun(profile, run.id, 'cleared');
-    assert.deepEqual(result.items, ['i7', 'i8', 'i9']);
-    const [bow, ring, otherBow] = result.items.map((id) => itemOf(profile, id));
-    assert.deepEqual([bow.defId, bow.stats.power.current], ['windBow', 27]);
-    assert.deepEqual(
-        [ring.defId, ring.stats.crit.current, ring.stats.haste.current],
-        ['skyRing', 0.041, 9.8],
-    );
-    assert.deepEqual([otherBow.defId, otherBow.stats.power.current], ['windBow', 29]);
-    assert.equal(settleRun(profile, run.id, 'cleared'), null);
+    assert.equal(run.freshLoot, true);
+    const first = { receipts: [{ key: 32, rollSeed: 7, rarity: 0 }], firstRoom: true };
+    assert.equal(collectFieldLoot(profile, run.id, first), true);
+    assert.equal(collectFieldLoot(profile, run.id, first), false);
+    assert.equal(profile.items.length, 7);
+    const result = settleRun(profile, run.id, 'failed', first);
+    assert.deepEqual(result.items, ['i7']);
+    assert.equal(settleRun(profile, run.id, 'failed', first), null);
+    assert.equal(profile.clears[0], 0);
+    const next = beginRun(profile, 1);
+    assert.equal(next.freshLoot, false);
+    assert.deepEqual(settleRun(profile, next.id, 'cleared').items, []);
     assert.equal(profile.clears[0], 1);
     assert.doesNotThrow(() => validateProfile(profile));
 });
@@ -49,8 +52,17 @@ test('failure and abandonment grant nothing; a pending run locks equipment', () 
 test('inheritance consumes only the donor and preserves the target original', () => {
     const profile = defaultProfile(42);
     const run = beginRun(profile, 1);
-    const result = settleRun(profile, run.id, 'cleared');
-    const [main, , donor] = result.items;
+    const receipts = Array.from({ length: 36 }, (_, i) => ({
+        key: 32 + i,
+        rollSeed: 100000 + ((i * 1597334677) % 4000000000),
+        rarity: 0,
+    }));
+    const result = settleRun(profile, run.id, 'cleared', { receipts });
+    const bows = result.items
+        .map((id) => itemOf(profile, id))
+        .filter((item) => item.defId === 'windBow');
+    assert.ok(bows.length >= 2);
+    const [main, donor] = [bows[0].id, bows[1].id];
     const target = itemOf(profile, main);
     const origin = target.stats.power.original;
     const cap = inheritance(target, itemOf(profile, donor)).find((x) => x.id === 'power');

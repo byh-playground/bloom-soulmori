@@ -11,11 +11,11 @@ const SLOT = Object.freeze({
     soul: '영혼석',
 });
 const RARITY = Object.freeze([
-    { name: '일반', weight: 45, color: '#b9c4c3' },
-    { name: '고급', weight: 30, color: '#87d69c' },
-    { name: '희귀', weight: 18, color: '#81b9f6' },
-    { name: '영웅', weight: 6, color: '#c3a1fc' },
-    { name: '전설', weight: 1, color: '#f2cf77' },
+    { name: '일반', color: '#b9c4c3' },
+    { name: '고급', color: '#87d69c' },
+    { name: '희귀', color: '#81b9f6' },
+    { name: '영웅', color: '#c3a1fc' },
+    { name: '전설', color: '#f2cf77' },
 ]);
 const BASE = Object.freeze({
     hp: 100,
@@ -32,7 +32,7 @@ const BASE = Object.freeze({
     bossHp: 16000,
     bossDamage: 80,
 });
-const LOOT = Object.freeze({ tiers: 6, scale: 1.5, count: 3, inherit: 1.2, armorScale: 100 });
+const LOOT = Object.freeze({ tiers: 6, scale: 1.5, count: 1, inherit: 1.2, armorScale: 100 });
 const cap = (v, a, b) => Math.max(a, Math.min(b, v));
 // Values are equipment contributions; fixed effects are separate, not inheritable.
 // Unit denominator q=10 for tenths, 1000 for stored ratios, 1 for integer counts.
@@ -297,14 +297,6 @@ function rollRange(rng, lo, hi, q) {
     if (b < a) throw Error('유효한 수치 범위가 없습니다.');
     return (a + rng.nextInt(b - a + 1)) / q;
 }
-function weightedRarity(rng) {
-    let r = rng.nextInt(100);
-    for (let i = 0; i < RARITY.length; i++) {
-        r -= RARITY[i].weight;
-        if (r < 0) return i;
-    }
-    throw Error('rarity');
-}
 function rollStat(rng, id, tier, range) {
     const s = STAT[id],
         f = s.growth === 'scale' ? scaleTier(tier) : 1 + (tier - 1) * 0.1;
@@ -327,13 +319,7 @@ function makeItem(profile, defId, tier, rarity, values) {
         ),
     };
 }
-function rollItem(
-    profile,
-    rng,
-    tier,
-    defId = DROP[rng.nextInt(DROP.length)],
-    rarity = weightedRarity(rng),
-) {
+function rollItem(profile, rng, tier, defId, rarity) {
     const def = DEFINITIONS[defId],
         values = { [def.base]: rollStat(rng, def.base, tier, def.baseRange) },
         pool = POOL[def.slot].filter((id) => id !== def.base);
@@ -528,6 +514,7 @@ function beginRun(p, tier, mode = 'local', { id, channel } = {}) {
     const seed = rng.nextUint32();
     p.seed = rng.state;
     p.run = {
+        freshLoot: !p.firstFieldRoom,
         id: p.nextRun++,
         tier,
         seed,
@@ -541,20 +528,47 @@ function beginRun(p, tier, mode = 'local', { id, channel } = {}) {
     }
     return p.run;
 }
+// Confirmed physical pickups, not kills, are eligible for settlement.
+function collectFieldLoot(p, id, details = {}) {
+    if (p.run?.id !== id) return false;
+    const run = p.run;
+    let changed = false;
+    if (details.firstRoom === true && !p.firstFieldRoom) {
+        p.firstFieldRoom = true;
+        changed = true;
+    }
+    const receipts = details.receipts ?? [];
+    if (!Array.isArray(receipts) || receipts.length > 57) throw Error('잘못된 루팅 기록');
+    for (const { key, rarity, rollSeed } of receipts) {
+        if (
+            !Number.isInteger(key) ||
+            key < 32 ||
+            key > 223 ||
+            !Number.isInteger(rarity) ||
+            rarity < 0 ||
+            rarity >= RARITY.length ||
+            !Number.isInteger(rollSeed) ||
+            rollSeed < 0 ||
+            rollSeed > 0xffffffff
+        )
+            throw Error('잘못된 루팅 기록');
+        run.loot ??= {};
+        if (Object.hasOwn(run.loot, key)) continue;
+        const rng = new SeededPRNG(rollSeed);
+        const item = rollItem(p, rng, run.tier, DROP[rng.nextInt(DROP.length)], rarity);
+        p.items.push(item);
+        run.loot[key] = item.id;
+        changed = true;
+    }
+    return changed;
+}
 function settleRun(p, id, status, details = {}) {
     if (!['cleared', 'failed', 'abandoned'].includes(status)) throw Error('결과 오류');
     if (!p.run || p.run.id !== id) return null;
+    collectFieldLoot(p, id, details);
     const run = p.run;
-    const rewards = [];
-    if (status === 'cleared') {
-        const rng = new SeededPRNG(run.seed);
-        for (let n = 0; n < LOOT.count; n++) {
-            const i = rollItem(p, rng, run.tier);
-            p.items.push(i);
-            rewards.push(i.id);
-        }
-        p.clears[run.tier - 1]++;
-    }
+    const rewards = Object.values(run.loot ?? {});
+    if (status === 'cleared') p.clears[run.tier - 1]++;
     p.lastResult = {
         id,
         tier: run.tier,
@@ -657,6 +671,7 @@ export {
     beginProgressionRun,
     beginRun,
     settleRun,
+    collectFieldLoot,
     computeProfile,
     mitigatedDamage,
     formatStat,

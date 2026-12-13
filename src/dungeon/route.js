@@ -1,6 +1,6 @@
 import { statelessRandom } from '../vendor/gamekit/deterministic.js';
 
-export const BOSS_DEPTH = 4;
+export const BOSS_DEPTH = 6;
 export const MAX_DUNGEON_MOBS = 5;
 const REINFORCEMENTS_PER_ROOM = 3;
 export const ROOM_EDGE = 18;
@@ -22,6 +22,14 @@ const ROOMS = [
         ['beetle', 'lantern', 'mushroom'],
         ['lantern', 'root', 'beetle', 'boar'],
         ['beetle', 'mushroom', 'lantern', 'root'],
+    ],
+    [
+        ['root', 'lantern', 'beetle', 'mushroom', 'boar'],
+        ['beetle', 'boar', 'root', 'lantern', 'boar'],
+    ],
+    [
+        ['beetle', 'lantern', 'mushroom', 'beetle', 'root'],
+        ['lantern', 'beetle', 'boar', 'mushroom', 'root'],
     ],
 ];
 

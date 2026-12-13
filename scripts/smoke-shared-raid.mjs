@@ -258,7 +258,7 @@ async function rescue(a, b, id) {
 }
 
 try {
-    assert.equal(RAID_LIMIT_MS, 300000);
+    assert.equal(RAID_LIMIT_MS, 600000);
     browser = await chromium.launch({
         channel: 'chrome',
         args: [

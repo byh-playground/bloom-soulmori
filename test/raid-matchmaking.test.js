@@ -9,6 +9,7 @@ import {
     RAID_CHANNELS,
     RAID_COMPATIBILITY,
     RAID_LIMIT_MS,
+    RAID_LOOT_GRACE_MS,
     RAID_COMBAT_TPS,
     RAID_JOIN_LEAD_TICKS,
 } from '../src/raid/network-settings.js';
@@ -182,7 +183,7 @@ class Seat extends EventTarget {
     }
 }
 
-test('the five-minute boundary closes late admission and clears abandoned seats', () => {
+test('the ten-minute boundary closes admission and drains after the loot buffer', () => {
     let now = 0;
     const relay = createRaidRelay({ now: () => now });
     const first = new Seat();
@@ -196,6 +197,8 @@ test('the five-minute boundary closes late admission and clears abandoned seats'
     relay.pulse(responseTicks - leadPulses);
     assert.equal(relay.reserve(), null);
     relay.pulse(leadPulses);
+    assert.equal(relay.reserve(), null);
+    relay.pulse((RAID_LOOT_GRACE_MS * RAID_RELAY_CLOCK.inputRelayHz) / 1000);
     relay.pulse();
     assert.equal(pending.code, CHANNEL_JOIN_CLOSE_CODES.retryLater);
     assert.equal(

@@ -6,13 +6,14 @@ export const RAID_EDGE = Object.freeze({ roll: 1, resonance: 2 });
 export const isRaidMoving = (input) => input[0] !== 128 || input[1] !== 128;
 
 export const RAID_COMBAT_TPS = 20;
-export const RAID_LIMIT_MS = 5 * 60 * 1000;
+export const RAID_LIMIT_MS = 10 * 60 * 1000;
+export const RAID_LOOT_GRACE_MS = 8_000;
 const { ceilTicks } = tickTime({ tickRate: RAID_COMBAT_TPS });
 export const RAID_JOIN_LEAD_TICKS = ceilTicks(100);
 export const RAID_SNAPSHOT_INTERVAL_TICKS = ceilTicks(100);
 
 export const RAID_NETWORK_SETTINGS = Object.freeze({
-    protocol: 'soulmori-raid-12',
+    protocol: 'soulmori-raid-13',
     tickRate: RAID_COMBAT_TPS,
     topology: 'star-command',
     profile: 'interpolated',

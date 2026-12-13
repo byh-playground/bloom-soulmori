@@ -17,12 +17,17 @@ import {
     RAID_CHANNELS,
     RAID_COMBAT_TPS,
     RAID_LIMIT_MS,
+    RAID_LOOT_GRACE_MS,
     RAID_COMPATIBILITY,
     RAID_JOIN_LEAD_TICKS,
 } from '../src/raid/network-settings.js';
 
 import { RAID_RELAY_CLOCK } from './relay-clock.js';
 const limitTicks = tickTime({ tickRate: RAID_COMBAT_TPS }).ceilTicks(RAID_LIMIT_MS);
+
+const roundEndTicks = tickTime({ tickRate: RAID_COMBAT_TPS }).ceilTicks(
+    RAID_LIMIT_MS + RAID_LOOT_GRACE_MS,
+);
 
 // Input-only room. The relay owns seats, ordered admission events, and sealed input.
 // Checkpoints are opaque client bytes (JSON text); no game simulation runs here.
@@ -490,7 +495,7 @@ export function createRaidRelay({
                 }
             }
             if (!host) return;
-            if (host.nextTick >= limitTicks) drain();
+            if (host.nextTick >= roundEndTicks) drain();
             if (drainDeadline !== null && now() >= drainDeadline) {
                 for (const peer of peers.values()) {
                     peer.socket?.close(1000, 'Round ended');
