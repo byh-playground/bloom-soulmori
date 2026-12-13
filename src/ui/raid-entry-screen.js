@@ -249,7 +249,8 @@ export function raidEntryHome({
         <div class="raid-target">
             <small class="raid-target-caption">${caption}</small>
             <span class="raid-portrait" aria-hidden="true">${bossPortrait(nextTier)}</span>
-            <div class="raid-target-info"><h3>${bossForTier(nextTier).name}</h3><span>${nextTier}단계${totalClears ? ` · 정복 ${totalClears}회` : ''}</span></div>
+            <div class="raid-target-info"><h3>${bossForTier(nextTier).name}</h3><span>${nextTier}단계</span></div>
+            ${totalClears ? `<div class="raid-clear-total"><span>누적 정복</span> <strong>${totalClears.toLocaleString('ko-KR')}회</strong></div>` : ''}
         </div>
         <div class="home-entry">
             <button type="button" class="primary main-play" data-play data-entry-action ${!totalClears ? 'aria-describedby="raid-first-tip"' : ''} ${blocked ? 'disabled' : ''}>
