@@ -139,18 +139,22 @@ test('the third-room beetle hits a player crossed between ticks only once per ru
     for (let i = 0; i < 35 && beetle.phase !== 'rush'; i++) room.advance(DT, [body], hit, burst);
     assert.equal(beetle.phase, 'rush');
     const start = beetle.root.position.clone();
-    const end = start.clone().addScaledVector(beetle.dir, 22 * DT);
+    const end = start.clone().addScaledVector(beetle.dir, beetle.spec.rushSpeed * DT);
     const side = new THREE.Vector3(-beetle.dir.z, 0, beetle.dir.x);
     body.root.position.copy(start).lerp(end, 0.5).addScaledVector(side, 1.52);
     for (const point of [start, end]) assert.ok(body.root.position.distanceTo(point) > 1.55);
     room.advance(DT, [body], hit, burst);
-    assert.equal(body.hp, 83);
+    assert.equal(body.hp, 100 - beetle.spec.damage);
     const during = room.snapshot();
     const joined = encounter(10);
     joined.restore(during);
     assert.deepEqual(joined.snapshot(), during);
     room.advance(DT, [body], hit, burst);
     joined.advance(DT, [body], hit, burst);
-    assert.equal(body.hp, 83, 'a restored rush does not hit the same player twice');
+    assert.equal(
+        body.hp,
+        100 - beetle.spec.damage,
+        'a restored rush does not hit the same player twice',
+    );
     assert.deepEqual(joined.snapshot(), room.snapshot());
 });
