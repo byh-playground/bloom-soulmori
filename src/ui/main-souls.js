@@ -49,9 +49,20 @@ function flagOffset(pool, count, x, y, raise) {
     return raise;
 }
 
+function createEdgeHint(layer) {
+    const node = document.createElement('div');
+    node.className = 'main-soul-edge';
+    node.setAttribute('aria-hidden', 'true');
+    node.hidden = true;
+    node.innerHTML = '<span>▶</span>동료 영혼';
+    layer.append(node);
+    return node;
+}
+
 export function createMainSouls(layer, point) {
     const pool = [];
     let visible = 0;
+    let edgeHint, lastEdgePose;
     return function draw(players, player, camera, playing, owners, returning) {
         const width = window.innerWidth;
         const height = window.innerHeight;
@@ -59,13 +70,29 @@ export function createMainSouls(layer, point) {
         const canHelp = !player.offline && player.participant.phase === 'alive';
         const pos = player.root.position;
         let count = 0;
+        let allyVisible = false;
+        let edgeX = 0,
+            edgeY = 0,
+            nearest = Infinity;
         let w, h;
         for (const body of players.values()) {
             if (!playing) break;
             const origin = body.deathOrigin;
             if (!origin || body.participant.phase !== 'eliminated') continue;
             point.copy(origin).project(camera);
-            if (Math.abs(point.x) > 1 || Math.abs(point.y) > 1 || Math.abs(point.z) > 1) continue;
+            if (Math.abs(point.z) > 1) continue;
+            if (Math.abs(point.x) > 1 || Math.abs(point.y) > 1) {
+                if (canHelp && body !== player) {
+                    const distance = (pos.x - origin.x) ** 2 + (pos.z - origin.z) ** 2;
+                    if (distance < nearest) {
+                        nearest = distance;
+                        edgeX = point.x * width;
+                        edgeY = -point.y * height;
+                    }
+                }
+                continue;
+            }
+            if (body !== player) allyVisible = true;
             const beacon = (pool[count] ??= createBeacon(layer));
             const x = Math.round(((1 + point.x) * width) / 2);
             const y = Math.round(((1 - point.y) * height) / 2);
@@ -137,5 +164,25 @@ export function createMainSouls(layer, point) {
         }
         for (let i = count; i < visible; i++) pool[i].node.hidden = true;
         visible = count;
+        if (allyVisible || nearest === Infinity) {
+            if (edgeHint) edgeHint.hidden = true;
+            return;
+        }
+        edgeHint ??= createEdgeHint(layer);
+        // Keep one directional tag inside the battle area, clear of the HUD
+        // rows and touch controls, even in short landscape viewports.
+        const halfWidth = width / 2 - 56;
+        const halfHeight = Math.max(24, Math.min(height * 0.29, height / 2 - 108));
+        const fit = 1 / Math.max(Math.abs(edgeX) / halfWidth, Math.abs(edgeY) / halfHeight);
+        const x = Math.round(width / 2 + edgeX * fit);
+        const y = Math.round(height / 2 + edgeY * fit);
+        const angle = Math.round((Math.atan2(edgeY, edgeX) * 180) / Math.PI);
+        const pose = `${x},${y},${angle}`;
+        if (lastEdgePose !== pose) {
+            edgeHint.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+            edgeHint.style.setProperty('--soul-direction', angle + 'deg');
+            lastEdgePose = pose;
+        }
+        if (edgeHint.hidden) edgeHint.hidden = false;
     };
 }
