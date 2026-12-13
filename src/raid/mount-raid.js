@@ -1526,7 +1526,7 @@ export async function mountRaid({
             .add(new THREE.Vector3(Math.sin(baseYaw) * 0.7, 1.15, Math.cos(baseYaw) * 0.7));
 
         if (isScatter && u.specialty) {
-            const { shot, power, gapMs, attack } = u.specialty;
+            const { shot, power, gapMs } = u.specialty;
             const aimDist = Math.max(0.8, dist - COMBAT.bossRadius * 0.55);
             const land = new THREE.Vector3(
                 u.root.position.x + Math.sin(baseYaw) * aimDist,
@@ -1537,10 +1537,6 @@ export async function mountRaid({
             if (shot === SHOT.burst)
                 spawnArrowProjectile(u, muzzle, land, true, profile.power * power, shot, gapMs);
             u.recoilAnim = 1;
-            if (preview && u === player) {
-                spawnComicText(muzzle, attack + '!', '#fdf1ad', '17px');
-                triggerShake(shot === SHOT.heavy ? 0.18 : 0.08);
-            }
         } else if (!isScatter) {
             const aimDist = Math.max(0.8, dist - COMBAT.bossRadius * 0.55);
             const land = new THREE.Vector3(
