@@ -3,7 +3,8 @@ import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createToad } from '../src/raid/toad.js';
 import { createWyvern } from '../src/raid/wyvern.js';
-import { createCombatRules, DT } from '../src/raid/rules.js';
+import { createCombatRules } from '../src/raid/rules.js';
+import { RAID_RENDER_MIN_HZ } from '../src/raid/render-presentation.js';
 import { resolvePattern } from '../src/raid/pattern-variants.js';
 
 // Include every bone and mesh, not just the debug probes. In particular the
@@ -60,7 +61,7 @@ for (const [name, tier, create] of [
         const model = create(THREE);
         for (const [kind, range] of Object.entries(createCombatRules(tier).bossPatterns)) {
             const pattern = resolvePattern(range, 0);
-            const step = 1000 * DT;
+            const step = 1000 / RAID_RENDER_MIN_HZ;
             let elapsed = 0;
             model.animate({});
             const paws = [model.probes.armL, model.probes.armR];

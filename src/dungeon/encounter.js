@@ -99,6 +99,8 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
     const sporeGeometry = new THREE.BoxGeometry(0.43, 0.43, 0.43);
     const sporeMaterial = new THREE.MeshBasicMaterial({ color: 0xffcb98 });
     const cursor = new THREE.Vector3();
+    const previousPosition = new THREE.Vector3();
+    const contactPosition = new THREE.Vector3();
     let active = true;
     let clock = 0;
     function resetDoors() {
@@ -186,14 +188,25 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
         }
         return before - m.hp;
     }
-    function hitThreat(m, units, hit, radius, directional = false) {
+    function nearestTravelPoint(point, start, end) {
+        const dx = end.x - start.x;
+        const dz = end.z - start.z;
+        const span = dx * dx + dz * dz;
+        if (!span) return contactPosition.copy(end);
+        const t = clamp(((point.x - start.x) * dx + (point.z - start.z) * dz) / span, 0, 1);
+        return contactPosition.lerpVectors(start, end, t);
+    }
+    function hitThreat(m, units, hit, radius, directional = false, start = null) {
         for (const u of units) {
             if (u.hp <= 0 || m.struck.has(u)) continue;
-            const delta = cursor.copy(u.root.position).sub(m.root.position);
+            const contact = start
+                ? nearestTravelPoint(u.root.position, start, m.root.position)
+                : m.root.position;
+            const delta = cursor.copy(u.root.position).sub(contact);
             if (Math.hypot(delta.x, delta.z) > radius || u.root.position.y > 1.75) continue;
             if (directional && delta.x * m.dir.x + delta.z * m.dir.z < -0.35) continue;
             m.struck.add(u);
-            hit(u, m.spec.damage, m.root.position, 2, 0);
+            hit(u, m.spec.damage, contact, 2, 0);
         }
     }
     const aim = new THREE.Vector3();
@@ -265,9 +278,12 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
                 }
             } else if (m.phase === 'rush') {
                 m.velocity.copy(m.dir).multiplyScalar(22);
+                previousPosition.copy(p);
                 p.addScaledVector(m.velocity, dt);
+                p.x = clamp(p.x, -ROOM_EDGE + 1, ROOM_EDGE - 1);
+                p.z = clamp(p.z, -ROOM_EDGE + 1, ROOM_EDGE - 1);
                 m.walking = true;
-                hitThreat(m, living, hit, 1.55, true);
+                hitThreat(m, living, hit, 1.55, true, previousPosition);
                 if (m.age >= 0.37) {
                     m.phase = 'recover';
                     m.age = 0;
@@ -312,12 +328,18 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresent
             const b = bolts[i];
             const p = b.mesh.position;
             b.age += dt;
+            previousPosition.copy(p);
             p.x += b.x * 10.8 * dt;
             p.z += b.z * 10.8 * dt;
             const u = living.find(
-                (u) => u.root.position.y < 1.48 && dist(u.root.position, p) < 0.94,
+                (u) =>
+                    u.root.position.y < 1.48 &&
+                    dist(
+                        u.root.position,
+                        nearestTravelPoint(u.root.position, previousPosition, p),
+                    ) < 0.94,
             );
-            if (u) hit(u, b.damage, p, 2, 0);
+            if (u) hit(u, b.damage, contactPosition, 2, 0);
             if (u || b.age > 1.65 || Math.max(Math.abs(p.x), Math.abs(p.z)) > ROOM_EDGE) {
                 b.mesh.removeFromParent();
                 bolts.splice(i, 1);

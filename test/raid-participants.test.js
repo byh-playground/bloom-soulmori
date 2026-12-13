@@ -4,11 +4,11 @@ import { MultiplayerController } from '../src/vendor/gamekit/multiplayer.js';
 import { RAID_NETWORK_SETTINGS } from '../src/raid/network-settings.js';
 import { RaidParticipant, applyRaidCommands, raidExhausted } from '../src/raid/participant.js';
 import { computeProfile, defaultProfile, getLoadout } from '../src/progression/model.js';
-import { createDashRules } from '../src/raid/rules.js';
+import { createDashRules, DUNGEON, time } from '../src/raid/rules.js';
 
 test('two confirmed raid replicas preserve each participant input, equipment and lives', () => {
     const online = new MultiplayerController(RAID_NETWORK_SETTINGS);
-    assert.equal(online.settings.tickRate, 30);
+    assert.equal(online.settings.tickRate, 20);
     assert.equal(online.settings.profile, 'interpolated');
     const group = {
         id: 'raid',
@@ -78,13 +78,15 @@ test('main soul needs two seconds, loses five percentage points per second and s
     const body = new RaidParticipant({});
     while (body.loseLife()) assert.ok(body.revive());
     assert.equal(body.rescueProgress, 0);
-    for (let i = 0; i < 30; i++) assert.equal(body.advanceRescue(true), false);
+    const second = time.ceilTicks(1000);
+    for (let i = 0; i < second; i++) assert.equal(body.advanceRescue(true), false);
     assert.equal(body.rescueProgress, 0.5);
-    for (let i = 0; i < 30; i++) body.advanceRescue(false);
+    for (let i = 0; i < second; i++) body.advanceRescue(false);
     assert.equal(body.rescueProgress, 0.45);
     const restored = RaidParticipant.restore(body.snapshot());
+    const remaining = time.ceilTicks(DUNGEON.rescueMs * 0.55);
     for (const p of [body, restored]) {
-        for (let i = 0; i < 32; i++) assert.equal(p.advanceRescue(true), false);
+        for (let i = 0; i < remaining - 1; i++) assert.equal(p.advanceRescue(true), false);
         assert.equal(p.revive(), false);
         assert.equal(p.advanceRescue(true), true);
         assert.equal(p.revive(), true);
@@ -102,6 +104,6 @@ test('main soul needs two seconds, loses five percentage points per second and s
         assert.deepEqual(RaidParticipant.restore(p.snapshot()).snapshot(), p.snapshot());
     }
     assert.deepEqual(body.snapshot(), restored.snapshot());
-    for (const rescueTicks of [-1, 601, 3.5, null])
+    for (const rescueTicks of [-1, time.ceilTicks(DUNGEON.rescueDecayMs) + 1, 3.5, null])
         assert.throws(() => RaidParticipant.restore({ ...body.snapshot(), rescueTicks }));
 });

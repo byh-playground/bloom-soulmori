@@ -3,12 +3,14 @@ import { once } from 'node:events';
 import test from 'node:test';
 import { startLocalRelay } from '../server/local.js';
 import { createRaidRelay } from '../server/relay-core.js';
+import { RAID_RELAY_CLOCK } from '../server/relay-clock.js';
 import { createRaidConnection } from '../src/raid/online-client.js';
 import {
     RAID_CHANNELS,
     RAID_COMPATIBILITY,
     RAID_LIMIT_MS,
-    RAID_RESPONSE_HZ,
+    RAID_COMBAT_TPS,
+    RAID_JOIN_LEAD_TICKS,
 } from '../src/raid/network-settings.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
 
@@ -189,10 +191,11 @@ test('the five-minute boundary closes late admission and clears abandoned seats'
     first.receive(hello);
     relay.connect(pending, relay.reserve());
     pending.receive(hello);
-    const responseTicks = (RAID_LIMIT_MS * RAID_RESPONSE_HZ) / 1000;
-    relay.pulse(responseTicks - 6);
+    const responseTicks = (RAID_LIMIT_MS * RAID_RELAY_CLOCK.inputRelayHz) / 1000;
+    const leadPulses = (RAID_JOIN_LEAD_TICKS * RAID_RELAY_CLOCK.inputRelayHz) / RAID_COMBAT_TPS;
+    relay.pulse(responseTicks - leadPulses);
     assert.equal(relay.reserve(), null);
-    relay.pulse(6);
+    relay.pulse(leadPulses);
     relay.pulse();
     assert.equal(pending.code, CHANNEL_JOIN_CLOSE_CODES.retryLater);
     assert.equal(

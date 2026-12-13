@@ -15,6 +15,7 @@ import { DEFAULT_EMOTES, isEmotePacket } from '../vendor/gamekit/emotes.js';
 import { createRaidCheckpointCodec } from './checkpoint.js';
 import {
     RAID_NETWORK_SETTINGS,
+    RAID_SNAPSHOT_INTERVAL_TICKS,
     RAID_CHANNELS,
     RAID_COMPATIBILITY,
     RAID_VERSION_MISMATCH,
@@ -48,7 +49,10 @@ export function createRaidConnection({
     // 확정 틱에서만 저장한다. 합류와 로컬 보정은 하나의 최신 확정본을 읽는다.
     const controller = new MultiplayerController({
         ...RAID_NETWORK_SETTINGS,
-        rollback: { ...RAID_NETWORK_SETTINGS.rollback, confirmedSnapshotIntervalTicks: 3 },
+        rollback: {
+            ...RAID_NETWORK_SETTINGS.rollback,
+            confirmedSnapshotIntervalTicks: RAID_SNAPSHOT_INTERVAL_TICKS,
+        },
     });
     const events = new Map();
     let socket;
