@@ -11,6 +11,10 @@
 
 아래는 이전 릴리스의 배포 기록이다.
 
+## v0.13.0 영혼 공명
+
+영혼 공명 행동의 입력 값과 체크포인트 형식이 달라져 프로토콜을 `soulmori-raid-6`, 체크포인트를 v7로 올린다. 기존 세션과 방을 섞지 않는다. 서버는 3바이트 명령을 그대로 중계하고, 공명 충전과 발동은 30 TPS 클라이언트 복제본에서 처리한다. 기존 CI/CD 경로로 릴레이 호환과 WebSocket을 검사한 뒤 Pages를 게시한다.
+
 ## v0.4.7 장비 화면
 
 실제 착용 전후 비교와 하단 장비 작업 버튼을 바꾼 UI 패치다. 기존 v0.4.6 Worker를 유지하고, 버전별 방 분리 규칙대로 `soulmori-raid5-entry-v047-relay`를 먼저 배포한 뒤 Pages를 게시한다. [v0.4.7 릴레이 상태](https://soulmori-raid5-entry-v047-relay.byh-playground.workers.dev/health)

@@ -993,3 +993,36 @@ body:has(#loading.preparing-raid) #hurt-overlay {
     white-space: nowrap;
     font-size: 0.85em;
 }
+
+.resonance-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #dfc9fa;
+    font-size: 11px;
+}
+.resonance-row progress {
+    width: 46px;
+    height: 5px;
+    accent-color: #d8b4fe;
+}
+.resonance-row[data-charged] {
+    color: #f4e5ff;
+    font-weight: 800;
+}
+#dash-button[data-resonance] {
+    background: #c084fc;
+}
+#dash-button[data-resonance] .inner {
+    background: radial-gradient(ellipse at 50% 0%, #8151ad, #402165 78%);
+}
+#dash-button[data-resonance] svg {
+    display: none;
+}
+#dash-button[data-resonance] #dash-action-label::before {
+    display: block;
+    content: '✦';
+    color: #e9d5ff;
+    font-size: 21px;
+    text-align: center;
+}

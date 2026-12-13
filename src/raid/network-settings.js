@@ -1,5 +1,9 @@
 import { VERSION } from '../version.js';
 
+// Input byte 3 is a one-shot action id, or zero for a held movement update.
+export const RAID_EDGE = Object.freeze({ roll: 1, resonance: 2 });
+export const isRaidMoving = (input) => input[0] !== 128 || input[1] !== 128;
+
 // Two relay batches carry three combat ticks; the game advances at 30 TPS.
 export const RAID_COMBAT_TPS = 30;
 export const RAID_LIMIT_MS = 5 * 60 * 1000;
@@ -13,7 +17,7 @@ export function nextRaidSealTick(nextTick) {
 }
 
 export const RAID_NETWORK_SETTINGS = Object.freeze({
-    protocol: 'soulmori-raid-5',
+    protocol: 'soulmori-raid-6',
     tickRate: RAID_COMBAT_TPS,
     topology: 'star-command',
     profile: 'interpolated',

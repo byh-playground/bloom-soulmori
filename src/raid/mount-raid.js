@@ -64,7 +64,7 @@ import {
 import { RaidJoinError, loadRaidSession, removeRaidSession, storeRaidSession } from './entry.js';
 import { createRaidConnection } from './online-client.js';
 import { createConfirmedRaidSettlement } from './settlement.js';
-import { RAID_NETWORK_SETTINGS } from './network-settings.js';
+import { RAID_EDGE, RAID_NETWORK_SETTINGS } from './network-settings.js';
 import { createArcherPresentation } from './archer-presentation.js';
 import { createBossPresentation } from './boss-presentation.js';
 import { createEffectPresentation } from './effect-presentation.js';
@@ -81,6 +81,7 @@ import { CorrectionOffset } from '../vendor/gamekit/multiplayer.js';
 import * as THREE from 'three';
 import { createLoop, FramePacer } from '../vendor/gamekit/simloop.js';
 import { ActionState, createDOMInput } from '../vendor/gamekit/input.js';
+import { RESONANCE, canUseResonance, creditResonance } from './resonance.js';
 import { createRaidInput, neutralRaidInput } from './raid-input.js';
 import { SeededPRNG, statelessRandom } from '../vendor/gamekit/deterministic.js';
 import { createPoseCorrection, RenderStats, waitForGpu } from '../vendor/gamekit/three-kit.js';
@@ -664,6 +665,13 @@ export async function mountRaid({
         [SHOT.heavy]: { sound: 'heavyHit', color: 0xffd477, text: '#ffe29a', count: 5, force: 8 },
         [SHOT.seed]: { sound: 'seedHit', color: 0xbbf78a, text: '#e2ffc1', count: 2, force: 4 },
         [SHOT.burst]: { sound: 'quickHit', color: 0xa3edff, text: '#bcefff', count: 2, force: 5 },
+        [SHOT.resonance]: {
+            sound: 'heavyHit',
+            color: 0xd8b4fe,
+            text: '#f3e1ff',
+            count: 9,
+            force: 8,
+        },
         seedBurst: { sound: 'seedBurst', color: 0xa3e635, text: '#d9f99d', count: 6, force: 5 },
     };
 
@@ -748,7 +756,11 @@ export async function mountRaid({
                     : hitPos;
             const damagePop = spawnComicText(
                 popAt,
-                ownSeedBurst ? `씨앗 폭발 ${damage}` : String(damage),
+                ownSeedBurst
+                    ? `씨앗 폭발 ${damage}`
+                    : localHit && shot === SHOT.resonance
+                      ? `공명 ${damage}`
+                      : String(damage),
                 impact?.text ??
                     (attacker.isUserSoul ? '#c4b5fd' : isScatter ? '#fde047' : '#e0f2fe'),
                 preview
@@ -1109,6 +1121,8 @@ export async function mountRaid({
             ownerId: opts.ownerId ?? null,
             shotCharge: 0,
             shotCount: 0,
+            resonanceCharge: 0,
+            resonanceStill: 0,
             recoilAnim: 0,
             lastShotScatter: false,
             dashCharges: dash.charges,
@@ -1511,6 +1525,7 @@ export async function mountRaid({
         damage,
         shot = SHOT.normal,
         delayMs = 0,
+        chargeGroup = null,
     ) {
         const profile = shooter.participant.profile;
         const dist = planarDistance(startPos, endPos);
@@ -1524,7 +1539,7 @@ export async function mountRaid({
         const group = new THREE.Group();
         group.position.copy(startPos);
         group.visible = delayMs === 0;
-        if (shot === SHOT.heavy) group.scale.set(1.55, 1.55, 1.35);
+        if (shot === SHOT.heavy || shot === SHOT.resonance) group.scale.set(1.55, 1.55, 1.35);
         scene.add(group);
 
         const arrow = {
@@ -1538,6 +1553,7 @@ export async function mountRaid({
             isScatter,
             shot,
             damage,
+            chargeGroup,
         };
         arrows.push(arrow);
     }
@@ -1553,6 +1569,7 @@ export async function mountRaid({
 
         u.shotCount = (u.shotCount + 1) % (u.specialty?.every ?? COMBAT.scatterEvery);
         const isScatter = u.shotCount === 0;
+        const group = !preview && u.isPlayer ? simTick : null;
         if (u === player) cue(isScatter && (preview || !u.specialty) ? 'scatter' : 'shot');
         u.lastShotScatter = isScatter;
         const muzzle = u.root.position
@@ -1567,9 +1584,18 @@ export async function mountRaid({
                 1.35,
                 u.root.position.z + Math.cos(baseYaw) * aimDist,
             );
-            spawnArrowProjectile(u, muzzle, land, true, profile.power * power, shot);
+            spawnArrowProjectile(u, muzzle, land, true, profile.power * power, shot, 0, group);
             if (shot === SHOT.burst)
-                spawnArrowProjectile(u, muzzle, land, true, profile.power * power, shot, gapMs);
+                spawnArrowProjectile(
+                    u,
+                    muzzle,
+                    land,
+                    true,
+                    profile.power * power,
+                    shot,
+                    gapMs,
+                    group,
+                );
             u.recoilAnim = 1;
         } else if (!isScatter) {
             const aimDist = Math.max(0.8, dist - COMBAT.bossRadius * 0.55);
@@ -1584,6 +1610,9 @@ export async function mountRaid({
                 land,
                 false,
                 profile.power * (u.isUserSoul ? profile.soulDamage : 1),
+                SHOT.normal,
+                0,
+                group,
             );
             u.recoilAnim = 0.65;
             if (u === player) triggerShake(0.045);
@@ -1604,7 +1633,16 @@ export async function mountRaid({
                     1.1 + (i % 3) * 0.45,
                     u.root.position.z + Math.cos(angle) * spreadDist,
                 );
-                spawnArrowProjectile(u, muzzle, land, true, perArrowDmg);
+                spawnArrowProjectile(
+                    u,
+                    muzzle,
+                    land,
+                    true,
+                    perArrowDmg,
+                    SHOT.normal,
+                    0,
+                    group && i === 0 ? group : null,
+                );
             }
 
             u.recoilAnim = 1.0;
@@ -1613,6 +1651,37 @@ export async function mountRaid({
                 spawnShockwaveRing(u.root.position, 2.2, u.isUserSoul ? 0xc4b5fd : 0xfde047);
                 spawnDebris(muzzle, u.isUserSoul ? 0xc4b5fd : 0xfde047, 5, 5);
             }
+        }
+    }
+
+    function fireResonance(u) {
+        if (!canUseResonance(u) || boss.hp <= 0) return;
+        u.resonanceCharge = 0;
+        const target = nearestBody(u.root.position);
+        const yaw = Math.atan2(target.x - u.root.position.x, target.z - u.root.position.z);
+        const land = target.clone().add(new THREE.Vector3(0, 1.35, 0));
+        const muzzle = u.root.position
+            .clone()
+            .add(new THREE.Vector3(Math.sin(yaw) * 0.7, 1.15, Math.cos(yaw) * 0.7));
+        u.root.rotation.y = yaw;
+        u.recoilAnim = 1;
+        if (u === player) cue('scatter');
+        spawnShockwaveRing(u.root.position, 2.2, 0xd8b4fe);
+        spawnArrowProjectile(
+            u,
+            muzzle,
+            land,
+            true,
+            u.participant.profile.power * RESONANCE.power,
+            SHOT.resonance,
+        );
+        // The body always supplies the one damaging shot. Soul echoes share the visual,
+        // not damage, stagger, lifesteal, RNG or charge; dying gives no multiplier.
+        for (const soul of units) {
+            if (!soul.isUserSoul || soul.ownerId !== u.id || soul.hp <= 0 || isSoulEmerging(soul))
+                continue;
+            const start = soul.root.position.clone().add(new THREE.Vector3(0, 1.15, 0));
+            spawnArrowProjectile(u, start, land, false, 0, SHOT.resonanceEcho);
         }
     }
 
@@ -1640,14 +1709,18 @@ export async function mountRaid({
     }
 
     function resolveArrowImpact(ar) {
+        if (ar.shot === SHOT.resonanceEcho) return;
         const profile = ar.shooter.participant.profile;
         const pos = ar.end;
         if (boss.hp > 0 && planarDistance(pos, nearestBody(pos)) <= COMBAT.bossRadius + 1.05) {
             const critical =
-                profile.crit > 0 && campaignRng.nextInt(1000) < Math.round(profile.crit * 1000);
+                ar.shot !== SHOT.resonance &&
+                profile.crit > 0 &&
+                campaignRng.nextInt(1000) < Math.round(profile.crit * 1000);
             const before = boss.hp;
             const raw = ar.damage * (critical ? profile.critMult : 1);
             const damage = mitigatedDamage(raw, tierCombat.armor, 0, profile.pen, profile.penRatio);
+            if (damage > 0) creditResonance(ar, arrows);
             damageBoss(damage, pos, ar.shooter, ar.isScatter, ar.shot);
             if (ar.shooter.isPlayer && ar.shooter.hp > 0 && profile.steal > 0) {
                 ar.shooter.hp = Math.min(
@@ -1715,11 +1788,13 @@ export async function mountRaid({
             Space: 'dash',
         },
     });
-    let pendingDash = false;
+    let pendingEdge = 0;
+    let movingInput = false;
+    let onActionModeChange = () => {};
     const neutralInput = neutralRaidInput();
     let heldInput = neutralInput;
     // Local fallback receives the same commands that the online link will submit.
-    // The existing fixed-tick local session consumes a pending dash only once per step.
+    // The fixed-tick local session consumes a pending action only once per step.
     const raidInput = createRaidInput({
         actions,
         joystick: joy,
@@ -1727,9 +1802,15 @@ export async function mountRaid({
             !preview &&
             player.participant.phase !== 'eliminated' &&
             (onlineConfig ? onlineReady && !settlement.result : raid.status === 'playing'),
+        resonanceReady: () => !movingInput && canUseResonance(player),
+        onMovement(moving) {
+            if (moving === movingInput) return;
+            movingInput = moving;
+            onActionModeChange();
+        },
         submit(payload) {
             if (onlineConfig) return online?.submit(payload) === true;
-            if (payload[2]) pendingDash = true;
+            if (payload[2]) pendingEdge = pendingEdge === RAID_EDGE.roll ? pendingEdge : payload[2];
             else heldInput = payload;
             return true;
         },
@@ -1744,7 +1825,7 @@ export async function mountRaid({
         actions.consume();
         joy.id = null;
         thumb.style.transform = 'translate(0px,0px)';
-        pendingDash = false;
+        pendingEdge = 0;
         if (!onlineConfig || onlineReady) raidInput.flush();
         pinchPointers.clear();
         pinchBase = null;
@@ -1795,11 +1876,11 @@ export async function mountRaid({
     dashButton.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (e.button === 0 && canStartDash(player)) actions.pulse('dash');
+        if (e.button === 0) actions.pulse('dash');
     });
     // Native keyboard / assistive activation has no preceding pointer press.
     dashButton.addEventListener('click', (event) => {
-        if (event.detail !== 0 || !canStartDash(player)) return;
+        if (event.detail !== 0) return;
         actions.pulse('dash');
         view.focus({ preventScroll: true });
     });
@@ -1864,10 +1945,11 @@ export async function mountRaid({
     function sampleInput() {
         if (raid.status !== 'playing' || preview) return neutralInput;
         actions.consume();
-        return Uint8Array.of(heldInput[0], heldInput[1], pendingDash ? 1 : 0);
+        return Uint8Array.of(heldInput[0], heldInput[1], pendingEdge);
     }
-    function getInputDirection(u) {
-        const { moveX: x, moveY: y } = u.participant;
+    function getInputDirection(u, axes = null) {
+        const x = axes ? (axes[0] - 128) / 127 : u.participant.moveX;
+        const y = axes ? (axes[1] - 128) / 127 : u.participant.moveY;
         const strength = Math.min(1, Math.hypot(x, y));
         const d = new THREE.Vector3(x + y, 0, y - x);
         if (d.lengthSq() > 0) d.normalize().multiplyScalar(strength);
@@ -1942,6 +2024,7 @@ export async function mountRaid({
     });
 
     if (rehearsal) document.getElementById('raid-mode').textContent = '연습';
+    onActionModeChange = updateRaidHud;
     function updateRaidHud(animateDashCharge = false) {
         if (preview || referenceArt || replayingRaid || authorityTick !== null) return;
         const outcome = onlineConfig
@@ -1986,6 +2069,12 @@ export async function mountRaid({
             activeSouls,
             markedSeeds: [...players.values()].filter((body) => body.seedDamage > 0).length,
             ready: (!onlineConfig || onlineReady) && canStartDash(player),
+            resonanceReady:
+                !outcome &&
+                raid.status === 'playing' &&
+                (!onlineConfig || onlineReady) &&
+                !movingInput &&
+                canUseResonance(player),
             inRange: Boolean(findBowTarget(player)),
             hasRemnants: soulWisps.some((w) => w.soul.ownerId === player.id),
         });
@@ -2110,6 +2199,7 @@ export async function mountRaid({
         u.dashCharges = u.dash.charges;
         u.dashVisualClock = 0;
         u.shotCharge = u.shotCount = 0;
+        u.resonanceStill = 0;
         u.recoilAnim = 0;
         u.lastShotScatter = false;
         u.airborne = false;
@@ -3243,7 +3333,25 @@ export async function mountRaid({
             return;
         }
         simTimeMs = time.tickToMs(++simTick);
-        applyRaidCommands(players, commands, (body) => startDash(body, getInputDirection(body)));
+        applyRaidCommands(
+            players,
+            commands,
+            (body, direction) => startDash(body, getInputDirection(body, direction)),
+            fireResonance,
+        );
+        for (const body of players.values()) {
+            const { moveX, moveY } = body.participant;
+            body.resonanceStill =
+                !body.offline &&
+                body.hp > 0 &&
+                !body.airborne &&
+                body.dashRemaining <= 0 &&
+                !body.emergenceKind &&
+                !moveX &&
+                !moveY
+                    ? Math.min(RESONANCE.stillTicks, body.resonanceStill + 1)
+                    : 0;
+        }
         updateBoss(DT);
         if (raid.status !== 'playing') return;
         for (const u of units) updateUnit(u, DT);
@@ -3482,6 +3590,7 @@ export async function mountRaid({
                 arrow.age = saved.age;
                 arrow.flightTime = saved.flightTime;
                 arrow.arcHeight = saved.arcHeight;
+                arrow.chargeGroup = saved.chargeGroup;
                 restorePose(arrow.group, saved.pose);
             }
             for (const arrow of oldArrows) {
@@ -3525,7 +3634,7 @@ export async function mountRaid({
         const movement = Uint8Array.of(input[0], input[1], 0);
         const commands = [{ playerId: localPlayerId, payload: movement }];
         if (input[2]) {
-            const dash = Uint8Array.of(128, 128, 1);
+            const dash = Uint8Array.of(128, 128, input[2]);
             commands.push({ playerId: localPlayerId, payload: dash });
         }
         advanceRaidTick(commands);
@@ -3747,9 +3856,9 @@ export async function mountRaid({
         releaseInput: resetInputs,
         advance(input) {
             const packet = input?.length === RUNTIME.inputSize ? input : neutralInput;
-            const useDash = packet[2] && pendingDash;
-            pendingDash = false;
-            advanceSimulation(Uint8Array.of(packet[0], packet[1], useDash ? 1 : 0));
+            const edge = packet[2] && pendingEdge;
+            pendingEdge = 0;
+            advanceSimulation(Uint8Array.of(packet[0], packet[1], edge));
             return { status: 'advanced', tick: ++this.tick };
         },
     };

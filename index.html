@@ -249,6 +249,15 @@
                         <div class="shot-row" title="강화 사격까지의 진행도">
                             <span>사격</span><span id="shot-pips" role="img"></span>
                         </div>
+                        <div class="resonance-row">
+                            <span>공명</span>
+                            <progress
+                                id="resonance-gauge"
+                                aria-label="영혼 공명 충전"
+                                max="1"
+                                value="0"
+                            ></progress>
+                        </div>
                         <div id="soul-count" hidden></div>
                     </div>
                 </div>
@@ -295,7 +304,7 @@
                                 stroke-linejoin="miter"
                             />
                         </svg>
-                        대시<span id="dash-caption">준비</span>
+                        <span id="dash-action-label">대시</span><span id="dash-caption">준비</span>
                     </span>
                 </button>
             </div>

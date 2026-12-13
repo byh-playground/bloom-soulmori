@@ -1,6 +1,13 @@
 import { normalizeLook } from '../progression/looks.js';
 
-export const SHOT = Object.freeze({ normal: 0, heavy: 1, seed: 2, burst: 3 });
+export const SHOT = Object.freeze({
+    normal: 0,
+    heavy: 1,
+    seed: 2,
+    burst: 3,
+    resonance: 4,
+    resonanceEcho: 5,
+});
 
 const specialties = Object.freeze({
     feather: Object.freeze({

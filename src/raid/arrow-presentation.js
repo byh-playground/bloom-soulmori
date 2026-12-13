@@ -1,3 +1,4 @@
+import { SHOT } from './archer-specialties.js';
 import { InstanceLayer } from '../vendor/gamekit/three-kit.js';
 import { ObjectPool } from '../vendor/gamekit/object-pool.js';
 import { sampleArrowArc } from './render-presentation.js';
@@ -149,8 +150,20 @@ export function createArrowPresentation(THREE, scene, makeBox) {
             const { arrow, tail } = orderedTrails[i];
             const head = arrow.group.position;
             const { isUserSoul, isPlayer } = arrow.shooter;
-            const color = isUserSoul ? soulTrail : arrow.isScatter ? scatterTrail : normalTrail;
-            const opacity = isPlayer || isUserSoul ? (arrow.isScatter ? 0.9 : 0.65) : 0.28;
+            const echo = arrow.shot === SHOT.resonanceEcho;
+            const color =
+                isUserSoul || echo || arrow.shot === SHOT.resonance
+                    ? soulTrail
+                    : arrow.isScatter
+                      ? scatterTrail
+                      : normalTrail;
+            const opacity = echo
+                ? 0.4
+                : isPlayer || isUserSoul
+                  ? arrow.isScatter
+                      ? 0.9
+                      : 0.65
+                  : 0.28;
             positions.setXYZ(i * 2, tail.x, tail.y, tail.z);
             positions.setXYZ(i * 2 + 1, head.x, head.y, head.z);
             colors.setXYZW(i * 2, color.r, color.g, color.b, opacity);
@@ -176,7 +189,11 @@ export function createArrowPresentation(THREE, scene, makeBox) {
                 if (arrow.group.visible) {
                     arrow.group.updateMatrix();
                     const scatter = arrow.isScatter ? 1 : 0;
-                    addBox(shafts[(arrow.shooter.isUserSoul ? 2 : 0) + scatter], arrow);
+                    const violet =
+                        arrow.shooter.isUserSoul ||
+                        arrow.shot === SHOT.resonance ||
+                        arrow.shot === SHOT.resonanceEcho;
+                    addBox(shafts[(violet ? 2 : 0) + scatter], arrow);
                     addBox(tips[scatter], arrow);
                 }
                 if (arrow.age >= 0) addTrail(arrow, presentedFlight?.(arrow) ?? progressOf(arrow));
