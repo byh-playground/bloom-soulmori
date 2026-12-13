@@ -67,7 +67,7 @@ async function checkTier(browser, tier) {
             const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
             const game = window.__soulmoriCapture;
             const codec = createRaidCheckpointCodec(game.checkpoint);
-            const checkpoint = codec.save();
+            const checkpoint = codec.saveGraph();
             const initial = game.snapshot();
             const run = () => {
                 game.step(1, [255, 128, 1]);
@@ -76,7 +76,7 @@ async function checkTier(browser, tier) {
                 return { snapshot, fields: boss.fields, action: boss.action, castSequence };
             };
             const first = run();
-            const restored = game.restore(codec.load(checkpoint));
+            const restored = game.restore(codec.loadGraph(checkpoint));
             return { initial, restored, first, replay: run() };
         });
         assert.equal(initial.tick, 48);
@@ -92,18 +92,31 @@ async function checkTier(browser, tier) {
             const codec = createRaidCheckpointCodec(game.checkpoint);
             const start = window.startExpeditionCheck;
             game.restore(codec.load(start));
+            const beforeHit = codec.saveGraph();
             let tick = 0;
             const hp = game.snapshot().playerHp;
             while (++tick <= 150 && game.step(1).playerHp === hp) {}
-            game.restore(codec.load(start));
             if (tick > 150) return null;
+            const hitHp = game.snapshot().playerHp;
+            const afterHit = codec.saveGraph();
+            // 합류용 과거 확정본을 내보내도 피격 직후의 예측 분기를 유지해야 한다.
+            const confirmed = codec.load(codec.exportConfirmed(beforeHit));
+            const predicted = codec.saveGraph();
+            game.restore(codec.loadGraph(beforeHit));
             game.step(Math.max(0, tick - 2));
             game.step(1, [255, 128, 1]);
             const after = game.step(1);
-            return { tick, hp, after: after.playerHp };
+            codec.saveGraph();
+            const replayHp = game.restore(codec.loadGraph(afterHit)).playerHp;
+            const predictedHp = game.restore(codec.loadGraph(predicted)).playerHp;
+            const confirmedHp = game.restore(confirmed).playerHp;
+            return { tick, hp, after: after.playerHp, hitHp, replayHp, predictedHp, confirmedHp };
         });
         assert.ok(contact, 'opening attack must reach the idle player');
         assert.equal(contact.after, contact.hp, 'dash should avoid first contact');
+        assert.equal(contact.confirmedHp, contact.hp);
+        assert.equal(contact.replayHp, contact.hitHp);
+        assert.equal(contact.predictedHp, contact.hitHp);
         console.log('First hit / dash', contact);
         assert.deepEqual(errors, []);
         console.log(tier, expected.name, path);

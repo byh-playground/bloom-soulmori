@@ -1,8 +1,8 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "version": "v0.67.63",
-    "sourceCommit": "a40ee4cad82a0f798045f260a1a8af659dd4f179",
-    "distCommit": "3b3bf18db74e88348acd1344f8a9da202c1eee6b",
+    "version": "v0.67.69",
+    "sourceCommit": "0ac17123b39a2870d35c2454a999add292dd759c",
+    "distCommit": "be5ad5eb538a73e16899b40bb85009f2400189e7",
     "modules": {
         "audio": {
             "file": "audio.js",
@@ -10,15 +10,15 @@
         },
         "simloop": {
             "file": "simloop.js",
-            "sha256": "3406ead823b166fa5f2ad8e1e1d8690d893990cc1321872901daa2e9284cea66"
+            "sha256": "23cfcb095301015c6237a753bedebb24fbba159dcda258b11ec3f0b88258e285"
         },
         "input": {
             "file": "input.js",
-            "sha256": "984e457702884567e001bc5380ef2dbf6b5803bce851e76136abfc1af08b6f5a"
+            "sha256": "53bbd42847f98041c2a1ca5ca07f943a46b7a08d854df4c87eef6875d24f3eaa"
         },
         "deterministic": {
             "file": "deterministic.js",
-            "sha256": "86c7a6218a2adbeb6e3abdb2b5f82a2d64b0717793194e9c789aa5595212f9b0"
+            "sha256": "5aab3f06475c81a3e97cb76c59da199e0f25a6bb074786e41df42f8fe439f924"
         },
         "three-kit": {
             "file": "three-kit.js",
@@ -38,7 +38,7 @@
         },
         "multiplayer": {
             "file": "multiplayer.js",
-            "sha256": "b7df6713f8987b2788e63ed433b4e928ad38cda96577984c73daf7223250ce65"
+            "sha256": "7ddc25c93cdd9873de8587d6080324d1e0e7d0c832dee67891c2ff20e059ca0a"
         },
         "game-server": {
             "file": "game-server.js",

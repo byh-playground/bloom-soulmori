@@ -45,7 +45,11 @@ export function createRaidConnection({
     onTick,
     onState,
 }) {
-    const controller = new MultiplayerController(RAID_NETWORK_SETTINGS);
+    // 최대 210유닛과 2,048개 화살을 보관할 때의 그래프 추정치에 13개 이력 슬롯을 반영한다.
+    const controller = new MultiplayerController({
+        ...RAID_NETWORK_SETTINGS,
+        rollback: { ...RAID_NETWORK_SETTINGS.rollback, maxGraphHistoryBytes: 12 * 1024 * 1024 },
+    });
     const events = new Map();
     let socket;
     let replica;
@@ -143,9 +147,10 @@ export function createRaidConnection({
                       )
                 : undefined,
             adapter: {
-                reuseHistoryBuffers: true,
-                save: checkpointCodec.save,
-                load: (bytes) => onRestore(checkpointCodec.load(bytes)),
+                saveGraph: checkpointCodec.saveGraph,
+                loadGraph: (graph) => onRestore(checkpointCodec.loadGraph(graph)),
+                estimateGraphBytes: checkpointCodec.estimateGraphBytes,
+                exportConfirmed: checkpointCodec.exportConfirmed,
                 step({ tick, commands, resimulating, predicted }) {
                     onTick(commands, {
                         tick,
@@ -262,7 +267,8 @@ export function createRaidConnection({
                     schedule(message.event);
                 } else if (message.type === 'checkpoint-request' && replica) {
                     const checkpoint = world.saveConfirmed();
-                    const snapshot = checkpointCodec.load(checkpoint.bytes);
+                    const encoded = new TextDecoder().decode(checkpoint.bytes);
+                    const snapshot = JSON.parse(encoded);
                     // Never admit a late joiner into a confirmed result screen.
                     if (snapshot.raid && snapshot.raid.status !== 'playing') {
                         control({ type: 'finished' });
@@ -272,7 +278,7 @@ export function createRaidConnection({
                         type: 'checkpoint',
                         id: message.id,
                         tick: checkpoint.tick,
-                        snapshot: JSON.stringify(snapshot),
+                        snapshot: encoded,
                     });
                 } else if (message.type === 'emote') {
                     const { senderId, packet } = message;
