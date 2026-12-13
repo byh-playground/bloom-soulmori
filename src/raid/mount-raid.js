@@ -1923,7 +1923,7 @@ export async function mountRaid({
     });
 
     if (rehearsal) document.getElementById('raid-mode').textContent = '연습';
-    function updateRaidHud() {
+    function updateRaidHud(animateDashCharge = false) {
         if (preview || referenceArt || replayingRaid || authorityTick !== null) return;
         const outcome = onlineConfig
             ? settlement.result?.outcome
@@ -1957,6 +1957,7 @@ export async function mountRaid({
             Boolean(hazard && planarDistance(player.root.position, hazard.center) <= hazard.radius);
         renderHud({
             personalWarning,
+            animateDashCharge,
             remainingMs: Math.max(0, DUNGEON.raidLimitMs - simTimeMs),
             spectating,
             player,
@@ -3241,7 +3242,7 @@ export async function mountRaid({
         advanceSoulRemnants(DT);
         advanceEffects(DT);
         updatePresentation(DT);
-        updateRaidHud();
+        updateRaidHud(true);
     }
 
     function clearEntity(unit) {
@@ -4408,7 +4409,7 @@ export async function mountRaid({
         function frame(now) {
             if (online.connection.ended) return;
             online.advance(now, () => {
-                updateRaidHud();
+                updateRaidHud(!corrected);
                 capture(now, corrected);
                 corrected = false;
             });
