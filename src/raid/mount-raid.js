@@ -2446,7 +2446,7 @@ export async function mountRaid({
             u.dashRemaining = 0;
             u.airborne = false;
             u.vel.set(0, 0, 0);
-            if (u === player) {
+            if (u === player && !replayingRaid) {
                 hurtFlash = 0.85;
                 triggerShake(0.55);
             }
@@ -2538,7 +2538,7 @@ export async function mountRaid({
         flashMesh(u.body, 0.11);
         flashMesh(u.head, 0.1);
         if (u.isPlayer) {
-            if (u === player) {
+            if (u === player && !replayingRaid) {
                 hurtFlash = 0.78;
                 triggerShake(0.6);
             }
@@ -3962,7 +3962,8 @@ export async function mountRaid({
             }
         }
 
-        stuckArrows.advance(dt);
+        // 이미 표시한 예측 구간을 다시 계산해도 장식용 화살의 수명은 한 번만 흐른다.
+        if (!replayingRaid) stuckArrows.advance(dt);
     }
 
     const collectors = new Map();

@@ -280,11 +280,7 @@ export function createRaidRelay({
             donor: donor.id,
             deadline: now() + RAID_CHANNELS.joinTimeoutMs,
         };
-        send(donor, {
-            type: 'checkpoint-request',
-            id: peer.waiting.id,
-            oldestTick: journal.oldestTick ?? host.nextTick,
-        });
+        send(donor, { type: 'checkpoint-request', id: peer.waiting.id });
     }
     function acceptSnapshot(donor, message) {
         const peer = [...peers.values()].find(
