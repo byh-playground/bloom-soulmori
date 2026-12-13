@@ -46,7 +46,8 @@ export function createRaidConnection({
     onTick,
     onState,
 }) {
-    // 확정 틱에서만 저장한다. 합류와 로컬 보정은 하나의 최신 확정본을 읽는다.
+    // 정상 전진 중 절대 틱 격자에서 만든 임시본은 입력이 맞으면 그대로 승격된다.
+    // 합류자는 마지막 유효 확정본과 이후의 명령·입퇴장을 함께 받는다.
     const controller = new MultiplayerController({
         ...RAID_NETWORK_SETTINGS,
         rollback: {

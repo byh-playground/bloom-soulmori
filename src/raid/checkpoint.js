@@ -218,7 +218,8 @@ const ARROW_WORDS = 15 + POSE_WORDS;
 const WISP_WORDS = 7;
 const scalar = (value) => (Number.isFinite(value) ? value + 0 : null);
 
-// 예측 이력은 로컬 그래프로 유지한다. JSON은 확정본을 내보낼 때만 만든다.
+// 정상 진행에서 만든 그래프를 그대로 승격한다. 살아 있는 배열을 보관하면
+// 후속 예측이 과거 상태도 바꾸므로 사용 구간과 COW 핸들을 한 시점에 고정한다.
 export function createRaidCheckpointCodec(capture) {
     const encoder = new TextEncoder();
     const decoder = new TextDecoder();
