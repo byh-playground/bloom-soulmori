@@ -57,6 +57,7 @@ import { RaidParticipant, applyRaidCommands, raidExhausted } from './participant
 import {
     BOSS_POSES,
     UNIT_POSES,
+    capturePose,
     restorePose,
     restoreUnit,
     restoreBoss,
@@ -1141,17 +1142,18 @@ export async function mountRaid({
     let localPlayerId = 'local';
     let nextUnitId = 100;
 
-    function createArcher(opts) {
-        const { makePart } = archerPresentation;
-        const { isPlayer = false, isUserSoul = false, x, z, styleIdx = 0, participant } = opts;
-        const profile = participant.profile;
-        const hp = isUserSoul ? DUNGEON.soulHp : profile.hp;
-        const root = new THREE.Group();
-        root.position.set(x, 0, z);
+    // A rig can only return during the correction that removed its predicted soul.
+    // The simulation state and registry handles always belong to the new birth.
+    const retiredSouls = new Map();
+    const soulBindPoses = new Map();
+    function releaseRetiredSouls() {
+        for (const soul of retiredSouls.values()) disposeGroup(soul.root);
+        retiredSouls.clear();
+    }
 
-        const look = normalizeLook(profile.look);
-        const specialty = isPlayer && !preview && !referenceArt ? archerSpecialty(look) : null;
-        const dash = createDashRules(profile, specialty);
+    function createArcherRig(look, isUserSoul) {
+        const { makePart } = archerPresentation;
+        const root = new THREE.Group();
         const spiritOpts = isUserSoul
             ? {
                   transparent: true,
@@ -1167,9 +1169,7 @@ export async function mountRaid({
         const { legL, legR, body, head } = createArcherLook(appearance);
         const { armL, armR, bowPivot, bowString, nockedArrow } = addArcherProps(appearance);
         root.add(rig);
-        const unit = {
-            isPlayer,
-            isUserSoul,
+        const parts = {
             root,
             rig,
             legL,
@@ -1181,7 +1181,50 @@ export async function mountRaid({
             nockedArrow,
             body,
             head,
-            id: opts.id ?? nextUnitId++,
+        };
+        if (isUserSoul && onlineConfig && !soulBindPoses.has(look))
+            soulBindPoses.set(
+                look,
+                UNIT_POSES.map((key) => capturePose(parts[key])),
+            );
+        return parts;
+    }
+
+    function createArcher(opts) {
+        const { isPlayer = false, isUserSoul = false, x, z, styleIdx = 0, participant } = opts;
+        const profile = participant.profile;
+        const hp = isUserSoul ? DUNGEON.soulHp : profile.hp;
+        const look = normalizeLook(profile.look);
+        const specialty = isPlayer && !preview && !referenceArt ? archerSpecialty(look) : null;
+        const dash = createDashRules(profile, specialty);
+        const id = opts.id ?? nextUnitId++;
+        const prior = isUserSoul && retiredSouls.get(id);
+        const reuse =
+            prior &&
+            prior.ownerId === opts.ownerId &&
+            prior.participant.profile.look === profile.look;
+        const parts = reuse ? prior : createArcherRig(look, isUserSoul);
+        if (reuse) {
+            retiredSouls.delete(id);
+            const poses = soulBindPoses.get(look);
+            for (let i = 0; i < UNIT_POSES.length; i++) restorePose(parts[UNIT_POSES[i]], poses[i]);
+        }
+        parts.root.position.set(x, 0, z);
+        const unit = {
+            isPlayer,
+            isUserSoul,
+            root: parts.root,
+            rig: parts.rig,
+            legL: parts.legL,
+            legR: parts.legR,
+            armL: parts.armL,
+            armR: parts.armR,
+            bowPivot: parts.bowPivot,
+            bowString: parts.bowString,
+            nockedArrow: parts.nockedArrow,
+            body: parts.body,
+            head: parts.head,
+            id,
             participant,
             offline: false,
             specialty,
@@ -1370,10 +1413,14 @@ export async function mountRaid({
                 best.copy(p);
                 hasCandidate = true;
             }
-            if (travel > maxDistance + 1e-6) return;
+            // All penalties are nonnegative. A tie keeps the earlier candidate.
+            if (travel > maxDistance + 1e-6 || 1000 - travel <= bestScore) return;
             const clearance = soulLandingClearance(p, hazard);
             const range = planarDistance(p, anchor);
             const rangePenalty = Math.max(0, minRange - range, range - maxRange);
+            const baseScore =
+                (clearance >= 0 ? 1000 : clearance * 50) - travel - rangePenalty * 0.55;
+            if (baseScore <= bestScore) return;
             let crowdPenalty = 0;
             for (const reserved of reservedPositions) {
                 const dx = p.x - reserved.x;
@@ -1383,11 +1430,7 @@ export async function mountRaid({
             }
             // Safe positions dominate. If none exists, choose maximum clearance, not a wall-clamped dead end.
             const score =
-                (clearance >= 0 ? 1000 : clearance * 50) -
-                travel -
-                rangePenalty * 0.55 -
-                crowdPenalty * 5 -
-                (travel < SOUL_AI.landingMinTravel ? 4 : 0);
+                baseScore - crowdPenalty * 5 - (travel < SOUL_AI.landingMinTravel ? 4 : 0);
             if (score > bestScore) {
                 bestScore = score;
                 best.copy(p);
@@ -3762,11 +3805,11 @@ export async function mountRaid({
             wisps: soulWisps.map(format.wisp),
         };
     }
-    function loadCheckpoint(data, correction = false) {
+    function loadCheckpoint(data, retireSoul) {
         if (
             data?.version !== RAID_CHECKPOINT_VERSION ||
             Boolean(data.dungeon) !== Boolean(dungeon) ||
-            !(correction
+            !(retireSoul
                 ? ['playing', 'cleared', 'failed'].includes(data?.raid?.status)
                 : data?.raid?.status === 'playing') ||
             !Number.isSafeInteger(data.simTick) ||
@@ -3853,7 +3896,10 @@ export async function mountRaid({
             const local = players.get(localPlayerId);
             if (local) setLocalBody(local);
             else if (player.id !== -1) player = placeholder();
-            for (const old of oldUnits.values()) clearEntity(old);
+            for (const old of oldUnits.values()) {
+                if (retireSoul && old.isUserSoul) retireSoul(old);
+                else clearEntity(old);
+            }
             dungeon?.restore(data.dungeon);
             restoreBoss(boss, data.boss, vector, packed?.values);
             syncDungeonBoss();
@@ -4863,6 +4909,7 @@ export async function mountRaid({
                 storeRaidSession(activeRun, healthUrl, credentials);
             },
             onStart(message) {
+                releaseRetiredSouls();
                 resetVisualCorrections();
                 if (message.snapshot) loadCheckpoint(JSON.parse(message.snapshot));
                 else {
@@ -4882,7 +4929,13 @@ export async function mountRaid({
                 rememberRollbackPositions();
                 replayingRaid = true;
                 try {
-                    loadCheckpoint(snapshot, true);
+                    releaseRetiredSouls();
+                    loadCheckpoint(snapshot, (soul) => {
+                        actors.destroy(soul);
+                        positionTracks.delete(soul.root);
+                        for (const key of UNIT_POSES) actorPoseTracks.delete(soul[key]);
+                        retiredSouls.set(soul.id, soul);
+                    });
                 } finally {
                     replayingRaid = false;
                 }
@@ -4902,6 +4955,7 @@ export async function mountRaid({
                 settlement.observe(raid, boundary, settlementFacts);
             },
             onCorrection(event) {
+                releaseRetiredSouls();
                 markVisualCorrection(event);
                 resetRaidEffects(event.type === 'reconciled');
                 updatePresentation(DT);
