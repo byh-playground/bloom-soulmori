@@ -104,6 +104,8 @@ import {
 const ROLLBACK_BLEND_MS = 100;
 const POSITION_AXES = ['x', 'y', 'z'];
 const BOSS_FLASH_INTENSITY = 0.95;
+const COMIC_POP_LIMIT = 32;
+const ALLY_HIT_POP_LIMIT = COMIC_POP_LIMIT / 4;
 const SHOWCASE_SOUL_TARGET = 5;
 const SHOWCASE_EARLY_DASH_CHANCE = 0.25;
 
@@ -504,13 +506,19 @@ export async function mountRaid({
 
     function spawnComicText(worldPos, text, color = '#ffffff', size = '18px', style = '') {
         if (replayingRaid) return;
+        // A teammate volley must not consume the space for dodge, damage or rescue feedback.
+        if (
+            document.querySelectorAll('.comic-pop').length >= COMIC_POP_LIMIT ||
+            (style === 'ally-hit-pop' &&
+                document.querySelectorAll('.comic-pop.ally-hit-pop').length >= ALLY_HIT_POP_LIMIT)
+        )
+            return;
         const p = worldPos.clone();
         p.y += 2.0;
         p.project(camera);
         const x = (p.x * 0.5 + 0.5) * window.innerWidth;
         const y = (-(p.y * 0.5) + 0.5) * window.innerHeight;
 
-        if (document.querySelectorAll('.comic-pop').length >= 32) return;
         const el = document.createElement('div');
         el.className = style ? `comic-pop ${style}` : 'comic-pop';
         el.style.left = `${x}px`;
@@ -1638,7 +1646,14 @@ export async function mountRaid({
                         spawnComicText(pos, '씨앗 부착', '#d9f99d', '15px');
                 }
             }
-            if (critical && ar.shooter.isPlayer) spawnComicText(pos, '치명타!', '#fde047', '16px');
+            if (critical && ar.shooter.isPlayer)
+                spawnComicText(
+                    pos,
+                    '치명타!',
+                    '#fde047',
+                    '16px',
+                    preview || ar.shooter === player ? '' : 'ally-hit-pop',
+                );
             if (!creature && !replayingRaid)
                 stuckArrows.attach(pos, ar.group.rotation, ar.isScatter);
             return;
@@ -2195,7 +2210,13 @@ export async function mountRaid({
                 hurtFlash = 0.78;
                 triggerShake(0.6);
             }
-            spawnComicText(u.root.position, `−${dealt}`, '#fca5a5', '21px');
+            spawnComicText(
+                u.root.position,
+                `−${dealt}`,
+                '#fca5a5',
+                '21px',
+                preview || u === player ? '' : 'ally-hit-pop',
+            );
         }
         return true;
     }

@@ -58,6 +58,7 @@ body {
 }
 .ally-hit-pop {
     --pop-opacity: 0.6;
+    z-index: 11;
 }
 .dodge-pop {
     --dodge-x: calc(-100% - 12px);
