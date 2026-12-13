@@ -674,7 +674,7 @@ export async function mountRaid({
     } else bossPresentation.register(boss.root);
     const dungeon =
         dungeonExpedition && !onlineConfig && !preview
-            ? createDungeonEncounter(THREE, scene, makeBox, launchSeed)
+            ? createDungeonEncounter(THREE, scene, makeBox, launchSeed, archerPresentation)
             : null;
     const roomNotice = dungeon && document.getElementById('expedition-room');
     let bossEnteredAt = 0;
@@ -4204,8 +4204,9 @@ export async function mountRaid({
         );
         resonanceVfx.submit();
     }
+    // Dungeon enemies share the archers’ depth-aware atlas, not a second overlay.
     const actorFrame = {
-        units,
+        units: dungeon ? [] : units,
         archer: archerPresentation,
         localRoot: null,
         time: 0,
@@ -4221,6 +4222,11 @@ export async function mountRaid({
     if (debug) window.__soulmoriMotion = () => lastMotion;
     const volleyNumberClock = () => (manualTest ? simTimeMs : performance.now());
     function drawRaidWorld(view, timeMs, motionTick = simTick) {
+        if (dungeon) {
+            actorFrame.units.length = 0;
+            for (const unit of units) actorFrame.units.push(unit);
+            dungeon.appendActors(actorFrame.units);
+        }
         const ending = finaleStarted !== null ? raid.reason : null;
         const endMs = !ending
             ? 0
@@ -4364,7 +4370,7 @@ export async function mountRaid({
                 unit.nockedArrow.visible = pose.visible;
                 unit.armR.position.z = 0.1 - pose.draw * 0.9;
             }
-            if (view !== normalView) archerPresentation.render(units, view);
+            if (view !== normalView) archerPresentation.render(actorFrame.units, view);
             artLandscape.update(timeMs / 1000);
             artPost.render(
                 scene,
