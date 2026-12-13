@@ -1,3 +1,4 @@
+import { formatStat, integerText } from './ui/numbers.js';
 import { iconMarkup } from './ui/equipment-icons.js';
 import { preparePwaIsolationReload, registerPwa } from './vendor/gamekit/pwa.js';
 import { createGuestProfile, formatGuestDisplayTag } from './vendor/gamekit/transport.js';
@@ -36,7 +37,6 @@ import {
     settleRun,
     collectFieldLoot,
     computeProfile,
-    formatStat,
 } from './progression/model.js';
 
 const query = new URLSearchParams(location.search);
@@ -249,8 +249,8 @@ function rewardTile(item) {
     const stats = gearComparisonStats(profile, item);
     const preview = stats.find(({ key }) => key === def.base);
     const summary = preview.diff
-        ? `${preview.name} ${preview.from}${preview.unit} → <strong class="${preview.gain ? 'gain' : 'loss'}">${preview.to}${preview.unit}</strong>`
-        : `${preview.name} ${preview.to}${preview.unit}`;
+        ? `${preview.name} ${integerText(preview.from)}${preview.unit} → <strong class="${preview.gain ? 'gain' : 'loss'}">${integerText(preview.to)}${preview.unit}</strong>`
+        : `${preview.name} ${integerText(preview.to)}${preview.unit}`;
     return `<button type="button" class="item-tile" data-reward="${item.id}" aria-haspopup="dialog" style="border-color:${rarity.color}77">
         ${iconMarkup(def.slot, rarity.color)}
         <span class="tile-text"><b style="color:${rarity.color}">${escapeHTML(def.name)} · ${rarity.name}</b><small>${summary}</small></span>
@@ -313,10 +313,7 @@ function statsStrip() {
         ['공격 횟수/초', x.rate],
         ['회수 반경', x.pickup],
     ]
-        .map(
-            ([n, v]) =>
-                `<div class="stat-box"><small>${n}</small><b>${Number(v.toFixed(2))}</b></div>`,
-        )
+        .map(([n, v]) => `<div class="stat-box"><small>${n}</small><b>${integerText(v)}</b></div>`)
         .join('')}</div>`;
 }
 function slotButton(profile, slot, compact = false) {
@@ -419,11 +416,15 @@ function gearComparisonStats(profile, selected) {
         ...currentLoadout,
         [DEFINITIONS[selected.defId].slot]: selected,
     });
-    const normal = (n) => Number(n.toFixed(3));
     return gearEffectiveStats.map(([key, name, scale = 1, unit = '']) => {
-        const from = normal(before[key] * scale);
-        const to = normal(after[key] * scale);
-        const diff = normal(to - from);
+        const from = before[key] * scale;
+        const to = after[key] * scale;
+        const change = to - from;
+        // Ignore only numerical noise from summation order, not genuine fractional gains.
+        const diff =
+            Math.abs(change) <= Number.EPSILON * Math.max(1, Math.abs(from), Math.abs(to)) * 16
+                ? 0
+                : change;
         const gain = key === 'dashCooldown' ? diff < 0 : diff > 0;
         return { key, name, from, to, unit, diff, gain };
     });
@@ -433,7 +434,10 @@ function gearDeltaRows(profile, selected) {
         .filter(({ diff }) => diff)
         .map(({ name, from, to, unit, diff, gain }) => {
             const deltaUnit = unit === '%' ? '%p' : unit;
-            return `<div class="gear-delta-row"><span>${name}</span><span>${from}${unit} <span aria-hidden="true">→</span> <b>${to}${unit}</b></span><strong class="${gain ? 'gain' : 'loss'}"><span class="entry-sr-only">${gain ? '개선' : '악화'}</span>${diff > 0 ? '+' : ''}${diff}${deltaUnit}</strong></div>`;
+            const change = integerText(diff, { signed: true });
+            const label =
+                change === '0' ? (diff > 0 ? '소폭 증가' : '소폭 감소') : change + deltaUnit;
+            return `<div class="gear-delta-row"><span>${name}</span><span>${integerText(from)}${unit} <span aria-hidden="true">→</span> <b>${integerText(to)}${unit}</b></span><strong class="${gain ? 'gain' : 'loss'}"><span class="entry-sr-only">${gain ? '개선' : '악화'}</span>${label}</strong></div>`;
         });
 }
 function gearComparison(profile, selected, alternatives) {

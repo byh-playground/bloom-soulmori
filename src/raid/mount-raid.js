@@ -1,3 +1,4 @@
+import { integerText } from '../ui/numbers.js';
 import { createDungeonEncounter } from '../dungeon/encounter.js';
 import { createFieldLoot, createLootMarkers } from '../dungeon/loot.js';
 import { BOSS_DEPTH, MAX_DUNGEON_MOBS, SIDES } from '../dungeon/route.js';
@@ -861,7 +862,7 @@ export async function mountRaid({
                     : hitPos;
             const damagePop = spawnComicText(
                 popAt,
-                ownSeedBurst ? `씨앗 폭발 ${dealt}` : String(dealt),
+                ownSeedBurst ? `씨앗 폭발 ${integerText(dealt)}` : integerText(dealt),
                 impact?.text ??
                     (attacker.isUserSoul ? '#c4b5fd' : isScatter ? '#fde047' : '#e0f2fe'),
                 volley
@@ -967,7 +968,7 @@ export async function mountRaid({
                   ? '시간 초과'
                   : '전원 탈락';
         document.getElementById('raid-result-detail').textContent =
-            `나와 영혼의 피해 ${facts.personalDamage.toLocaleString('ko-KR')} · 보스 체력 감소 ${Math.round(facts.damage)}%\n영혼 전력 ${facts.activeSouls} / ${facts.souls} · 남은 부활 ${facts.revives}회`;
+            `나와 영혼의 피해 ${facts.personalDamage.toLocaleString('ko-KR', { maximumFractionDigits: 0 })} · 보스 체력 감소 ${Math.round(facts.damage)}%\n영혼 전력 ${facts.activeSouls} / ${facts.souls} · 남은 부활 ${facts.revives}회`;
         updateRaidHud();
     }
     function finishRaid(status, reason = null) {
@@ -1964,7 +1965,7 @@ export async function mountRaid({
         spawnDebris(pos, tint, target.hp ? 3 : 8, target.hp ? 3 : 5);
         const pop = spawnComicText(
             pos,
-            String(dealt),
+            integerText(dealt),
             '#fff3d4',
             strong ? '16px' : '14px',
             'volley-hit-pop',
@@ -2695,7 +2696,7 @@ export async function mountRaid({
             }
             spawnComicText(
                 u.root.position,
-                `−${dealt}`,
+                integerText(-dealt, { small: true }),
                 '#fca5a5',
                 '21px',
                 preview || u === player ? '' : 'ally-hit-pop',

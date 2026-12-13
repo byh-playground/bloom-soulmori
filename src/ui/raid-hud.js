@@ -1,3 +1,4 @@
+import { integerText } from './numbers.js';
 import { RESONANCE } from '../raid/resonance.js';
 import { DUNGEON, time } from '../raid/rules.js';
 import { bossForTier } from '../raid/boss-roster.js';
@@ -53,7 +54,7 @@ function pips(id, count) {
 }
 
 function seconds(remainingMs) {
-    return (Math.ceil(remainingMs / 100) / 10).toFixed(1) + '초';
+    return Math.max(0, Math.ceil(remainingMs / 1000)) + '초';
 }
 
 function dashState(player, ready) {
@@ -121,7 +122,7 @@ export function createRaidGuidance(firstRaid, scatterEvery) {
         }
         if (!inRange) return danger ? '' : '사거리 밖 · 다가가면 자동 사격';
         if (explainSoul && souls)
-            return `영혼이 최대 ${participant.profile.soulDurationMs / 1000}초 함께 싸워요`;
+            return `영혼이 최대 ${seconds(participant.profile.soulDurationMs)} 함께 싸워요`;
         if (explainBow) {
             const { every = scatterEvery, attack = '확산' } = player.specialty ?? {};
             return `이동해도 자동 사격 · ${every}타마다 ${attack}`;
@@ -217,7 +218,7 @@ export function createRaidHud({
     function updateBoss(outcome, ready, eliminated, personalWarning) {
         const percent = (boss.hp / boss.maxHp) * 100;
         bossHp.style.transform = 'scaleX(' + percent / 100 + ')';
-        setText(bossPercent, Math.ceil(percent * 10) / 10 + '%');
+        setText(bossPercent, percent > 0 && percent < 0.5 ? '1% 미만' : integerText(percent) + '%');
         setText(phase, outcome === 'cleared' ? '토벌 완료' : phases[boss.phase2 ? 1 : 0]);
         const down = !outcome && boss.state === 'DOWN';
         const remainingDown = down ? time.remainingMs(boss.downTimer) : 0;
@@ -340,16 +341,19 @@ export function createRaidHud({
         resonanceGauge.parentElement.toggleAttribute('data-charged', charge >= RESONANCE.volleys);
         const down = player.hp <= 0;
         const reviving = player.participant.phase === 'reviving';
-        const shield = Math.ceil(player.shieldHp);
+        const shield = player.shieldHp;
         const reviveMs = time.remainingMs(player.reviveRemaining);
-        const value = Math.min(player.maxHp, Math.ceil(player.hp));
+        const maxHp = integerText(player.maxHp);
+        const value = integerText(Math.max(1, player.hp));
         root.classList.toggle('spirit-mode', down);
         setText(hpLabel, down ? '복귀' : 'HP');
+        setText(hpValue, down ? (reviving ? seconds(reviveMs) : '전사') : `${value}/${maxHp}`);
         setText(
-            hpValue,
-            down ? (reviving ? seconds(reviveMs) : '전사') : `${value}/${player.maxHp}`,
+            shieldValue,
+            !down && shield > 0
+                ? `보호막 ${integerText(shield, { signed: true, small: true })}`
+                : '',
         );
-        setText(shieldValue, !down && shield > 0 ? `보호막 +${shield}` : '');
         const fraction = down
             ? reviving
                 ? 1 - reviveMs / DUNGEON.reviveMs
