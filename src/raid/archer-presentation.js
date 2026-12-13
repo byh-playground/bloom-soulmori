@@ -91,7 +91,8 @@ export function createArcherPresentation(
             node.userData.archerLayer = opts.transparent ? 'soul' : inferPack(color, opts);
             return node;
         },
-        register(root) {
+        register({ root }) {
+            if (!root) throw Error('아틀라스에는 생성된 액터만 등록할 수 있습니다.');
             const parts = [];
             root.traverse((node) => {
                 if (!node.isMesh) return;
@@ -102,6 +103,9 @@ export function createArcherPresentation(
             if (parts.length > PARTS_PER_ARCHER)
                 throw new Error('Archer rig exceeds render capacity');
             rigs.set(root, parts);
+        },
+        unregister(root) {
+            rigs.delete(root);
         },
         // Store pose relative to the world root; translating the entire rig cannot dirty
         // a slot. Changed material, equipment visibility and hit flash still invalidate it.

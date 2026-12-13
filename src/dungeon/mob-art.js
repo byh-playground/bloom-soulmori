@@ -80,6 +80,7 @@ export function createDungeonMob(THREE, kind, box) {
     }
     return {
         rig,
+        movingParts: parts.filter((part) => part.motion).map((part) => part.m),
         animate({ phase, age, walking, clock }) {
             const ready = phase === 'windup';
             const strike = phase === 'rush' || (phase === 'recover' && age < 0.19);
