@@ -33,6 +33,7 @@ import {
     beginProgressionRun,
     getStageProgress,
     settleRun,
+    collectFieldLoot,
     computeProfile,
     formatStat,
 } from './progression/model.js';
@@ -593,7 +594,7 @@ function renderMenu() {
                 return `<button type="button" class="tier ${t.tier === stage.tier ? 'selected' : ''}" data-tier="${stage.tier}" aria-pressed="${t.tier === stage.tier}"><span class="stage-mark" aria-hidden="true">${bossPortrait(stage.tier)}</span><span class="stage-name"><b>${stage.tier}단계</b><small>${bossForTier(stage.tier).name}</small></span><strong>✓ 정복 ${count}회</strong></button>`;
             })
             .join('');
-        shellContent.innerHTML = `<div class="page replay-page"><div class="page-title"><h2 id="replay-title" tabindex="-1">다시 도전할 보스</h2></div><p class="helptext">선택한 스테이지로 입장하며 정복 기록은 유지돼요.</p><div class="dungeon-layout"><div class="panel"><h3 class="section-label">정복한 스테이지</h3><div class="dungeon-grid" role="group" aria-label="정복한 스테이지">${options}</div></div><section class="panel replay-detail" aria-labelledby="replay-boss"><div class="boss-preview"><span class="replay-boss-emblem">${bossPortrait(t.tier)}</span><div><h3 id="replay-boss">${bossForTier(t.tier).name}</h3><p>${t.tier}단계 · 정복 시 장비 ${LOOT.count}개</p></div></div><button type="button" class="primary wide" data-enter="${t.tier}" data-entry-action ${blocked ? 'disabled' : ''}><span data-entry-label>${t.tier}단계 다시 도전</span></button><span class="entry-sr-only" data-entry-live role="status"></span><details class="boss-facts"><summary>보스 상세</summary><div class="info-rows"><div class="info-row"><span>체력</span><b>${t.hp.toLocaleString('ko-KR')}</b></div><div class="info-row"><span>${pattern.name} 피해</span><b>${Math.round(pattern.damage * t.scale)}</b></div><div class="info-row"><span>방어력</span><b>${t.armor}</b></div><div class="info-row"><span>무기 공격력 드롭</span><b>${t.attackMin} ~ ${t.attackMax}</b></div></div></details></section></div></div>`;
+        shellContent.innerHTML = `<div class="page replay-page"><div class="page-title"><h2 id="replay-title" tabindex="-1">다시 도전할 보스</h2></div><p class="helptext">선택한 스테이지로 입장하며 정복 기록은 유지돼요.</p><div class="dungeon-layout"><div class="panel"><h3 class="section-label">정복한 스테이지</h3><div class="dungeon-grid" role="group" aria-label="정복한 스테이지">${options}</div></div><section class="panel replay-detail" aria-labelledby="replay-boss"><div class="boss-preview"><span class="replay-boss-emblem">${bossPortrait(t.tier)}</span><div><h3 id="replay-boss">${bossForTier(t.tier).name}</h3><p>${t.tier}단계 · 보스 장비 ${LOOT.count}개 드롭 · 전장 루팅</p></div></div><button type="button" class="primary wide" data-enter="${t.tier}" data-entry-action ${blocked ? 'disabled' : ''}><span data-entry-label>${t.tier}단계 다시 도전</span></button><span class="entry-sr-only" data-entry-live role="status"></span><details class="boss-facts"><summary>보스 상세</summary><div class="info-rows"><div class="info-row"><span>체력</span><b>${t.hp.toLocaleString('ko-KR')}</b></div><div class="info-row"><span>${pattern.name} 피해</span><b>${Math.round(pattern.damage * t.scale)}</b></div><div class="info-row"><span>방어력</span><b>${t.armor}</b></div><div class="info-row"><span>무기 공격력 드롭</span><b>${t.attackMin} ~ ${t.attackMax}</b></div></div></details></section></div></div>`;
     } else if (path === '/equipment') {
         const origin = gearOrigin();
         const rewardItems = origin
@@ -985,8 +986,22 @@ if (!laboratory && !reloadingForIsolation) {
         }
     });
 }
+let raidLootWrites = Promise.resolve();
+function saveFieldLoot(details) {
+    if (!activeRun) return;
+    const write = raidLootWrites.then(() => {
+        if (changedElsewhere) return;
+        return save.update((p) => {
+            if (!collectFieldLoot(p, activeRun.id, details)) return false;
+        });
+    });
+    raidLootWrites = write.catch((error) => {
+        if (error.kind === 'conflict') changedElsewhere = true;
+    });
+}
 async function completeProductRaid(status, details) {
     if (!activeRun) return null;
+    await raidLootWrites;
     if (changedElsewhere) throw Error('다른 탭에서 저장이 변경되어 보상을 확정할 수 없습니다.');
     let result;
     try {
@@ -1036,6 +1051,7 @@ async function launchRaid() {
             appMode,
             routeTo,
             completeProductRaid,
+            saveFieldLoot,
             retryProductRaid,
             resultRaidAction,
             showStatus,

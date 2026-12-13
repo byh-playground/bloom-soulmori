@@ -1,4 +1,5 @@
 import { createDungeonEncounter } from '../dungeon/encounter.js';
+import { createFieldLoot, createLootMarkers } from '../dungeon/loot.js';
 import { BOSS_DEPTH, MAX_DUNGEON_MOBS, SIDES } from '../dungeon/route.js';
 import { buildGiantRig } from './giant-rig.js';
 import { createBossMotion, readProbes, twinPose } from './boss-motion.js';
@@ -68,7 +69,7 @@ import {
 import { RaidJoinError, loadRaidSession, removeRaidSession, storeRaidSession } from './entry.js';
 import { createRaidConnection } from './online-client.js';
 import { createConfirmedRaidSettlement } from './settlement.js';
-import { RAID_EDGE, RAID_NETWORK_SETTINGS } from './network-settings.js';
+import { RAID_EDGE, RAID_LOOT_GRACE_MS, RAID_NETWORK_SETTINGS } from './network-settings.js';
 import { createRaidActors } from './actors.js';
 import { createArcherPresentation } from './archer-presentation.js';
 import { createBossPresentation } from './boss-presentation.js';
@@ -140,6 +141,7 @@ export async function mountRaid({
     appMode,
     routeTo,
     completeProductRaid,
+    saveFieldLoot,
     retryProductRaid,
     resultRaidAction,
     showStatus,
@@ -610,8 +612,15 @@ export async function mountRaid({
     const equippedWeapon = activeRun
         ? DEFINITIONS[activeRun.loadout.weapon.defId]
         : DEFINITIONS.starterBow;
-    const raid = { status: 'playing', reason: null, resultClock: 0, finishedAt: null };
+    const raid = {
+        status: 'playing',
+        reason: null,
+        resultClock: 0,
+        finishedAt: null,
+        lootUntil: null,
+    };
     const limitTicks = time.ceilTicks(DUNGEON.raidLimitMs);
+    const lootTicks = time.ceilTicks(RAID_LOOT_GRACE_MS);
     const finale = document.getElementById('raid-finale');
     let finaleStarted = null;
     let lastFinaleFrame = 0;
@@ -692,6 +701,29 @@ export async function mountRaid({
     const dungeon = activeRun
         ? createDungeonEncounter(THREE, scene, makeBox, launchSeed, actors)
         : null;
+    const fieldLoot = dungeon ? createFieldLoot(launchSeed, dungeonTier) : null;
+    const drawLootMarkers = fieldLoot ? createLootMarkers(THREE, scene) : null;
+    const lootTimeline = new Map();
+    let lootRevision = -1;
+    let savedLootStamp = '';
+    let confirmedLoot = { receipts: [], firstRoom: false };
+    function stageLoot(tick) {
+        if (!fieldLoot || fieldLoot.revision === lootRevision || player.id < 0) return;
+        lootRevision = fieldLoot.revision;
+        lootTimeline.set(tick, fieldLoot.forPlayer(player.id));
+    }
+    function publishLoot(boundary) {
+        for (const [tick, snapshot] of lootTimeline) {
+            if (tick >= boundary) continue;
+            confirmedLoot = snapshot;
+            lootTimeline.delete(tick);
+        }
+        const stamp =
+            confirmedLoot.receipts.map((r) => r.key).join(',') + ':' + confirmedLoot.firstRoom;
+        if (stamp !== savedLootStamp && (confirmedLoot.receipts.length || confirmedLoot.firstRoom))
+            saveFieldLoot?.(confirmedLoot);
+        savedLootStamp = stamp;
+    }
     const roomNotice = dungeon && document.getElementById('expedition-room');
     function syncDungeonBoss() {
         if (!dungeon) return;
@@ -876,7 +908,10 @@ export async function mountRaid({
                     '28px',
                 );
             }
-            finishRaid('cleared');
+            if (fieldLoot) {
+                fieldLoot.boss(BOSS_DEPTH, dungeon.constrain(boss.root.position.clone()), simTick);
+                raid.lootUntil = simTick + lootTicks;
+            } else finishRaid('cleared');
         }
     }
 
@@ -891,6 +926,7 @@ export async function mountRaid({
             souls: souls.length,
             activeSouls: souls.filter((u) => u.hp > 0).length,
             revives: player.participant.revivesRemaining,
+            loot: fieldLoot?.forPlayer(player.id),
         };
     }
     const settlement = createConfirmedRaidSettlement((facts) => {
@@ -963,6 +999,7 @@ export async function mountRaid({
             const r = await completeProductRaid(facts.outcome, {
                 damage: facts.damage,
                 souls: facts.souls,
+                ...facts.loot,
             });
             if (r) {
                 document.getElementById('raid-reward-items').innerHTML = r.items
@@ -970,10 +1007,9 @@ export async function mountRaid({
                     .filter(Boolean)
                     .map(readonlyTile)
                     .join('');
-                state.textContent =
-                    r.status === 'cleared'
-                        ? `장비 ${r.items.length}개 획득 · 저장 완료`
-                        : '전투 결과 저장 완료 · 실패 보상 없음';
+                state.textContent = r.items.length
+                    ? `루팅한 장비 ${r.items.length}개 · 저장 완료`
+                    : '전투 결과 저장 완료 · 루팅한 장비 없음';
             }
             document.getElementById('retry-raid').textContent = resultRaidAction(
                 facts.outcome,
@@ -1047,8 +1083,8 @@ export async function mountRaid({
         resetInputs();
         const question =
             player.participant.phase === 'eliminated'
-                ? '관전을 끝내고 나갈까요? 이번 도전의 보상은 지급되지 않아요.'
-                : '던전을 포기하고 돌아갈까요? 보상은 지급되지 않습니다.';
+                ? '관전을 끝내고 나갈까요? 이미 주운 장비는 남아요.'
+                : '던전을 나갈까요? 이미 주운 장비는 남아요.';
         if (!confirm(question)) {
             view.focus({ preventScroll: true });
             return;
@@ -1059,6 +1095,7 @@ export async function mountRaid({
             await completeProductRaid('abandoned', {
                 damage: (1 - boss.hp / boss.maxHp) * 100,
                 souls: settlementFacts().souls,
+                ...(onlineConfig ? confirmedLoot : fieldLoot?.forPlayer(player.id)),
             });
             online?.close();
             routeTo('/', true);
@@ -1543,7 +1580,14 @@ export async function mountRaid({
         body.root.visible = false;
         return body;
     }
-    let player = onlineConfig ? placeholder() : joinPlayer(localPlayerId, launchProfile, 0, 12.0);
+    let player = onlineConfig
+        ? placeholder()
+        : joinPlayer(
+              localPlayerId,
+              { ...launchProfile, freshLoot: activeRun?.freshLoot === true },
+              0,
+              12,
+          );
 
     function enableEmotes() {
         if (preview || referenceArt || raid.status !== 'playing') return;
@@ -1902,6 +1946,11 @@ export async function mountRaid({
     function hitDungeonMob(target, amount, attacker, tint, strong = false) {
         const dealt = dungeon.damage(target, amount);
         if (!dealt) return 0;
+        if (!target.hp && fieldLoot) {
+            fieldLoot.mob(dungeon.depth, target.id, target.root.position, simTick);
+            if (dungeon.depth === 1 && !dungeon.remaining)
+                fieldLoot.finishFirstRoom([...players.values()], target.root.position, simTick);
+        }
         const pos = target.root.position.clone().add(new THREE.Vector3(0, 0.4, 0));
         spawnDebris(pos, tint, target.hp ? 3 : 8, target.hp ? 3 : 5);
         const pop = spawnComicText(
@@ -2311,9 +2360,16 @@ export async function mountRaid({
         document.body.classList.toggle('dungeon-rooms', dungeon.active);
         const message = dungeon.active
             ? `방 ${dungeon.depth}/${BOSS_DEPTH} · ${dungeon.remaining ? `남은 몹 ${dungeon.remaining}${dungeon.reserves ? ` · 대기 증원 ${dungeon.reserves}` : ''}` : '문이 열렸어요 · 세 문 중 하나로 이동'}`
-            : `마지막 방 ${BOSS_DEPTH}/${BOSS_DEPTH}`;
-        if (message !== lastRoomHint) roomNotice.textContent = lastRoomHint = message;
-        roomNotice.hidden = dungeon.active === false || raid.status !== 'playing';
+            : raid.lootUntil !== null
+              ? `보스 처치 · 장비에 다가가 루팅 ${Math.max(0, Math.ceil(time.tickToMs(raid.lootUntil - simTick) / 1000))}초`
+              : `마지막 방 ${BOSS_DEPTH}/${BOSS_DEPTH}`;
+        const hint =
+            dungeon.active && fieldLoot.drops.length
+                ? `${message} · 주울 장비 ${fieldLoot.drops.length}`
+                : message;
+        if (hint !== lastRoomHint) roomNotice.textContent = lastRoomHint = hint;
+        roomNotice.hidden =
+            (!dungeon.active && raid.lootUntil === null) || raid.status !== 'playing';
     }
     onActionModeChange = updateRaidHud;
     function updateRaidHud(animateDashCharge = false) {
@@ -2544,7 +2600,8 @@ export async function mountRaid({
                 // The main soul belongs to the fallen body. No ordinary soul
                 // from this life cycle survives into spectating or rescue.
                 removeOwnedUnits(u);
-                if (raidExhausted(players)) finishRaid('failed', 'eliminated');
+                if (raid.lootUntil === null && raidExhausted(players))
+                    finishRaid('failed', 'eliminated');
             }
         } else {
             u.soulRemaining = 0;
@@ -3662,6 +3719,7 @@ export async function mountRaid({
         if (!dungeon?.active) return;
         const next = dungeon.tryCross(players.values());
         if (!next) return;
+        fieldLoot?.nextRoom();
         for (const arrow of arrows.splice(0)) releaseArrow(arrow);
         if (!replayingRaid) resetRaidEffects(false);
 
@@ -3727,11 +3785,16 @@ export async function mountRaid({
         if (dungeon?.active) for (const u of units) dungeon.constrain(u.root.position);
         advanceArrows(DT);
         if (!dungeon?.active) advanceSeeds();
+        if (fieldLoot?.drops.length) fieldLoot.collect([...players.values()], simTick);
+        if (raid.lootUntil !== null && (!fieldLoot.drops.length || simTick >= raid.lootUntil)) {
+            finishRaid('cleared');
+            return;
+        }
         advanceDungeonDoor();
         if (raid.status !== 'playing') return;
         // A killing hit on the last playable tick wins. A late join restores
         // simTick from the shared checkpoint, never a new personal deadline.
-        if (simTick >= limitTicks) {
+        if (simTick >= limitTicks && raid.lootUntil === null) {
             finishRaid('failed', 'timeout');
             return;
         }
@@ -3782,7 +3845,8 @@ export async function mountRaid({
         removeOwnedUnits(body, true);
         players.delete(id);
         if (id === localPlayerId) player = placeholder();
-        if (!restoring && raidExhausted(players)) finishRaid('failed', 'eliminated');
+        if (!restoring && raid.lootUntil === null && raidExhausted(players))
+            finishRaid('failed', 'eliminated');
     }
     function applyMembership(event) {
         const { playerId: id, type } = event;
@@ -3790,7 +3854,10 @@ export async function mountRaid({
             if (players.has(id)) return;
             let profile;
             try {
-                profile = validateRaidLoadout(event.meta.loadout, event.meta.look);
+                profile = {
+                    ...validateRaidLoadout(event.meta.loadout, event.meta.look),
+                    freshLoot: event.meta.freshLoot === true,
+                };
             } catch {
                 throw Error('참가자 장비 형식이 잘못됐어요.');
             }
@@ -3825,6 +3892,7 @@ export async function mountRaid({
             nextUnitId,
             rng: campaignRng.state,
             dungeon: dungeon?.snapshot() ?? null,
+            loot: fieldLoot?.snapshot() ?? null,
             raid: { ...raid },
             boss: format.boss(boss),
             players: [...players].map(([id, body]) => ({
@@ -3847,7 +3915,10 @@ export async function mountRaid({
                 : data?.raid?.status === 'playing') ||
             !Number.isSafeInteger(data.simTick) ||
             data.simTick < 0 ||
-            data.simTick > limitTicks ||
+            data.simTick > limitTicks + lootTicks ||
+            (data.raid.lootUntil !== null &&
+                (!Number.isInteger(data.raid.lootUntil) ||
+                    data.raid.lootUntil > limitTicks + lootTicks)) ||
             !Array.isArray(data.players) ||
             data.players.length > RAID_NETWORK_SETTINGS.capacity ||
             !Array.isArray(data.units) ||
@@ -3934,6 +4005,7 @@ export async function mountRaid({
                 else clearEntity(old);
             }
             dungeon?.restore(data.dungeon);
+            fieldLoot?.restore(data.loot);
             restoreBoss(boss, data.boss, vector, packed?.values);
             syncDungeonBoss();
             if (boss.action) {
@@ -4032,6 +4104,10 @@ export async function mountRaid({
             commands.push({ playerId: localPlayerId, payload: dash });
         }
         advanceRaidTick(commands);
+        if (!onlineConfig) {
+            stageLoot(simTick);
+            publishLoot(simTick + 1);
+        }
     }
 
     const arrowPreviousPosition = new THREE.Vector3();
@@ -4338,6 +4414,7 @@ export async function mountRaid({
     if (debug) window.__soulmoriMotion = () => lastMotion;
     const volleyNumberClock = () => (manualTest ? simTimeMs : performance.now());
     function drawRaidWorld(view, timeMs, motionTick = simTick) {
+        drawLootMarkers?.(fieldLoot);
         if (debug) {
             for (const { root } of actorFrame.units)
                 if (!actors.registry.has(root)) throw Error('미등록 전투 액터를 그릴 수 없습니다.');
@@ -4922,6 +4999,7 @@ export async function mountRaid({
                 loadout: activeRun.loadout,
                 look: normalizeLook(activeRun.look),
                 guest: onlineConfig.guest,
+                freshLoot: activeRun.freshLoot === true,
             },
             resumeCredentials: previousSession?.ticket ? previousSession : null,
             previousChannel: previousSession?.channel ?? activeRun.previousChannel,
@@ -4952,8 +5030,12 @@ export async function mountRaid({
                     campaignRng.state = message.seed;
                     boss.patternSeed = message.seed;
                     dungeon?.restart(message.seed);
+                    fieldLoot?.reset(message.seed);
                     syncDungeonBoss();
                 }
+                lootTimeline.clear();
+                lootRevision = -1;
+                stageLoot(message.tick - 1);
                 revision++;
                 sequence = 0;
                 presentation = online.controller.createPresentation();
@@ -4962,6 +5044,9 @@ export async function mountRaid({
             },
             onCheckpoint: makeCheckpoint,
             onRestore(snapshot) {
+                for (const tick of lootTimeline.keys())
+                    if (tick >= snapshot.simTick) lootTimeline.delete(tick);
+                lootRevision = -1;
                 rememberRollbackPositions();
                 replayingRaid = true;
                 try {
@@ -4972,6 +5057,7 @@ export async function mountRaid({
                         for (const key of UNIT_POSES) actorPoseTracks.delete(soul[key]);
                         retiredSouls.set(soul.id, soul);
                     });
+                    stageLoot(snapshot.simTick - 1);
                 } finally {
                     replayingRaid = false;
                 }
@@ -4982,12 +5068,14 @@ export async function mountRaid({
                 try {
                     for (const event of membership) applyMembership(event);
                     advanceRaidTick(commands);
+                    stageLoot(tick);
                 } finally {
                     replayingRaid = false;
                     authorityTick = null;
                 }
             },
             onConfirmedBoundary(boundary) {
+                publishLoot(boundary);
                 settlement.observe(raid, boundary, settlementFacts);
             },
             onCorrection(event) {
@@ -5330,6 +5418,7 @@ export async function mountRaid({
                         remaining: dungeon.remaining,
                         activeMobs: dungeon.activeMobs,
                         reserves: dungeon.reserves,
+                        fieldDrops: fieldLoot.drops.length,
                         roster: dungeon.roster,
                     },
                     playerHp: player.hp,

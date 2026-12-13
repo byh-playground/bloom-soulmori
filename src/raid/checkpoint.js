@@ -3,7 +3,7 @@ import { RAID_NETWORK_SETTINGS } from './network-settings.js';
 import { createCowComponent } from '../vendor/gamekit/deterministic.js';
 
 // Gameplay checkpoint: no Three.js meshes, materials, camera or cosmetic RNG.
-export const RAID_CHECKPOINT_VERSION = 13;
+export const RAID_CHECKPOINT_VERSION = 14;
 const STATS = ['hp', 'maxHp', 'shieldHp', 'attackRange', 'moveSpeed', 'attackIntervalMs'];
 const DYNAMIC_FIELDS = [
     'soulRemaining',

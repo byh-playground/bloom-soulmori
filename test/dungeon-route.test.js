@@ -96,6 +96,8 @@ test('room reinforcements fill vacancies from the edges, survive restore and do 
         [0, 5],
         [3, 8],
         [6, 11],
+        [9, 14],
+        [12, 17],
     ]) {
         assert.equal(room.remaining, total);
         assert.equal(room.activeMobs, 5);
@@ -150,7 +152,7 @@ test('room reinforcements fill vacancies from the edges, survive restore and do 
             assert.ok(roster.actors.units.length <= 5);
             if (room.remaining) assert.equal(room.tryCross([nextDoor]), null);
         }
-        assert.equal(room.tryCross([nextDoor]).boss, total === 11);
+        assert.equal(room.tryCross([nextDoor]).boss, total === 17);
     }
     assert.equal(room.active, false);
 });
@@ -186,8 +188,10 @@ test('concurrent door arrivals converge, rollback restores the old room, and rej
     clear(host);
     assert.equal(host.tryCross([doorBody(0, 1)]), null, 'entry stays locked');
     assert.equal(host.tryCross([north]).boss, false);
-    clear(host);
-    assert.equal(host.tryCross([north]).boss, true);
+    for (let depth = 3; depth < BOSS_DEPTH; depth++) {
+        clear(host);
+        assert.equal(host.tryCross([north]).boss, depth === BOSS_DEPTH - 1);
+    }
     joined.restore(host.snapshot());
     assert.equal(joined.active, false);
     assert.equal(joined.depth, BOSS_DEPTH);
