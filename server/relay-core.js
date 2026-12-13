@@ -19,12 +19,9 @@ import {
     RAID_LIMIT_MS,
     RAID_COMPATIBILITY,
     RAID_JOIN_LEAD_TICKS,
-    RAID_RESPONSE_HZ,
-    RAID_SEAL_MS,
-    nextRaidSealTick,
 } from '../src/raid/network-settings.js';
 
-const responseTime = tickTime({ tickRate: RAID_RESPONSE_HZ });
+import { RAID_RELAY_CLOCK } from './relay-clock.js';
 const limitTicks = tickTime({ tickRate: RAID_COMBAT_TPS }).ceilTicks(RAID_LIMIT_MS);
 
 // Input-only room. The relay owns seats, ordered admission events, and sealed input.
@@ -55,7 +52,7 @@ export function createRaidRelay({
     let seed = 0;
     let drainDeadline = null;
     let generation = 0;
-    let sealClock = 0;
+    let streamPulse = null;
 
     function send(peer, data) {
         const socket = peer.socket;
@@ -128,7 +125,7 @@ export function createRaidRelay({
         commandsToSend.length = 0;
     }
     function seal() {
-        const { packet, bytes } = relay.publish(nextRaidSealTick(host.nextTick), {
+        const { packet, bytes } = relay.publish(host.nextTick + 1, {
             broadcast: false,
         });
         journal.append(packet, bytes);
@@ -180,7 +177,7 @@ export function createRaidRelay({
         host = relay = journal = null;
         admissions.length = events.length = 0;
         commandsToSend.length = sentOpenCommands.length = 0;
-        sealClock = 0;
+        streamPulse = null;
         drainDeadline = null;
         peers.clear();
         seats = makeSeats();
@@ -233,6 +230,10 @@ export function createRaidRelay({
             players: [peer.id],
         };
         host = network.createHost({ group });
+        streamPulse = RAID_RELAY_CLOCK.createPulse({
+            forwardInputs: flushCommands,
+            sealTick: seal,
+        });
         relay = createRegionInputRelay({
             host,
             onReservedCommand(command) {
@@ -501,10 +502,7 @@ export function createRaidRelay({
             for (const peer of peers.values()) {
                 if (peer.streaming && peer.activation <= host.nextTick) attach(peer);
             }
-            flushCommands();
-            for (let i = 0; i < due; i++) {
-                sealClock = responseTime.every(sealClock, RAID_SEAL_MS, seal);
-            }
+            streamPulse(due);
         },
         close() {
             for (const peer of peers.values()) peer.socket?.close(1012, 'Room closed');

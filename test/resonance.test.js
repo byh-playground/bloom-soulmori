@@ -58,7 +58,7 @@ test('a direction that arrives after the skill press in the same tick still roll
     assert.equal(body.participant.moveX, 1);
 });
 
-test('two arrows in one volley give one charge, with a hard cap and a two-tick stand', () => {
+test('two arrows in one volley give one charge, with a hard cap and a millisecond stand threshold', () => {
     const shooter = { isPlayer: true, resonanceCharge: RESONANCE.volleys - 2 };
     const arrows = Array.from({ length: 2 }, () => ({
         shooter,
@@ -70,9 +70,14 @@ test('two arrows in one volley give one charge, with a hard cap and a two-tick s
     assert.equal(shooter.resonanceCharge, RESONANCE.volleys - 1);
     creditResonance({ shooter, shot: SHOT.normal, chargeGroup: 90 }, []);
     creditResonance({ shooter, shot: SHOT.normal, chargeGroup: 91 }, []);
-    Object.assign(shooter, { hp: 100, landing: 0, dashRemaining: 0, resonanceStill: 1 });
+    Object.assign(shooter, {
+        hp: 100,
+        landing: 0,
+        dashRemaining: 0,
+        resonanceStillMs: RESONANCE.stillMs - 1,
+    });
     assert.equal(canUseResonance(shooter), false);
-    shooter.resonanceStill = 2;
+    shooter.resonanceStillMs = RESONANCE.stillMs;
     assert.equal(canUseResonance(shooter), true);
     shooter.airborne = true;
     assert.equal(canUseResonance(shooter), false);

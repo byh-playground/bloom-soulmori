@@ -1188,7 +1188,7 @@ export async function mountRaid({
             shotCharge: 0,
             shotCount: 0,
             resonanceCharge: 0,
-            resonanceStill: 0,
+            resonanceStillMs: 0,
             recoilAnim: 0,
             lastShotScatter: false,
             dashCharges: dash.charges,
@@ -2411,7 +2411,7 @@ export async function mountRaid({
         u.dashCharges = u.dash.charges;
         u.dashVisualClock = 0;
         u.shotCharge = u.shotCount = 0;
-        u.resonanceStill = 0;
+        u.resonanceStillMs = 0;
         u.recoilAnim = 0;
         u.lastShotScatter = false;
         u.airborne = false;
@@ -3618,7 +3618,7 @@ export async function mountRaid({
         );
         for (const body of players.values()) {
             const { moveX, moveY } = body.participant;
-            body.resonanceStill =
+            body.resonanceStillMs =
                 !body.offline &&
                 body.hp > 0 &&
                 !body.airborne &&
@@ -3626,7 +3626,7 @@ export async function mountRaid({
                 !body.emergenceKind &&
                 !moveX &&
                 !moveY
-                    ? Math.min(RESONANCE.stillTicks, body.resonanceStill + 1)
+                    ? Math.min(RESONANCE.stillMs, body.resonanceStillMs + time.stepMs)
                     : 0;
         }
         if (dungeon?.active) dungeon.advance(DT, units, hitUnit, burstDungeonSeed);

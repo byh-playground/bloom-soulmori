@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MultiplayerController } from '../src/vendor/gamekit/multiplayer.js';
-import { RAID_NETWORK_SETTINGS, nextRaidSealTick } from '../src/raid/network-settings.js';
+import { RAID_NETWORK_SETTINGS } from '../src/raid/network-settings.js';
 
 test('received movement, release and dash predict on the next update; a late dash rolls back', () => {
     let now = 0;
@@ -47,13 +47,16 @@ test('received movement, release and dash predict on the next update; a late das
     const a = assemble('a');
     const b = assemble('b');
     function frame() {
-        now += 1000 / 30;
+        now += 1000 / RAID_NETWORK_SETTINGS.tickRate;
         for (const { replica } of [a, b]) controller.advanceFrame({ now, replica });
+    }
+    function receiveNextSeal() {
+        const framePacket = host.seal(host.nextTick + 1);
+        for (const { replica } of [a, b]) replica.replica.receive(group.hostId, framePacket);
     }
     function sealUntil(tick) {
         while (host.nextTick <= tick) {
-            const framePacket = host.seal(nextRaidSealTick(host.nextTick));
-            for (const { replica } of [a, b]) replica.replica.receive(group.hostId, framePacket);
+            receiveNextSeal();
             frame();
         }
     }
@@ -76,7 +79,10 @@ test('received movement, release and dash predict on the next update; a late das
     frame();
     assert.equal(a.state().held, 1);
     assert.equal(b.state().held, 0);
-    send(Uint8Array.of(128, 128, 0));
+    const releaseTick = send(Uint8Array.of(128, 128, 0));
+    // A previous empty tick arrives while the release itself remains unconfirmed.
+    receiveNextSeal();
+    assert(host.nextTick < releaseTick);
     frame();
     assert.equal(a.state().held, 0);
 
@@ -84,6 +90,8 @@ test('received movement, release and dash predict on the next update; a late das
     const dash = Uint8Array.of(128, 128, 1);
     const execute = send(dash, false);
     assert.equal(host.reserve('b', 1, Uint8Array.of(128, 128, 0), execute), 'accepted');
+    receiveNextSeal();
+    assert(host.nextTick < execute);
     frame();
     assert.equal(a.state().dashes, 1);
     assert.equal(a.state().hp, 100);
@@ -105,7 +113,7 @@ test('received movement, release and dash predict on the next update; a late das
     assert.equal(a.state().held, 0);
 
     // The next seal opens the first available live tick, without moving the request.
-    const packet = host.seal(nextRaidSealTick(host.nextTick));
+    const packet = host.seal(host.nextTick + 1);
     a.replica.replica.receive(group.hostId, packet);
     frame();
     assert(a.replica.tick > predictionLimit);

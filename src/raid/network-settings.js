@@ -1,38 +1,33 @@
 import { VERSION } from '../version.js';
+import { tickTime } from '../vendor/gamekit/deterministic.js';
 
 // Input byte 3 is a one-shot action id, or zero for a held movement update.
 export const RAID_EDGE = Object.freeze({ roll: 1, resonance: 2 });
 export const isRaidMoving = (input) => input[0] !== 128 || input[1] !== 128;
 
-// Two relay batches carry three combat ticks; the game advances at 30 TPS.
-export const RAID_COMBAT_TPS = 30;
+export const RAID_COMBAT_TPS = 20;
 export const RAID_LIMIT_MS = 5 * 60 * 1000;
-export const RAID_SEAL_TPS = 20;
-export const RAID_SEAL_MS = 1000 / RAID_SEAL_TPS;
-export const RAID_RESPONSE_HZ = RAID_COMBAT_TPS * 2;
-export const RAID_JOIN_LEAD_TICKS = 3;
-export function nextRaidSealTick(nextTick) {
-    const priorBatch = Math.ceil((nextTick * RAID_SEAL_TPS) / RAID_COMBAT_TPS);
-    return Math.floor(((priorBatch + 1) * RAID_COMBAT_TPS) / RAID_SEAL_TPS);
-}
+const { ceilTicks } = tickTime({ tickRate: RAID_COMBAT_TPS });
+export const RAID_JOIN_LEAD_TICKS = ceilTicks(100);
+export const RAID_SNAPSHOT_INTERVAL_TICKS = ceilTicks(100);
 
 export const RAID_NETWORK_SETTINGS = Object.freeze({
-    protocol: 'soulmori-raid-8',
+    protocol: 'soulmori-raid-9',
     tickRate: RAID_COMBAT_TPS,
     topology: 'star-command',
     profile: 'interpolated',
     capacity: 30,
     playout: Object.freeze({ maxSteps: 8, budgetMs: 10 }),
     rollback: Object.freeze({
-        windowTicks: 12,
-        reservationLeadTicks: 8,
-        primeHeadroomTicks: 9,
+        windowTicks: ceilTicks(400),
+        reservationLeadTicks: ceilTicks(250),
+        primeHeadroomTicks: ceilTicks(300),
         maxHistoryBytes: 8 * 1024 * 1024,
     }),
     inputLimits: Object.freeze({
         inputDelayTicks: 0,
-        maxBufferedTicks: 384,
-        reservationWindowTicks: 15,
+        maxBufferedTicks: ceilTicks(12_800),
+        reservationWindowTicks: ceilTicks(500),
         maxPayloadBytes: 3,
         maxPlayers: 256,
     }),
@@ -44,7 +39,7 @@ export const RAID_CHANNELS = Object.freeze({
     reservationMs: 12000,
     joinTimeoutMs: 18000,
     snapshotBytes: 2 * 1024 * 1024,
-    journalTicks: RAID_COMBAT_TPS * 12,
+    journalTicks: ceilTicks(12_000),
 });
 export const RAID_COMPATIBILITY = Object.freeze({
     protocol: RAID_NETWORK_SETTINGS.protocol,

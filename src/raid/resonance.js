@@ -1,12 +1,12 @@
 import { SHOT, archerSpecialty } from './archer-specialties.js';
 
 // Charge applies to an automatic volley that lands at least one arrow, not each arrow.
-export const RESONANCE = Object.freeze({ volleys: 12, stillTicks: 2, power: 5, windupMs: 130 });
+export const RESONANCE = Object.freeze({ volleys: 12, stillMs: 50, power: 5, windupMs: 130 });
 
 export function canUseResonance(unit) {
     return (
         unit.resonanceCharge >= RESONANCE.volleys &&
-        unit.resonanceStill >= RESONANCE.stillTicks &&
+        unit.resonanceStillMs >= RESONANCE.stillMs &&
         unit.hp > 0 &&
         !unit.airborne &&
         unit.landing <= 0 &&
