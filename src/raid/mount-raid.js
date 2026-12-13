@@ -23,6 +23,7 @@ import {
     expeditionPattern,
     twinPoint,
     waveTouches,
+    WAVE_HALF_WIDTH,
 } from './expedition.js';
 import { createRaidAudio } from './audio.js';
 import { createMainSouls } from '../ui/main-souls.js';
@@ -1187,7 +1188,7 @@ export async function mountRaid({
                 a.phase === 'ACTIVE' ? time.elapsedMs(a.clock, p.activeMs) / p.activeMs : 0;
             const radius = p.radius * progress;
             const distance = planarDistance(pos, a.origin);
-            if (distance < radius - 0.52 || distance > radius + 3.2) return null;
+            if (distance < radius - WAVE_HALF_WIDTH || distance > radius + 3.2) return null;
             return {
                 id: a.id,
                 center: a.origin,
@@ -1989,7 +1990,8 @@ export async function mountRaid({
         const center = ['SLAM', 'LEAP'].includes(action.kind) ? action.point : boss.root.position;
         telegraph.visible = true;
         telegraph.position.set(center.x, 0.075, center.z);
-        telegraph.scale.set(pattern.radius, 1, pattern.radius);
+        const radius = pattern.radius + (wave && action.kind === 'SPIN' ? WAVE_HALF_WIDTH : 0);
+        telegraph.scale.set(radius, 1, radius);
     }
 
     // Previewing reach must not consume a draw when a move is out of range.
