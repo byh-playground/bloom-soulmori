@@ -45,3 +45,9 @@ export function resonanceBowPose(age, encore = false) {
         ? { draw: 0.44 * (1 + age / seconds), visible: true }
         : { draw: -0.19 * (1 - age / 0.115), visible: false };
 }
+
+// Integer shares sum exactly to the original armor-adjusted cast, including
+// when all the arrows land in the same vulnerability window.
+export function resonanceDamageShare(total, count, index) {
+    return Math.floor((total * (index + 1)) / count) - Math.floor((total * index) / count);
+}

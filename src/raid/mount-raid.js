@@ -87,8 +87,11 @@ import {
     arrowFamily,
     canUseResonance,
     creditResonance,
+    isResonance,
     resonanceBowPose,
+    resonanceDamageShare,
 } from './resonance.js';
+import { createResonanceVfx } from './resonance-vfx.js';
 import { createRaidInput, neutralRaidInput } from './raid-input.js';
 import { SeededPRNG, statelessRandom } from '../vendor/gamekit/deterministic.js';
 import { createPoseCorrection, RenderStats, waitForGpu } from '../vendor/gamekit/three-kit.js';
@@ -424,6 +427,7 @@ export async function mountRaid({
     debrisBatch.count = 1;
     scene.add(debrisBatch);
     const shockwaves = [];
+    const resonanceVfx = createResonanceVfx(THREE, scene);
     const arrows = [];
     const flashing = new Set();
     let hurtFlash = 0;
@@ -518,15 +522,26 @@ export async function mountRaid({
         // A teammate volley must not consume the space for dodge, damage or rescue feedback.
         if (
             document.querySelectorAll('.comic-pop').length >= COMIC_POP_LIMIT ||
-            (style === 'ally-hit-pop' &&
+            (style.includes('ally-hit-pop') &&
                 document.querySelectorAll('.comic-pop.ally-hit-pop').length >= ALLY_HIT_POP_LIMIT)
         )
             return;
         const p = worldPos.clone();
         p.y += 2.0;
         p.project(camera);
-        const x = (p.x * 0.5 + 0.5) * window.innerWidth;
-        const y = (-(p.y * 0.5) + 0.5) * window.innerHeight;
+        let x = (p.x * 0.5 + 0.5) * window.innerWidth;
+        let y = (-(p.y * 0.5) + 0.5) * window.innerHeight;
+        let lane;
+        if (style.includes('volley-hit-pop')) {
+            const active = document.querySelectorAll('.volley-hit-pop:not([data-rollback-fading])');
+            const taken = new Set(Array.from(active, (node) => Number(node.dataset.lane)));
+            lane = 0;
+            while (taken.has(lane)) lane++;
+            // Keep separate arrows readable even when they land in the same tick.
+            const center = (lane % 5) - 2;
+            x = clamp(x, 116, window.innerWidth - 116) + center * 43;
+            y = clamp(y, 110, window.innerHeight - 95) - Math.floor(lane / 5) * 25;
+        }
 
         const el = document.createElement('div');
         el.className = style ? `comic-pop ${style}` : 'comic-pop';
@@ -536,6 +551,7 @@ export async function mountRaid({
         el.style.color = color;
         el.style.fontSize = size;
         el.textContent = text;
+        if (lane !== undefined) el.dataset.lane = String(lane);
         document.body.appendChild(el);
         setTimeout(() => el.remove(), style === 'dodge-pop' ? 380 : 720);
         return el;
@@ -672,26 +688,35 @@ export async function mountRaid({
         [SHOT.heavy]: { sound: 'heavyHit', color: 0xffd477, text: '#ffe29a', count: 5, force: 8 },
         [SHOT.seed]: { sound: 'seedHit', color: 0xbbf78a, text: '#e2ffc1', count: 2, force: 4 },
         [SHOT.burst]: { sound: 'quickHit', color: 0xa3edff, text: '#bcefff', count: 2, force: 5 },
-        [SHOT.resonance]: {
-            sound: 'heavyHit',
-            color: 0xd8b4fe,
-            text: '#f3e1ff',
-            count: 9,
-            force: 8,
-        },
         seedBurst: { sound: 'seedBurst', color: 0xa3e635, text: '#d9f99d', count: 6, force: 5 },
     };
 
-    function damageBoss(dmg, hitPos, attacker, isScatter = false, shot = SHOT.normal) {
+    function damageBoss(
+        dmg,
+        hitPos,
+        attacker,
+        isScatter = false,
+        shot = SHOT.normal,
+        volley = null,
+    ) {
         if (raid.status !== 'playing' || boss.hp <= 0) return;
         const exposed = charge && boss.action?.kind === 'LEAP' && boss.action.phase === 'RECOVER';
-        const damage = Math.round(dmg * (boss.state === 'DOWN' || exposed ? 1.35 : 1));
+        const boosted = boss.state === 'DOWN' || exposed;
+        const damage = volley
+            ? boosted
+                ? volley.resonanceBoosted
+                : dmg
+            : Math.round(dmg * (boosted ? 1.35 : 1));
+        if (damage <= 0) return;
         const dealt = Math.min(boss.hp, damage);
         boss.hp = Math.max(0, boss.hp - damage);
         attacker.participant.contribute(dealt);
         const localHit = attacker === player;
-        const impact = !preview && localHit && archerImpact[shot];
-        if (localHit) cue(impact?.sound || 'hit');
+        const ownVolley = volley && (localHit || attacker.ownerId === player.id);
+        const impact = volley
+            ? archerImpact[arrowFamily(volley)]
+            : !preview && localHit && archerImpact[shot];
+        if (volley ? ownVolley : localHit) cue(impact?.sound || 'hit');
         if (boss.state !== 'DOWN') {
             boss.staggerDamage = Math.min(
                 boss.maxHp * COMBAT.stagger.fraction,
@@ -742,7 +767,7 @@ export async function mountRaid({
             impact?.force ?? (isScatter ? 7 : 4),
         );
 
-        if (attacker.isPlayer || (attacker.isUserSoul && isScatter)) {
+        if (volley || attacker.isPlayer || (attacker.isUserSoul && isScatter)) {
             if (localHit) {
                 const shake = preview
                     ? isScatter
@@ -763,27 +788,31 @@ export async function mountRaid({
                     : hitPos;
             const damagePop = spawnComicText(
                 popAt,
-                ownSeedBurst
-                    ? `씨앗 폭발 ${damage}`
-                    : localHit && shot === SHOT.resonance
-                      ? `공명 ${damage}`
-                      : String(damage),
+                ownSeedBurst ? `씨앗 폭발 ${dealt}` : String(dealt),
                 impact?.text ??
                     (attacker.isUserSoul ? '#c4b5fd' : isScatter ? '#fde047' : '#e0f2fe'),
-                preview
-                    ? isScatter
-                        ? '18px'
+                volley
+                    ? ownVolley
+                        ? '19px'
                         : '14px'
-                    : shot === SHOT.heavy && localHit
-                      ? '21px'
-                      : isScatter && localHit
-                        ? '17px'
-                        : '14px',
-                ownSeedBurst
-                    ? 'seed-burst-pop'
-                    : preview || localHit || attacker.ownerId === player.id
-                      ? ''
-                      : 'ally-hit-pop',
+                    : preview
+                      ? isScatter
+                          ? '18px'
+                          : '14px'
+                      : shot === SHOT.heavy && localHit
+                        ? '21px'
+                        : isScatter && localHit
+                          ? '17px'
+                          : '14px',
+                volley
+                    ? ownVolley || preview
+                        ? 'volley-hit-pop'
+                        : 'volley-hit-pop ally-hit-pop'
+                    : ownSeedBurst
+                      ? 'seed-burst-pop'
+                      : preview || localHit || attacker.ownerId === player.id
+                        ? ''
+                        : 'ally-hit-pop',
             );
             damagePop?.classList.add('boss-hit-pop');
         }
@@ -1561,6 +1590,7 @@ export async function mountRaid({
             shot,
             damage,
             chargeGroup,
+            resonanceBoosted: null,
         };
         arrows.push(arrow);
         return arrow;
@@ -1666,56 +1696,60 @@ export async function mountRaid({
         }
     }
 
+    function aimResonanceMuzzle(out, shooter, target) {
+        const origin = shooter.root.position;
+        const yaw = Math.atan2(target.x - origin.x, target.z - origin.z);
+        return out.set(
+            origin.x + Math.sin(yaw) * 0.7,
+            origin.y + 1.15,
+            origin.z + Math.cos(yaw) * 0.7,
+        );
+    }
+
     function fireResonance(u) {
         if (!canUseResonance(u) || boss.hp <= 0) return;
         u.resonanceCharge = 0;
         const target = nearestBody(u.root.position);
         const family = u.specialty.shot;
         const land = target.clone().add(new THREE.Vector3(0, 1.35, 0));
-        const volley = (shooter) => {
-            const origin = shooter.root.position;
-            const yaw = Math.atan2(target.x - origin.x, target.z - origin.z);
-            const muzzle = origin
-                .clone()
-                .add(new THREE.Vector3(Math.sin(yaw) * 0.7, 1.15, Math.cos(yaw) * 0.7));
-            const body = shooter === u;
-            const first = spawnArrowProjectile(
-                shooter,
-                muzzle,
-                land,
-                body,
-                body ? u.participant.profile.power * RESONANCE.power : 0,
-                body ? SHOT.resonance : SHOT.resonanceEcho,
-                RESONANCE.windupMs,
-            );
-            if (family === SHOT.heavy) {
-                first.arcHeight *= 0.18;
-                first.flightTime = 0.32;
-            } else if (family === SHOT.seed) {
-                first.arcHeight = Math.max(2.1, first.arcHeight + 1.6);
-                // Earlier seeds reach the boss in succession; the body closes the volley.
-                first.flightTime = body ? 0.59 : 0.34 + (shooter.id % 5) * 0.043;
-            } else {
-                first.arcHeight *= 0.48;
-                first.flightTime = 0.39;
-                const second = spawnArrowProjectile(
-                    shooter,
-                    muzzle,
-                    land,
-                    false,
-                    0,
-                    SHOT.resonanceEncore,
-                    RESONANCE.windupMs + u.specialty.gapMs,
-                );
-                second.arcHeight = first.arcHeight;
-                second.flightTime = first.flightTime;
-            }
-        };
-        volley(u);
+        const shooters = [u];
         for (const soul of units) {
             if (soul.isUserSoul && soul.ownerId === u.id && soul.hp > 0 && !isSoulEmerging(soul))
-                volley(soul);
+                shooters.push(soul);
         }
+        const { power, pen, penRatio } = u.participant.profile;
+        const total = mitigatedDamage(power * RESONANCE.power, tierCombat.armor, 0, pen, penRatio);
+        const exposedTotal = Math.round(total * 1.35);
+        const count = shooters.length * (family === SHOT.burst ? 2 : 1);
+        let part = 0;
+        const muzzle = new THREE.Vector3();
+        const fire = (shooter, shot, delay) => {
+            const arrow = spawnArrowProjectile(
+                shooter,
+                aimResonanceMuzzle(muzzle, shooter, land),
+                land,
+                true,
+                resonanceDamageShare(total, count, part),
+                shot,
+                delay,
+            );
+            arrow.resonanceBoosted = resonanceDamageShare(exposedTotal, count, part++);
+            if (family === SHOT.heavy) {
+                arrow.arcHeight *= 0.18;
+                arrow.flightTime = 0.32;
+            } else if (family === SHOT.seed) {
+                arrow.arcHeight = Math.max(2.1, arrow.arcHeight + 1.6);
+                arrow.flightTime = shooter === u ? 0.59 : 0.34 + (shooter.id % 5) * 0.043;
+            } else {
+                arrow.arcHeight *= 0.48;
+                arrow.flightTime = 0.39;
+            }
+        };
+        for (const shooter of shooters)
+            fire(shooter, shooter === u ? SHOT.resonance : SHOT.resonanceEcho, RESONANCE.windupMs);
+        if (family === SHOT.burst)
+            for (const shooter of shooters)
+                fire(shooter, SHOT.resonanceEncore, RESONANCE.windupMs + u.specialty.gapMs);
     }
 
     function burstSeed(owner, pos) {
@@ -1742,15 +1776,33 @@ export async function mountRaid({
     }
 
     function resolveArrowImpact(ar) {
-        if (ar.shot === SHOT.resonanceEcho || ar.shot === SHOT.resonanceEncore) {
-            if (
-                !replayingRaid &&
-                ar.shooter.ownerId === player.id &&
-                arrowFamily(ar) === SHOT.seed &&
-                planarDistance(ar.end, nearestBody(ar.end)) <= COMBAT.bossRadius + 1.05
-            ) {
-                // The earlier arrivals remain as luminous seeds until the main shot blooms.
-                stuckArrows.attach(ar.end, ar.group.rotation, false, true);
+        if (isResonance(ar.shot)) {
+            const pos = ar.end;
+            if (boss.hp <= 0 || planarDistance(pos, nearestBody(pos)) > COMBAT.bossRadius + 1.05)
+                return;
+            const before = boss.hp;
+            const family = arrowFamily(ar);
+            damageBoss(ar.damage, pos, ar.shooter, ar.isScatter, ar.shot, ar);
+            const { steal } = ar.shooter.participant.profile;
+            if (steal > 0) {
+                const caster = ar.shooter.isPlayer
+                    ? ar.shooter
+                    : units.find((unit) => unit.id === ar.shooter.ownerId);
+                if (caster?.hp > 0)
+                    caster.hp = Math.min(caster.maxHp, caster.hp + (before - boss.hp) * steal);
+            }
+            // The cast's main arrow owns the ally-seed proc; the split cannot multiply it.
+            if (ar.shot === SHOT.resonance) {
+                if (boss.hp > 0) {
+                    const marked = seedForHit(players, ar.shooter);
+                    if (marked) burstSeed(marked, pos);
+                    if (family === SHOT.seed && ar.shooter === player) {
+                        spawnDebris(pos, 0xc9f879, 9, 7);
+                        spawnShockwaveRing(pos, 2.7, 0xb2ec68);
+                    }
+                }
+            } else if (!replayingRaid && family === SHOT.seed && ar.shooter.ownerId === player.id) {
+                stuckArrows.attach(pos, ar.group.rotation, false, true);
             }
             return;
         }
@@ -1758,22 +1810,12 @@ export async function mountRaid({
         const pos = ar.end;
         if (boss.hp > 0 && planarDistance(pos, nearestBody(pos)) <= COMBAT.bossRadius + 1.05) {
             const critical =
-                ar.shot !== SHOT.resonance &&
-                profile.crit > 0 &&
-                campaignRng.nextInt(1000) < Math.round(profile.crit * 1000);
+                profile.crit > 0 && campaignRng.nextInt(1000) < Math.round(profile.crit * 1000);
             const before = boss.hp;
             const raw = ar.damage * (critical ? profile.critMult : 1);
             const damage = mitigatedDamage(raw, tierCombat.armor, 0, profile.pen, profile.penRatio);
             if (damage > 0) creditResonance(ar, arrows);
             damageBoss(damage, pos, ar.shooter, ar.isScatter, ar.shot);
-            if (
-                ar.shot === SHOT.resonance &&
-                ar.shooter === player &&
-                arrowFamily(ar) === SHOT.seed
-            ) {
-                spawnDebris(pos, 0xc9f879, 9, 7);
-                spawnShockwaveRing(pos, 2.7, 0xb2ec68);
-            }
             if (ar.shooter.isPlayer && ar.shooter.hp > 0 && profile.steal > 0) {
                 ar.shooter.hp = Math.min(
                     ar.shooter.maxHp,
@@ -3643,6 +3685,7 @@ export async function mountRaid({
                 arrow.flightTime = saved.flightTime;
                 arrow.arcHeight = saved.arcHeight;
                 arrow.chargeGroup = saved.chargeGroup;
+                arrow.resonanceBoosted = saved.resonanceBoosted;
                 restorePose(arrow.group, saved.pose);
             }
             for (const arrow of oldArrows) {
@@ -3701,6 +3744,10 @@ export async function mountRaid({
             const waiting = ar.age < -1e-8;
             ar.age += dt;
             if (ar.age < -1e-8) continue;
+            if (waiting && isResonance(ar.shot)) {
+                aimResonanceMuzzle(ar.start, ar.shooter, ar.end);
+                ar.group.position.copy(ar.start);
+            }
             if (waiting && ar.shot === SHOT.resonance && ar.shooter === player) {
                 const family = arrowFamily(ar);
                 cue(
@@ -3710,7 +3757,6 @@ export async function mountRaid({
                           ? 'seedHit'
                           : 'quickHit',
                 );
-                spawnShockwaveRing(ar.start, 1.7, archerImpact[family].color);
             }
             ar.group.visible = true;
             const t = arrowProgress(ar);
@@ -3949,13 +3995,23 @@ export async function mountRaid({
     }
     function renderFlyingArrows(camera, presentedFlight) {
         resonanceDraws.clear();
+        const reduced = reducedMotion.matches;
+        resonanceVfx.begin();
         arrowPresentation.render(
             finaleStarted == null ? arrows : [],
             camera,
             arrowProgress,
             presentedFlight,
-            recordResonancePose,
+            (shot) => {
+                if (isResonance(shot.shot)) recordResonancePose(shot);
+                resonanceVfx.add(
+                    shot,
+                    reduced,
+                    shot.shooter === player || shot.shooter.ownerId === player.id,
+                );
+            },
         );
+        resonanceVfx.submit();
     }
     const actorFrame = {
         units,
@@ -4779,7 +4835,7 @@ export async function mountRaid({
                   ];
             archerPresentation.render(samples, camera);
             const world = () => artPost.warmUpWorld(scene, camera, artPostEnabled);
-            if (referenceArt) world();
+            if (referenceArt) resonanceVfx.prime(world);
             else {
                 // Create the stage's actual projectile buffers and landing disks
                 // without allocating a cast ID, taking a roll or advancing time.
@@ -4805,7 +4861,7 @@ export async function mountRaid({
                     0.1,
                 );
                 try {
-                    effects.prime(world);
+                    effects.prime(() => resonanceVfx.prime(world));
                 } finally {
                     drawVolley(null, 0);
                 }
