@@ -60,6 +60,7 @@ import {
     restorePose,
     restoreUnit,
     restoreBoss,
+    LOCAL_RAID_READER,
     RAID_CHECKPOINT_CAPTURE,
     RAID_CHECKPOINT_VERSION,
 } from './checkpoint.js';
@@ -494,6 +495,7 @@ export async function mountRaid({
             debrisBatch.setColorAt(i, p.color);
         }
         debrisBatch.count = debrisPool.length;
+        if (!debrisBatch.count) return;
         debrisBatch.instanceMatrix.needsUpdate = true;
         debrisBatch.instanceColor.needsUpdate = true;
     }
@@ -2206,7 +2208,7 @@ export async function mountRaid({
     }
 
     function setFlip(u, angle) {
-        u.rig.rotation.x = angle;
+        if (u.rig.rotation.x !== angle) u.rig.rotation.x = angle;
         u.rig.position.y = 0.9 - 0.9 * Math.cos(angle);
         u.rig.position.z = -0.9 * Math.sin(angle);
     }
@@ -3411,7 +3413,7 @@ export async function mountRaid({
             }
         } else {
             setFlip(u, 0);
-            u.rig.rotation.z = 0;
+            if (u.rig.rotation.z !== 0) u.rig.rotation.z = 0;
             const moveSpeed = u.moveSpeed * (u.landing > 0 ? 0.3 : 1);
             if (dir.lengthSq() > 0.001) {
                 u.root.position.addScaledVector(dir, moveSpeed * dt);
@@ -3422,8 +3424,8 @@ export async function mountRaid({
                 u.root.position.y = Math.abs(Math.sin(u.walkTime)) * 0.14;
             } else {
                 const f = Math.max(0, 1 - dt * 12);
-                u.legL.rotation.x *= f;
-                u.legR.rotation.x *= f;
+                if (u.legL.rotation.x) u.legL.rotation.x *= f;
+                if (u.legR.rotation.x) u.legR.rotation.x *= f;
                 u.root.position.y *= f;
             }
             u.root.position.addScaledVector(u.vel, dt);
@@ -3659,6 +3661,7 @@ export async function mountRaid({
         }
         advanceMainSouls();
         advanceSoulRemnants(DT);
+        if (replayingRaid) return;
         advanceEffects(DT);
         updatePresentation(DT);
         updateRaidHud(true);
@@ -3804,7 +3807,12 @@ export async function mountRaid({
             );
             const localId = data.players.find((entry) => entry.id === localPlayerId)?.unitId;
             const byId = new Map();
-            for (const entry of data.units) {
+            const packed = data[LOCAL_RAID_READER];
+            const header = {};
+            for (let index = 0; index < data.units.length; index++) {
+                const entry = packed
+                    ? packed.unitHeader(data.units[index], header)
+                    : data.units[index];
                 const participant = participants.get(entry.isPlayer ? entry.id : entry.ownerId);
                 if (!participant || byId.has(entry.id)) throw Error('유효하지 않은 영혼 소유권');
                 let unit = oldUnits.get(entry.id);
@@ -3831,7 +3839,8 @@ export async function mountRaid({
                         participant,
                     });
                 }
-                restoreUnit(unit, entry, vector);
+                if (packed) packed.unitBody(index, unit, unit, unit, vector);
+                else restoreUnit(unit, entry, vector);
                 units.push(unit);
                 byId.set(unit.id, unit);
             }
@@ -3846,7 +3855,7 @@ export async function mountRaid({
             else if (player.id !== -1) player = placeholder();
             for (const old of oldUnits.values()) clearEntity(old);
             dungeon?.restore(data.dungeon);
-            restoreBoss(boss, data.boss, vector);
+            restoreBoss(boss, data.boss, vector, packed?.values);
             syncDungeonBoss();
             if (boss.action) {
                 boss.action.pattern = resolvePattern(
@@ -3856,7 +3865,9 @@ export async function mountRaid({
                 if (boss.action.kind === 'BOLT')
                     boss.action.volley = createVolley(form, boss.action, COMBAT.arenaEdge);
             }
-            for (const saved of data.arrows) {
+            const arrowRecord = {};
+            for (const item of data.arrows) {
+                const saved = packed ? packed.arrow(item, arrowRecord) : item;
                 const shooter = byId.get(saved.shooterId);
                 if (!shooter) throw Error('화살 소유자 없음');
                 const matches = (arrow) =>
@@ -3893,13 +3904,15 @@ export async function mountRaid({
                 arrow.arcHeight = saved.arcHeight;
                 arrow.chargeGroup = saved.chargeGroup;
                 arrow.resonanceBoosted = saved.resonanceBoosted;
-                restorePose(arrow.group, saved.pose);
+                restorePose(arrow.group, saved.pose, packed?.values);
             }
             for (const arrow of oldArrows) {
                 if (!arrow) continue;
                 actors.removeEffect(arrow);
             }
-            for (const saved of data.wisps) {
+            const wispRecord = {};
+            for (const item of data.wisps) {
+                const saved = packed ? packed.wisp(item, wispRecord) : item;
                 const soul = byId.get(saved.soulId);
                 if (!soul?.isUserSoul || soul.hp > 0) throw Error('잘못된 영혼 잔해');
                 let wisp = oldWisps.get(saved.soulId);
@@ -3945,6 +3958,7 @@ export async function mountRaid({
     const arrowPreviousPosition = new THREE.Vector3();
     const arrowArcPosition = new THREE.Vector3();
     const arrowDirection = new THREE.Vector3();
+    const arrowFacing = new THREE.Matrix4();
     function advanceArrows(dt) {
         for (let i = arrows.length - 1; i >= 0; i--) {
             const ar = arrows[i];
@@ -3973,7 +3987,12 @@ export async function mountRaid({
             ar.group.position.copy(curPos);
 
             const tangent = arrowDirection.copy(curPos).sub(prevPos);
-            if (tangent.lengthSq() > 1e-6) ar.group.lookAt(curPos.add(tangent));
+            // Arrows are direct children of the untransformed scene. Keep checkpoint
+            // rotations without updating the world hierarchy for every replay step.
+            if (tangent.lengthSq() > 1e-6 && !(replayingRaid && t >= 1)) {
+                arrowFacing.lookAt(curPos.add(tangent), ar.group.position, ar.group.up);
+                ar.group.quaternion.setFromRotationMatrix(arrowFacing);
+            }
 
             if (t >= 1) {
                 resolveArrowImpact(ar);
@@ -4139,10 +4158,11 @@ export async function mountRaid({
         }
         flashing.clear();
         hurtFlash = screenShake = 0;
-        for (const pop of document.querySelectorAll('.comic-pop')) {
+        const selector = continueBossHits ? '.comic-pop:not([data-rollback-fading])' : '.comic-pop';
+        for (const pop of document.querySelectorAll(selector)) {
             if (!continueBossHits || !pop.classList.contains('boss-hit-pop')) {
                 pop.remove();
-            } else if (!pop.dataset.rollbackFading) {
+            } else {
                 pop.dataset.rollbackFading = '1';
                 const fade = pop.animate([{ opacity: 0 }], {
                     duration: ROLLBACK_BLEND_MS,
@@ -4151,10 +4171,6 @@ export async function mountRaid({
                 fade.onfinish = () => pop.remove();
             }
         }
-    }
-    function refreshRaidAfterCorrection() {
-        updatePresentation(DT);
-        updateRaidHud();
     }
     function advanceTerminalPresentation() {
         if (!raid.resultClock) return;
@@ -4888,7 +4904,10 @@ export async function mountRaid({
             onCorrection(event) {
                 markVisualCorrection(event);
                 resetRaidEffects(event.type === 'reconciled');
-                refreshRaidAfterCorrection();
+                updatePresentation(DT);
+                // Reconciliation publishes the HUD once in onApplied after any fresh steps.
+                // A disconnect resets prediction outside advanceFrame and has no such callback.
+                if (event.type === 'prediction-reset') updateRaidHud();
                 revision++;
                 sequence = 0;
                 corrected = true;
