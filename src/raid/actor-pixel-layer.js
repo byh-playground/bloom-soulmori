@@ -284,11 +284,12 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade, densit
                 const { root, rig, isUserSoul } = u;
                 if (!root.visible || !rig.visible) continue;
                 if (i >= maxActors) return false;
+                root.updateMatrixWorld(true);
                 const slot = i++;
                 let r = tracked.get(root);
                 if (!r) {
                     r = {
-                        signature: [],
+                        signature: archer.createSignature(u),
                         motion: createPixelMotion(T, frame.tickMs, 3),
                         projected: new T.Vector3(),
                     };

@@ -70,6 +70,7 @@ import { createBossPresentation } from './boss-presentation.js';
 import { createEffectPresentation } from './effect-presentation.js';
 import {
     RaidRenderPose,
+    RaidLimbPose,
     applyRaidRenderPose,
     captureRaidRenderPose,
     RAID_RENDER_MIN_HZ,
@@ -4114,7 +4115,7 @@ export async function mountRaid({
                 unit.nockedArrow.visible = pose.visible;
                 unit.armR.position.z = 0.1 - pose.draw * 0.9;
             }
-            archerPresentation.render(units, view);
+            if (view !== normalView) archerPresentation.render(units, view);
             artLandscape.update(timeMs / 1000);
             artPost.render(
                 scene,
@@ -4418,20 +4419,20 @@ export async function mountRaid({
                 appliedFlashes.push(track);
             }
         }
-        function collectPoseTrack(node, flight = 0) {
+        function collectPoseTrack(node, flight = 0, type = RaidRenderPose) {
             let track = poseTracks.get(node);
             if (!track) {
                 track = {
                     id: String(++poseId),
                     generation: 0,
-                    type: RaidRenderPose,
+                    type,
                     source: {},
                     restore: {},
                     node,
                 };
                 poseTracks.set(node, track);
             }
-            captureRaidRenderPose(track.source, node, flight);
+            type.capture(track.source, node, flight);
             presentationTracks.push(track);
         }
         function collectPoseTracks() {
@@ -4449,11 +4450,7 @@ export async function mountRaid({
                 if (unit === player) continue;
                 collectPoseTrack(unit.root);
                 collectPoseTrack(unit.rig);
-                collectPoseTrack(unit.legL);
-                collectPoseTrack(unit.legR);
-                collectPoseTrack(unit.armL);
-                collectPoseTrack(unit.armR);
-                collectPoseTrack(unit.bowPivot);
+                collectPoseTrack(unit, 0, RaidLimbPose);
             }
             for (const arrow of arrows) collectPoseTrack(arrow.group, arrowProgress(arrow));
             for (const wisp of soulWisps) collectPoseTrack(wisp.group);
@@ -4669,9 +4666,9 @@ export async function mountRaid({
                     for (const track of presentationTracks) {
                         const pose = viewFrame.modelFor(track.source);
                         if (!pose) continue;
-                        captureRaidRenderPose(track.restore, track.node);
+                        track.type.capture(track.restore, track.node);
                         appliedPoses.push(track);
-                        applyRaidRenderPose(track.node, pose);
+                        track.type.apply(track.node, pose);
                     }
                 }
                 displayedFrame++;
@@ -4699,7 +4696,7 @@ export async function mountRaid({
                     track.mesh.material.emissiveIntensity = track.intensity;
                 }
                 appliedFlashes.length = 0;
-                for (const track of appliedPoses) applyRaidRenderPose(track.node, track.restore);
+                for (const track of appliedPoses) track.type.apply(track.node, track.restore);
                 appliedPoses.length = 0;
             }
             online.controller.updateBadge({
@@ -4818,7 +4815,7 @@ export async function mountRaid({
             // plus both solid and transparent atlas layers behind the loader.
             const draw = (roster) => {
                 renderer.info.reset();
-                archerPresentation.render(roster, camera);
+                if (referenceArt) archerPresentation.render(roster, camera);
                 artPost.render(
                     scene,
                     camera,
