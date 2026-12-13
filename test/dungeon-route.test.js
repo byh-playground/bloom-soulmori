@@ -236,3 +236,34 @@ test('the third-room beetle hits a player crossed between ticks only once per ru
     );
     assert.deepEqual(joined.snapshot(), room.snapshot());
 });
+
+test('grounded mobs separate replayably at a corner without shifting an active warning', () => {
+    const room = encounter();
+    const start = room.snapshot();
+    const edge = ROOM_EDGE - 1;
+    for (const mob of start.mobs) {
+        mob.position = [edge, 0.27, edge];
+        mob.phase = 'idle';
+        mob.cooldown = 8;
+    }
+    // The first mob is already warning; it may push other bodies but not move itself.
+    start.mobs[0].phase = 'windup';
+    room.restore(start);
+    const replica = encounter();
+    replica.restore(start);
+    for (let step = 0; step < 4; step++) {
+        tick(room);
+        tick(replica);
+    }
+    const final = room.snapshot();
+    assert.deepEqual(replica.snapshot(), final);
+    assert.deepEqual(final.mobs[0].position, [edge, 0.27, edge]);
+    assert.equal(final.mobs[0].phase, 'windup');
+    for (const [index, mob] of final.mobs.entries()) {
+        const [x, , z] = mob.position;
+        assert.ok(Math.abs(x) <= edge && Math.abs(z) <= edge);
+        for (const neighbor of final.mobs.slice(index + 1)) {
+            assert.ok(Math.hypot(x - neighbor.position[0], z - neighbor.position[2]) >= 1.88);
+        }
+    }
+});

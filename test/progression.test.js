@@ -7,15 +7,17 @@ import {
     LOOT,
     defaultProfile,
     equipItem,
-    inheritItem,
-    inheritance,
+    fuseItem,
+    fusionSlots,
+    previewFusion,
+    getLoadout,
+    validateRaidLoadout,
     itemOf,
     settleRun,
     collectFieldLoot,
     tierInfo,
     validateProfile,
 } from '../src/progression/model.js';
-import { SeededPRNG } from '../src/vendor/gamekit/deterministic.js';
 
 test('confirmed physical pickups are persistent and idempotent; clearing alone grants no loot', () => {
     const profile = defaultProfile(42);
@@ -49,28 +51,87 @@ test('failure and abandonment grant nothing; a pending run locks equipment', () 
     assert.equal(tierInfo(6).hp, 121500);
 });
 
-test('inheritance consumes only the donor and preserves the target original', () => {
-    const profile = defaultProfile(42);
-    const run = beginRun(profile, 1);
-    const receipts = Array.from({ length: 36 }, (_, i) => ({
-        key: 32 + i,
-        rollSeed: 100000 + ((i * 1597334677) % 4000000000),
+function issueBow(profile, options = {}) {
+    const item = {
+        id: `i${profile.nextId++}`,
+        defId: 'windBow',
+        tier: 1,
         rarity: 0,
-    }));
-    const result = settleRun(profile, run.id, 'cleared', { receipts });
-    const bows = result.items
-        .map((id) => itemOf(profile, id))
-        .filter((item) => item.defId === 'windBow');
-    assert.ok(bows.length >= 2);
-    const [main, donor] = [bows[0].id, bows[1].id];
-    const target = itemOf(profile, main);
-    const origin = target.stats.power.original;
-    const cap = inheritance(target, itemOf(profile, donor)).find((x) => x.id === 'power');
-    assert.ok(cap.to > cap.from);
-    inheritItem(profile, main, donor, new SeededPRNG(42));
-    assert.equal(itemOf(profile, donor), undefined);
-    assert.equal(itemOf(profile, main).stats.power.original, origin);
-    assert.ok(itemOf(profile, main).stats.power.current >= origin);
+        stats: { power: { original: 20, current: 20 } },
+        ...options,
+    };
+    profile.items.push(item);
+    return item;
+}
+
+test('nested donor gives half current stats including new options for one slot, deterministic and non-destructive', () => {
+    const profile = defaultProfile(42);
+    const main = itemOf(profile, profile.equipped.weapon);
+    delete main.fusions; // Existing saves start with zero used slots without losing old upgrades.
+    main.stats.power.current = 24;
+    const donor = issueBow(profile, {
+        defId: 'stormBow',
+        rarity: 1,
+        fusions: 4,
+        stats: {
+            power: { original: 20, current: 31 },
+            crit: { original: 0.041, current: 0.041 },
+            rate: { original: 0, current: 0.12 },
+        },
+    });
+    validateProfile(profile);
+    const seed = profile.seed;
+    const expected = previewFusion(main, donor);
+    assert.equal(expected.find((r) => r.id === 'power').to, 39.5);
+    assert.equal(fusionSlots(main).used, 0);
+    assert.equal(profile.items.length, 7);
+    assert.deepEqual(fuseItem(profile, main.id, donor.id), expected);
+    assert.deepEqual(fusionSlots(main), { used: 1, max: 5, remaining: 4 });
+    assert.equal(itemOf(profile, donor.id), undefined);
+    assert.equal(profile.seed, seed);
+    assert.equal(main.stats.power.original, 22);
+    assert.equal(main.stats.crit.current, 0.0205);
+    assert.deepEqual(main.stats.rate, { original: 0, current: 0.06 });
+    assert.equal(main.stats.scatter, undefined, 'donor fixed effects are not transferred');
+    const profileAfterReload = JSON.parse(JSON.stringify(profile));
+    validateProfile(profileAfterReload);
+    const battleStats = validateRaidLoadout(getLoadout(profileAfterReload));
+    assert.equal(battleStats.power, 39.5);
+    assert.equal(battleStats.rate, 2.06);
+});
+
+test('all rarity limits, lower grade donors, cross-slot locks and one remaining slot', () => {
+    assert.deepEqual(
+        [0, 1, 2, 3, 4].map((rarity) => fusionSlots({ rarity }).max),
+        [5, 6, 7, 8, 9],
+    );
+    const profile = defaultProfile(42);
+    const main = issueBow(profile, {
+        rarity: 2,
+        fusions: 6,
+        stats: {
+            power: { original: 20, current: 40 },
+            crit: { original: 0.06, current: 0.06 },
+            rate: { original: 0.2, current: 0.2 },
+        },
+    });
+    const donor = issueBow(profile);
+    assert.deepEqual(previewFusion(main, itemOf(profile, profile.equipped.head)), []);
+    assert.throws(() => fuseItem(profile, main.id, profile.equipped.weapon), /장착 중/);
+    fuseItem(profile, main.id, donor.id);
+    assert.deepEqual(fusionSlots(main), { used: 7, max: 7, remaining: 0 });
+    assert.equal(main.stats.power.current, 50);
+    const spared = issueBow(profile);
+    assert.throws(() => fuseItem(profile, main.id, spared.id), /한도/);
+    assert.ok(itemOf(profile, spared.id));
+    const nextMain = issueBow(profile);
+    fuseItem(profile, nextMain.id, main.id);
+    assert.equal(nextMain.fusions, 1);
+    assert.equal(nextMain.stats.power.current, 45);
+    const ticket = beginRun(profile, 1);
+    assert.throws(() => fuseItem(profile, nextMain.id, spared.id), /진행 중/);
+    settleRun(profile, ticket.id, 'abandoned');
+    validateProfile(profile);
 });
 
 test('stage progression advances only after a personal clear; reruns do not move the next boss', () => {
