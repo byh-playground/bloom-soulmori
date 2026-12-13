@@ -1,5 +1,8 @@
 /* Timers live in the same unscaled layer as names, above the projected head. */
 .soul-timer {
+    /* Keep moving bars on their own layer instead of repainting the HUD tiles
+       they cross. Pooled bars are display:none while not in use. */
+    will-change: transform;
     position: absolute;
     top: 0;
     left: 0;
