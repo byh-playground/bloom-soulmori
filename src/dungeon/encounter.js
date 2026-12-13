@@ -18,7 +18,7 @@ const MIX = [
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 
-export function createDungeonEncounter(THREE, scene, makeBox, seed) {
+export function createDungeonEncounter(THREE, scene, makeBox, seed, actorPresentation) {
     const route = createDungeonRoute(seed);
     const world = new THREE.Group();
     world.name = 'Dungeon Expedition';
@@ -117,7 +117,6 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed) {
     function spawn() {
         cleanupBolts();
         for (const m of enemies) {
-            m.root.removeFromParent();
             m.warn.removeFromParent();
             for (const part of m.art.rig.children) part.material.dispose();
         }
@@ -125,12 +124,12 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed) {
         const roster = route.encounter();
         roster.forEach((kind, i) => {
             const root = new THREE.Group();
-            const art = createDungeonMob(THREE, kind, makeBox);
+            const art = createDungeonMob(THREE, kind, actorPresentation.makePart);
             const [across, forward] = MIX[i];
             const [sx, sz] = SIDES[route.entry];
             root.position.set(-sz * across - sx * forward, 0.27, sx * across - sz * forward);
             root.add(art.rig);
-            world.add(root);
+            actorPresentation.register(root);
             const line = kind === 'beetle';
             const warn = new THREE.Mesh(line ? stripGeometry : ringGeometry, tellMaterial);
             warn.rotation.x = -Math.PI / 2;
@@ -144,6 +143,7 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed) {
                 spec,
                 root,
                 art,
+                rig: art.rig,
                 warn,
                 hp: spec.hp,
                 phase: 'idle',
@@ -326,6 +326,10 @@ export function createDungeonEncounter(THREE, scene, makeBox, seed) {
     }
 
     return {
+        appendActors(output) {
+            if (!active) return;
+            for (const enemy of enemies) if (enemy.root.visible) output.push(enemy);
+        },
         get active() {
             return active;
         },
