@@ -180,7 +180,7 @@ export function createArrowPresentation(THREE, scene, makeBox) {
     }
 
     return {
-        render(arrows, camera, progressOf, presentedFlight, onResonancePose) {
+        render(arrows, camera, progressOf, presentedFlight, onArrow) {
             for (const target of layers) target.count = 0;
             orderedTrails.length = 0;
             if (arrows.length) {
@@ -192,7 +192,7 @@ export function createArrowPresentation(THREE, scene, makeBox) {
                     .multiply(scene.matrixWorld);
             }
             for (const arrow of arrows) {
-                if (isResonance(arrow.shot)) onResonancePose?.(arrow);
+                onArrow?.(arrow);
                 if (!arrow.group.visible || arrow.age < -1e-8) continue;
                 const family = arrowFamily(arrow);
                 const accent = accents[family];
