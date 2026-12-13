@@ -4222,6 +4222,11 @@ export async function mountRaid({
     if (debug) window.__soulmoriMotion = () => lastMotion;
     const volleyNumberClock = () => (manualTest ? simTimeMs : performance.now());
     function drawRaidWorld(view, timeMs, motionTick = simTick) {
+        if (dungeon) {
+            actorFrame.units.length = 0;
+            for (const unit of units) actorFrame.units.push(unit);
+            dungeon.appendActors(actorFrame.units);
+        }
         const ending = finaleStarted !== null ? raid.reason : null;
         const endMs = !ending
             ? 0
@@ -4414,11 +4419,6 @@ export async function mountRaid({
         alpha = 1,
         motionTick = Math.max(0, simTick - 1 + alpha),
     }) {
-        if (dungeon) {
-            actorFrame.units.length = 0;
-            for (const unit of units) actorFrame.units.push(unit);
-            dungeon.appendActors(actorFrame.units);
-        }
         actorFrame.localRoot = player.root;
         actorFrame.time = frameTimeMs;
         let view = camera;
