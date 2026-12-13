@@ -4844,17 +4844,6 @@ export async function mountRaid({
                 track.correction?.reset();
                 track.endTime = -Infinity;
             } else if (poseCorrectionPending) {
-                const { shown } = track;
-                if (
-                    (!position || shown.position.equals(node.position)) &&
-                    shown.quaternion.equals(node.quaternion) &&
-                    shown.scale.equals(node.scale)
-                ) {
-                    // A new correction supersedes any prior blend, even when already aligned.
-                    track.endTime = -Infinity;
-                    track.frame = displayedFrame;
-                    return;
-                }
                 track.correction ??= createPoseCorrection(THREE, {
                     durationMs: ROLLBACK_BLEND_MS,
                     position,

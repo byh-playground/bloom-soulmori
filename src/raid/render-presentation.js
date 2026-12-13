@@ -7,15 +7,7 @@ export class RaidRenderPose extends TransformPose {
     static capture(out, node) {
         return captureRaidRenderPose(out, node);
     }
-    static apply(node, pose) {
-        // Euler setters recompute the quaternion even for an unchanged angle.
-        const rotation = node.rotation;
-        if (rotation.x !== pose.rx || rotation.y !== pose.ry || rotation.z !== pose.rz) {
-            rotation.set(pose.rx, pose.ry, pose.rz);
-        }
-        node.position.set(pose.x, pose.y, pose.z);
-        node.scale.set(pose.sx, pose.sy, pose.sz);
-    }
+    static apply = applyRaidRenderPose;
     static renderSchema = {
         ...TransformPose.renderSchema,
         sx: this.LINEAR,
