@@ -182,7 +182,7 @@ function createFilm(main, strip, paint) {
     return { draw, resize };
 }
 
-export function createMotionPanel({ tier, kind, roll, frames, paint, initialTick, attacks }) {
+function buildMotionControls({ tier, kind, roll, frames, paint, attacks }) {
     const panel = document.createElement('main');
     panel.id = 'motion-panel';
     panel.innerHTML = panelMarkup(tier);
@@ -231,8 +231,11 @@ export function createMotionPanel({ tier, kind, roll, frames, paint, initialTick
     find('.mp-scale span:nth-child(2)').textContent = (scale / 2).toFixed(2);
     find('#motion-peak b').textContent = delta(frames[peak]).toFixed(3);
     scrub.max = String(last);
+    return { panel, find, all, stage, attack, range, speed, scrub, strip, film, last, peak };
+}
+
+function createMotionClock({ find, speed, last }, frames, draw) {
     let tick = 0,
-        angle = 'game',
         playing = false,
         request,
         previousTime,
@@ -241,7 +244,7 @@ export function createMotionPanel({ tier, kind, roll, frames, paint, initialTick
         read: () => ({ tick, firstTick: 0, lastTick: last, playing }),
         seek(index) {
             tick = index;
-            render();
+            draw(tick);
             return tick;
         },
         setPlaying(value) {
@@ -273,7 +276,24 @@ export function createMotionPanel({ tier, kind, roll, frames, paint, initialTick
         if (playing) timeline.setPlaying(false);
         return timeline.seek(index);
     }
-    function render() {
+    return {
+        timeline,
+        seek,
+        get tick() {
+            return tick;
+        },
+        get playing() {
+            return playing;
+        },
+        stop() {
+            cancelAnimationFrame(request);
+        },
+    };
+}
+
+function createMotionFrameView({ panel, find, all, scrub, strip, film, last }, frames, readAngle) {
+    return function render(tick) {
+        const angle = readAngle();
         const frame = frames[tick];
         const ticks = strip.map((button) => {
             const i = tick + Number(button.dataset.offset);
@@ -313,7 +333,15 @@ export function createMotionPanel({ tier, kind, roll, frames, paint, initialTick
         for (const button of all('[data-angle]'))
             button.setAttribute('aria-pressed', String(angle === button.dataset.angle));
         film.draw(ticks, angle);
-    }
+    };
+}
+
+function attachMotionControls(
+    { find, all, stage, attack, range, scrub, strip, last, peak },
+    clock,
+    setAngle,
+) {
+    const { timeline, seek } = clock;
     for (const control of [stage, attack, range]) {
         control.onchange = () => {
             const params = new URLSearchParams({
@@ -329,12 +357,11 @@ export function createMotionPanel({ tier, kind, roll, frames, paint, initialTick
     for (const button of strip) button.onclick = () => timeline.step(Number(button.dataset.offset));
     for (const button of all('[data-angle]'))
         button.onclick = () => {
-            angle = button.dataset.angle;
-            render();
+            setAngle(button.dataset.angle);
         };
     find('#motion-prev').onclick = () => timeline.step(-1);
     find('#motion-next').onclick = () => timeline.step(1);
-    find('#motion-play').onclick = () => timeline.setPlaying(!playing);
+    find('#motion-play').onclick = () => timeline.setPlaying(!clock.playing);
     find('#motion-peak').onclick = () => seek(peak);
     scrub.oninput = () => seek(scrub.valueAsNumber);
     function keydown(event) {
@@ -347,7 +374,7 @@ export function createMotionPanel({ tier, kind, roll, frames, paint, initialTick
         else if (event.code === 'End') seek(last);
         else if (event.code === 'KeyP') seek(peak);
         else if (event.code === 'Space' && !event.target.closest?.('button')) {
-            if (!event.repeat) timeline.setPlaying(!playing);
+            if (!event.repeat) timeline.setPlaying(!clock.playing);
         } else return;
         event.preventDefault();
     }
@@ -356,24 +383,40 @@ export function createMotionPanel({ tier, kind, roll, frames, paint, initialTick
     }
     window.addEventListener('keydown', keydown);
     document.addEventListener('visibilitychange', visibility);
+    return () => {
+        window.removeEventListener('keydown', keydown);
+        document.removeEventListener('visibilitychange', visibility);
+    };
+}
+
+export function createMotionPanel(options) {
+    const { frames, initialTick } = options;
+    const controls = buildMotionControls(options);
+    const { panel, find, film, peak } = controls;
+    let angle = 'game';
+    const draw = createMotionFrameView(controls, frames, () => angle);
+    const clock = createMotionClock(controls, frames, draw);
+    const detach = attachMotionControls(controls, clock, (name) => {
+        angle = name;
+        draw(clock.tick);
+    });
     const observer = new ResizeObserver(() => {
-        if (film.resize()) render();
+        if (film.resize()) draw(clock.tick);
     });
     observer.observe(find('.mp-screen'));
     observer.observe(find('.mp-film'));
     film.resize();
-    timeline.setPlaying(false);
-    seek(initialTick ?? peak);
+    clock.timeline.setPlaying(false);
+    clock.seek(initialTick ?? peak);
     return {
-        seek,
+        seek: clock.seek,
         get tick() {
-            return tick;
+            return clock.tick;
         },
         dispose() {
-            cancelAnimationFrame(request);
+            clock.stop();
             observer.disconnect();
-            window.removeEventListener('keydown', keydown);
-            document.removeEventListener('visibilitychange', visibility);
+            detach();
             panel.remove();
         },
     };

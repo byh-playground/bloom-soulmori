@@ -1,0 +1,216 @@
+import { statelessRandom } from '../vendor/gamekit/deterministic.js';
+import { SOUL_AI, DT, time } from './rules.js';
+
+const SHOWCASE_SOUL_TARGET = 5;
+const SHOWCASE_EARLY_DASH_CHANCE = 0.25;
+
+// Choose an escape direction using actual bounded endpoints; a radial vector into a
+// wall is not a valid dodge. Compare both walking and existing dash movement.
+function soulEscapeDirection(
+    { soulDesired, soulHeading, soulEndpoint, planarDistance, clampArena, nearestBody, combat },
+    u,
+    hazard,
+    distance,
+    result,
+) {
+    const pos = u.root.position;
+    const away = soulDesired.set(pos.x - hazard.center.x, 0, pos.z - hazard.center.z);
+    if (away.lengthSq() < 0.0001) away.set(Math.cos(u.id * 2.4), 0, Math.sin(u.id * 2.4));
+    away.normalize();
+    const yaw = Math.atan2(away.z, away.x);
+    const best = result.dir.set(0, 0, 0);
+    let bestScore = -Infinity,
+        bestClearance = planarDistance(pos, hazard.center) - hazard.radius;
+    for (let i = 0; i < 16; i++) {
+        const a = yaw + (i * Math.PI * 2) / 16;
+        const dir = soulHeading.set(Math.cos(a), 0, Math.sin(a));
+        const end = clampArena(soulEndpoint.copy(pos).addScaledVector(dir, distance));
+        const moved = planarDistance(pos, end);
+        const clearance = planarDistance(end, hazard.center) - hazard.radius;
+        const bodyGap = planarDistance(end, nearestBody(end)) - combat.bossRadius - 0.35;
+        const score = clearance - Math.max(0, -bodyGap) * 5 - (distance - moved) * 0.6;
+        if (score > bestScore) {
+            bestScore = score;
+            best.copy(dir);
+            bestClearance = clearance;
+        }
+    }
+    result.clearance = bestClearance;
+    return result;
+}
+
+function dungeonDirection({ dungeon, units, soulDesired, soulBest }, u) {
+    const enemy = dungeon.nearest(u.root.position);
+    if (!enemy) {
+        const owner = units.find((body) => body.isPlayer && body.id === u.ownerId);
+        return owner
+            ? soulDesired
+                  .subVectors(owner.root.position, u.root.position)
+                  .setY(0)
+                  .normalize()
+                  .multiplyScalar(0.45)
+            : soulBest.set(0, 0, 0);
+    }
+    const direction = soulDesired.subVectors(enemy.root.position, u.root.position).setY(0);
+    return direction.length() > u.attackRange * 0.77
+        ? direction.normalize()
+        : direction.set(0, 0, 0);
+}
+
+function shouldDash(preview, launchSeed, unit, hazardId) {
+    return (
+        !preview ||
+        !unit.isPlayer ||
+        unit.participant.deaths >= SHOWCASE_SOUL_TARGET ||
+        statelessRandom(launchSeed, hazardId) / 0x100000000 < SHOWCASE_EARLY_DASH_CHANCE
+    );
+}
+
+function dodgeWarning(scratch, u, hazard, walkEscape, dashEscape) {
+    const { preview, launchSeed, startDash } = scratch;
+    const walkDistance =
+        u.moveSpeed *
+        Math.max(DT, Math.min(0.45, hazard.sweep && hazard.active ? 0.25 : hazard.until / 1000));
+    const walk = soulEscapeDirection(scratch, u, hazard, walkDistance, walkEscape);
+    // A sufficiently safe walk or a used escape cannot take the dash branch.
+    if (!(walk.clearance < SOUL_AI.dangerMargin) || u.aiEvadeCast === hazard.id) {
+        return walk.dir;
+    }
+    const dash = soulEscapeDirection(
+        scratch,
+        u,
+        hazard,
+        (u.dash.speed * u.dash.durationMs) / 1000,
+        dashEscape,
+    );
+    // Normal movement first. A dash is not an always-on immunity or a perfect predictor.
+    if (
+        dash.clearance > walk.clearance + 0.25 &&
+        shouldDash(preview, launchSeed, u, hazard.id) &&
+        startDash(u, dash.dir)
+    ) {
+        u.aiEvadeCast = hazard.id;
+        return dash.dir;
+    }
+    return walk.dir;
+}
+
+function respondToHazard(scratch, u, pos, hazard, walkEscape, dashEscape) {
+    const { planarDistance } = scratch;
+    const simTick = scratch.readTick();
+    if (u.aiWarningCast !== hazard.id) {
+        u.aiWarningCast = hazard.id;
+        u.aiWarningTick = simTick;
+    }
+    const reaction = SOUL_AI.reactionMs + ((u.id % 5) * SOUL_AI.reactionSpreadMs) / 4;
+    const reacted = time.tickToMs(simTick - u.aiWarningTick) >= reaction;
+    const danger = planarDistance(pos, hazard.center) < hazard.radius + SOUL_AI.dangerMargin;
+    return reacted && danger ? dodgeWarning(scratch, u, hazard, walkEscape, dashEscape) : null;
+}
+
+function addSeparation({ units, isSoulEmerging, soulNeighbor }, u, pos, desired) {
+    // Local separation is steering, not teleportation. Existing physical collision remains.
+    for (const other of units) {
+        if (other === u || other.hp <= 0 || isSoulEmerging(other)) continue;
+        const otherPos = other.root.position;
+        const dx = pos.x - otherPos.x;
+        const dz = pos.z - otherPos.z;
+        if (Math.abs(dx) > SOUL_AI.spacing || Math.abs(dz) > SOUL_AI.spacing) continue;
+        const delta = soulNeighbor.set(dx, 0, dz);
+        const d = delta.length();
+        if (d >= SOUL_AI.spacing) continue;
+        if (d < 0.001) delta.set(Math.cos(u.id * 2.4), 0, Math.sin(u.id * 2.4));
+        else delta.multiplyScalar(1 / d);
+        desired.addScaledVector(delta, (1 - d / SOUL_AI.spacing) * 1.1);
+    }
+}
+
+function chooseHeading(
+    { soulBest, soulHeading, soulEndpoint, clampArena, planarDistance, nearestBody, combat },
+    u,
+    pos,
+    desired,
+    hazard,
+    inner,
+    outer,
+) {
+    // Pick a legal nearby heading, refusing to step into a telegraphed hit area from outside.
+    // The band is a preference: it cannot override an escape or force a soul outside the arena.
+    if (desired.lengthSq() < 0.0001) return soulBest.set(0, 0, 0);
+    const strength = Math.min(1, desired.length());
+    desired.normalize();
+    const look = u.moveSpeed * SOUL_AI.steerLookAheadSec * strength;
+    const yaw = Math.atan2(desired.z, desired.x),
+        currentDanger = hazard ? planarDistance(pos, hazard.center) - hazard.radius : Infinity;
+    const best = soulBest.set(0, 0, 0);
+    let bestScore = -Infinity;
+    for (let i = 0; i < 12; i++) {
+        const a = yaw + (i * Math.PI * 2) / 12;
+        const dir = soulHeading.set(Math.cos(a), 0, Math.sin(a));
+        const end = clampArena(soulEndpoint.copy(pos).addScaledVector(dir, look));
+        const alignment = desired.dot(dir) * 2;
+        const shortfall = (look - planarDistance(pos, end)) * 1.5;
+        // Both remaining penalties are nonnegative. Ties keep the first heading.
+        if (alignment - shortfall <= bestScore) continue;
+        if (hazard && currentDanger >= 0 && planarDistance(end, hazard.center) < hazard.radius)
+            continue;
+        const dist = planarDistance(end, nearestBody(end));
+        const rangeError = Math.max(0, inner - dist, dist - outer);
+        const score =
+            alignment -
+            rangeError * 0.8 -
+            shortfall -
+            Math.max(0, combat.bossRadius + 0.35 - dist) * 5;
+        if (score > bestScore) {
+            bestScore = score;
+            best.copy(dir).multiplyScalar(strength);
+        }
+    }
+    return best;
+}
+
+function keepRange(scratch, u, pos, hazard) {
+    const { nearestBody, soulDesired, soulStrafe, clamp } = scratch;
+    const target = nearestBody(pos);
+    const toBoss = soulDesired.set(target.x - pos.x, 0, target.z - pos.z);
+    const distance = toBoss.length();
+    if (distance < 0.001) toBoss.set(Math.cos(u.id * 2.4), 0, Math.sin(u.id * 2.4));
+    else toBoss.normalize();
+    const inner = u.attackRange * SOUL_AI.rangeMinRatio,
+        outer = u.attackRange * SOUL_AI.rangeMaxRatio;
+    const strafe = soulStrafe.set(-toBoss.z * u.strafeSign, 0, toBoss.x * u.strafeSign);
+    const radial =
+        distance > outer
+            ? 1
+            : distance < inner
+              ? -1
+              : clamp((distance - u.preferredRange) / 2, -0.45, 0.45);
+    const desired = toBoss.multiplyScalar(radial).addScaledVector(strafe, SOUL_AI.orbitStrength);
+    addSeparation(scratch, u, pos, desired);
+    return chooseHeading(scratch, u, pos, desired, hazard, inner, outer);
+}
+
+export function createArcherSteering(THREE, options) {
+    // Directions are consumed immediately; walking and dash escape attempts keep separate results.
+    const scratch = {
+        ...options,
+        soulHeading: new THREE.Vector3(),
+        soulEndpoint: new THREE.Vector3(),
+        soulNeighbor: new THREE.Vector3(),
+        soulDesired: new THREE.Vector3(),
+        soulStrafe: new THREE.Vector3(),
+        soulBest: new THREE.Vector3(),
+    };
+    const walkEscape = { dir: new THREE.Vector3(), clearance: 0 };
+    const dashEscape = { dir: new THREE.Vector3(), clearance: 0 };
+    const { boss, dungeon, isSoulEmerging, currentSoulHazard } = scratch;
+    return function getBotDirection(u) {
+        if (dungeon?.active) return dungeonDirection(scratch, u);
+        if (boss.hp <= 0 || isSoulEmerging(u) || u.dashRemaining > 0)
+            return scratch.soulBest.set(0, 0, 0);
+        const pos = u.root.position;
+        const hazard = currentSoulHazard(pos);
+        const escape = hazard && respondToHazard(scratch, u, pos, hazard, walkEscape, dashEscape);
+        return escape || keepRange(scratch, u, pos, hazard);
+    };
+}

@@ -1,0 +1,138 @@
+import { waitForGpu } from '../vendor/gamekit/three-kit.js';
+import { resolvePattern } from './pattern-variants.js';
+import { createVolley } from './volley.js';
+import { time } from './rules.js';
+
+function sampleRaidArchers({ referenceArt, units, createArcher, player }) {
+    return referenceArt
+        ? units
+        : [
+              createArcher({
+                  isPlayer: true,
+                  id: -2,
+                  x: 0,
+                  z: 0,
+                  participant: player.participant,
+              }),
+              createArcher({
+                  isUserSoul: true,
+                  id: -3,
+                  x: 1,
+                  z: 0,
+                  participant: player.participant,
+              }),
+          ];
+}
+
+function warmWorldEffects(
+    THREE,
+    {
+        scene,
+        camera,
+        artPost,
+        artPostEnabled,
+        resonanceVfx,
+        referenceArt,
+        combat,
+        form,
+        drawVolley,
+        effects,
+    },
+) {
+    const world = () => artPost.warmUpWorld(scene, camera, artPostEnabled);
+    if (referenceArt) {
+        resonanceVfx.prime(world);
+        return;
+    }
+    // Create the stage's actual projectile buffers and landing disks
+    // without allocating a cast ID, taking a roll or advancing time.
+    const pattern = resolvePattern(combat.bossPatterns.BOLT, 0.5);
+    const volley = createVolley(
+        form,
+        {
+            pattern,
+            origin: new THREE.Vector3(),
+            point: new THREE.Vector3(0, 0, 8),
+            yaw: 0,
+        },
+        combat.arenaEdge,
+    );
+    drawVolley(
+        {
+            kind: 'BOLT',
+            phase: 'ACTIVE',
+            pattern,
+            volley,
+            clock: time.start(pattern.activeMs),
+        },
+        0.1,
+    );
+    try {
+        effects.prime(() => resonanceVfx.prime(world));
+    } finally {
+        drawVolley(null, 0);
+    }
+}
+
+function warmAtlas(
+    samples,
+    {
+        renderer,
+        referenceArt,
+        archerPresentation,
+        camera,
+        artPost,
+        scene,
+        player,
+        artPostEnabled,
+        actorFrame,
+        online,
+        units,
+        clearEntity,
+    },
+) {
+    const draw = (roster) => {
+        renderer.info.reset();
+        if (referenceArt) archerPresentation.render(roster, camera);
+        artPost.render(
+            scene,
+            camera,
+            player.root.position,
+            referenceArt,
+            artPostEnabled,
+            referenceArt ? undefined : { ...actorFrame, units: roster },
+        );
+    };
+    draw(samples);
+    if (!referenceArt) {
+        // Replacing the atlas occupants also exercises dirty-tile clearing.
+        draw(online ? [samples[1]] : units);
+        if (online) draw(units);
+        archerPresentation.render(units, camera);
+        for (const sample of samples) clearEntity(sample);
+    }
+}
+
+export async function warmRaidGraphics(THREE, options) {
+    const { loading, renderer, camera, archerPresentation, debrisBatch, debug } = options;
+    loading.textContent = '전장과 전투 효과를 준비하는 중…';
+    // Yield a paint for the loader and HUD before synchronous driver work.
+    if (!document.hidden)
+        await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    const canvas = renderer.domElement;
+    canvas.style.visibility = 'hidden';
+    try {
+        const samples = sampleRaidArchers(options);
+        archerPresentation.render(samples, camera);
+        warmWorldEffects(THREE, options);
+        debrisBatch.count = 0;
+        // Preload postprocessing and both solid and transparent atlas paths.
+        warmAtlas(samples, options);
+        const ready = await waitForGpu(renderer, { timeoutMs: 5000 });
+        if (debug && !ready) console.warn('GPU 완료 신호를 확인하지 못했습니다.');
+        if (renderer.getContext().isContextLost()) throw Error('그래픽 장치 연결이 끊어졌어요.');
+    } finally {
+        debrisBatch.count = 0;
+        canvas.style.visibility = '';
+    }
+}

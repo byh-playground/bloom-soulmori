@@ -22,19 +22,10 @@ const types = {
     '.svg': 'image/svg+xml',
 };
 
-export async function startLocalRelay({
-    port = 8081,
-    channelCount = RAID_CHANNELS.maxChannels,
-    onDiagnostic,
-} = {}) {
+function makeLocalRoomPool(channelCount, onDiagnostic) {
     const channels = new Map();
     const directories = new Map();
     const admissions = new WeakMap();
-    const wss = new WebSocketServer({
-        noServer: true,
-        maxPayload: RAID_CHANNELS.snapshotBytes * 2,
-    });
-    let available = true;
     function runtime(id) {
         if (!channels.has(id)) {
             channels.set(
@@ -73,7 +64,11 @@ export async function startLocalRelay({
         }
         return directories.get(tier);
     }
-    const server = createServer(async (req, res) => {
+    return { channels, admissions, runtime, directory };
+}
+
+function makeLocalHttpHandler(isAvailable) {
+    return async (req, res) => {
         const url = new URL(req.url, 'http://localhost');
         if (url.pathname === '/health') {
             res.writeHead(200, {
@@ -81,7 +76,7 @@ export async function startLocalRelay({
                 'Access-Control-Allow-Origin': '*',
                 'Cache-Control': 'no-store',
             });
-            res.end(JSON.stringify({ ...RAID_COMPATIBILITY, available }));
+            res.end(JSON.stringify({ ...RAID_COMPATIBILITY, available: isAvailable() }));
             return;
         }
         try {
@@ -104,13 +99,16 @@ export async function startLocalRelay({
             if (!res.headersSent) res.writeHead(404);
             res.end();
         }
-    });
-    server.on('upgrade', async (request, socket, head) => {
+    };
+}
+
+function makeLocalUpgradeHandler({ isAvailable, directory, runtime, admissions, wss }) {
+    return async (request, socket, head) => {
         try {
             const url = new URL(request.url, 'http://localhost');
             const tier = Number(url.searchParams.get('tier'));
             if (
-                !available ||
+                !isAvailable() ||
                 url.pathname !== '/multiplayer' ||
                 !Number.isInteger(tier) ||
                 tier < 1 ||
@@ -144,7 +142,29 @@ export async function startLocalRelay({
             if (!socket.destroyed)
                 socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
         }
+    };
+}
+
+export async function startLocalRelay({
+    port = 8081,
+    channelCount = RAID_CHANNELS.maxChannels,
+    onDiagnostic,
+} = {}) {
+    const { channels, admissions, runtime, directory } = makeLocalRoomPool(
+        channelCount,
+        onDiagnostic,
+    );
+    const wss = new WebSocketServer({
+        noServer: true,
+        maxPayload: RAID_CHANNELS.snapshotBytes * 2,
     });
+    let available = true;
+    const isAvailable = () => available;
+    const server = createServer(makeLocalHttpHandler(isAvailable));
+    server.on(
+        'upgrade',
+        makeLocalUpgradeHandler({ isAvailable, directory, runtime, admissions, wss }),
+    );
     await new Promise((resolve, reject) => {
         server.once('error', reject);
         server.listen(port, '127.0.0.1', resolve);

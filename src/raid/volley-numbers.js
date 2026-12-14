@@ -6,6 +6,56 @@ const REPLACE_AFTER_MS = 90;
 const overlaps = (a, b) =>
     Math.abs(a.x - b.x) < (a.width + b.width) * 0.5 && Math.abs(a.y - b.y) < 13;
 
+function projectVolleyNumber(r, impact, origin, view, t, width, height, reducedMotion) {
+    impact.copy(r.point).project(view);
+    origin.copy(r.origin).project(view);
+    const dx = (impact.x - origin.x) * width;
+    const dy = (impact.y - origin.y) * height;
+    const sideways = dx / (Math.hypot(dx, dy) || 1);
+    const x = (impact.x * 0.5 + 0.5) * width;
+    const y = (0.5 - impact.y * 0.5) * height - 8;
+    const hop = reducedMotion ? 0 : 50 * t - 40 * t * t;
+    r.x = x + (reducedMotion ? 0 : sideways * 12 * t);
+    r.y = y - hop;
+    r.contactX = x;
+    r.contactY = y;
+    return hop;
+}
+
+function replaceOlderContact(record, placed) {
+    for (let i = placed.length - 1; i >= 0; i--) {
+        const older = placed[i];
+        if (
+            record.born - older.born >= REPLACE_AFTER_MS &&
+            (!record.ally || older.ally) &&
+            Math.abs(record.contactX - older.contactX) < 18 &&
+            Math.abs(record.contactY - older.contactY) < 19
+        ) {
+            older.el.remove();
+            placed.splice(i, 1);
+        }
+    }
+}
+
+function placeAtContact(record, placed, hop) {
+    if (record.lift !== null) return true;
+    // Replace only after the earlier number has been visible; never merge hits.
+    replaceOlderContact(record, placed);
+    for (const step of LIFT_STEPS) {
+        record.lift = record.contactY < 84 ? -step : step;
+        record.y = record.contactY - hop - record.lift;
+        if (!placed.some((other) => overlaps(record, other))) return true;
+    }
+    return !record.ally;
+}
+
+function paintVolleyNumber(r, t, reducedMotion) {
+    const scale = reducedMotion ? 1 : t < 0.16 ? 0.88 + 1.75 * t : 1.16 - 0.16 * t;
+    const fade = Math.min(1, (1 - t) / 0.3);
+    r.el.style.opacity = String(fade * (r.ally ? 0.6 : 1));
+    r.el.style.transform = `translate3d(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+}
+
 export function createVolleyNumbers(THREE) {
     const records = [];
     const placed = [];
@@ -40,53 +90,24 @@ export function createVolleyNumbers(THREE) {
                 }
                 records[write++] = r;
                 if (r.el.dataset.rollbackFading) continue;
-                impact.copy(r.point).project(view);
-                origin.copy(r.origin).project(view);
                 const t = age / LIFE_MS;
-                const dx = (impact.x - origin.x) * width;
-                const dy = (impact.y - origin.y) * height;
-                const sideways = dx / (Math.hypot(dx, dy) || 1);
-                const x = (impact.x * 0.5 + 0.5) * width;
-                const y = (0.5 - impact.y * 0.5) * height - 8;
-                const hop = reducedMotion ? 0 : 50 * t - 40 * t * t;
-                r.x = x + (reducedMotion ? 0 : sideways * 12 * t);
-                r.y = y - hop;
-                r.contactX = x;
-                r.contactY = y;
-                if (r.lift === null) {
-                    // A new beat at the same contact takes over from the previous
-                    // one after it has been visible. Nothing is merged or delayed.
-                    for (let i = placed.length - 1; i >= 0; i--) {
-                        const older = placed[i];
-                        if (
-                            r.born - older.born >= REPLACE_AFTER_MS &&
-                            (!r.ally || older.ally) &&
-                            Math.abs(x - older.contactX) < 18 &&
-                            Math.abs(y - older.contactY) < 19
-                        ) {
-                            older.el.remove();
-                            placed.splice(i, 1);
-                        }
-                    }
-                    // Try the actual contact first; lift only when it is occupied.
-                    let available = false;
-                    for (const step of LIFT_STEPS) {
-                        r.lift = y < 84 ? -step : step;
-                        r.y = y - hop - r.lift;
-                        available = !placed.some((other) => overlaps(r, other));
-                        if (available) break;
-                    }
-                    if (!available && r.ally) {
-                        r.el.remove();
-                        continue;
-                    }
+                const hop = projectVolleyNumber(
+                    r,
+                    impact,
+                    origin,
+                    view,
+                    t,
+                    width,
+                    height,
+                    reducedMotion,
+                );
+                if (!placeAtContact(r, placed, hop)) {
+                    r.el.remove();
+                    continue;
                 }
-                r.y = y - hop - r.lift;
+                r.y = r.contactY - hop - r.lift;
                 placed.push(r);
-                const scale = reducedMotion ? 1 : t < 0.16 ? 0.88 + 1.75 * t : 1.16 - 0.16 * t;
-                const fade = Math.min(1, (1 - t) / 0.3);
-                r.el.style.opacity = String(fade * (r.ally ? 0.6 : 1));
-                r.el.style.transform = `translate3d(${r.x.toFixed(1)}px, ${r.y.toFixed(1)}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+                paintVolleyNumber(r, t, reducedMotion);
             }
             records.length = write;
             placed.length = 0;

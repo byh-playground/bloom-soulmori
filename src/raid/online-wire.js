@@ -1,0 +1,58 @@
+import { REGION_COMMAND_FRAME, REGION_WIDE_COMMAND_FRAME } from '../vendor/gamekit/multiplayer.js';
+import { createWorkerWebSocket } from '../vendor/gamekit/transport.js';
+import { DEFAULT_EMOTES, isEmotePacket } from '../vendor/gamekit/emotes.js';
+
+function isDefaultEmote(packet) {
+    if (!isEmotePacket(packet) || !DEFAULT_EMOTES.some((item) => item.id === packet[3]))
+        return false;
+    const view = new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
+    return view.getUint32(4) === 0 && view.getUint32(8) !== 0;
+}
+
+export function openRaidSocket(healthUrl, tier, credentials, previousChannel) {
+    const url = new URL(healthUrl);
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    url.pathname = url.pathname.replace(/\/health\/?$/, '/multiplayer');
+    url.search = new URLSearchParams({ tier: String(tier) }).toString();
+    if (credentials) {
+        url.searchParams.set('channel', credentials.channel);
+        url.searchParams.set('ticket', credentials.ticket);
+    } else if (previousChannel) {
+        url.searchParams.set('previous', previousChannel);
+    }
+    return (
+        createWorkerWebSocket(url, {
+            mirrorKinds: [REGION_COMMAND_FRAME, REGION_WIDE_COMMAND_FRAME],
+        }) ?? new WebSocket(url)
+    );
+}
+
+export function decodeRaidEmote(packet) {
+    if (
+        !Array.isArray(packet) ||
+        packet.length !== 12 ||
+        !packet.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
+    )
+        return null;
+    const bytes = Uint8Array.from(packet);
+    return isDefaultEmote(bytes) ? bytes : null;
+}
+
+export function confirmedRaidReply(id, { tick, bytes }) {
+    const snapshot = new TextDecoder().decode(bytes);
+    const { raid } = JSON.parse(snapshot);
+    return raid && raid.status !== 'playing'
+        ? { type: 'finished' }
+        : { type: 'checkpoint', id, tick, snapshot };
+}
+
+export function trySendRaidEmote(socket, packet) {
+    if (socket?.bufferedAmount > 0 || !isDefaultEmote(packet)) return false;
+    try {
+        if (socket?.readyState !== 1) return false;
+        socket.send(JSON.stringify({ type: 'emote', packet: [...packet] }));
+        return true;
+    } catch {
+        return false;
+    }
+}

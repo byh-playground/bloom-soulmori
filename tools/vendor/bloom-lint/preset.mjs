@@ -1,0 +1,280 @@
+import { dirname, resolve, sep } from 'node:path';
+import sonarjs from 'eslint-plugin-sonarjs';
+
+const rule = (description, messages, create) => ({
+    meta: { type: 'problem', docs: { description }, schema: [], messages },
+    create,
+});
+const reasons = {
+    'sonarjs/cognitive-complexity':
+        '의도: 중첩 분기로 인한 수정 위험을 줄입니다. 해결: 독립 판정이나 상태 전이를 이름 있는 동작으로 분리하세요.',
+    'max-lines':
+        '의도: 한 파일에 여러 책임이 몰리지 않게 합니다. 해결: 변경 이유가 다른 코드만 분리하세요.',
+    'max-lines-per-function':
+        '의도: 한 함수의 흐름을 한 번에 읽을 수 있게 합니다. 해결: 초기화·판정·표현 등 독립 단계만 분리하세요.',
+};
+const property = (node) => (node.computed ? node.property.value : node.property.name);
+const exportedName = (node) => node.name ?? node.value;
+const isFunction = (node) =>
+    ['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'].includes(node?.type);
+const topLevelBindings = (list) =>
+    list.flatMap((node) => {
+        if (node.type === 'ExportNamedDeclaration' || node.type === 'ExportDefaultDeclaration')
+            return node.declaration ? topLevelBindings([node.declaration]) : [];
+        if (node.type === 'FunctionDeclaration' && node.id) return [[node.id.name, node]];
+        if (node.type === 'VariableDeclaration')
+            return node.declarations
+                .filter((item) => item.id.type === 'Identifier')
+                .map((item) => [item.id.name, item.init]);
+        return [];
+    });
+
+function boundary(roots) {
+    return rule(
+        '하위 계층에서 상위 계층을 참조하지 않습니다',
+        {
+            forbidden:
+                '경계 위반: {{target}} 참조. 의도: 하위 계층은 UI·서버 구현에 의존하지 않아야 합니다. 해결: 공용 계약을 가져오거나 호출자가 의존성을 전달하세요.',
+            opaque: '계산된 import 경로는 경계를 확인할 수 없습니다. 의도: 계층 참조를 검증합니다. 해결: 고정 문자열 또는 고정 경로의 명시적 선택표로 바꾸세요.',
+        },
+        (context) => {
+            const check = (source) => {
+                if (!source) return;
+                if (typeof source.value !== 'string') {
+                    context.report({ node: source, messageId: 'opaque' });
+                    return;
+                }
+                const target = source.value;
+                const path = target.startsWith('.')
+                    ? resolve(dirname(context.filename), target)
+                    : target.startsWith('/')
+                      ? resolve(context.cwd, '.' + target)
+                      : null;
+                if (!path) return;
+                if (
+                    roots.some((root) => {
+                        const prefix = resolve(context.cwd, root);
+                        return path === prefix || path.startsWith(prefix + sep);
+                    })
+                )
+                    context.report({
+                        node: source,
+                        messageId: 'forbidden',
+                        data: { target },
+                    });
+            };
+            return {
+                ImportDeclaration: (node) => check(node.source),
+                ExportNamedDeclaration: (node) => check(node.source),
+                ExportAllDeclaration: (node) => check(node.source),
+                ImportExpression: (node) => check(node.source),
+            };
+        },
+    );
+}
+
+const noAmbientTime = rule(
+    '결정론 코드에서 숨은 시계와 난수를 읽지 않습니다',
+    {
+        useInput:
+            '{{api}} 사용 금지. 의도: 같은 입력은 롤백·리플레이에서 같은 결과를 내야 합니다. 해결: 호출자가 준 틱 시간 또는 시드 RNG를 사용하세요.',
+    },
+    (context) => ({
+        MemberExpression(node) {
+            const object = node.object;
+            let name = object.name;
+            let global = name;
+            if (
+                object.type === 'MemberExpression' &&
+                ['globalThis', 'window', 'self'].includes(object.object.name)
+            ) {
+                global = object.object.name;
+                name = property(object);
+            }
+            const map = { Math: ['random'], Date: ['now'], performance: ['now'] };
+            if (!Object.hasOwn(map, name) || !map[name].includes(property(node))) return;
+            for (let scope = context.sourceCode.getScope(node); scope; scope = scope.upper) {
+                if (scope.set.get(global)?.defs.length) return;
+            }
+            context.report({
+                node,
+                messageId: 'useInput',
+                data: { api: name + '.' + property(node) },
+            });
+        },
+        'NewExpression[callee.name="Date"]'(node) {
+            if (node.arguments.length !== 0) return;
+            for (let scope = context.sourceCode.getScope(node); scope; scope = scope.upper)
+                if (scope.set.get('Date')?.defs.length) return;
+            context.report({
+                node,
+                messageId: 'useInput',
+                data: { api: 'new Date()' },
+            });
+        },
+    }),
+);
+
+const noInline = rule(
+    '소스 주석으로 린트를 끄지 않습니다',
+    {
+        config: '인라인 ESLint 설정 금지. 의도: 같은 검사가 모두에게 적용돼야 합니다. 해결: 코드를 수정하거나 사유를 적어 공용 설정의 좁은 예외를 리뷰하세요.',
+    },
+    (context) => ({
+        Program() {
+            for (const comment of context.sourceCode.getAllComments()) {
+                if (/^\s*eslint(?=\s|-(?:disable|enable)\b|$)/u.test(comment.value))
+                    context.report({ loc: comment.loc, messageId: 'config' });
+            }
+        },
+    }),
+);
+
+const noSilentCatch = rule(
+    '실패를 조용히 삼키지 않습니다',
+    {
+        empty: '이유 없는 빈 catch. 의도: 실패가 화면 멈춤이나 상태 손실로 숨지 않게 합니다. 해결: 복구·보고하거나 의도적으로 무시하는 이유를 catch 안에 적으세요.',
+    },
+    (context) => ({
+        CatchClause(node) {
+            if (
+                !node.body.body.length &&
+                !context.sourceCode
+                    .getCommentsInside(node.body)
+                    .some((comment) => comment.value.trim())
+            )
+                context.report({ node, messageId: 'empty' });
+        },
+    }),
+);
+
+function ownedPublicApi(legacy) {
+    return rule(
+        '공개 도메인 동작에 소유자를 드러냅니다',
+        {
+            owner: '독립 공개 함수 {{name}}. 의도: 호출부에서 동작과 상태의 소유자를 식별합니다. 해결: 무상태는 Domain.action(), 앱 공유 상태는 Service.instance().action(), 월드별 상태는 객체 메서드를 사용하세요.',
+        },
+        (context) => ({
+            'Program:exit'(node) {
+                const bindings = new Map(topLevelBindings(node.body));
+                const seen = new Set();
+                function resolveFunction(value) {
+                    seen.clear();
+                    while (value?.type === 'Identifier' && !seen.has(value.name)) {
+                        seen.add(value.name);
+                        value = bindings.get(value.name);
+                    }
+                    return isFunction(value);
+                }
+                const check = (value, name, where) => {
+                    if (resolveFunction(value) && !legacy.has(name))
+                        context.report({ node: where, messageId: 'owner', data: { name } });
+                };
+                for (const item of node.body) {
+                    if (item.type === 'ExportDefaultDeclaration') {
+                        check(item.declaration, 'default', item);
+                    } else if (item.type === 'ExportNamedDeclaration') {
+                        for (const [name, value] of topLevelBindings([item]))
+                            check(value, name, item);
+                        if (!item.source)
+                            for (const specifier of item.specifiers)
+                                check(specifier.local, exportedName(specifier.exported), specifier);
+                    }
+                }
+            },
+        }),
+    );
+}
+
+export function bloomLint({
+    files,
+    simulation = [],
+    browser = [],
+    ownedApi = [],
+    data = [],
+    legacy = [],
+}) {
+    const plugin = {
+        rules: {
+            'no-inline-config': noInline,
+            'no-silent-catch': noSilentCatch,
+            'no-ambient-time': noAmbientTime,
+            'core-boundary': boundary(['src/ui', 'server']),
+            'browser-boundary': boundary(['server']),
+            'owned-public-api': ownedPublicApi(new Set(legacy)),
+        },
+    };
+    return [
+        {
+            ignores: [
+                '**/vendor/**',
+                '**/third_party/**',
+                '**/node_modules/**',
+                '**/dist/**',
+                '**/_site/**',
+                '**/*.min.js',
+                '**/*.generated.js',
+                '**/*.gen.js',
+            ],
+        },
+        {
+            files,
+            plugins: { bloom: plugin, sonarjs },
+            linterOptions: { noInlineConfig: true },
+            rules: {
+                'bloom/no-inline-config': 'error',
+                'bloom/no-silent-catch': 'error',
+                'sonarjs/cognitive-complexity': ['error', 15],
+            },
+        },
+        {
+            files,
+            ignores: data,
+            rules: {
+                'max-lines': ['error', { max: 500, skipBlankLines: true, skipComments: true }],
+                'max-lines-per-function': [
+                    'error',
+                    { max: 80, skipBlankLines: true, skipComments: true },
+                ],
+            },
+        },
+        ...(browser.length
+            ? [{ files: browser, rules: { 'bloom/browser-boundary': 'error' } }]
+            : []),
+        ...(simulation.length
+            ? [
+                  {
+                      files: simulation,
+                      rules: {
+                          'bloom/no-ambient-time': 'error',
+                          'bloom/core-boundary': 'error',
+                          'bloom/browser-boundary': 'off',
+                      },
+                  },
+              ]
+            : []),
+        ...(ownedApi.length
+            ? [{ files: ownedApi, rules: { 'bloom/owned-public-api': 'error' } }]
+            : []),
+    ];
+}
+
+export function explainLint(results, cwd) {
+    return results.flatMap((result) =>
+        result.messages
+            // Our rule reports the disable comment itself with an actionable message.
+            .filter((item) => item.ruleId !== null || !item.message.includes('noInlineConfig'))
+            .map((item) => {
+                const tag = item.severity === 2 ? '오류' : '경고';
+                const reason = reasons[item.ruleId];
+                return [
+                    result.filePath.startsWith(cwd + sep)
+                        ? result.filePath.slice(cwd.length + 1)
+                        : result.filePath,
+                    `:${item.line ?? 1}:${item.column ?? 1} [${tag} ${item.ruleId ?? 'parse'}] `,
+                    item.message,
+                    reason ? ' | ' + reason : '',
+                ].join('');
+            }),
+    );
+}

@@ -8,12 +8,8 @@ function smooth(value) {
 // A split toe is yawed by ±0.08 before the entire leg pitches around X.
 const toeDepth = (1.04 * Math.cos(0.08) + 0.431 * Math.sin(0.08)) / 2;
 
-// Stonehorn faces +Z. Its detached pose rig drives a single opaque box batch.
-export function createBoar(THREE, silver = false) {
-    const { root, rig, joint, box, build } = createVoxelRig(THREE);
-    rig.position.z = -0.4;
-    const legs = [];
-    const sides = [-1, 1];
+const sides = [-1, 1];
+function boarPalette(silver) {
     const chestnut = silver ? 0x596781 : 0x983f29,
         rust = silver ? 0x879bb4 : 0xb34c2e,
         mahogany = silver ? 0x344257 : 0x67281e,
@@ -24,6 +20,10 @@ export function createBoar(THREE, silver = false) {
     const moss = silver ? 0x43c4bb : 0x9db926,
         leaf = silver ? 0xa1f7ee : 0xc4d733;
 
+    return { chestnut, rust, mahogany, hoof, slate, basalt, granite, moss, leaf };
+}
+
+function sculptBoarCore({ rig, joint, box }, { chestnut, rust, mahogany }) {
     const back = joint(rig, 0, 2.4, 0);
     const head = joint(back, 0, 0, 1.45);
     const sprout = joint(back, 0, 1.06, -2.13);
@@ -38,80 +38,87 @@ export function createBoar(THREE, silver = false) {
     box(back, rust, 0, 1.12, -1.66, 1.65, 0.76, 1.52, -0.13);
     box(back, chestnut, 0, 1.04, -2.45, 1.1, 0.51, 1.06, -0.26);
     box(sprout, mahogany, 0, 0.59, 0, 0.16, 0.97, 0.17, -0.11);
-    for (const s of sides) {
+    return { back, head, sprout, probes };
+}
+
+function sculptBoarSide(box, { back, sprout }, { chestnut, rust, mahogany, moss, leaf }, s) {
+    box(
+        sprout,
+        s === 1 ? moss : leaf,
+        s * 0.31,
+        1.04,
+        -0.04,
+        0.67,
+        0.29,
+        0.38,
+        0.08,
+        s * 0.25,
+        s * 0.45,
+    );
+    box(back, chestnut, s * 1.45, 0.08, 0.07, 0.83, 1.92, 3.25, 0.06, s * 0.06, -s * 0.13);
+    box(back, chestnut, s * 0.73, 0.3, -2.91, 0.93, 1.32, 0.58, -0.38, -s * 0.16, s * 0.23);
+    box(back, rust, s * 0.46, 0.79, -2.84, 0.72, 0.81, 0.61, -0.48, -s * 0.16, s * 0.23);
+    box(back, chestnut, s * 1.41, 0.52, -2.21, 0.63, 1.28, 1.24, -0.28, -s * 0.16, s * 0.29);
+    for (let i = 0; i < 4; i++) {
         box(
-            sprout,
-            s === 1 ? moss : leaf,
-            s * 0.31,
-            1.04,
-            -0.04,
-            0.67,
-            0.29,
-            0.38,
-            0.08,
-            s * 0.25,
-            s * 0.45,
+            back,
+            i % 2 ? chestnut : rust,
+            s * (1.98 - i * 0.09),
+            0.08 - i * 0.07,
+            0.95 - i * 0.99,
+            0.65,
+            1.49,
+            1.14,
+            0.4,
+            s * 0.1,
+            s * 0.21,
         );
-        box(back, chestnut, s * 1.45, 0.08, 0.07, 0.83, 1.92, 3.25, 0.06, s * 0.06, -s * 0.13);
-        box(back, chestnut, s * 0.73, 0.3, -2.91, 0.93, 1.32, 0.58, -0.38, -s * 0.16, s * 0.23);
-        box(back, rust, s * 0.46, 0.79, -2.84, 0.72, 0.81, 0.61, -0.48, -s * 0.16, s * 0.23);
-        box(back, chestnut, s * 1.41, 0.52, -2.21, 0.63, 1.28, 1.24, -0.28, -s * 0.16, s * 0.29);
-        for (let i = 0; i < 4; i++) {
+        box(
+            back,
+            mahogany,
+            s * (1.92 - i * 0.085),
+            -0.43 - i * 0.08,
+            0.78 - i * 0.99,
+            0.53,
+            1.01,
+            0.94,
+            0.52,
+            s * 0.09,
+            s * 0.18,
+        );
+    }
+}
+
+function sculptBoarFeet({ rig, joint, box }, { chestnut, rust, mahogany, hoof }, s, legs, probes) {
+    for (const front of [true, false]) {
+        const leg = joint(rig, s * 1.37, 1.72, front ? 1.32 : -1.92);
+        legs.push({ leg, front, side: s });
+        const name = (front ? 'arm' : 'leg') + (s < 0 ? 'L' : 'R');
+        leg.name = name;
+        const foot = joint(leg, s * 0.12, -1.43, 0.22);
+        foot.name = name + 'Hoof';
+        probes[name] = foot;
+        box(leg, chestnut, 0, -0.21, 0, 1.07, 1.23, 1.12, front ? -0.3 : 0.28);
+        box(leg, mahogany, s * 0.11, -0.83, 0.03, 0.91, 0.83, 0.91, -0.2);
+        box(leg, rust, s * 0.11, -0.93, 0.18, 1.01, 0.48, 1.09, -0.22);
+        for (const toe of sides) {
             box(
-                back,
-                i % 2 ? chestnut : rust,
-                s * (1.98 - i * 0.09),
-                0.08 - i * 0.07,
-                0.95 - i * 0.99,
-                0.65,
-                1.49,
-                1.14,
-                0.4,
-                s * 0.1,
-                s * 0.21,
+                leg,
+                hoof,
+                s * 0.12 + toe * 0.238,
+                -1.43,
+                0.22,
+                0.431,
+                0.54,
+                1.04,
+                -0.08,
+                toe * 0.08,
             );
-            box(
-                back,
-                mahogany,
-                s * (1.92 - i * 0.085),
-                -0.43 - i * 0.08,
-                0.78 - i * 0.99,
-                0.53,
-                1.01,
-                0.94,
-                0.52,
-                s * 0.09,
-                s * 0.18,
-            );
-        }
-        for (const front of [true, false]) {
-            const leg = joint(rig, s * 1.37, 1.72, front ? 1.32 : -1.92);
-            legs.push({ leg, front, side: s });
-            const name = (front ? 'arm' : 'leg') + (s < 0 ? 'L' : 'R');
-            leg.name = name;
-            const foot = joint(leg, s * 0.12, -1.43, 0.22);
-            foot.name = name + 'Hoof';
-            probes[name] = foot;
-            box(leg, chestnut, 0, -0.21, 0, 1.07, 1.23, 1.12, front ? -0.3 : 0.28);
-            box(leg, mahogany, s * 0.11, -0.83, 0.03, 0.91, 0.83, 0.91, -0.2);
-            box(leg, rust, s * 0.11, -0.93, 0.18, 1.01, 0.48, 1.09, -0.22);
-            for (const toe of sides) {
-                box(
-                    leg,
-                    hoof,
-                    s * 0.12 + toe * 0.238,
-                    -1.43,
-                    0.22,
-                    0.431,
-                    0.54,
-                    1.04,
-                    -0.08,
-                    toe * 0.08,
-                );
-            }
         }
     }
+}
 
+function sculptBoarArmor({ joint, box }, back, { slate, basalt, granite, moss, leaf }) {
     // The orange seam and charcoal undercoat become visible as plates break.
     box(back, basalt, 0, 1.08, 0.24, 3.41, 1.2, 3.14);
     box(back, 0xf0600e, 0, 1.55, 0.23, 1.08, 0.46, 2.98, 0, 0, 0, 1);
@@ -143,6 +150,9 @@ export function createBoar(THREE, silver = false) {
         plate(s * 0.68, 1.62, -0.29, 1.31, 1.29, 1.99, -s * 0.08, s === 1 ? 0.2 : 0.4);
         plate(s * 0.67, 1.28, 1.23, 1.18, 1.24, 1.27, -s * 0.19, 0);
     }
+}
+
+function sculptBoarFace({ joint, box }, { head, probes }, { chestnut, mahogany, rust }, silver) {
     // Angle the two dots and flat mouth towards the overhead camera.
     box(head, mahogany, 0, -0.07, 0.57, 2.78, 2.4, 1.52);
     box(head, chestnut, 0, 0.12, 0.8, 2.18, 2.01, 1.5);
@@ -174,8 +184,132 @@ export function createBoar(THREE, silver = false) {
     box(head, 0xff9008, 0, 1.32, 1.99, 0.65, 0.8, 0.65, 0.66, 0, 0, 0.9);
     box(head, 0xffcc18, 0, 1.73, 2.27, 0.45, 0.68, 0.46, 0.49, 0, 0, 1);
     box(head, 0xffeb66, 0, 2.06, 2.43, 0.24, 0.32, 0.29, 0.33, 0, 0, 1);
+}
 
-    const { material, submit } = build();
+function moveSlam(pose, t, windupMs, activeMs) {
+    const { wind, active, settle } = pose;
+    // Begin the drop late in windup, not on the first active tick.
+    const lead = windupMs * 0.45;
+    const strike = lead + activeMs * 0.38;
+    const drop = wind
+        ? smooth((lead - (1 - t) * windupMs) / strike)
+        : active
+          ? smooth((lead + t * activeMs) / strike)
+          : 0;
+    const rise = (wind ? smooth((t * windupMs) / (windupMs - lead)) : active ? 1 : 0) * (1 - drop);
+    const impact = drop + settle;
+    pose.lift = 0.85 * rise;
+    pose.pitch = -0.38 * rise + 0.16 * impact;
+    pose.nod = -0.36 * rise + 0.34 * impact;
+    pose.crouch = 0.16 * impact;
+}
+
+function moveSweep(pose, t) {
+    const { ready, active, settle } = pose;
+    const turn = active ? smooth(t * 2) : 0;
+    const windBack = ready + (active ? 1 - turn : 0);
+    const follow = turn + settle;
+    const yaw = -0.6 * windBack + 0.55 * follow;
+    pose.yaw = yaw;
+    pose.roll = -0.2 * yaw;
+    pose.nod = 0.26 * windBack - 0.16 * follow;
+    pose.run = active ? 0.5 * Math.sin(Math.PI * t) ** 2 : 0;
+}
+
+function moveBolt(pose, t, activeMs) {
+    const { ready, active, settle } = pose;
+    const toss = active ? smooth((t * activeMs) / Math.min(190, activeMs * 0.48)) : 0;
+    const dip = ready + (active ? 1 - toss : 0);
+    pose.nod = 0.46 * dip - 0.45 * (toss + settle);
+    pose.pitch = 0.11 * dip - 0.14 * (toss + settle);
+    pose.crouch = 0.12 * dip;
+}
+
+function moveBoarAttack(pose, kind, t, windupMs, activeMs, triumph) {
+    const { active, ready, settle } = pose;
+    pose.pitch = pose.nod = pose.yaw = pose.crouch = pose.run = pose.lift = pose.roll = 0;
+    if (kind === 'LEAP') {
+        pose.run = active ? Math.sin(Math.PI * t) ** 2 : 0;
+        const charge = ready + (active ? 1 : settle);
+        pose.pitch = 0.08 * charge;
+        pose.nod = 0.56 * charge;
+        pose.crouch = 0.1 * charge;
+    } else if (kind === 'SLAM') {
+        if (!triumph) moveSlam(pose, t, windupMs, activeMs);
+        else {
+            pose.lift = 0.85 * ready;
+            pose.pitch = -0.38 * ready;
+            pose.nod = -0.36 * ready;
+        }
+    } else if (kind === 'SWEEP' || kind === 'SPIN') moveSweep(pose, t);
+    else if (kind === 'BOLT') moveBolt(pose, t, activeMs);
+}
+
+function poseBoarHoof({ leg, front, side }, { run, gallop, trot, lift, folded }) {
+    const step = (front ? 1 : -1) * (run * Math.sin(gallop + side * 0.56) + trot * side);
+    leg.rotation.x = step * 0.59 - (front ? lift * 0.86 : 0) + folded * (front ? -0.74 : 0.74);
+    // Project the lowest corner of the tilted split hoof onto the floor.
+    const angle = leg.rotation.x;
+    const contact =
+        1.43 * Math.cos(angle) +
+        0.22 * Math.sin(angle) +
+        0.27 * Math.cos(angle - 0.08) +
+        toeDepth * Math.abs(Math.sin(angle - 0.08));
+    leg.position.y = contact + Math.max(0, step) * 0.24 + (front ? lift : 0);
+}
+
+function poseBoarBody({ back, head, sprout, legs }, pose) {
+    const { seconds, stride, deadAmount, downAmount, phase2Amount } = pose;
+    const { active, ready, settle } = pose;
+    const living = 1 - deadAmount;
+    const stagger = downAmount * living;
+    const standing = living - stagger;
+    const folded = 1 - standing;
+    // Keep the breathing cycle continuous through phase change.
+    const cycle = seconds * 2.7;
+    const breath = living * Math.sin(cycle) * (1 + 0.15 * phase2Amount);
+    let { pitch, nod, roll, crouch, lift, run } = pose;
+    const { yaw } = pose;
+    pitch = pitch * standing + 0.06 * folded;
+    nod = nod * standing + 0.1 * stagger - 0.14 * deadAmount;
+    roll = roll * standing + 0.08 * stagger + 0.18 * deadAmount;
+    crouch = crouch * standing + 0.67 * stagger + 0.94 * deadAmount;
+    lift *= standing;
+    run *= standing;
+    const gallop = seconds * 18;
+    const trot = stride * 0.52 * standing * (active ? 0 : 1 - ready - settle);
+    back.position.y =
+        2.4 + breath * 0.045 - crouch + lift * 0.58 + run * Math.abs(Math.sin(gallop)) * 0.19;
+    back.rotation.set(pitch, 0, roll);
+    head.rotation.set(nod + 0.033 * breath, yaw * standing, 0);
+    sprout.rotation.z = 1.45 * deadAmount + living * 0.16 * Math.sin(cycle + 0.6) + run * 0.41;
+    pose.run = run;
+    pose.gallop = gallop;
+    pose.trot = trot;
+    pose.lift = lift;
+    pose.folded = folded;
+    pose.living = living;
+    pose.stagger = stagger;
+    pose.standing = standing;
+    for (const leg of legs) poseBoarHoof(leg, pose);
+}
+
+// Stonehorn faces +Z. Its detached pose rig drives a single opaque box batch.
+export function createBoar(THREE, silver = false) {
+    const voxels = createVoxelRig(THREE);
+    voxels.rig.position.z = -0.4;
+    const palette = boarPalette(silver);
+    const nodes = sculptBoarCore(voxels, palette);
+    const legs = [];
+    for (const s of sides) {
+        sculptBoarSide(voxels.box, nodes, palette, s);
+        sculptBoarFeet(voxels, palette, s, legs, nodes.probes);
+    }
+    sculptBoarArmor(voxels, nodes.back, palette);
+    sculptBoarFace(voxels, nodes, palette, silver);
+    nodes.legs = legs;
+    const { material, submit } = voxels.build();
+    const pose = {};
     function animate({
         seconds = 0,
         kind,
@@ -194,100 +328,26 @@ export function createBoar(THREE, silver = false) {
         activeMs = kind === 'SLAM' ? 90 : 450,
         triumph = false,
     } = {}) {
-        const wind = phase === 'WINDUP',
-            active = phase === 'ACTIVE',
-            recover = phase === 'RECOVER';
-        const ready = wind ? smooth(t) : 0;
-        const settle = recover ? 1 - smooth(t) : 0;
-        const living = 1 - deadAmount;
-        const stagger = downAmount * living;
-        const standing = living - stagger;
-        const folded = 1 - standing;
-        // Changing frequency by multiplying absolute time skips a breath at enrage.
-        const cycle = seconds * 2.7;
-        const breath = living * Math.sin(cycle) * (1 + 0.15 * phase2Amount);
-        let pitch = 0,
-            nod = 0,
-            yaw = 0,
-            crouch = 0,
-            run = 0,
-            lift = 0,
-            roll = 0;
-        if (kind === 'LEAP') {
-            run = active ? Math.sin(Math.PI * t) ** 2 : 0;
-            const charge = ready + (active ? 1 : settle);
-            pitch = 0.08 * charge;
-            nod = 0.56 * charge;
-            crouch = 0.1 * charge;
-        } else if (kind === 'SLAM' && triumph) {
-            lift = 0.85 * ready;
-            pitch = -0.38 * ready;
-            nod = -0.36 * ready;
-        } else if (kind === 'SLAM') {
-            // Contact is only 27–41 ms after launch. Start descending in the last
-            // part of the windup so the front hooves do not teleport in one tick.
-            const lead = windupMs * 0.45;
-            const strike = lead + activeMs * 0.38;
-            const drop = wind
-                ? smooth((lead - (1 - t) * windupMs) / strike)
-                : active
-                  ? smooth((lead + t * activeMs) / strike)
-                  : 0;
-            const rise =
-                (wind ? smooth((t * windupMs) / (windupMs - lead)) : active ? 1 : 0) * (1 - drop);
-            const impact = drop + settle;
-            lift = 0.85 * rise;
-            pitch = -0.38 * rise + 0.16 * impact;
-            nod = -0.36 * rise + 0.34 * impact;
-            crouch = 0.16 * impact;
-        } else if (kind === 'SWEEP' || kind === 'SPIN') {
-            const turn = active ? smooth(t * 2) : 0;
-            const windBack = ready + (active ? 1 - turn : 0);
-            const follow = turn + settle;
-            yaw = -0.6 * windBack + 0.55 * follow;
-            roll = -0.2 * yaw;
-            nod = 0.26 * windBack - 0.16 * follow;
-            run = active ? 0.5 * Math.sin(Math.PI * t) ** 2 : 0;
-        } else if (kind === 'BOLT') {
-            const toss = active ? smooth((t * activeMs) / Math.min(190, activeMs * 0.48)) : 0;
-            const dip = ready + (active ? 1 - toss : 0);
-            nod = 0.46 * dip - 0.45 * (toss + settle);
-            pitch = 0.11 * dip - 0.14 * (toss + settle);
-            crouch = 0.12 * dip;
-        }
-        pitch = pitch * standing + 0.06 * folded;
-        nod = nod * standing + 0.1 * stagger - 0.14 * deadAmount;
-        roll = roll * standing + 0.08 * stagger + 0.18 * deadAmount;
-        crouch = crouch * standing + 0.67 * stagger + 0.94 * deadAmount;
-        lift *= standing;
-        run *= standing;
-        const gallop = seconds * 18;
-        const trot = stride * 0.52 * standing * (active ? 0 : 1 - ready - settle);
-        back.position.y =
-            2.4 + breath * 0.045 - crouch + lift * 0.58 + run * Math.abs(Math.sin(gallop)) * 0.19;
-        back.rotation.set(pitch, 0, roll);
-        head.rotation.set(nod + 0.033 * breath, yaw * standing, 0);
-        sprout.rotation.z = 1.45 * deadAmount + living * 0.16 * Math.sin(cycle + 0.6) + run * 0.41;
-        for (const { leg, front, side } of legs) {
-            const step = (front ? 1 : -1) * (run * Math.sin(gallop + side * 0.56) + trot * side);
-            leg.rotation.x =
-                step * 0.59 - (front ? lift * 0.86 : 0) + folded * (front ? -0.74 : 0.74);
-            // Project the lowest corner of the tilted split hoof onto the floor.
-            const angle = leg.rotation.x;
-            const contact =
-                1.43 * Math.cos(angle) +
-                0.22 * Math.sin(angle) +
-                0.27 * Math.cos(angle - 0.08) +
-                toeDepth * Math.abs(Math.sin(angle - 0.08));
-            leg.position.y = contact + Math.max(0, step) * 0.24 + (front ? lift : 0);
-        }
+        pose.wind = phase === 'WINDUP';
+        pose.active = phase === 'ACTIVE';
+        pose.ready = pose.wind ? smooth(t) : 0;
+        pose.settle = phase === 'RECOVER' ? 1 - smooth(t) : 0;
+        moveBoarAttack(pose, kind, t, windupMs, activeMs, triumph);
+        pose.seconds = seconds;
+        pose.stride = stride;
+        pose.deadAmount = deadAmount;
+        pose.downAmount = downAmount;
+        pose.phase2Amount = phase2Amount;
+        poseBoarBody(nodes, pose);
         material.emissive.setRGB(flash * 0.95, flash * 0.7, flash * 0.48);
-        const heat = ready + (active ? 1 - smooth(t) : 0);
+        const heat = pose.ready + (pose.active ? 1 - smooth(t) : 0);
         submit(
             armor,
-            living * (0.45 + phase2Amount * 0.45) + 1.4 * heat * standing + 0.75 * stagger,
+            pose.living * (0.45 + phase2Amount * 0.45) +
+                1.4 * heat * pose.standing +
+                0.75 * pose.stagger,
         );
     }
     animate();
-    return { root, animate, probes };
+    return { root: voxels.root, animate, probes: nodes.probes };
 }

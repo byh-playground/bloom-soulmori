@@ -32,6 +32,11 @@ jobs:
                   package-manager-cache: false
             - run: npm ci
             - run: npm run check
+            - name: BLOOM lint (전수 리팩터링 검수)
+              if: github.event_name == 'pull_request'
+              env:
+                  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+              run: npm run lint:bloom -- --all
             - id: game
               run: npm run build:pages
             - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -52,6 +57,7 @@ jobs:
                 server/cloudflare
                 server/raid-directory.js
                 server/relay-core.js
+                server/relay-wire.js
                 server/relay-clock.js
                 src/vendor/gamekit
                 src/raid/network-settings.js

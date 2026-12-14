@@ -8,44 +8,50 @@ import { sampleArrowArc } from './render-presentation.js';
 const ARROW_CAPACITY = 8192;
 const TRAIL_WINDOW = 0.24;
 
-export function createArrowPresentation(THREE, scene, makeBox) {
+const projectileStyles = [
+    {
+        name: 'normal',
+        width: 0.08,
+        length: 0.95,
+        color: 0xfef9c3,
+        glow: 0x38bdf8,
+        strength: 0.75,
+    },
+    {
+        name: 'scatter',
+        width: 0.12,
+        length: 1.15,
+        color: 0xfde047,
+        glow: 0xf59e0b,
+        strength: 1.2,
+    },
+    {
+        name: 'soul',
+        width: 0.08,
+        length: 0.95,
+        color: 0xc4b5fd,
+        glow: 0x8b5cf6,
+        strength: 0.75,
+    },
+    {
+        name: 'soul scatter',
+        width: 0.12,
+        length: 1.15,
+        color: 0xc4b5fd,
+        glow: 0x8b5cf6,
+        strength: 1.2,
+    },
+];
+
+function upload(attribute, count) {
+    attribute.clearUpdateRanges();
+    attribute.addUpdateRange(0, count * attribute.itemSize);
+    attribute.needsUpdate = true;
+}
+
+function createArrowMeshes(THREE, scene, makeBox) {
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     const matrix = new THREE.Matrix4();
-    const projectileStyles = [
-        {
-            name: 'normal',
-            width: 0.08,
-            length: 0.95,
-            color: 0xfef9c3,
-            glow: 0x38bdf8,
-            strength: 0.75,
-        },
-        {
-            name: 'scatter',
-            width: 0.12,
-            length: 1.15,
-            color: 0xfde047,
-            glow: 0xf59e0b,
-            strength: 1.2,
-        },
-        {
-            name: 'soul',
-            width: 0.08,
-            length: 0.95,
-            color: 0xc4b5fd,
-            glow: 0x8b5cf6,
-            strength: 0.75,
-        },
-        {
-            name: 'soul scatter',
-            width: 0.12,
-            length: 1.15,
-            color: 0xc4b5fd,
-            glow: 0x8b5cf6,
-            strength: 1.2,
-        },
-    ];
-
     function layer(name, width, length, color, emissive, emissiveIntensity, z = 0) {
         const box = makeBox(width, width, length, color, {
             emissive,
@@ -80,14 +86,45 @@ export function createArrowPresentation(THREE, scene, makeBox) {
         [SHOT.seed]: layer('Raid Arrow / green seed', 0.24, 0.4, 0xd9ff87, 0x84cc16, 1.18, 0.34),
         [SHOT.burst]: layer('Raid Arrow / cyan streak', 0.1, 1.34, 0xa3edff, 0x38bdf8, 1.35),
     };
-    const accentTrails = {
-        [SHOT.heavy]: new THREE.Color(0xffc76b),
-        [SHOT.seed]: new THREE.Color(0xb7ec73),
-        [SHOT.burst]: new THREE.Color(0x9eeeff),
-    };
-    const trailWindow = { [SHOT.heavy]: 0.47, [SHOT.seed]: 0.31, [SHOT.burst]: 0.33 };
     const layers = [...shafts, ...tips, ...Object.values(accents)];
+    function addBox(target, arrow) {
+        matrix.multiplyMatrices(arrow.group.matrix, target.matrix);
+        target.mesh.setMatrixAt(target.count++, matrix);
+    }
 
+    return {
+        begin() {
+            for (const target of layers) target.count = 0;
+        },
+        add(arrow, family) {
+            const accent = accents[family];
+            arrow.group.updateMatrix();
+            const soul = arrow.shooter.isUserSoul;
+            if (accent) {
+                addBox(accent, arrow);
+                if (family === SHOT.seed) addBox(shafts[soul ? 2 : 0], arrow);
+                return;
+            }
+            const scatter = arrow.isScatter ? 1 : 0;
+            addBox(shafts[(soul ? 2 : 0) + scatter], arrow);
+            addBox(tips[scatter], arrow);
+        },
+        submit() {
+            for (const { mesh, count } of layers) {
+                mesh.count = count;
+                mesh.visible = count > 0;
+                if (count) upload(mesh.instanceMatrix, count);
+            }
+        },
+    };
+}
+
+function trailOpacity(echo, owned, scatter) {
+    if (echo) return 0.73;
+    if (!owned) return 0.28;
+    return scatter ? 0.9 : 0.65;
+}
+function createTrailBuffer(THREE, scene) {
     const positions = new THREE.BufferAttribute(new Float32Array(ARROW_CAPACITY * 6), 3).setUsage(
         THREE.DynamicDrawUsage,
     );
@@ -108,6 +145,17 @@ export function createArrowPresentation(THREE, scene, makeBox) {
     trails.visible = false;
     scene.add(trails);
 
+    return { positions, colors, trailGeometry, trails };
+}
+
+function createArrowTrails(THREE, scene) {
+    const accentTrails = {
+        [SHOT.heavy]: new THREE.Color(0xffc76b),
+        [SHOT.seed]: new THREE.Color(0xb7ec73),
+        [SHOT.burst]: new THREE.Color(0x9eeeff),
+    };
+    const trailWindow = { [SHOT.heavy]: 0.47, [SHOT.seed]: 0.31, [SHOT.burst]: 0.33 };
+    const { positions, colors, trailGeometry, trails } = createTrailBuffer(THREE, scene);
     const normalTrail = new THREE.Color(0x7dd3fc);
     const scatterTrail = new THREE.Color(0xfde047);
     const soulTrail = new THREE.Color(0xc4b5fd);
@@ -115,17 +163,6 @@ export function createArrowPresentation(THREE, scene, makeBox) {
     const projected = new THREE.Vector3();
     const trailRecords = new WeakMap();
     const orderedTrails = [];
-
-    function addBox(target, arrow) {
-        matrix.multiplyMatrices(arrow.group.matrix, target.matrix);
-        target.mesh.setMatrixAt(target.count++, matrix);
-    }
-
-    function upload(attribute, count) {
-        attribute.clearUpdateRanges();
-        attribute.addUpdateRange(0, count * attribute.itemSize);
-        attribute.needsUpdate = true;
-    }
 
     function addTrail(arrow, progress, family) {
         const window = trailWindow[family] ?? TRAIL_WINDOW;
@@ -163,13 +200,7 @@ export function createArrowPresentation(THREE, scene, makeBox) {
             const color =
                 accentTrails[orderedTrails[i].family] ??
                 (isUserSoul ? soulTrail : arrow.isScatter ? scatterTrail : normalTrail);
-            const opacity = echo
-                ? 0.73
-                : isPlayer || isUserSoul
-                  ? arrow.isScatter
-                      ? 0.9
-                      : 0.65
-                  : 0.28;
+            const opacity = trailOpacity(echo, isPlayer || isUserSoul, arrow.isScatter);
             positions.setXYZ(i * 2, tail.x, tail.y, tail.z);
             positions.setXYZ(i * 2 + 1, head.x, head.y, head.z);
             colors.setXYZW(i * 2, color.r, color.g, color.b, opacity);
@@ -180,8 +211,7 @@ export function createArrowPresentation(THREE, scene, makeBox) {
     }
 
     return {
-        render(arrows, camera, progressOf, presentedFlight, onArrow) {
-            for (const target of layers) target.count = 0;
+        begin(arrows, camera) {
             orderedTrails.length = 0;
             if (arrows.length) {
                 cameraProjection.compose(camera.position, camera.quaternion, camera.scale);
@@ -191,29 +221,27 @@ export function createArrowPresentation(THREE, scene, makeBox) {
                     .premultiply(camera.projectionMatrix)
                     .multiply(scene.matrixWorld);
             }
+        },
+        add: addTrail,
+        submit: submitTrails,
+    };
+}
+export function createArrowPresentation(THREE, scene, makeBox) {
+    const meshes = createArrowMeshes(THREE, scene, makeBox);
+    const trails = createArrowTrails(THREE, scene);
+    return {
+        render(arrows, camera, progressOf, presentedFlight, onArrow) {
+            meshes.begin();
+            trails.begin(arrows, camera);
             for (const arrow of arrows) {
                 onArrow?.(arrow);
                 if (!arrow.group.visible || arrow.age < -1e-8) continue;
                 const family = arrowFamily(arrow);
-                const accent = accents[family];
-                arrow.group.updateMatrix();
-                if (accent) {
-                    addBox(accent, arrow);
-                    if (family === SHOT.seed)
-                        addBox(shafts[arrow.shooter.isUserSoul ? 2 : 0], arrow);
-                } else {
-                    const scatter = arrow.isScatter ? 1 : 0;
-                    addBox(shafts[(arrow.shooter.isUserSoul ? 2 : 0) + scatter], arrow);
-                    addBox(tips[scatter], arrow);
-                }
-                addTrail(arrow, presentedFlight?.(arrow) ?? progressOf(arrow), family);
+                meshes.add(arrow, family);
+                trails.add(arrow, presentedFlight?.(arrow) ?? progressOf(arrow), family);
             }
-            for (const { mesh, count } of layers) {
-                mesh.count = count;
-                mesh.visible = count > 0;
-                if (count) upload(mesh.instanceMatrix, count);
-            }
-            submitTrails();
+            meshes.submit();
+            trails.submit();
         },
     };
 }
