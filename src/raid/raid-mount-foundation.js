@@ -1,7 +1,7 @@
 import { normalizeLook } from '../progression/looks.js';
 import { bossForTier } from './boss-roster.js';
 import { createRaidAudio } from './audio.js';
-import { createCombatRules } from './rules.js';
+import { createCombatRules } from './simulation/rules.js';
 import { SeededPRNG } from '../vendor/gamekit/deterministic.js';
 
 // Audio owns its playback gate and reads only the two restore/replay flags.

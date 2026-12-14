@@ -1,3 +1,4 @@
+import { sampleArrowArc } from '../src/raid/simulation/arrow-arc.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Group, Vector3 } from '../src/vendor/three/three.module.js';
@@ -8,7 +9,6 @@ import {
     captureRaidRenderPose,
     RAID_RENDER_MIN_HZ,
     RaidRenderPose,
-    sampleArrowArc,
 } from '../src/raid/render-presentation.js';
 
 test('Three Euler rotations survive a GameKit sample without changing simulation transforms', () => {

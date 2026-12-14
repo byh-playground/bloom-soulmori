@@ -1,7 +1,7 @@
-import { BASE } from '../progression/model.js';
-import { tickTime } from '../vendor/gamekit/deterministic.js';
-import { RAID_COMBAT_TPS, RAID_LIMIT_MS } from './network-settings.js';
-import { bossForTier } from './boss-roster.js';
+import { BASE } from '../../progression/equipment-catalog.js';
+import { tickTime } from '../../vendor/gamekit/deterministic.js';
+import { RAID_COMBAT_TPS, RAID_LIMIT_MS } from '../network-settings.js';
+import { bossForTier } from '../boss-roster.js';
 
 const RUNTIME = Object.freeze({ tickRate: RAID_COMBAT_TPS, maxCatchupSteps: 5, inputSize: 3 });
 const time = tickTime({ tickRate: RUNTIME.tickRate });

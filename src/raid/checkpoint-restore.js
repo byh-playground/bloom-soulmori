@@ -1,7 +1,7 @@
 import { RAID_CHECKPOINT_VERSION, restorePose, restoreUnit } from './checkpoint.js';
-import { createDashRules, DUNGEON } from './rules.js';
+import { createDashRules, DUNGEON } from './simulation/rules.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
-import { RaidParticipant } from './participant.js';
+import { RaidParticipant } from './simulation/participant.js';
 
 function validRaidPhase(data, localCorrection, maxTick) {
     const status = data?.raid?.status;

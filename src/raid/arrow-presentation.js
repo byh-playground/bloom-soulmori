@@ -1,8 +1,8 @@
-import { SHOT } from './archer-specialties.js';
-import { arrowFamily, isResonance } from './resonance.js';
+import { SHOT } from './simulation/archer-specialties.js';
+import { arrowFamily, isResonance } from './simulation/resonance.js';
 import { InstanceLayer } from '../vendor/gamekit/three-kit.js';
 import { ObjectPool } from '../vendor/gamekit/object-pool.js';
-import { sampleArrowArc } from './render-presentation.js';
+import { sampleArrowArc } from './simulation/arrow-arc.js';
 
 // Room for a 2,048-arrow checkpoint and the live overlap of 30 seven-unit rosters.
 const ARROW_CAPACITY = 8192;

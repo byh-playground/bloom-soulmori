@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { startLocalRelay } from '../server/local.js';
-import { time, DUNGEON } from '../src/raid/rules.js';
+import { time, DUNGEON } from '../src/raid/simulation/rules.js';
 
 const output = join(tmpdir(), 'soulmori-death');
 await mkdir(output, { recursive: true });
@@ -23,7 +23,7 @@ const query = new URLSearchParams({
 async function prepare(mode) {
     const game = window.__soulmoriCapture;
     const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
-    const { DUNGEON, time } = await import('/src/raid/rules.js');
+    const { DUNGEON, time } = await import('/src/raid/simulation/rules.js');
     const codec = createRaidCheckpointCodec(game.checkpoint);
     if (mode === 'rescue') game.join('helper', undefined, -8, 8);
     const state = game.checkpoint();

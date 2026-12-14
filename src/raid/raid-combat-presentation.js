@@ -1,5 +1,5 @@
 import { resetRaidComicText } from '../ui/raid-comic-text.js';
-import { time, DT } from './rules.js';
+import { time, DT } from './simulation/rules.js';
 import { ROLLBACK_BLEND_MS } from './raid-mount-shared.js';
 import * as THREE from 'three';
 

@@ -1,7 +1,7 @@
 import { createDungeonEncounter } from '../dungeon/encounter.js';
 import { createFieldLoot, createLootMarkers } from '../dungeon/loot.js';
-import { createEncounterFx } from './expedition.js';
-import { createRaidBossTargets } from './raid-boss-targets.js';
+import { createEncounterFx } from './expedition-presentation.js';
+import { createRaidBossTargets } from './simulation/raid-boss-targets.js';
 import { createRaidLootConfirmation } from './raid-loot-confirmation.js';
 import { createLootIcons } from '../ui/loot-icons.js';
 import { createStuckArrowPresentation } from './arrow-presentation.js';

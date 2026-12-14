@@ -2,9 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MultiplayerController } from '../src/vendor/gamekit/multiplayer.js';
 import { RAID_NETWORK_SETTINGS } from '../src/raid/network-settings.js';
-import { RaidParticipant, applyRaidCommands, raidExhausted } from '../src/raid/participant.js';
+import {
+    RaidParticipant,
+    applyRaidCommands,
+    raidExhausted,
+} from '../src/raid/simulation/participant.js';
 import { computeProfile, defaultProfile, getLoadout } from '../src/progression/model.js';
-import { createDashRules, DUNGEON, time } from '../src/raid/rules.js';
+import { createDashRules, DUNGEON, time } from '../src/raid/simulation/rules.js';
 
 test('two confirmed raid replicas preserve each participant input, equipment and lives', () => {
     const online = new MultiplayerController(RAID_NETWORK_SETTINGS);

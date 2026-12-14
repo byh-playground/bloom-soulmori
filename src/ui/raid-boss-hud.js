@@ -1,6 +1,6 @@
 import { integerText } from './numbers.js';
 import { pips, setText } from './raid-hud-dom.js';
-import { time } from '../raid/rules.js';
+import { time } from '../raid/simulation/rules.js';
 
 function isCharge(form, action) {
     return action?.kind === 'LEAP' && (form === 'boar' || form === 'twins');

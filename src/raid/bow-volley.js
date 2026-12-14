@@ -1,4 +1,4 @@
-import { SHOT } from './archer-specialties.js';
+import { SHOT } from './simulation/archer-specialties.js';
 
 function arrowLanding(THREE, unit, angle, distance, height) {
     return new THREE.Vector3(

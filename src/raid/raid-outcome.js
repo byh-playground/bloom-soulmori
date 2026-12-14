@@ -1,7 +1,7 @@
 import { resultDelay } from './death-presentation.js';
 import { createConfirmedRaidSettlement } from './settlement.js';
-import { time } from './rules.js';
-import { BOSS_DEPTH } from '../dungeon/route.js';
+import { time } from './simulation/rules.js';
+import { BOSS_DEPTH } from '../dungeon/simulation/route.js';
 
 function settlementFacts({ units, readPlayer, raid, boss, fieldLoot }) {
     const player = readPlayer();

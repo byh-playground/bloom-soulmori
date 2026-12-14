@@ -1,6 +1,6 @@
 import { ROOM_EDGE } from './route.js';
 import { BETWEEN_CASTS, MOB_EDGE, ROSTER } from './mob-rules.js';
-import { time } from '../raid/rules.js';
+import { time } from '../../raid/simulation/rules.js';
 
 export const reached = (age, duration) => age + 1e-9 >= duration;
 export const mobDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);

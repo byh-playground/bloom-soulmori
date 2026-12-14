@@ -1,4 +1,4 @@
-import { DUNGEON } from './rules.js';
+import { DUNGEON } from './simulation/rules.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
 import { createCowComponent } from '../vendor/gamekit/deterministic.js';
 import { STATS, DYNAMIC_FIELDS, UNIT_VECTORS, UNIT_POSES, scalar } from './checkpoint-layout.js';

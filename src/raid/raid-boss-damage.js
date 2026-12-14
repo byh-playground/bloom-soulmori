@@ -1,6 +1,6 @@
-import { BOSS_DEPTH } from '../dungeon/route.js';
-import { SHOT } from './archer-specialties.js';
-import { time } from './rules.js';
+import { BOSS_DEPTH } from '../dungeon/simulation/route.js';
+import { SHOT } from './simulation/archer-specialties.js';
+import { time } from './simulation/rules.js';
 import * as THREE from 'three';
 import { resolveBossDamage } from './raid-mount-shared.js';
 

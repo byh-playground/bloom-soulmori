@@ -1,7 +1,7 @@
 import { waitForGpu } from '../vendor/gamekit/three-kit.js';
-import { resolvePattern } from './pattern-variants.js';
-import { createVolley } from './volley.js';
-import { time } from './rules.js';
+import { resolvePattern } from './simulation/pattern-variants.js';
+import { createVolley } from './simulation/volley.js';
+import { time } from './simulation/rules.js';
 
 function sampleRaidArchers({ referenceArt, units, createArcher, player }) {
     return referenceArt

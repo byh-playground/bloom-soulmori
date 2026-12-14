@@ -1,7 +1,7 @@
 import { SHOT } from './archer-specialties.js';
 import { arrowFamily, isResonance } from './resonance.js';
 import { aimResonanceMuzzle } from './resonance-cast.js';
-import { sampleArrowArc } from './render-presentation.js';
+import { sampleArrowArc } from './arrow-arc.js';
 
 function cueResonanceLaunch(ar, readPlayer, cue) {
     if (ar.shot === SHOT.resonance && ar.shooter === readPlayer()) {

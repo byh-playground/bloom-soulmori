@@ -1,5 +1,5 @@
-import { SHOT } from './archer-specialties.js';
-import { arrowFamily } from './resonance.js';
+import { SHOT } from './simulation/archer-specialties.js';
+import { arrowFamily } from './simulation/resonance.js';
 import { integerText } from '../ui/numbers.js';
 
 function hitShake(preview, isScatter, shot) {

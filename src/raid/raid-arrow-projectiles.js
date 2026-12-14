@@ -1,4 +1,4 @@
-import { SHOT } from './archer-specialties.js';
+import { SHOT } from './simulation/archer-specialties.js';
 import {
     RaidRenderPose,
     applyRaidRenderPose,

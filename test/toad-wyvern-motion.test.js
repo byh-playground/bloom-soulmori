@@ -3,9 +3,9 @@ import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createToad } from '../src/raid/toad.js';
 import { createWyvern } from '../src/raid/wyvern.js';
-import { createCombatRules } from '../src/raid/rules.js';
+import { createCombatRules } from '../src/raid/simulation/rules.js';
 import { RAID_RENDER_MIN_HZ } from '../src/raid/render-presentation.js';
-import { resolvePattern } from '../src/raid/pattern-variants.js';
+import { resolvePattern } from '../src/raid/simulation/pattern-variants.js';
 
 // Include every bone and mesh, not just the debug probes. In particular the
 // bell, its clapper and the wyvern's wing tips move independently of the hands.

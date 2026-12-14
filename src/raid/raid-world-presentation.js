@@ -2,7 +2,7 @@ import { readProbes, twinPose } from './boss-motion.js';
 import { resultDelay } from './death-presentation.js';
 import { DASH_ROLL_RECOVERY_MS } from './dash-roll.js';
 import { captureRaidRenderPose, applyRaidRenderPose } from './render-presentation.js';
-import { time } from './rules.js';
+import { time } from './simulation/rules.js';
 
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 

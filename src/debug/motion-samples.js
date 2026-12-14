@@ -3,12 +3,12 @@ import { createBoar } from '../raid/boar.js';
 import { readProbes, twinPose } from '../raid/boss-motion.js';
 import { bossForTier } from '../raid/boss-roster.js';
 import { BOSS_POSES } from '../raid/checkpoint.js';
-import { expeditionPattern } from '../raid/expedition.js';
+import { expeditionPattern } from '../raid/simulation/expedition.js';
 import { buildGiantRig } from '../raid/giant-rig.js';
-import { resolvePattern } from '../raid/pattern-variants.js';
-import { createCombatRules, DT, time } from '../raid/rules.js';
+import { resolvePattern } from '../raid/simulation/pattern-variants.js';
+import { createCombatRules, DT, time } from '../raid/simulation/rules.js';
 import { createToad } from '../raid/toad.js';
-import { createVolley } from '../raid/volley.js';
+import { createVolley } from '../raid/simulation/volley.js';
 import { createWyvern } from '../raid/wyvern.js';
 
 // The lab draws the real giant rig without the raid's environment material atlas.

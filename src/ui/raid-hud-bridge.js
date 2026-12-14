@@ -1,7 +1,7 @@
 import { createRaidHud } from './raid-hud.js';
-import { canUseResonance } from '../raid/resonance.js';
-import { DUNGEON, time } from '../raid/rules.js';
-import { BOSS_DEPTH } from '../dungeon/route.js';
+import { canUseResonance } from '../raid/simulation/resonance.js';
+import { DUNGEON, time } from '../raid/simulation/rules.js';
+import { BOSS_DEPTH } from '../dungeon/simulation/route.js';
 
 function createSpectating(players, readPlayer) {
     let followId = null;

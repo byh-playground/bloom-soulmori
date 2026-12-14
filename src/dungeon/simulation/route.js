@@ -1,4 +1,4 @@
-import { statelessRandom } from '../vendor/gamekit/deterministic.js';
+import { statelessRandom } from '../../vendor/gamekit/deterministic.js';
 
 export const BOSS_DEPTH = 6;
 export const MAX_DUNGEON_MOBS = 5;

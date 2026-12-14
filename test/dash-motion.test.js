@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DASH_TURN_PHASE, dashDistanceAt } from '../src/raid/dash-motion.js';
+import { DASH_TURN_PHASE, dashDistanceAt } from '../src/raid/simulation/dash-motion.js';
 import { Group, Vector3 } from '../src/vendor/three/three.module.js';
 import { createDashRollPresentation, sampleDashRoll } from '../src/raid/dash-roll.js';
 

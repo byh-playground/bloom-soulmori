@@ -1,4 +1,4 @@
-import { ArcherSpecialties } from '../raid/archer-specialties.js';
+import { ArcherSpecialties } from '../raid/simulation/archer-specialties.js';
 import { LOOKS, normalizeLook } from '../progression/looks.js';
 
 function describe(look) {

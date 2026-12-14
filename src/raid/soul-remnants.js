@@ -1,4 +1,4 @@
-import { DUNGEON } from './rules.js';
+import { DUNGEON } from './simulation/rules.js';
 import { BASE } from '../progression/model.js';
 
 function moveRemnant(w, dt, simTimeMs) {

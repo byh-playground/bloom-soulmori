@@ -4,11 +4,11 @@ import {
     MAX_DUNGEON_MOBS,
     ROOM_EDGE,
     SIDES,
-} from './route.js';
+} from './simulation/route.js';
 import { createDungeonMob } from './mob-art.js';
-import { ROSTER, WALL_MARGIN, ENTRY_SECONDS, MOB_GROUND } from './mob-rules.js';
-import { DungeonMobCombat, edgeDistance, mobDistance, reached } from './mob-combat.js';
-import { separateDungeonMobs } from './mob-spacing.js';
+import { ROSTER, WALL_MARGIN, ENTRY_SECONDS, MOB_GROUND } from './simulation/mob-rules.js';
+import { DungeonMobCombat, edgeDistance, mobDistance, reached } from './simulation/mob-combat.js';
+import { separateDungeonMobs } from './simulation/mob-spacing.js';
 import { createDungeonRoomArt } from './room-art.js';
 import {
     validateDungeonSnapshot,

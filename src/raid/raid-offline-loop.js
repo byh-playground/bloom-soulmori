@@ -1,4 +1,4 @@
-import { RUNTIME } from './rules.js';
+import { RUNTIME } from './simulation/rules.js';
 import { RAID_RENDER_MIN_HZ } from './render-presentation.js';
 import { PresentationRuntime } from '../vendor/gamekit/multiplayer.js';
 import { createLoop, FramePacer } from '../vendor/gamekit/simloop.js';

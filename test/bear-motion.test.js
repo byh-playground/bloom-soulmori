@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createBear } from '../src/raid/bear.js';
-import { createCombatRules } from '../src/raid/rules.js';
-import { resolvePattern } from '../src/raid/pattern-variants.js';
+import { createCombatRules } from '../src/raid/simulation/rules.js';
+import { resolvePattern } from '../src/raid/simulation/pattern-variants.js';
 
 const patterns = Object.entries(createCombatRules(1).bossPatterns);
 

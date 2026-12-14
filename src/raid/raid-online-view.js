@@ -1,6 +1,6 @@
 import { createOnlineNameLabels } from '../ui/online-raid-ui.js';
 import { RaidVisualCorrections } from './raid-visual-corrections.js';
-import { DUNGEON, DT } from './rules.js';
+import { DUNGEON, DT } from './simulation/rules.js';
 import { RAID_RENDER_MIN_HZ } from './render-presentation.js';
 import { ROLLBACK_BLEND_MS, BOSS_FLASH_INTENSITY } from './raid-mount-shared.js';
 import * as THREE from 'three';

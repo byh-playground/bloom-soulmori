@@ -1,4 +1,4 @@
-import { statelessRandom } from '../vendor/gamekit/deterministic.js';
+import { statelessRandom } from '../../vendor/gamekit/deterministic.js';
 
 // One roll drives every ranged field of a cast. Exclude the immediate
 // neighbourhood of the last roll for this move without retrying the RNG.

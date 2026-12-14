@@ -1,10 +1,15 @@
 import { createRaidActors } from '../src/raid/actors.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOSS_DEPTH, ROOM_EDGE, SIDES, createDungeonRoute } from '../src/dungeon/route.js';
+import {
+    BOSS_DEPTH,
+    ROOM_EDGE,
+    SIDES,
+    createDungeonRoute,
+} from '../src/dungeon/simulation/route.js';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createDungeonEncounter } from '../src/dungeon/encounter.js';
-import { DT } from '../src/raid/rules.js';
+import { DT } from '../src/raid/simulation/rules.js';
 import { SeededPRNG } from '../src/vendor/gamekit/deterministic.js';
 
 test('on clear exactly three exits work, the entry stays locked, and every route ends at the boss', () => {

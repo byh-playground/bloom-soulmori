@@ -1,7 +1,7 @@
 import { createRaidOutcome } from './raid-outcome.js';
 import { createBossHitEffects } from './boss-hit-effects.js';
 import { createBossDamage, createBossFinish } from './raid-boss-damage.js';
-import { SHOT } from './archer-specialties.js';
+import { SHOT } from './simulation/archer-specialties.js';
 import * as THREE from 'three';
 
 export function bindRaidOutcome({

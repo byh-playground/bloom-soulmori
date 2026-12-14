@@ -1,5 +1,5 @@
-import { raidExhausted } from './participant.js';
-import { DUNGEON, time } from './rules.js';
+import { raidExhausted } from './simulation/participant.js';
+import { DUNGEON, time } from './simulation/rules.js';
 import { mitigatedDamage } from '../progression/model.js';
 import { integerText } from '../ui/numbers.js';
 

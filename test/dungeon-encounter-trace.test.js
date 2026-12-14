@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createRaidActors } from '../src/raid/actors.js';
 import { createDungeonEncounter } from '../src/dungeon/encounter.js';
-import { MAX_DUNGEON_MOBS, ROOM_EDGE, SIDES } from '../src/dungeon/route.js';
-import { DT } from '../src/raid/rules.js';
+import { MAX_DUNGEON_MOBS, ROOM_EDGE, SIDES } from '../src/dungeon/simulation/route.js';
+import { DT } from '../src/raid/simulation/rules.js';
 
 function makeEncounter(factory, seed) {
     const geometry = new THREE.BoxGeometry();

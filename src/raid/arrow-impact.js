@@ -1,6 +1,6 @@
-import { SHOT, ArcherSpecialties } from './archer-specialties.js';
-import { arrowFamily, isResonance, creditResonance } from './resonance.js';
-import { time } from './rules.js';
+import { SHOT, ArcherSpecialties } from './simulation/archer-specialties.js';
+import { arrowFamily, isResonance, creditResonance } from './simulation/resonance.js';
+import { time } from './simulation/rules.js';
 import { mitigatedDamage } from '../progression/model.js';
 
 function resolveDungeonArrow(

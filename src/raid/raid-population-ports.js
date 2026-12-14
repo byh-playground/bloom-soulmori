@@ -1,4 +1,4 @@
-import { RaidParticipant } from './participant.js';
+import { RaidParticipant } from './simulation/participant.js';
 import { createRaidEmotes } from '../ui/raid-emotes.js';
 import * as THREE from 'three';
 
