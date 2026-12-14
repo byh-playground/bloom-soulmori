@@ -92,6 +92,7 @@ export function createRaidSceneResources(
             : artPost.configureActors(
                   maxArchers,
                   paramsArt.get('debug') === '1' && paramsArt.get('actordensity') === '1' ? 1 : 2,
+                  activeRun?.mode === 'online' ? 32 : activeRun ? 8 : 4,
               );
     if (actorPixels)
         scene.traverse((object) => {

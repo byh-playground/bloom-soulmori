@@ -313,7 +313,7 @@ export function makeDioramaPost(THREE, renderer, mobile, pixelHeight = 0) {
             // The offscreen target is still 1x1 before its first resize.
             warmUp(renderer, scene, camera, { target: enabled ? rt : null });
         },
-        configureActors(maxActors, density) {
+        configureActors(maxActors, density, reserveSlots) {
             if (!pixelGrid) return null;
             actorState.layer = createActorPixelLayer(
                 THREE,
@@ -325,6 +325,7 @@ export function makeDioramaPost(THREE, renderer, mobile, pixelHeight = 0) {
                     shader: 'uniform float contrast, saturation, tint, vignette;\n' + grade.shader,
                 },
                 density,
+                reserveSlots,
             );
             return actorState.layer;
         },

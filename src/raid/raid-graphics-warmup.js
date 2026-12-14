@@ -86,6 +86,7 @@ function warmAtlas(
         player,
         artPostEnabled,
         actorFrame,
+        bossCoreLight,
         online,
         units,
         clearEntity,
@@ -103,12 +104,24 @@ function warmAtlas(
             referenceArt ? undefined : { ...actorFrame, units: roster },
         );
     };
-    draw(samples);
-    if (!referenceArt) {
+    if (referenceArt) draw(samples);
+    else {
+        const roster = actorFrame.units;
+        draw(roster);
+        // Dungeon rooms and the final boss use different point-light counts.
+        // Warm both color/atlas shader variants before the room can change.
+        if (!bossCoreLight.visible) {
+            bossCoreLight.visible = true;
+            try {
+                draw(roster);
+            } finally {
+                bossCoreLight.visible = false;
+            }
+        }
         // Replacing the atlas occupants also exercises dirty-tile clearing.
         draw(online ? [samples[1]] : units);
-        if (online) draw(units);
-        archerPresentation.render(units, camera);
+        if (online) draw(actorFrame.units);
+        archerPresentation.render(actorFrame.units, camera);
         for (const sample of samples) clearEntity(sample);
     }
 }

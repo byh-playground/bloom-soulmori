@@ -124,7 +124,7 @@ function createAtlasCompositor(renderer, screenCamera, solid, soul, list) {
     };
 }
 
-export function createActorPixelLayer(T, renderer, maxActors, hdr, grade, density) {
+export function createActorPixelLayer(T, renderer, maxActors, hdr, grade, density, reserveSlots) {
     const target = createAtlasTarget(T, hdr);
     const uniforms = createActorUniforms(T);
     const { mode, actorRasterSize, atlasSize, tileSize, actorBlock } = uniforms;
@@ -154,6 +154,7 @@ export function createActorPixelLayer(T, renderer, maxActors, hdr, grade, densit
         target,
         density,
         state,
+        reserveSlots,
     );
     renderer.domElement.addEventListener('webglcontextrestored', () => {
         state.initialized = false;

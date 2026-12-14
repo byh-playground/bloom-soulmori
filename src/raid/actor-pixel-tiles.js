@@ -23,6 +23,7 @@ function createAtlasPlacement(
     { actorBlock, tileSize, atlasSize },
     target,
     state,
+    reserveSlots,
 ) {
     let columns = 0,
         rows = 0,
@@ -42,11 +43,13 @@ function createAtlasPlacement(
         const scale =
             (config.outHeight / (actorBlock.value * (camera.top - camera.bottom))) * camera.zoom;
         const tile = 2 * Math.ceil(radius * scale) + 3;
-        const cols = Math.min(
-            Math.floor(renderer.capabilities.maxTextureSize / tile),
-            Math.ceil(Math.sqrt(slotBudget)),
+        const tilesPerSide = Math.floor(renderer.capabilities.maxTextureSize / tile);
+        const budget = Math.max(
+            slotBudget,
+            Math.min(maxActors, reserveSlots, tilesPerSide * tilesPerSide),
         );
-        const rowCount = Math.ceil(slotBudget / Math.max(1, cols));
+        const cols = Math.min(tilesPerSide, Math.ceil(Math.sqrt(budget)));
+        const rowCount = Math.ceil(budget / Math.max(1, cols));
         if (cols < 1 || rowCount * tile > renderer.capabilities.maxTextureSize) return null;
         const key = camera.quaternion
             .toArray()
@@ -132,9 +135,25 @@ function createAtlasTracking(T, maxActors, state) {
     return { list, dirty, tracked, trackUnits };
 }
 
-export function createActorTiles(T, renderer, maxActors, uniforms, target, density, state) {
+export function createActorTiles(
+    T,
+    renderer,
+    maxActors,
+    uniforms,
+    target,
+    density,
+    state,
+    reserveSlots = 4,
+) {
     const updateRaster = (config) => rasterConfig(uniforms, density, config);
-    const updateLayout = createAtlasPlacement(renderer, maxActors, uniforms, target, state);
+    const updateLayout = createAtlasPlacement(
+        renderer,
+        maxActors,
+        uniforms,
+        target,
+        state,
+        reserveSlots,
+    );
     const { list, dirty, tracked, trackUnits } = createAtlasTracking(T, maxActors, state);
     return {
         list,
