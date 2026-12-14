@@ -12,7 +12,8 @@
         "check:worker": "npx --yes wrangler@4.171.0 deploy --dry-run --outdir /tmp/soulmori-worker-check",
         "generate:pwa": "node scripts/pwa.mjs",
         "check:pwa": "node scripts/pwa.mjs --check",
-        "lint:bloom": "node tools/vendor/bloom-lint/run.mjs"
+        "lint:bloom": "node tools/vendor/bloom-lint/run.mjs",
+        "qa:multiplayer": "node scripts/qa-multiplayer.mjs"
     },
     "devDependencies": {
         "eslint": "10.13.0",
