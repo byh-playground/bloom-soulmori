@@ -344,7 +344,7 @@ test('one warden and player take trap hits, rollback preserves flight, and only 
     save.trap = { ...floor.snapshot(), tick: floor.snapshot().tick - 1 };
     save.mobs[0].position = [x, 0.27, z];
     assert.equal(save.mobs.length, 1);
-    assert.equal(save.mobs[0].hp, 640);
+    assert.equal(save.mobs[0].hp, 3500);
     room.restore(save);
     let hits = 0;
     const body = doorBody(1, 1);
@@ -360,7 +360,7 @@ test('one warden and player take trap hits, rollback preserves flight, and only 
     );
     assert.equal(hits, 1);
     const struck = room.snapshot();
-    assert.equal(struck.mobs[0].hp, 512);
+    assert.equal(struck.mobs[0].hp, 3475);
     assert.ok(struck.flight);
     assert.equal(room.tryCross([door]), null);
     const peer = encounter(12);
@@ -375,7 +375,7 @@ test('one warden and player take trap hits, rollback preserves flight, and only 
     const before = room.snapshot();
     before.trap = { ...floor.snapshot(), tick: floor.snapshot().tick - 1 };
     Object.assign(before.mobs[0], {
-        hp: 128,
+        hp: 25,
         position: [finalTile.x, 0.27, finalTile.z],
     });
     before.flight = null;
@@ -384,7 +384,7 @@ test('one warden and player take trap hits, rollback preserves flight, and only 
     room.advance(DT, [], noHit, noHit, (mob, damage) => {
         kills.push(room.damage(mob, damage));
     });
-    assert.deepEqual(kills, [128], 'a final floor hit, not the passage of time, unlocks doors');
+    assert.deepEqual(kills, [25], 'a final floor hit, not the passage of time, unlocks doors');
     assert.equal(room.remaining, 0);
     for (let i = 0; i < 200; i++) tick(room);
     assert.equal(room.remaining, 0);
@@ -392,6 +392,6 @@ test('one warden and player take trap hits, rollback preserves flight, and only 
     assert.ok(room.tryCross([door]));
     assert.equal(room.trap, false);
     peer.restore(save);
-    assert.equal(peer.snapshot().mobs[0].hp, 640);
+    assert.equal(peer.snapshot().mobs[0].hp, 3500);
     assert.equal(peer.snapshot().flight, null);
 });

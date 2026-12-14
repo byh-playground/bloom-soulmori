@@ -6,7 +6,7 @@ import { FLOOR_TRAP } from './trap-floor.js';
 const { gravity } = createCombatRules(1).impact;
 export const TRAP_WARDEN = Object.freeze({
     ...ROSTER.root,
-    hp: ROSTER.root.hp * 10,
+    hp: 3500,
     speed: BASE.move * 0.75,
     scale: 1.25,
 });

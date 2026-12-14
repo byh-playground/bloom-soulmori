@@ -16,7 +16,7 @@ const PATTERN_SALT = 0x52f36e19;
 
 export const FLOOR_TRAP = Object.freeze({
     playerDamage: 24,
-    mobDamageRatio: 0.2,
+    mobDamage: 25,
     push: 7,
     lift: 5,
     safeHeight: 1,
