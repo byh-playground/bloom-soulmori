@@ -1,4 +1,4 @@
-import { dirname, resolve, sep } from 'node:path';
+import { dirname, posix, relative, resolve, sep } from 'node:path';
 import sonarjs from 'eslint-plugin-sonarjs';
 
 const rule = (description, messages, create) => ({
@@ -29,12 +29,47 @@ const topLevelBindings = (list) =>
         return [];
     });
 
-function boundary(roots) {
+function normalizedPath(path) {
+    return path.split(sep).join('/');
+}
+
+function projectRelative(cwd, filename, specifier, aliases) {
+    const suffix = specifier.slice(1).search(/[?#]/u);
+    const target = suffix < 0 ? specifier : specifier.slice(0, suffix + 1);
+    if (target.startsWith('.'))
+        return normalizedPath(relative(cwd, resolve(dirname(filename), target)));
+    if (target.startsWith('/')) return normalizedPath(relative(cwd, resolve(cwd, '.' + target)));
+    for (const [name, destination] of aliases) {
+        if (target === name || (name.endsWith('/') && target.startsWith(name))) {
+            const resolved = destination + target.slice(name.length);
+            return normalizedPath(relative(cwd, resolve(cwd, resolved.replace(/^\//u, ''))));
+        }
+    }
+    return null;
+}
+
+function matchesBoundary(path, roots, patterns) {
+    if (roots.some((root) => path === root || path.startsWith(root + '/'))) return true;
+    // A bundler may resolve extensionless imports that the browser imports as .js.
+    const extensions = /\.[cm]?[jt]sx?$/u.test(path)
+        ? [path]
+        : [
+              path,
+              ...['js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx'].map(
+                  (extension) => path + '.' + extension,
+              ),
+          ];
+    return patterns.some((pattern) =>
+        extensions.some((candidate) => posix.matchesGlob(candidate, pattern)),
+    );
+}
+
+function boundary({ roots, patterns = [], aliases = [] }) {
     return rule(
         '하위 계층에서 상위 계층을 참조하지 않습니다',
         {
             forbidden:
-                '경계 위반: {{target}} 참조. 의도: 하위 계층은 UI·서버 구현에 의존하지 않아야 합니다. 해결: 공용 계약을 가져오거나 호출자가 의존성을 전달하세요.',
+                '경계 위반: {{target}} 참조. 의도: 하위 계층은 렌더·UI·서버 구현에 의존하지 않아야 합니다. 해결: 공용 계약을 가져오거나 호출자가 의존성을 전달하세요.',
             opaque: '계산된 import 경로는 경계를 확인할 수 없습니다. 의도: 계층 참조를 검증합니다. 해결: 고정 문자열 또는 고정 경로의 명시적 선택표로 바꾸세요.',
         },
         (context) => {
@@ -45,23 +80,14 @@ function boundary(roots) {
                     return;
                 }
                 const target = source.value;
-                const path = target.startsWith('.')
-                    ? resolve(dirname(context.filename), target)
-                    : target.startsWith('/')
-                      ? resolve(context.cwd, '.' + target)
-                      : null;
-                if (!path) return;
-                if (
-                    roots.some((root) => {
-                        const prefix = resolve(context.cwd, root);
-                        return path === prefix || path.startsWith(prefix + sep);
-                    })
-                )
+                const path = projectRelative(context.cwd, context.filename, target, aliases);
+                if (path !== null && matchesBoundary(path, roots, patterns)) {
                     context.report({
                         node: source,
                         messageId: 'forbidden',
                         data: { target },
                     });
+                }
             };
             return {
                 ImportDeclaration: (node) => check(node.source),
@@ -71,6 +97,27 @@ function boundary(roots) {
             };
         },
     );
+}
+
+function simulationProfiles(simulation) {
+    // Keep previously pinned profiles working; the root form tracks newly added modules.
+    if (Array.isArray(simulation)) return { files: simulation, forbidden: [] };
+    const { roots, forbidden = [] } = simulation;
+    if (
+        !Array.isArray(roots) ||
+        !roots.length ||
+        roots.some(
+            (root) =>
+                !/^[\w.-]+(?:\/[\w.-]+)*$/u.test(root) ||
+                root.split('/').some((part) => part === '..' || part === '.'),
+        )
+    ) {
+        throw new TypeError('simulation.roots에는 저장소 안의 실제 디렉터리 경로를 지정하세요.');
+    }
+    if (!Array.isArray(forbidden) || forbidden.some((pattern) => typeof pattern !== 'string')) {
+        throw new TypeError('simulation.forbidden에는 프로젝트 상대 glob 목록을 지정하세요.');
+    }
+    return { files: roots.map((root) => root + '/**/*.{js,mjs,cjs}'), forbidden };
 }
 
 const noAmbientTime = rule(
@@ -193,14 +240,21 @@ export function bloomLint({
     ownedApi = [],
     data = [],
     legacy = [],
+    moduleAliases = {},
 }) {
+    const sim = simulationProfiles(simulation);
+    const aliases = Object.entries(moduleAliases).sort(([a], [b]) => b.length - a.length);
     const plugin = {
         rules: {
             'no-inline-config': noInline,
             'no-silent-catch': noSilentCatch,
             'no-ambient-time': noAmbientTime,
-            'core-boundary': boundary(['src/ui', 'server']),
-            'browser-boundary': boundary(['server']),
+            'core-boundary': boundary({
+                roots: ['src/ui', 'server'],
+                patterns: sim.forbidden,
+                aliases,
+            }),
+            'browser-boundary': boundary({ roots: ['server'], aliases }),
             'owned-public-api': ownedPublicApi(new Set(legacy)),
         },
     };
@@ -241,10 +295,10 @@ export function bloomLint({
         ...(browser.length
             ? [{ files: browser, rules: { 'bloom/browser-boundary': 'error' } }]
             : []),
-        ...(simulation.length
+        ...(sim.files.length
             ? [
                   {
-                      files: simulation,
+                      files: sim.files,
                       rules: {
                           'bloom/no-ambient-time': 'error',
                           'bloom/core-boundary': 'error',

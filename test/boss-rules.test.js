@@ -10,9 +10,9 @@ import {
     raidTarget,
     expeditionPattern,
     waveTouches,
-} from '../src/raid/expedition.js';
-import { createCombatRules, time } from '../src/raid/rules.js';
-import { resolvePattern } from '../src/raid/pattern-variants.js';
+} from '../src/raid/simulation/expedition.js';
+import { createCombatRules, time } from '../src/raid/simulation/rules.js';
+import { resolvePattern } from '../src/raid/simulation/pattern-variants.js';
 
 // The previous combat balance remains the midpoint of every attack's range.
 function midpointRules(tier = 1) {

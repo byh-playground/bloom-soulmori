@@ -3,8 +3,8 @@ import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { BOSS_POSES, capturePose } from '../src/raid/checkpoint.js';
 import { buildGiantRig } from '../src/raid/giant-rig.js';
-import { resolvePattern } from '../src/raid/pattern-variants.js';
-import { createCombatRules } from '../src/raid/rules.js';
+import { resolvePattern } from '../src/raid/simulation/pattern-variants.js';
+import { createCombatRules } from '../src/raid/simulation/rules.js';
 
 function fixture(form = 'storm') {
     const boss = Object.fromEntries(BOSS_POSES.map((key) => [key, new THREE.Group()]));

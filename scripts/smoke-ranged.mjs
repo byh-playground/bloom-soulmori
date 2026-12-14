@@ -14,10 +14,10 @@ const relay = await startLocalRelay({ port: 0 });
 relay.setAvailable(false);
 
 async function seekVolley({ tier, party }) {
-    const { time, createCombatRules } = await import('/src/raid/rules.js');
-    const { resolvePattern } = await import('/src/raid/pattern-variants.js');
+    const { time, createCombatRules } = await import('/src/raid/simulation/rules.js');
+    const { resolvePattern } = await import('/src/raid/simulation/pattern-variants.js');
     const { bossForTier } = await import('/src/raid/boss-roster.js');
-    const { createVolley } = await import('/src/raid/volley.js');
+    const { createVolley } = await import('/src/raid/simulation/volley.js');
     const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
     const { tierInfo, mitigatedDamage } = await import('/src/progression/model.js');
     const { Vector3 } = await import('three');

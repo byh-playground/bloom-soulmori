@@ -1,7 +1,7 @@
-import { createArcherEmergence } from './archer-emergence.js';
+import { createArcherEmergence } from './simulation/archer-emergence.js';
 import { createSoulRemnants } from './soul-remnants.js';
-import { createSoulHazard } from './soul-hazard.js';
-import { createSoulLanding } from './soul-landing.js';
+import { createSoulHazard } from './simulation/soul-hazard.js';
+import { createSoulLanding } from './simulation/soul-landing.js';
 import * as THREE from 'three';
 import { createRaidArcherFactory } from './raid-archer-factory.js';
 import {

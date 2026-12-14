@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../src/vendor/three/three.module.js';
-import { SHOT } from '../src/raid/archer-specialties.js';
+import { SHOT } from '../src/raid/simulation/archer-specialties.js';
 import { createResonanceVfx } from '../src/raid/resonance-vfx.js';
 
 test('resonance stamps each shooter independently and keeps the reduced-motion layer readable', () => {

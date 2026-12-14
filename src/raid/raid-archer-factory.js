@@ -1,10 +1,10 @@
 import { disposeGroup } from './raid-scene-resources.js';
 import { createArcherState } from './archer-state.js';
-import { ArcherSpecialties } from './archer-specialties.js';
+import { ArcherSpecialties } from './simulation/archer-specialties.js';
 import { normalizeLook } from '../progression/looks.js';
 import { createArcherLook } from './archer-looks.js';
 import { addArcherProps } from './archer-props.js';
-import { createDashRules, DUNGEON } from './rules.js';
+import { createDashRules, DUNGEON } from './simulation/rules.js';
 import { UNIT_POSES, capturePose, restorePose } from './checkpoint.js';
 import { RaidLimbPose } from './render-presentation.js';
 import * as THREE from 'three';

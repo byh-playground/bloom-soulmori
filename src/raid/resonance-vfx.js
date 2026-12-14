@@ -1,7 +1,7 @@
 // Both beats use the projectile clock, so they reproduce after a checkpoint
 // without queuing one-shot render events or adding effects to simulation state.
-import { SHOT } from './archer-specialties.js';
-import { arrowFamily, isResonance, RESONANCE } from './resonance.js';
+import { SHOT } from './simulation/archer-specialties.js';
+import { arrowFamily, isResonance, RESONANCE } from './simulation/resonance.js';
 
 const palette = {
     [SHOT.heavy]: 0xffcf62,

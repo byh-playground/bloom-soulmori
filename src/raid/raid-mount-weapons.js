@@ -1,4 +1,4 @@
-import { createResonanceCast } from './resonance-cast.js';
+import { createResonanceCast } from './simulation/resonance-cast.js';
 import { createArrowImpact } from './arrow-impact.js';
 import { createBowVolley } from './bow-volley.js';
 import { createArrowPresentation } from './arrow-presentation.js';

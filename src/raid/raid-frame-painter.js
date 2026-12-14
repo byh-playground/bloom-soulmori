@@ -1,7 +1,7 @@
-import { SHOT } from './archer-specialties.js';
-import { RUNTIME } from './rules.js';
+import { SHOT } from './simulation/archer-specialties.js';
+import { RUNTIME } from './simulation/rules.js';
 import { GAMEKIT_VERSION } from '../version.js';
-import { isResonance, resonanceBowPose } from './resonance.js';
+import { isResonance, resonanceBowPose } from './simulation/resonance.js';
 
 export function createRaidArrowPainter({
     resonanceDraws,

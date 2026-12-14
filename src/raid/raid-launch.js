@@ -1,5 +1,5 @@
 import { ART, ART_STYLE } from './diorama.js';
-import { time } from './rules.js';
+import { time } from './simulation/rules.js';
 import { RaidJoinError } from './entry.js';
 import { installRaidCapture } from '../debug/raid-capture.js';
 

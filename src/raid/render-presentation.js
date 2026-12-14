@@ -54,10 +54,3 @@ export function applyRaidRenderPose(node, pose) {
     TransformPose.apply(node, pose);
     node.scale.set(pose.sx, pose.sy, pose.sz);
 }
-
-// The trail head uses the displayed mesh, while the tail uses the same sampled flight phase.
-export function sampleArrowArc(out, arrow, progress) {
-    out.lerpVectors(arrow.start, arrow.end, progress);
-    out.y += Math.sin(progress * Math.PI) * arrow.arcHeight;
-    return out;
-}

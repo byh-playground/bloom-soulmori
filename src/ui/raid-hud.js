@@ -1,4 +1,4 @@
-import { DUNGEON } from '../raid/rules.js';
+import { DUNGEON } from '../raid/simulation/rules.js';
 import { bossForTier } from '../raid/boss-roster.js';
 import { prepareRescueMarker } from './main-souls.js';
 

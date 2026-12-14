@@ -1,5 +1,5 @@
 import { DASH_ROLL_RECOVERY_MS } from './dash-roll.js';
-import { time } from './rules.js';
+import { time } from './simulation/rules.js';
 import * as THREE from 'three';
 import { spendRoll } from './raid-mount-shared.js';
 

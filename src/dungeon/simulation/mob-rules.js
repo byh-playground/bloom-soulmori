@@ -1,5 +1,5 @@
 import { ROOM_EDGE } from './route.js';
-import { createCombatRules, time } from '../raid/rules.js';
+import { createCombatRules, time } from '../../raid/simulation/rules.js';
 
 // Derive cadence and reach from the existing bosses, not a separate difficulty clock.
 const bear = createCombatRules(1);

@@ -1,6 +1,6 @@
-import { RAID_EDGE, isRaidMoving } from './network-settings.js';
+import { RAID_EDGE, isRaidMoving } from '../network-settings.js';
 import { DUNGEON, time } from './rules.js';
-import { normalizeLook } from '../progression/looks.js';
+import { normalizeLook } from '../../progression/looks.js';
 
 // One integer unit per tick of decay, ten per tick of assistance at 30 TPS.
 const fullRescue = time.ceilTicks(DUNGEON.rescueDecayMs);

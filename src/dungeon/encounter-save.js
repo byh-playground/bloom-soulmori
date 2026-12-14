@@ -1,5 +1,5 @@
-import { MAX_DUNGEON_MOBS } from './route.js';
-import { ENTRY_SECONDS, ROSTER } from './mob-rules.js';
+import { MAX_DUNGEON_MOBS } from './simulation/route.js';
+import { ENTRY_SECONDS, ROSTER } from './simulation/mob-rules.js';
 
 const validVec = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 const validId = (id) => Number.isSafeInteger(id) && id >= 0;

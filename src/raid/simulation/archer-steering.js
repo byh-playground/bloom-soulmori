@@ -1,4 +1,4 @@
-import { statelessRandom } from '../vendor/gamekit/deterministic.js';
+import { statelessRandom } from '../../vendor/gamekit/deterministic.js';
 import { SOUL_AI, DT, time } from './rules.js';
 
 const SHOWCASE_SOUL_TARGET = 5;

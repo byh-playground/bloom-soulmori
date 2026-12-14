@@ -3,8 +3,8 @@ import { createBossPresentation } from './boss-presentation.js';
 import { createArcherPresentation } from './archer-presentation.js';
 import { createRaidActors } from './actors.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
-import { DUNGEON } from './rules.js';
-import { MAX_DUNGEON_MOBS } from '../dungeon/route.js';
+import { DUNGEON } from './simulation/rules.js';
+import { MAX_DUNGEON_MOBS } from '../dungeon/simulation/route.js';
 
 function disposeMesh(mesh) {
     mesh.material?.dispose();

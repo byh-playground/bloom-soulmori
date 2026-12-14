@@ -1,4 +1,4 @@
-import { ROOM_EDGE, SIDES } from './route.js';
+import { ROOM_EDGE, SIDES } from './simulation/route.js';
 
 function buildTiledFloor(THREE, world, makeBox) {
     const palette = [0x5f7668, 0x6d7a67, 0x54695e, 0x637365];

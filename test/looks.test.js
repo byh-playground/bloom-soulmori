@@ -10,7 +10,7 @@ import {
 } from '../src/progression/model.js';
 import { createProgressSave } from '../src/progression/storage.js';
 import { createRaidCheckpointCodec } from '../src/raid/checkpoint.js';
-import { RaidParticipant } from '../src/raid/participant.js';
+import { RaidParticipant } from '../src/raid/simulation/participant.js';
 import { memoryAdapter } from '../src/vendor/gamekit/save.js';
 
 test('only registered look IDs cross the profile boundary', () => {

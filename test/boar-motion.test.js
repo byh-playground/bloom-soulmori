@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createBoar } from '../src/raid/boar.js';
-import { createCombatRules } from '../src/raid/rules.js';
-import { resolvePattern } from '../src/raid/pattern-variants.js';
+import { createCombatRules } from '../src/raid/simulation/rules.js';
+import { resolvePattern } from '../src/raid/simulation/pattern-variants.js';
 
 function batch(boar) {
     return boar.root.children.find((child) => child.isInstancedMesh);

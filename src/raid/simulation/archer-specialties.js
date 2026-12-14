@@ -1,4 +1,4 @@
-import { normalizeLook } from '../progression/looks.js';
+import { normalizeLook } from '../../progression/looks.js';
 
 export const SHOT = Object.freeze({
     normal: 0,

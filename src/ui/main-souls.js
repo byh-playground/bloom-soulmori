@@ -1,4 +1,4 @@
-import { DUNGEON } from '../raid/rules.js';
+import { DUNGEON } from '../raid/simulation/rules.js';
 
 // The wings, halo and two-dot face share the same pixel grid. Keep this
 // separate from the small, temporary wisps that restore an AI archer.

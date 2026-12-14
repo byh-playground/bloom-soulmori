@@ -1,7 +1,7 @@
 import { createDeathTumble } from './death-tumble.js';
 import { createSoulReturn } from './soul-return.js';
 import { captureRaidRenderPose, applyRaidRenderPose } from './render-presentation.js';
-import { DUNGEON, time } from './rules.js';
+import { DUNGEON, time } from './simulation/rules.js';
 
 function ease(value) {
     const t = Math.min(1, Math.max(0, value));

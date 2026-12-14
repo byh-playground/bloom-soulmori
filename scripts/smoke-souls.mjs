@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { startLocalRelay } from '../server/local.js';
-import { time } from '../src/raid/rules.js';
+import { time } from '../src/raid/simulation/rules.js';
 
 const relay = await startLocalRelay({ port: 0 });
 relay.setAvailable(false);
@@ -29,14 +29,14 @@ try {
     await page.waitForFunction(() => window.__soulmoriCapture);
     const result = await page.evaluate(async () => {
         const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
-        const { time, DUNGEON } = await import('/src/raid/rules.js');
+        const { time, DUNGEON } = await import('/src/raid/simulation/rules.js');
         const game = window.__soulmoriCapture;
         const codec = createRaidCheckpointCodec(game.checkpoint);
         const soul = () => game.checkpoint().units.find((u) => u.isUserSoul);
         // Isolate natural expiry from attacks and keep the owner outside the pickup radius.
         const initial = game.checkpoint();
         // Use the boss room so dungeon mobs cannot interrupt the isolated timer and pickup.
-        const { BOSS_DEPTH } = await import('/src/dungeon/route.js');
+        const { BOSS_DEPTH } = await import('/src/dungeon/simulation/route.js');
         initial.dungeon.route.path = Array(BOSS_DEPTH - 1).fill(0);
         initial.dungeon.mobs = [];
         initial.dungeon.bolts = [];

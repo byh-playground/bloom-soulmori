@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { join } from 'node:path';
 import { startLocalRelay } from '../server/local.js';
-import { createCombatRules, time } from '../src/raid/rules.js';
-import { nextRoll } from '../src/raid/pattern-variants.js';
+import { createCombatRules, time } from '../src/raid/simulation/rules.js';
+import { nextRoll } from '../src/raid/simulation/pattern-variants.js';
 import { bossForTier } from '../src/raid/boss-roster.js';
 
 const tier = 5;
@@ -84,9 +84,9 @@ async function enter(page) {
 async function record(page, lastCast) {
     return page.evaluate(
         async ({ tier, lastCast }) => {
-            const { createCombatRules } = await import('/src/raid/rules.js');
-            const { resolvePattern } = await import('/src/raid/pattern-variants.js');
-            const { createVolley } = await import('/src/raid/volley.js');
+            const { createCombatRules } = await import('/src/raid/simulation/rules.js');
+            const { resolvePattern } = await import('/src/raid/simulation/pattern-variants.js');
+            const { createVolley } = await import('/src/raid/simulation/volley.js');
             const { Vector3 } = await import('/src/vendor/three/three.module.js');
             const vector = (v) => v && new Vector3().fromArray(v);
             const combat = createCombatRules(tier);

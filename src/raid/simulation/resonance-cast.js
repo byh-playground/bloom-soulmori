@@ -1,6 +1,6 @@
 import { SHOT } from './archer-specialties.js';
 import { canUseResonance, RESONANCE, resonanceDamageShare } from './resonance.js';
-import { mitigatedDamage } from '../progression/model.js';
+import { mitigatedDamage } from '../../progression/model.js';
 
 export function aimResonanceMuzzle(out, shooter, target) {
     const origin = shooter.root.position;

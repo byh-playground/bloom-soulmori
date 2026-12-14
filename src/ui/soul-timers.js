@@ -1,4 +1,4 @@
-import { time } from '../raid/rules.js';
+import { time } from '../raid/simulation/rules.js';
 
 const ROW_HEIGHT = 12;
 const MAX_RISE = 3 * ROW_HEIGHT;

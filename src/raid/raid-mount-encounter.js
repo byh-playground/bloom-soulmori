@@ -2,7 +2,7 @@ import { buildGiantRig } from './giant-rig.js';
 import { createBossMotion } from './boss-motion.js';
 import { createDeathPresentation } from './death-presentation.js';
 import { createGroundWarning } from './ground-warning.js';
-import { DUNGEON, time } from './rules.js';
+import { DUNGEON, time } from './simulation/rules.js';
 import { BOSS_POSES } from './checkpoint.js';
 import { RAID_LOOT_GRACE_MS } from './network-settings.js';
 import { RaidRenderPose, captureRaidRenderPose } from './render-presentation.js';

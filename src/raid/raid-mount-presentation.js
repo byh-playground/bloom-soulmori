@@ -1,7 +1,7 @@
 import { createRaidWorldPresentation } from './raid-world-presentation.js';
 import { createDashRollPresentation, createDashRollTrail } from './dash-roll.js';
 import { createPixelMotion } from './actor-pixel-layer.js';
-import { DT } from './rules.js';
+import { DT } from './simulation/rules.js';
 import { createRaidArrowPainter, createRaidFramePainter } from './raid-frame-painter.js';
 import { createRaidOfflineLoop } from './raid-offline-loop.js';
 import * as THREE from 'three';

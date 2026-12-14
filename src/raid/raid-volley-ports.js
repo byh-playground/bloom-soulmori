@@ -1,5 +1,5 @@
 import { createGroundWarning } from './ground-warning.js';
-import { time } from './rules.js';
+import { time } from './simulation/rules.js';
 import * as THREE from 'three';
 
 export function createBossVolleyWarnings({

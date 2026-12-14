@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ActionState } from '../src/vendor/gamekit/input.js';
-import { SHOT } from '../src/raid/archer-specialties.js';
-import { applyRaidCommands, RaidParticipant } from '../src/raid/participant.js';
+import { SHOT } from '../src/raid/simulation/archer-specialties.js';
+import { applyRaidCommands, RaidParticipant } from '../src/raid/simulation/participant.js';
 import { createRaidInput } from '../src/raid/raid-input.js';
 import { RAID_EDGE } from '../src/raid/network-settings.js';
-import { canUseResonance, creditResonance, RESONANCE } from '../src/raid/resonance.js';
+import { canUseResonance, creditResonance, RESONANCE } from '../src/raid/simulation/resonance.js';
 
 test('the same press sends an immediate edge and held direction has priority', () => {
     const actions = new ActionState();

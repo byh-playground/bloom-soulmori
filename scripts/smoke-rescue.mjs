@@ -21,7 +21,7 @@ const url = relay.url + '/?' + query;
 
 // Disable only boss attacks. Use real participant deaths, respawns and fixed ticks.
 async function prepare() {
-    const { time, DUNGEON } = await import('/src/raid/rules.js');
+    const { time, DUNGEON } = await import('/src/raid/simulation/rules.js');
     const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
     const game = window.__soulmoriCapture;
     const codec = createRaidCheckpointCodec(game.checkpoint);

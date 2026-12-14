@@ -1,7 +1,7 @@
 import { bossPortrait } from './raid-entry-screen.js';
 import { bossForTier } from '../raid/boss-roster.js';
-import { createCombatRules } from '../raid/rules.js';
-import { expeditionPattern } from '../raid/expedition.js';
+import { createCombatRules } from '../raid/simulation/rules.js';
+import { expeditionPattern } from '../raid/simulation/expedition.js';
 import { itemOf, tierInfo, LOOT } from '../progression/model.js';
 
 export function renderStageMenu(shellContent, p, menuState, nextTier, changedElsewhere, blocked) {

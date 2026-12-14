@@ -1,4 +1,4 @@
-import { DUNGEON, RUNTIME, time } from './rules.js';
+import { DUNGEON, RUNTIME, time } from './simulation/rules.js';
 import * as THREE from 'three';
 
 export function updateDeathPose(u) {

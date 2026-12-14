@@ -1,4 +1,4 @@
-import { chargeProgress } from './expedition.js';
+import { chargeProgress } from './simulation/expedition.js';
 
 // Instanced animals use a detached skeleton. Other bones inherit the world transform.
 export function readProbes(THREE, root, probes) {

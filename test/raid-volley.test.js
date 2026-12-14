@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from '../src/vendor/three/three.module.js';
-import { createCombatRules } from '../src/raid/rules.js';
+import { createCombatRules } from '../src/raid/simulation/rules.js';
 import { bossForTier } from '../src/raid/boss-roster.js';
-import { resolvePattern } from '../src/raid/pattern-variants.js';
-import { expeditionPattern, twinPoint } from '../src/raid/expedition.js';
-import { createVolley, volleyHazard } from '../src/raid/volley.js';
+import { resolvePattern } from '../src/raid/simulation/pattern-variants.js';
+import { expeditionPattern, twinPoint } from '../src/raid/simulation/expedition.js';
+import { createVolley, volleyHazard } from '../src/raid/simulation/volley.js';
 
 function cast(tier, roll = 0.5, point = new Vector3(0, 0, 4), secondaryPoint = null) {
     const rules = createCombatRules(tier);

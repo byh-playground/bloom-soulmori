@@ -1,6 +1,6 @@
-import { time } from './rules.js';
-import { createVolley } from './volley.js';
-import { resolvePattern } from './pattern-variants.js';
+import { time } from './simulation/rules.js';
+import { createVolley } from './simulation/volley.js';
+import { resolvePattern } from './simulation/pattern-variants.js';
 import {
     restoreBoss,
     LOCAL_RAID_READER,

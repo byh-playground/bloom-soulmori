@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createMotionSamples } from '../src/debug/motion-samples.js';
-import { resolvePattern } from '../src/raid/pattern-variants.js';
-import { createCombatRules, DT } from '../src/raid/rules.js';
+import { resolvePattern } from '../src/raid/simulation/pattern-variants.js';
+import { createCombatRules, DT } from '../src/raid/simulation/rules.js';
 
 const roster = [
     ['SLAM', 'SWEEP', 'SPIN', 'LEAP', 'BOLT'],

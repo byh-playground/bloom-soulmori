@@ -1,6 +1,6 @@
 import { createRaidHudBridge } from '../ui/raid-hud-bridge.js';
 import { mountRaidControls } from './raid-controls.js';
-import { canUseResonance } from './resonance.js';
+import { canUseResonance } from './simulation/resonance.js';
 import { createRaidArcherControls } from './raid-archer-controls.js';
 
 function wireArcherControlPorts({ controls, encounter, population, foundation, visual }) {

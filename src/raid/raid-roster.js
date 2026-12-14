@@ -1,9 +1,9 @@
 import { disposeGroup } from './raid-scene-resources.js';
 import { validateRaidLoadout } from '../progression/model.js';
 import { parseGuestProfile, formatGuestDisplayTag } from '../vendor/gamekit/transport.js';
-import { SIDES } from '../dungeon/route.js';
-import { raidExhausted } from './participant.js';
-import { dungeonArrival } from './raid-tick.js';
+import { SIDES } from '../dungeon/simulation/route.js';
+import { raidExhausted } from './simulation/participant.js';
+import { dungeonArrival } from './simulation/raid-tick.js';
 
 function addOnlineMember(
     { THREE, players, dungeon, clock, joinPlayer, readLocalId, setLocalBody },

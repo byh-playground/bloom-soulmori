@@ -1,4 +1,4 @@
-import { SOUL_AI } from './rules.js';
+import { SOUL_AI } from './simulation/rules.js';
 
 function freshArcherActions(THREE, dash) {
     return {

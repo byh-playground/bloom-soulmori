@@ -1,8 +1,8 @@
 import { createArcherDamage } from './archer-damage.js';
-import { createBossCasts } from './boss-casts.js';
-import { stepRaidBoss } from './boss-runtime.js';
+import { createBossCasts } from './simulation/boss-casts.js';
+import { stepRaidBoss } from './simulation/boss-runtime.js';
 import { createVolleyVisuals } from './volley-visuals.js';
-import { createBossContacts } from './raid-boss-contacts.js';
+import { createBossContacts } from './simulation/raid-boss-contacts.js';
 import { createBossSweepPresentation } from './raid-sweep-presentation.js';
 import { createBossVolleyWarnings, createBossVolleyLanding } from './raid-volley-ports.js';
 

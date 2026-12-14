@@ -1,7 +1,7 @@
 import { integerText } from './numbers.js';
 import { pips, setText, seconds } from './raid-hud-dom.js';
-import { RESONANCE } from '../raid/resonance.js';
-import { DUNGEON, time } from '../raid/rules.js';
+import { RESONANCE } from '../raid/simulation/resonance.js';
+import { DUNGEON, time } from '../raid/simulation/rules.js';
 
 function remainingHealth(player, down, reviving, reviveMs) {
     if (!down) return player.hp / player.maxHp;

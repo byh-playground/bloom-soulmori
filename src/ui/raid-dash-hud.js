@@ -1,5 +1,5 @@
 import { setText, seconds } from './raid-hud-dom.js';
-import { time } from '../raid/rules.js';
+import { time } from '../raid/simulation/rules.js';
 
 function dashState(player, ready) {
     if (ready) return 'ready';
