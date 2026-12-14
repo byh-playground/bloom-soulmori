@@ -4,7 +4,12 @@ import { createHash } from 'node:crypto';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createRaidActors } from '../src/raid/actors.js';
 import { createDungeonEncounter } from '../src/dungeon/encounter.js';
-import { MAX_DUNGEON_MOBS, ROOM_EDGE, SIDES } from '../src/dungeon/simulation/route.js';
+import {
+    createDungeonRoute,
+    MAX_DUNGEON_MOBS,
+    ROOM_EDGE,
+    SIDES,
+} from '../src/dungeon/simulation/route.js';
 import { DT } from '../src/raid/simulation/rules.js';
 
 function makeEncounter(factory, seed) {
@@ -36,6 +41,7 @@ function runTrace(factory, seeds) {
     };
     for (const seed of seeds) {
         const { room, actors } = makeEncounter(factory, seed);
+        const route = createDungeonRoute(seed);
         const players = Array.from({ length: 3 }, (_, i) => ({
             id: 41 + i,
             hp: 100,
@@ -49,11 +55,11 @@ function runTrace(factory, seeds) {
             counters.hits++;
         }
         function onSeed(mob, value) {
-            counters.seeds++;
+            if (!route.trap) counters.seeds++;
             room.damage(mob, value.amount);
         }
         for (let depth = 1; depth <= 5; depth++) {
-            for (let tick = 0; tick < 150; tick++) {
+            for (let tick = 0; !route.trap && tick < 150; tick++) {
                 for (const [i, player] of players.entries()) {
                     const angle = tick * 0.087 + i * 2.17 + seed * 0.3;
                     player.root.position.set(
@@ -106,6 +112,7 @@ function runTrace(factory, seeds) {
             const [x, z] = SIDES[exit];
             players[0].root.position.set((ROOM_EDGE - 0.5) * x, 0, (ROOM_EDGE - 0.5) * z);
             digest.update(JSON.stringify(room.tryCross(players)));
+            route.enter(exit);
             counters.doors++;
         }
         assert.equal(room.active, false);
@@ -114,20 +121,20 @@ function runTrace(factory, seeds) {
     return { digest: digest.digest('hex'), counters };
 }
 
-test('seeded dungeon combat preserves the v0.23.3 encounter trace and door order', () => {
+test('normal rooms preserve the v0.23.3 encounter trace and door order', () => {
     const trace = runTrace(
         createDungeonEncounter,
         Array.from({ length: 12 }, (_, i) => i + 17),
     );
     assert.deepEqual(trace.counters, {
-        ticks: 9000,
-        hits: 875,
-        seeds: 420,
-        bolts: 4044,
-        rushes: 2916,
-        windups: 16044,
-        entries: 1742,
+        ticks: 7200,
+        hits: 674,
+        seeds: 336,
+        bolts: 3272,
+        rushes: 1942,
+        windups: 12954,
+        entries: 1289,
         doors: 60,
     });
-    assert.equal(trace.digest, '89c085fee1e7a82abc7173fdf5f7a4f7b1eb1e3db3ddb807eb2807598b7df11b');
+    assert.equal(trace.digest, 'f5cfd6c9231408fa782b0703de6d68d1666c80164572c27048c3af12537dba8b');
 });

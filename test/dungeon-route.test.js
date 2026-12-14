@@ -10,6 +10,12 @@ import {
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createDungeonEncounter } from '../src/dungeon/encounter.js';
 import { DT } from '../src/raid/simulation/rules.js';
+import {
+    TrapFloor,
+    trapTileCenter,
+    trapPatternWeight,
+    pickTrapPattern,
+} from '../src/dungeon/simulation/trap-floor.js';
 import { SeededPRNG } from '../src/vendor/gamekit/deterministic.js';
 
 test('on clear exactly three exits work, the entry stays locked, and every route ends at the boss', () => {
@@ -104,6 +110,11 @@ test('room reinforcements fill vacancies from the edges, survive restore and do 
         [9, 14],
         [12, 17],
     ]) {
+        if (room.trap) {
+            clear(room);
+            assert.equal(room.tryCross([doorBody(0, 0)]).boss, false);
+            continue;
+        }
         assert.equal(room.remaining, total);
         assert.equal(room.activeMobs, 5);
         assert.equal(room.reserves, reserve);
@@ -271,4 +282,116 @@ test('grounded mobs separate replayably at a corner without shifting an active w
             assert.ok(Math.hypot(x - neighbor.position[0], z - neighbor.position[2]) >= 1.88);
         }
     }
+});
+
+test('exactly one hidden trap room replaces a middle room for every run seed', () => {
+    for (let seed = 0; seed < 64; seed++) {
+        const route = createDungeonRoute(seed);
+        let traps = 0;
+        while (!route.boss) {
+            if (route.trap) {
+                assert.ok(route.depth >= 2 && route.depth <= 4);
+                assert.deepEqual(route.encounter(), ['root']);
+                traps++;
+            }
+            route.enter(0);
+        }
+        assert.equal(traps, 1);
+        assert.equal(route.trap, false);
+    }
+});
+
+test('trap weights fall on repeats without enforcing an order or count', () => {
+    assert.deepEqual(
+        [1, 2, 3, 4].map((n) => trapPatternWeight(0, 0, n)),
+        [0.5, 0.25, 0.125, 0.0625],
+    );
+    assert.equal(trapPatternWeight(0, 1, 7), 1);
+    assert.equal(pickTrapPattern(0.1, 0, 2), 0);
+    assert.equal(pickTrapPattern(0.13, 0, 2), 1);
+    const floor = new TrapFloor(42, 186);
+    const replica = new TrapFloor(42, 186);
+    const hits = new Map();
+    for (let tick = 1; tick < 1750; tick++) {
+        if (tick % 120 === 0) replica.restore(floor.snapshot());
+        const pulse = floor.advance();
+        assert.equal(replica.advance(), pulse);
+        assert.deepEqual(replica.frame(), floor.frame());
+        if (pulse) {
+            const frame = floor.frame();
+            assert.equal(frame.live, true);
+            assert.ok(frame.tiles.length && frame.tiles.length < 36);
+            hits.set(frame.key, (hits.get(frame.key) ?? 0) + 1);
+        }
+    }
+    assert.ok(hits.size > 20 && [...hits.values()].every((count) => count === 1));
+});
+
+test('one warden and player take trap hits, rollback preserves flight, and only death opens the door', () => {
+    const room = encounter(42);
+    const door = doorBody(0, 0);
+    while (!room.trap) {
+        clear(room);
+        room.tryCross([door]);
+    }
+    const save = room.snapshot();
+    const { seed } = save.route;
+    const route = createDungeonRoute(seed);
+    route.restore(save.route);
+    const floor = new TrapFloor(seed, route.key);
+    while (!floor.advance()) {}
+    const { x, z } = trapTileCenter(floor.frame().tiles[0]);
+    save.trap = { ...floor.snapshot(), tick: floor.snapshot().tick - 1 };
+    save.mobs[0].position = [x, 0.27, z];
+    assert.equal(save.mobs.length, 1);
+    assert.equal(save.mobs[0].hp, 640);
+    room.restore(save);
+    let hits = 0;
+    const body = doorBody(1, 1);
+    body.root.position.set(x, 0, z);
+    room.advance(
+        DT,
+        [body],
+        (_u, damage, _origin, push, lift) => {
+            assert.deepEqual([damage, push, lift], [24, 7, 5]);
+            hits++;
+        },
+        noHit,
+    );
+    assert.equal(hits, 1);
+    const struck = room.snapshot();
+    assert.equal(struck.mobs[0].hp, 512);
+    assert.ok(struck.flight);
+    assert.equal(room.tryCross([door]), null);
+    const peer = encounter(12);
+    peer.restore(JSON.parse(JSON.stringify(struck)));
+    assert.deepEqual(peer.snapshot(), struck);
+    tick(room);
+    tick(peer);
+    assert.ok(room.snapshot().mobs[0].position[1] > 0.27);
+    assert.deepEqual(peer.snapshot(), room.snapshot());
+    while (!floor.advance()) {}
+    const finalTile = trapTileCenter(floor.frame().tiles[0]);
+    const before = room.snapshot();
+    before.trap = { ...floor.snapshot(), tick: floor.snapshot().tick - 1 };
+    Object.assign(before.mobs[0], {
+        hp: 128,
+        position: [finalTile.x, 0.27, finalTile.z],
+    });
+    before.flight = null;
+    room.restore(before);
+    const kills = [];
+    room.advance(DT, [], noHit, noHit, (mob, damage) => {
+        kills.push(room.damage(mob, damage));
+    });
+    assert.deepEqual(kills, [128], 'a final floor hit, not the passage of time, unlocks doors');
+    assert.equal(room.remaining, 0);
+    for (let i = 0; i < 200; i++) tick(room);
+    assert.equal(room.remaining, 0);
+    assert.equal(room.snapshot().trap.tick, before.trap.tick + 201);
+    assert.ok(room.tryCross([door]));
+    assert.equal(room.trap, false);
+    peer.restore(save);
+    assert.equal(peer.snapshot().mobs[0].hp, 640);
+    assert.equal(peer.snapshot().flight, null);
 });

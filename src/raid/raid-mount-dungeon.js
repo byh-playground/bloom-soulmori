@@ -63,6 +63,7 @@ export function bindDungeonRender({ attacks, dungeon, encounter, foundation, vis
     });
     dungeon.stuckArrows = createStuckArrowPresentation(THREE, encounter.boss.torso, visual.makeBox);
     visual.scene.onBeforeRender = (_renderer, _scene, drawCamera) => {
+        dungeon.dungeon?.paintFloor();
         attacks.submitSweepWind();
         visual.bossPresentation.render();
         dungeon.stuckArrows.submit();
