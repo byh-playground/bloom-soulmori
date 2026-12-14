@@ -109,14 +109,9 @@ body:has(#loading.preparing-raid) #hurt-overlay {
     transform: scaleX(0.83) !important;
     transition: none;
 }
-#loading.preparing-raid ~ #hud #boss-call {
+/* A visible child cannot warm a display:none ancestor in dungeon rooms. */
+#loading.preparing-raid ~ #hud .boss-wrap {
     display: block;
-}
-#loading.preparing-raid ~ #hud #boss-call svg {
-    display: inline-block;
-}
-#loading.preparing-raid ~ #hud #boss-call::after {
-    content: '공격 준비';
 }
 
 /* The HUD shares one safe rectangle. Only the controls and connection details intercept taps. */

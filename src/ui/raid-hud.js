@@ -1,5 +1,6 @@
 import { DUNGEON } from '../raid/simulation/rules.js';
 import { bossForTier } from '../raid/boss-roster.js';
+import { createBossHud, prepareBossCall } from './raid-boss-hud.js';
 import { prepareRescueMarker } from './main-souls.js';
 
 // Browser compositing and WebGL have separate first-use costs. Submit the
@@ -19,6 +20,7 @@ export async function prepareRaidOverlay(loading) {
     hud.inert = true;
     loading.classList.add('preparing-raid');
     try {
+        await prepareBossCall(hud);
         // Paint the initial layers and the first animated composite. Bound
         // waiting if a background tab stops receiving animation frames.
         await new Promise((resolve) => {
@@ -42,7 +44,6 @@ export async function prepareRaidOverlay(loading) {
     }
 }
 
-import { createBossHud } from './raid-boss-hud.js';
 import { createDashHud } from './raid-dash-hud.js';
 import { createRaidPlayerHud } from './raid-player-hud.js';
 import { setText, seconds } from './raid-hud-dom.js';
