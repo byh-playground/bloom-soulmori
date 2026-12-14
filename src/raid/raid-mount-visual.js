@@ -9,75 +9,70 @@ import { BOSS_FLASH_INTENSITY } from './raid-mount-shared.js';
 
 // Creates graphics resources and visual-only feedback before the world is populated.
 
-export function prepareRaidVisuals(mountState) {
-    mountState.visual.zoomLevel = 22;
-    mountState.visual.stage = createRaidStage(
-        THREE,
-        mountState.visual.zoomLevel,
-        mountState.options.appMode,
-        mountState.options.preview,
-    );
+export function prepareRaidVisuals({ foundation, options, visual }) {
+    visual.zoomLevel = 22;
+    visual.stage = createRaidStage(THREE, visual.zoomLevel, options.appMode, options.preview);
     ({
-        scene: mountState.visual.scene,
-        paramsArt: mountState.visual.paramsArt,
-        artMode: mountState.visual.artMode,
-        referenceArt: mountState.visual.referenceArt,
-        artView: mountState.visual.artView,
-        camera: mountState.visual.camera,
-        camOffset: mountState.visual.camOffset,
-        renderer: mountState.visual.renderer,
-        sunLight: mountState.visual.sunLight,
-        fillLight: mountState.visual.fillLight,
-        bossCoreLight: mountState.visual.bossCoreLight,
-        artLandscape: mountState.visual.artLandscape,
-        artPost: mountState.visual.artPost,
-        artControls: mountState.visual.artControls,
-    } = mountState.visual.stage);
+        scene: visual.scene,
+        paramsArt: visual.paramsArt,
+        artMode: visual.artMode,
+        referenceArt: visual.referenceArt,
+        artView: visual.artView,
+        camera: visual.camera,
+        camOffset: visual.camOffset,
+        renderer: visual.renderer,
+        sunLight: visual.sunLight,
+        fillLight: visual.fillLight,
+        bossCoreLight: visual.bossCoreLight,
+        artLandscape: visual.artLandscape,
+        artPost: visual.artPost,
+        artControls: visual.artControls,
+    } = visual.stage);
     ({
-        boxGeo: mountState.visual.boxGeo,
-        effects: mountState.visual.effects,
-        bossPresentation: mountState.visual.bossPresentation,
-        actorPixels: mountState.visual.actorPixels,
-        archerPresentation: mountState.visual.archerPresentation,
-        actors: mountState.visual.actors,
-        makeBox: mountState.visual.makeBox,
-    } = createRaidSceneResources(THREE, mountState.visual.stage, mountState.options.activeRun));
-    mountState.visual.clouds = [];
-    mountState.visual.hitEffects = createRaidHitEffects(THREE, {
-        scene: mountState.visual.scene,
-        boxGeo: mountState.visual.boxGeo,
-        effects: mountState.visual.effects,
-        cue: mountState.foundation.cue,
-        isReplaying: () => mountState.foundation.replayingRaid,
+        boxGeo: visual.boxGeo,
+        effects: visual.effects,
+        bossPresentation: visual.bossPresentation,
+        actorPixels: visual.actorPixels,
+        archerPresentation: visual.archerPresentation,
+        actors: visual.actors,
+        makeBox: visual.makeBox,
+    } = createRaidSceneResources(THREE, visual.stage, options.activeRun));
+    visual.clouds = [];
+    visual.hitEffects = createRaidHitEffects(THREE, {
+        scene: visual.scene,
+        boxGeo: visual.boxGeo,
+        effects: visual.effects,
+        cue: foundation.cue,
+        isReplaying: () => foundation.replayingRaid,
         flashIntensity: BOSS_FLASH_INTENSITY,
     });
     ({
-        debrisBatch: mountState.visual.debrisBatch,
-        spawnDebris: mountState.visual.spawnDebris,
-        spawnShockwaveRing: mountState.visual.spawnShockwaveRing,
-        spawnBossImpact: mountState.visual.spawnBossImpact,
-        flashMesh: mountState.visual.flashMesh,
-        flashing: mountState.visual.flashing,
-        advance: mountState.visual.advanceEffects,
-    } = mountState.visual.hitEffects);
-    mountState.visual.resonanceVfx = createResonanceVfx(THREE, mountState.visual.scene);
-    mountState.visual.volleyNumbers = createVolleyNumbers(THREE);
+        debrisBatch: visual.debrisBatch,
+        spawnDebris: visual.spawnDebris,
+        spawnShockwaveRing: visual.spawnShockwaveRing,
+        spawnBossImpact: visual.spawnBossImpact,
+        flashMesh: visual.flashMesh,
+        flashing: visual.flashing,
+        advance: visual.advanceEffects,
+    } = visual.hitEffects);
+    visual.resonanceVfx = createResonanceVfx(THREE, visual.scene);
+    visual.volleyNumbers = createVolleyNumbers(THREE);
 }
 
-export function prepareRaidFeedback(mountState) {
-    mountState.visual.arrows = [];
-    mountState.visual.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-    mountState.visual.screenEffects = createRaidScreenEffects(
-        mountState.visual.camera,
-        () => mountState.foundation.replayingRaid,
-        () => mountState.visual.reducedMotion.matches,
+export function prepareRaidFeedback({ encounter, foundation, presentation, visual }) {
+    visual.arrows = [];
+    visual.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    visual.screenEffects = createRaidScreenEffects(
+        visual.camera,
+        () => foundation.replayingRaid,
+        () => visual.reducedMotion.matches,
     );
-    ({ triggerShake: mountState.visual.triggerShake } = mountState.visual.screenEffects);
-    mountState.visual.spawnComicText = createRaidComicText({
-        camera: mountState.visual.camera,
-        isReplaying: () => mountState.foundation.replayingRaid,
-        volleyNumbers: mountState.visual.volleyNumbers,
-        volleyNumberClock: () => mountState.presentation.volleyNumberClock(),
-        clamp: (value, low, high) => mountState.encounter.clamp(value, low, high),
+    ({ triggerShake: visual.triggerShake } = visual.screenEffects);
+    visual.spawnComicText = createRaidComicText({
+        camera: visual.camera,
+        isReplaying: () => foundation.replayingRaid,
+        volleyNumbers: visual.volleyNumbers,
+        volleyNumberClock: () => presentation.volleyNumberClock(),
+        clamp: (value, low, high) => encounter.clamp(value, low, high),
     });
 }

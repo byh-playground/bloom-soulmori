@@ -12,16 +12,8 @@ export function raidNetworkSimulationPorts({ combat, dungeon, encounter, foundat
             dungeon.syncDungeonBoss();
         },
         releaseRetiredSouls: population.releaseRetiredSouls,
-        resetLootHistory() {
-            dungeon.lootTimeline.clear();
-            dungeon.lootRevision = -1;
-        },
-        rewindLootHistory(fromTick) {
-            for (const tick of dungeon.lootTimeline.keys()) {
-                if (tick >= fromTick) dungeon.lootTimeline.delete(tick);
-            }
-            dungeon.lootRevision = -1;
-        },
+        resetLootHistory: dungeon.resetLootHistory,
+        rewindLootHistory: dungeon.rewindLootHistory,
         stageLoot: dungeon.stageLoot,
         applyMembership: combat.applyMembership,
         advanceTick: combat.advanceRaidTick,
