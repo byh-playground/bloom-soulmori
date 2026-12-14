@@ -9,7 +9,7 @@ const palette = {
     [SHOT.burst]: 0x80eaff,
 };
 
-export function createResonanceVfx(THREE, scene) {
+function createRingGeometry(THREE) {
     const shape = new THREE.Shape();
     for (let i = 0; i < 24; i++) {
         const angle = i * (Math.PI / 12);
@@ -24,11 +24,14 @@ export function createResonanceVfx(THREE, scene) {
     const hole = new THREE.Path();
     hole.absarc(0, 0, 0.29, 0, Math.PI * 2, true);
     shape.holes.push(hole);
-    const geometry = new THREE.ShapeGeometry(shape);
+    return new THREE.ShapeGeometry(shape);
+}
+
+export function createResonanceVfx(THREE, scene) {
     // 30 × six shooters × two local layers with room for the overlapping beats.
     const capacity = 720;
     const layer = new THREE.InstancedMesh(
-        geometry,
+        createRingGeometry(THREE),
         new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, depthWrite: false }),
         capacity,
     );
@@ -69,42 +72,7 @@ export function createResonanceVfx(THREE, scene) {
             count = 0;
         },
         add(arrow, reduced, local) {
-            const ultimate = isResonance(arrow.shot);
-            const family = arrowFamily(arrow);
-            const tint = palette[family];
-            if (!tint) return;
-            const { age, shooter } = arrow;
-            if (!ultimate) {
-                if (local && age >= 0 && age < 0.105)
-                    stamp(arrow.start, 0, 0.42, 0.42, tint, 0, Math.PI / 4);
-                return;
-            }
-            const encore = arrow.shot === SHOT.resonanceEncore;
-            if (age < 0) {
-                if (encore || shooter.hp <= 0) return;
-                const windup = Math.max(0, 1 + age / (RESONANCE.windupMs / 1000));
-                const size = reduced ? 2.35 : 3.1 - windup * 0.7;
-                const spin = family === SHOT.seed ? 0 : Math.PI / 4;
-                stamp(shooter.root.position, 0.2, size, size, tint, -Math.PI / 2, spin);
-                if (!reduced)
-                    stamp(
-                        shooter.root.position,
-                        1.15 + windup * 0.75,
-                        size * 0.52,
-                        size * 0.85,
-                        tint,
-                        0,
-                        spin,
-                    );
-                return;
-            }
-            if (age >= 0.135) return;
-            const p = age / 0.135;
-            const size = reduced ? 1.7 : 1.55 + 1.28 * p;
-            const spread = family === SHOT.heavy ? 1.26 : family === SHOT.burst ? 0.78 : 1;
-            stamp(arrow.start, 0, size * spread, size * 0.9, tint, 0, Math.PI / 4);
-            if (local && !reduced && p < 0.66)
-                stamp(arrow.start, 0.01, size * 0.58, size * 0.55, 0xfff6de, 0, 0);
+            stampShotEffect(stamp, arrow, reduced, local);
         },
         submit() {
             layer.visible = count > 0;
@@ -118,4 +86,37 @@ export function createResonanceVfx(THREE, scene) {
             }
         },
     };
+}
+
+function stampWindup(stamp, arrow, reduced, family, tint) {
+    if (arrow.shot === SHOT.resonanceEncore || arrow.shooter.hp <= 0) return;
+    const windup = Math.max(0, 1 + arrow.age / (RESONANCE.windupMs / 1000));
+    const size = reduced ? 2.35 : 3.1 - windup * 0.7;
+    const spin = family === SHOT.seed ? 0 : Math.PI / 4;
+    const position = arrow.shooter.root.position;
+    stamp(position, 0.2, size, size, tint, -Math.PI / 2, spin);
+    if (!reduced) stamp(position, 1.15 + windup * 0.75, size * 0.52, size * 0.85, tint, 0, spin);
+}
+
+function stampRelease(stamp, arrow, reduced, local, family, tint) {
+    if (arrow.age >= 0.135) return;
+    const p = arrow.age / 0.135;
+    const size = reduced ? 1.7 : 1.55 + 1.28 * p;
+    const spread = family === SHOT.heavy ? 1.26 : family === SHOT.burst ? 0.78 : 1;
+    stamp(arrow.start, 0, size * spread, size * 0.9, tint, 0, Math.PI / 4);
+    if (local && !reduced && p < 0.66)
+        stamp(arrow.start, 0.01, size * 0.58, size * 0.55, 0xfff6de, 0, 0);
+}
+
+function stampShotEffect(stamp, arrow, reduced, local) {
+    const family = arrowFamily(arrow);
+    const tint = palette[family];
+    if (!tint) return;
+    if (!isResonance(arrow.shot)) {
+        if (local && arrow.age >= 0 && arrow.age < 0.105)
+            stamp(arrow.start, 0, 0.42, 0.42, tint, 0, Math.PI / 4);
+        return;
+    }
+    if (arrow.age < 0) stampWindup(stamp, arrow, reduced, family, tint);
+    else stampRelease(stamp, arrow, reduced, local, family, tint);
 }

@@ -1,3 +1,5 @@
+import { createBossHitEffects } from './boss-hit-effects.js';
+import { createBowVolley } from './bow-volley.js';
 import { RaidVisualCorrections } from './raid-visual-corrections.js';
 import { createRaidWorldPresentation } from './raid-world-presentation.js';
 import {
@@ -785,6 +787,21 @@ export async function mountRaid({
         seedBurst: { sound: 'seedBurst', color: 0xa3e635, text: '#d9f99d', count: 6, force: 5 },
     };
 
+    const bossHitEffects = createBossHitEffects(THREE, {
+        boss,
+        form,
+        encounter,
+        preview,
+        archerImpact,
+        chestMain,
+        cue,
+        spawnDebris,
+        spawnComicText,
+        triggerShake,
+        flashMesh,
+        spawnShockwaveRing,
+    });
+
     function damageBoss(
         dmg,
         hitPos,
@@ -806,11 +823,7 @@ export async function mountRaid({
         boss.hp = Math.max(0, boss.hp - damage);
         attacker.participant.contribute(dealt);
         const localHit = attacker === player;
-        const ownVolley = volley && (localHit || attacker.ownerId === player.id);
-        const impact = volley
-            ? archerImpact[arrowFamily(volley)]
-            : !preview && localHit && archerImpact[shot];
-        if (volley ? ownVolley : localHit) cue(impact?.sound || 'hit');
+        const impact = bossHitEffects.playSound(attacker, localHit, player.id, shot, volley);
         if (boss.state !== 'DOWN') {
             boss.staggerDamage = Math.min(
                 boss.maxHp * COMBAT.stagger.fraction,
@@ -820,124 +833,45 @@ export async function mountRaid({
         if (attacker.isPlayer && isScatter && boss.hitReaction <= 0)
             boss.hitReaction = time.start(40);
 
-        const brokenCount = Math.floor((1 - boss.hp / boss.maxHp) * boss.armorChunks.length + 1e-8);
-        boss.armorChunks.forEach((chunk, idx) => {
-            if (idx >= brokenCount || !chunk.visible) return;
-            chunk.visible = false;
-            cue('break');
-            const wp = chunk.getWorldPosition(new THREE.Vector3());
-            spawnDebris(wp, 0xfbbf24, 15, 11);
-            spawnComicText(
-                wp,
-                form === 'bear' ? '이끼 갑옷 파괴!' : '갑주 파쇄!',
-                '#fde047',
-                '21px',
-            );
-            triggerShake(0.5);
-        });
-
+        bossHitEffects.breakArmor();
         if (!boss.phase2 && boss.hp <= boss.maxHp * 0.55 && boss.hp > 0) {
             boss.phase2 = true;
-            spawnShockwaveRing(boss.root.position, 8.5, form === 'bear' ? 0xffbd35 : 0x38bdf8);
-            spawnComicText(
-                boss.root.position.clone().add(new THREE.Vector3(0, 4.5, 0)),
-                encounter.phases[1] + '!',
-                form === 'bear' ? '#ffda73' : '#7dd3fc',
-                '25px',
-            );
-            triggerShake(0.75);
+            bossHitEffects.showPhaseChange();
         }
-
-        flashMesh(boss.phase2 ? boss.coreMesh : chestMain, 0.065);
-        spawnDebris(
+        bossHitEffects.showImpact(
             hitPos,
-            impact?.color ?? (isScatter ? 0xfde047 : 0x7dd3fc),
-            impact?.count ??
-                (localHit || attacker.isUserSoul || (preview && attacker.isPlayer)
-                    ? isScatter
-                        ? 3
-                        : 2
-                    : 1),
-            impact?.force ?? (isScatter ? 7 : 4),
+            attacker,
+            localHit,
+            player.id,
+            isScatter,
+            shot,
+            volley,
+            impact,
+            dealt,
         );
+        if (boss.hp === 0) finishBoss();
+    }
 
-        if (volley || attacker.isPlayer || (attacker.isUserSoul && isScatter)) {
-            if (localHit) {
-                const shake = preview
-                    ? isScatter
-                        ? 0.16
-                        : 0.06
-                    : shot === SHOT.heavy
-                      ? 0.26
-                      : shot === SHOT.burst
-                        ? 0
-                        : 0.06;
-                triggerShake(shake);
-            }
-            // Leave the space over the boss clear during a projectile launch.
-            const ownSeedBurst = !preview && localHit && shot === 'seedBurst';
-            const popAt =
-                !volley && boss.action?.kind === 'BOLT'
-                    ? hitPos.clone().add(new THREE.Vector3(2.6, 0, -2.6))
-                    : hitPos;
-            const damagePop = spawnComicText(
-                popAt,
-                ownSeedBurst ? `씨앗 폭발 ${integerText(dealt)}` : integerText(dealt),
-                impact?.text ??
-                    (attacker.isUserSoul ? '#c4b5fd' : isScatter ? '#fde047' : '#e0f2fe'),
-                volley
-                    ? ownVolley
-                        ? '15px'
-                        : '12px'
-                    : preview
-                      ? isScatter
-                          ? '18px'
-                          : '14px'
-                      : shot === SHOT.heavy && localHit
-                        ? '21px'
-                        : isScatter && localHit
-                          ? '17px'
-                          : '14px',
-                volley
-                    ? ownVolley || preview
-                        ? 'volley-hit-pop'
-                        : 'volley-hit-pop ally-hit-pop'
-                    : ownSeedBurst
-                      ? 'seed-burst-pop'
-                      : preview || localHit || attacker.ownerId === player.id
-                        ? ''
-                        : 'ally-hit-pop',
-                volley,
+    function finishBoss() {
+        boss.state = 'DEAD';
+        boss.action = null;
+        boss.stateTimer = 0;
+        telegraph.visible = false;
+        triggerShake(1.1);
+        spawnShockwaveRing(boss.root.position, 10, 0xfbbf24);
+        spawnDebris(boss.root.position.clone().add(new THREE.Vector3(0, 3, 0)), 0xfbbf24, 42, 15);
+        if (!onlineConfig) {
+            spawnComicText(
+                boss.root.position.clone().add(new THREE.Vector3(0, 4, 0)),
+                encounter.name + ' 토벌!',
+                '#fde047',
+                '28px',
             );
-            damagePop?.classList.add('boss-hit-pop');
         }
-
-        if (boss.hp === 0) {
-            boss.state = 'DEAD';
-            boss.action = null;
-            boss.stateTimer = 0;
-            telegraph.visible = false;
-            triggerShake(1.1);
-            spawnShockwaveRing(boss.root.position, 10, 0xfbbf24);
-            spawnDebris(
-                boss.root.position.clone().add(new THREE.Vector3(0, 3, 0)),
-                0xfbbf24,
-                42,
-                15,
-            );
-            if (!onlineConfig) {
-                spawnComicText(
-                    boss.root.position.clone().add(new THREE.Vector3(0, 4, 0)),
-                    encounter.name + ' 토벌!',
-                    '#fde047',
-                    '28px',
-                );
-            }
-            if (fieldLoot) {
-                fieldLoot.boss(BOSS_DEPTH, dungeon.constrain(boss.root.position.clone()), simTick);
-                raid.lootUntil = simTick + lootTicks;
-            } else finishRaid('cleared');
-        }
+        if (fieldLoot) {
+            fieldLoot.boss(BOSS_DEPTH, dungeon.constrain(boss.root.position.clone()), simTick);
+            raid.lootUntil = simTick + lootTicks;
+        } else finishRaid('cleared');
     }
 
     // End the dungeon rather than respawning the boss in the same attempt.
@@ -1786,109 +1720,23 @@ export async function mountRaid({
         return arrow;
     }
 
-    function fireBowVolley(u, target) {
-        const profile = u.participant.profile;
+    const bowVolley = createBowVolley(THREE, {
+        combat: COMBAT,
+        player: () => player,
+        preview,
+        archerImpact,
+        spawnArrowProjectile,
+        cue,
+        triggerShake,
+        spawnShockwaveRing,
+        spawnDebris,
+    });
+    function fireBowVolley(unit, target) {
         const mob = dungeon?.active && target;
-        const tp = mob
+        const aim = mob
             ? mob.root.position.clone().addScaledVector(mob.velocity, 0.34)
-            : nearestBody(u.root.position);
-        const targetRadius = mob ? 0.6 : COMBAT.bossRadius;
-        const targetHeight = mob ? 1 : 1.35;
-        const dx = tp.x - u.root.position.x;
-        const dz = tp.z - u.root.position.z;
-        const dist = Math.max(0.5, Math.hypot(dx, dz));
-        const baseYaw = Math.atan2(dx, dz);
-        u.root.rotation.y = baseYaw;
-
-        u.shotCount = (u.shotCount + 1) % (u.specialty?.every ?? COMBAT.scatterEvery);
-        const isScatter = u.shotCount === 0;
-        const group = !preview && u.isPlayer ? simTick : null;
-        if (u === player) cue(isScatter && (preview || !u.specialty) ? 'scatter' : 'shot');
-        u.lastShotScatter = isScatter;
-        const muzzle = u.root.position
-            .clone()
-            .add(new THREE.Vector3(Math.sin(baseYaw) * 0.7, 1.15, Math.cos(baseYaw) * 0.7));
-
-        if (isScatter && u.specialty) {
-            const { shot, power, gapMs } = u.specialty;
-            const aimDist = Math.max(0.8, dist - targetRadius * 0.55);
-            const land = new THREE.Vector3(
-                u.root.position.x + Math.sin(baseYaw) * aimDist,
-                targetHeight,
-                u.root.position.z + Math.cos(baseYaw) * aimDist,
-            );
-            spawnArrowProjectile(u, muzzle, land, true, profile.power * power, shot, 0, group);
-            if (shot === SHOT.burst)
-                spawnArrowProjectile(
-                    u,
-                    muzzle,
-                    land,
-                    true,
-                    profile.power * power,
-                    shot,
-                    gapMs,
-                    group,
-                );
-            u.recoilAnim = 1;
-            if (u === player) {
-                const color = archerImpact[shot].color;
-                spawnDebris(muzzle, color, shot === SHOT.heavy ? 6 : 3, 5);
-            }
-        } else if (!isScatter) {
-            const aimDist = Math.max(0.8, dist - targetRadius * 0.55);
-            const land = new THREE.Vector3(
-                u.root.position.x + Math.sin(baseYaw) * aimDist,
-                targetHeight,
-                u.root.position.z + Math.cos(baseYaw) * aimDist,
-            );
-            spawnArrowProjectile(
-                u,
-                muzzle,
-                land,
-                false,
-                profile.power * (u.isUserSoul ? profile.soulDamage : 1),
-                SHOT.normal,
-                0,
-                group,
-            );
-            u.recoilAnim = 0.65;
-            if (u === player) triggerShake(0.045);
-        } else {
-            const count = profile.scatter;
-            const aimDist = Math.max(1.2, dist - targetRadius * 0.45);
-            const perArrowDmg = Math.max(
-                1,
-                Math.round(profile.power * 0.62 * (u.isUserSoul ? profile.soulDamage : 1)),
-            );
-
-            for (let i = 0; i < count; i++) {
-                const t = i / (count - 1) - 0.5;
-                const angle = baseYaw + t * COMBAT.scatterSpreadRad;
-                const spreadDist = aimDist * (0.94 + Math.abs(t) * 0.18);
-                const land = new THREE.Vector3(
-                    u.root.position.x + Math.sin(angle) * spreadDist,
-                    1.1 + (i % 3) * 0.45,
-                    u.root.position.z + Math.cos(angle) * spreadDist,
-                );
-                spawnArrowProjectile(
-                    u,
-                    muzzle,
-                    land,
-                    true,
-                    perArrowDmg,
-                    SHOT.normal,
-                    0,
-                    group && i === 0 ? group : null,
-                );
-            }
-
-            u.recoilAnim = 1.0;
-            if (u.isPlayer || u.isUserSoul) {
-                if (u === player) triggerShake(0.22);
-                spawnShockwaveRing(u.root.position, 2.2, u.isUserSoul ? 0xc4b5fd : 0xfde047);
-                spawnDebris(muzzle, u.isUserSoul ? 0xc4b5fd : 0xfde047, 5, 5);
-            }
-        }
+            : nearestBody(unit.root.position);
+        bowVolley.fire(unit, aim, Boolean(mob), simTick);
     }
 
     function aimResonanceMuzzle(out, shooter, target) {
