@@ -14,6 +14,26 @@ try {
             : { args: ['--enable-unsafe-swiftshader'] },
     );
     const page = await browser.newPage({ viewport: { width: 960, height: 640 } });
+    await page.addInitScript(() => {
+        window.__warmResultProof = null;
+        const observer = new MutationObserver(() => {
+            const dialog = document.getElementById('raid-result');
+            const loader = document.getElementById('loading');
+            if (!loader?.classList.contains('preparing-raid') || dialog?.hidden !== false) return;
+            window.__warmResultProof = {
+                layout: dialog.getClientRects().length > 0,
+                inert: dialog.inert,
+                cover: !loader.hidden,
+                focus: dialog.contains(document.activeElement),
+            };
+        });
+        observer.observe(document, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['hidden', 'class'],
+        });
+    });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.route(relay.url + '/pwa/icon-192.png', (route) =>
@@ -28,6 +48,13 @@ try {
     await page.goto(relay.url + '/?' + query);
     await page.locator('.main-play').click();
     await page.waitForFunction(() => window.__soulmoriCapture);
+    assert.deepEqual(await page.evaluate(() => window.__warmResultProof), {
+        layout: true,
+        inert: true,
+        cover: true,
+        focus: false,
+    });
+    assert.equal(await page.locator('#raid-result').isVisible(), false);
     const result = await page.evaluate(async () => {
         const { BOSS_DEPTH } = await import('/src/dungeon/simulation/route.js');
         const { time, DUNGEON } = await import('/src/raid/simulation/rules.js');

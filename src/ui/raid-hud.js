@@ -16,11 +16,17 @@ export async function prepareRaidOverlay(loading) {
         <div class="soul-timer" data-tone="mine" data-owner="◆"><i></i></div>`;
     prepareRescueMarker(samples);
     document.body.append(samples);
+    const result = document.getElementById('raid-result');
     const previous = hud.inert;
+    const previousResult = { hidden: result.hidden, inert: result.inert };
     hud.inert = true;
     loading.classList.add('preparing-raid');
     try {
         await prepareBossCall(hud);
+        // This dialog has its own full-screen compositor pass. Paint the live
+        // layer behind the loader without focus, announcements or reward writes.
+        result.inert = true;
+        result.hidden = false;
         // Paint the initial layers and the first animated composite. Bound
         // waiting if a background tab stops receiving animation frames.
         await new Promise((resolve) => {
@@ -41,6 +47,7 @@ export async function prepareRaidOverlay(loading) {
         samples.remove();
         loading.classList.remove('preparing-raid');
         hud.inert = previous;
+        Object.assign(result, previousResult);
     }
 }
 
