@@ -38,8 +38,15 @@ function warmWorldEffects(
         drawVolley,
         effects,
     },
+    drawAtlas,
 ) {
-    const world = () => artPost.warmUpWorld(scene, camera, artPostEnabled);
+    const world = () => {
+        artPost.warmUpWorld(scene, camera, artPostEnabled);
+        // Keep the effect templates in the scene through the real render passes.
+        // GameKit warmUp temporarily enables hidden lights; a dungeon normally
+        // has no boss point light and uses a different shader variant.
+        drawAtlas();
+    };
     if (referenceArt) {
         resonanceVfx.prime(world);
         return;
@@ -137,10 +144,10 @@ export async function warmRaidGraphics(THREE, options) {
     try {
         const samples = sampleRaidArchers(options);
         archerPresentation.render(samples, camera);
-        warmWorldEffects(THREE, options);
-        debrisBatch.count = 0;
-        // Preload postprocessing and both solid and transparent atlas paths.
-        warmAtlas(samples, options);
+        warmWorldEffects(THREE, options, () => {
+            debrisBatch.count = 0;
+            warmAtlas(samples, options);
+        });
         const ready = await waitForGpu(renderer, { timeoutMs: 5000 });
         if (debug && !ready) console.warn('GPU 완료 신호를 확인하지 못했습니다.');
         if (renderer.getContext().isContextLost()) throw Error('그래픽 장치 연결이 끊어졌어요.');
