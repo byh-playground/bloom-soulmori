@@ -1,8 +1,8 @@
-import { archerSpecialty } from '../raid/archer-specialties.js';
+import { ArcherSpecialties } from '../raid/archer-specialties.js';
 import { LOOKS, normalizeLook } from '../progression/looks.js';
 
 function describe(look) {
-    const { dash, every, attack } = archerSpecialty(look);
+    const { dash, every, attack } = ArcherSpecialties.forLook(look);
     return `${dash} · 자동 사격 ${every}타마다 ${attack}`;
 }
 

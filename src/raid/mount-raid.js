@@ -4,14 +4,7 @@ import { createFieldLoot, createLootMarkers } from '../dungeon/loot.js';
 import { BOSS_DEPTH, MAX_DUNGEON_MOBS, SIDES } from '../dungeon/route.js';
 import { buildGiantRig } from './giant-rig.js';
 import { createBossMotion, readProbes, twinPose } from './boss-motion.js';
-import {
-    SHOT,
-    archerSpecialty,
-    spendRoll,
-    advanceRollRefill,
-    consumeSeed,
-    seedForHit,
-} from './archer-specialties.js';
+import { SHOT, ArcherSpecialties } from './archer-specialties.js';
 import { normalizeLook } from '../progression/looks.js';
 import { createArcherLook } from './archer-looks.js';
 import { addArcherProps } from './archer-props.js';
@@ -129,6 +122,26 @@ const COMIC_POP_LIMIT = 32;
 const ALLY_HIT_POP_LIMIT = COMIC_POP_LIMIT / 4;
 const SHOWCASE_SOUL_TARGET = 5;
 const SHOWCASE_EARLY_DASH_CHANCE = 0.25;
+
+// A spent slot starts a serial refill. Another use does not reset an in-flight refill.
+function spendRoll(unit, time) {
+    unit.dashCharges--;
+    if (unit.dashCooldown <= 0) unit.dashCooldown = time.start(unit.dash.cooldownMs);
+}
+
+function advanceRollRefill(unit, time) {
+    if (unit.dashCharges >= unit.dash.charges) return;
+    unit.dashCooldown = time.advance(unit.dashCooldown);
+    if (!time.done(unit.dashCooldown)) return;
+    unit.dashCharges++;
+    unit.dashCooldown = unit.dashCharges < unit.dash.charges ? time.start(unit.dash.cooldownMs) : 0;
+}
+
+function consumeSeed(unit) {
+    const damage = unit.seedDamage;
+    unit.seedClock = unit.seedDamage = 0;
+    return damage;
+}
 
 export async function mountRaid({
     firstRaid,
@@ -1237,7 +1250,8 @@ export async function mountRaid({
         const profile = participant.profile;
         const hp = isUserSoul ? DUNGEON.soulHp : profile.hp;
         const look = normalizeLook(profile.look);
-        const specialty = isPlayer && !preview && !referenceArt ? archerSpecialty(look) : null;
+        const specialty =
+            isPlayer && !preview && !referenceArt ? ArcherSpecialties.forLook(look) : null;
         const dash = createDashRules(profile, specialty);
         const id = opts.id ?? nextUnitId++;
         const prior = isUserSoul && retiredSouls.get(id);
@@ -2036,7 +2050,7 @@ export async function mountRaid({
             // The cast's main arrow owns the ally-seed proc; the split cannot multiply it.
             if (ar.shot === SHOT.resonance) {
                 if (boss.hp > 0) {
-                    const marked = seedForHit(players, ar.shooter);
+                    const marked = ArcherSpecialties.seedForHit(players, ar.shooter);
                     if (marked) burstSeed(marked, pos);
                     if (family === SHOT.seed && ar.shooter === player) {
                         spawnDebris(pos, 0xc9f879, 9, 7);
@@ -2065,7 +2079,7 @@ export async function mountRaid({
                 );
             }
             if (boss.hp > 0) {
-                const marked = seedForHit(players, ar.shooter);
+                const marked = ArcherSpecialties.seedForHit(players, ar.shooter);
                 if (marked) burstSeed(marked, pos);
                 if (ar.shot === SHOT.seed && boss.hp > 0) {
                     const { seedMs, seedPower } = ar.shooter.specialty;

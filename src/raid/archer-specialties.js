@@ -49,35 +49,19 @@ const specialties = Object.freeze({
     }),
 });
 
-export const archerSpecialty = (look) => specialties[normalizeLook(look)];
-
-// A spent slot starts a serial refill. Another use does not reset an in-flight refill.
-export function spendRoll(unit, time) {
-    unit.dashCharges--;
-    if (unit.dashCooldown <= 0) unit.dashCooldown = time.start(unit.dash.cooldownMs);
-}
-
-export function advanceRollRefill(unit, time) {
-    if (unit.dashCharges >= unit.dash.charges) return;
-    unit.dashCooldown = time.advance(unit.dashCooldown);
-    if (!time.done(unit.dashCooldown)) return;
-    unit.dashCharges++;
-    unit.dashCooldown = unit.dashCharges < unit.dash.charges ? time.start(unit.dash.cooldownMs) : 0;
-}
-
-export function consumeSeed(unit) {
-    const damage = unit.seedDamage;
-    unit.seedClock = unit.seedDamage = 0;
-    return damage;
-}
-
-export function seedForHit(players, attacker) {
-    if (!attacker.isPlayer) return null;
-    // The oldest mark wins; confirmed join order breaks equal-tick ties.
-    let oldest = null;
-    for (const owner of players.values()) {
-        if (owner === attacker || owner.seedDamage <= 0) continue;
-        if (!oldest || owner.seedClock < oldest.seedClock) oldest = owner;
+export class ArcherSpecialties {
+    static forLook(look) {
+        return specialties[normalizeLook(look)];
     }
-    return oldest;
+
+    static seedForHit(players, attacker) {
+        if (!attacker.isPlayer) return null;
+        // The oldest mark wins; confirmed join order breaks equal-tick ties.
+        let oldest = null;
+        for (const owner of players.values()) {
+            if (owner === attacker || owner.seedDamage <= 0) continue;
+            if (!oldest || owner.seedClock < oldest.seedClock) oldest = owner;
+        }
+        return oldest;
+    }
 }

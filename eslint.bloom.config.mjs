@@ -8,6 +8,5 @@ export default bloomLint({
     simulation: pureRaid,
     // Expand this only when a domain's public API has an explicit owner.
     ownedApi: ['src/raid/archer-specialties.js'],
-    legacy: ['archerSpecialty', 'spendRoll', 'advanceRollRefill', 'consumeSeed', 'seedForHit'],
     data: ['src/raid/boss-roster.js'],
 });

@@ -1,4 +1,4 @@
-import { SHOT, archerSpecialty } from './archer-specialties.js';
+import { SHOT, ArcherSpecialties } from './archer-specialties.js';
 
 // Charge applies to an automatic volley that lands at least one arrow, not each arrow.
 export const RESONANCE = Object.freeze({ volleys: 12, stillMs: 50, power: 5, windupMs: 130 });
@@ -33,7 +33,7 @@ export const isResonance = (shot) =>
 
 export function arrowFamily(arrow) {
     return isResonance(arrow.shot)
-        ? archerSpecialty(arrow.shooter.participant.profile.look).shot
+        ? ArcherSpecialties.forLook(arrow.shooter.participant.profile.look).shot
         : arrow.shot;
 }
 
