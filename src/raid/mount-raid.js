@@ -1,3 +1,4 @@
+import { createOnlineNameLabels, projectLabel, showRaidRecovery } from '../ui/online-raid-ui.js';
 import { createBossHitEffects } from './boss-hit-effects.js';
 import { createBowVolley } from './bow-volley.js';
 import { RaidVisualCorrections } from './raid-visual-corrections.js';
@@ -1606,16 +1607,7 @@ export async function mountRaid({
         'z-index:1;font-size:13px;line-height:1;text-align:center;white-space:pre;text-shadow:0 1px 2px #071d2c,0 0 3px #071d2c';
     pointer.hidden = true;
     if (!preview && !referenceArt) labels.append(pointer);
-    // Keep projected labels anchored at the origin and only move the composited layer.
     const pointerEntry = { label: pointer };
-    function projectLabel(entry, point) {
-        const x = Math.round((point.x + 1) * innerWidth * 0.5);
-        const y = Math.round((1 - point.y) * innerHeight * 0.5);
-        if (entry.x === x && entry.y === y) return;
-        entry.x = x;
-        entry.y = y;
-        entry.label.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%, -100%)`;
-    }
     function pointToPlayer(view, charging, release) {
         if (preview || referenceArt) return;
         pointer.toggleAttribute(
@@ -4336,7 +4328,6 @@ export async function mountRaid({
         const { healthUrl } = onlineConfig;
         const previousSession = loadRaidSession(activeRun, healthUrl);
         const badge = document.getElementById('multiplayer-status');
-        const names = new Map();
         const qa =
             debug &&
             ['localhost', '127.0.0.1'].includes(location.hostname) &&
@@ -4391,51 +4382,7 @@ export async function mountRaid({
                 online.connection,
             );
         }
-        const labelPoint = new THREE.Vector3();
-        const beacons = [];
-        function syncNames() {
-            beacons.length = 0;
-            for (const body of players.values())
-                if (body.participant.phase === 'eliminated' && body.deathOrigin)
-                    beacons.push(body.deathOrigin);
-            for (const [id, { label }] of names) {
-                if (!players.has(id)) {
-                    label.remove();
-                    names.delete(id);
-                }
-            }
-            for (const [id, body] of players) {
-                if (id === localPlayerId) continue;
-                let entry = names.get(id);
-                if (!entry) {
-                    entry = { label: document.createElement('span') };
-                    labels.append(entry.label);
-                    names.set(id, entry);
-                }
-                const { label } = entry;
-                const style = soulOwners.owners.get(body.id);
-                if (entry.style !== style || entry.nickname !== body.nickname) {
-                    label.textContent = style
-                        ? style.marker + ' · ' + body.nickname
-                        : body.nickname;
-                    label.style.color = style?.color ?? '';
-                    entry.style = style;
-                    entry.nickname = body.nickname;
-                }
-                const hidden =
-                    !body.root.visible ||
-                    body.hp <= 0 ||
-                    beacons.some(
-                        (origin) =>
-                            planarDistance(origin, body.root.position) <= DUNGEON.rescueRadius,
-                    );
-                label.toggleAttribute('hidden', hidden);
-                if (hidden) continue;
-                labelPoint.copy(body.root.position);
-                labelPoint.y += 2.8;
-                projectLabel(entry, labelPoint.project(camera));
-            }
-        }
+        const syncNames = createOnlineNameLabels(labels, new THREE.Vector3(), DUNGEON.rescueRadius);
         function state(status, failed) {
             onlineReady = status === '온라인';
             document.getElementById('raid-mode').textContent = status;
@@ -4449,21 +4396,7 @@ export async function mountRaid({
                 settings.hidePopover();
                 emotes?.setConnected(false);
                 loading.hidden = false;
-                const card = document.createElement('div');
-                card.className = 'raid-load-recovery';
-                const label = document.createElement('strong');
-                label.textContent = status;
-                card.append(label);
-                loading.replaceChildren(card);
-                if (failed) {
-                    const back = document.createElement('button');
-                    back.type = 'button';
-                    back.className = 'load-back';
-                    back.textContent = '메인으로 돌아가기';
-                    back.onclick = () => routeTo('/', true);
-                    card.append(back);
-                    back.focus();
-                }
+                showRaidRecovery(loading, status, failed, () => routeTo('/', true));
             }
         }
         online = createRaidConnection({
@@ -4616,7 +4549,7 @@ export async function mountRaid({
             actors.registry.present(viewFrame, () => {
                 visualCorrections.present(now, () => {
                     renderActorFrame(now, viewFrame);
-                    syncNames();
+                    syncNames(players, localPlayerId, soulOwners.owners, camera);
                 });
             });
             online.controller.updateBadge({
