@@ -2,14 +2,6 @@ import { MAX_FIELD_DROPS } from './loot.js';
 
 const COLORS = [0xc4d4d5, 0x6befac, 0x7faeff, 0xd5a5ff, 0xffbd60];
 
-function createMarker(THREE, geometry, trim, metal, base) {
-    const marker = new THREE.Group();
-    marker.name = 'Field Loot Marker';
-    marker.rotation.y = Math.PI / 4;
-    marker.add(new THREE.Mesh(geometry, base), new THREE.Mesh(trim, metal));
-    return marker;
-}
-
 class LootMarkers {
     #scene;
     #materials;
@@ -17,17 +9,10 @@ class LootMarkers {
     #visible = new Map();
     #revision;
 
-    constructor(THREE, scene) {
+    constructor(scene, materials, pool) {
         this.#scene = scene;
-        const geometry = new THREE.BoxGeometry(0.55, 0.4, 0.42);
-        const trim = new THREE.BoxGeometry(0.13, 0.42, 0.45);
-        const metal = new THREE.MeshBasicMaterial({ color: 0xffe19b, name: 'Field Loot Trim' });
-        this.#materials = COLORS.map(
-            (color) => new THREE.MeshBasicMaterial({ color, name: 'Field Loot Chest' }),
-        );
-        this.#free = Array.from({ length: MAX_FIELD_DROPS }, () =>
-            createMarker(THREE, geometry, trim, metal, this.#materials[0]),
-        );
+        this.#materials = materials;
+        this.#free = pool;
     }
 
     sample(draw) {
@@ -73,8 +58,27 @@ class LootMarkers {
 }
 
 export function createLootMarkers(THREE, scene, preload) {
-    const markers = preload.register('field-loot-markers', new LootMarkers(THREE, scene), {
-        sample: (resource, draw) => resource.sample(draw),
-    });
-    return (loot) => markers.draw(loot);
+    const readMarkers = preload.registerFactory(
+        'field-loot-markers',
+        () => {
+            const geometry = new THREE.BoxGeometry(0.55, 0.4, 0.42);
+            const trim = new THREE.BoxGeometry(0.13, 0.42, 0.45);
+            const metal = new THREE.MeshBasicMaterial({ color: 0xffe19b, name: 'Field Loot Trim' });
+            const materials = [];
+            for (const color of COLORS) {
+                materials.push(new THREE.MeshBasicMaterial({ color, name: 'Field Loot Chest' }));
+            }
+            const pool = [];
+            for (let i = 0; i < MAX_FIELD_DROPS; i++) {
+                const marker = new THREE.Group();
+                marker.name = 'Field Loot Marker';
+                marker.rotation.y = Math.PI / 4;
+                marker.add(new THREE.Mesh(geometry, materials[0]), new THREE.Mesh(trim, metal));
+                pool.push(marker);
+            }
+            return new LootMarkers(scene, materials, pool);
+        },
+        { sample: (resource, draw) => resource.sample(draw) },
+    );
+    return (loot) => readMarkers().draw(loot);
 }

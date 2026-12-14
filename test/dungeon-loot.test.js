@@ -51,6 +51,7 @@ test('drops warm all rarity materials and reuse their meshes across room and rol
     const preload = new PreloadRegistry();
     const scene = new THREE.Scene();
     const draw = createLootMarkers(THREE, scene, preload);
+    assert.throws(() => draw({ revision: 0, drops: [] }), /Preload resource is not ready/);
     const warmed = new Set();
     await preload.prepare(() => {
         assert.equal(scene.children.length, 5);

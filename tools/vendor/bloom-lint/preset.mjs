@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { dirname, posix, relative, resolve, sep } from 'node:path';
 import sonarjs from 'eslint-plugin-sonarjs';
 
@@ -347,6 +348,98 @@ function noDirectPreload(allowed) {
     );
 }
 
+// These constructors create visible resources whose first use can allocate in the renderer.
+const presentationConstructor =
+    /^(?:Mesh|InstancedMesh|SkinnedMesh|BatchedMesh|Line|LineLoop|LineSegments|Points|Sprite|(?:[A-Z]\w*)?(?:Geometry|Material))$/u;
+const domFactories = new Set(['createElement', 'createElementNS', 'insertAdjacentHTML']);
+const htmlProperties = new Set(['innerHTML', 'outerHTML']);
+
+function registeredFactory(owner) {
+    const call = owner?.parent;
+    return (
+        call?.type === 'CallExpression' &&
+        call.callee.type === 'MemberExpression' &&
+        preloadName(call.callee) === 'registerFactory' &&
+        call.callee.object.name === 'preload' &&
+        call.arguments[1] === owner &&
+        typeof call.arguments[0]?.value === 'string' &&
+        Boolean(call.arguments[0].value.trim())
+    );
+}
+
+function importedConstructor(context, name, node) {
+    for (let scope = context.sourceCode.getScope(node); scope; scope = scope.upper) {
+        const variable = scope.set.get(name);
+        if (!variable) continue;
+        const imported = variable.defs[0]?.node?.imported;
+        return imported ? exportedName(imported) : name;
+    }
+    return name;
+}
+
+function presentationFingerprint(source, node, api, owner) {
+    const boundary = owner?.id?.name ?? owner?.parent?.key?.name ?? owner?.type ?? 'module';
+    const tokens = source.getTokens(node).map(({ value }) => value);
+    return createHash('sha256')
+        .update(JSON.stringify([api, boundary, tokens]))
+        .digest('hex')
+        .slice(0, 20);
+}
+
+function noUnregisteredPresentation(legacySites) {
+    return rule(
+        '전투 렌더와 UI는 준비된 표현 자원을 소비합니다',
+        {
+            unregistered:
+                '{{api}} 미등록 표현 자원. 의도: 첫 표시 때 GPU·DOM 준비가 일어나지 않아야 합니다. 해결: preload.registerFactory(고정 키, 생성 함수, 준비 작업)에서 만들고 반환된 읽기 함수로 사용하세요. [preload-site:{{site}}]',
+        },
+        (context) => {
+            const path = normalizedPath(relative(context.cwd, context.filename));
+            const legacy = { ...legacySites[path] };
+            const source = context.sourceCode;
+            function check(node, api) {
+                const owner = source.getAncestors(node).findLast(isFunction);
+                if (registeredFactory(owner)) return;
+                const site = presentationFingerprint(source, node, api, owner);
+                if (Object.hasOwn(legacy, site) && legacy[site] > 0) {
+                    legacy[site]--;
+                    return;
+                }
+                context.report({ node, messageId: 'unregistered', data: { api, site } });
+            }
+            return {
+                NewExpression(node) {
+                    if (node.callee.type !== 'Identifier') return;
+                    const api = importedConstructor(context, node.callee.name, node);
+                    if (presentationConstructor.test(api)) check(node, api);
+                },
+                MemberExpression(node) {
+                    const api = preloadName(node);
+                    if (presentationConstructor.test(api) || domFactories.has(api))
+                        check(node.parent.callee === node ? node.parent : node, api);
+                },
+                'VariableDeclarator[id.type="ObjectPattern"]'(node) {
+                    for (const part of node.id.properties) {
+                        if (
+                            part.type !== 'Property' ||
+                            (part.computed && part.key.type !== 'Literal')
+                        )
+                            continue;
+                        const api = exportedName(part.key);
+                        if (presentationConstructor.test(api) || domFactories.has(api))
+                            check(part, api);
+                    }
+                },
+                AssignmentExpression(node) {
+                    if (node.left.type !== 'MemberExpression') return;
+                    const api = preloadName(node.left);
+                    if (htmlProperties.has(api)) check(node, api);
+                },
+            };
+        },
+    );
+}
+
 export function bloomLint({
     files,
     simulation = [],
@@ -356,6 +449,7 @@ export function bloomLint({
     legacy = [],
     moduleAliases = {},
     preload = null,
+    presentation = null,
 }) {
     const sim = simulationProfiles(simulation);
     const aliases = Object.entries(moduleAliases).sort(([a], [b]) => b.length - a.length);
@@ -365,6 +459,7 @@ export function bloomLint({
             'no-silent-catch': noSilentCatch,
             'no-ambient-time': noAmbientTime,
             'no-direct-preload': noDirectPreload(preload?.allow ?? {}),
+            'no-unregistered-presentation': noUnregisteredPresentation(presentation?.legacy ?? {}),
             'core-boundary': boundary({
                 roots: ['src/ui', 'server'],
                 patterns: sim.forbidden,
@@ -413,6 +508,14 @@ export function bloomLint({
                   {
                       files: preload.files,
                       rules: { 'bloom/no-direct-preload': 'error' },
+                  },
+              ]
+            : []),
+        ...(presentation?.files.length
+            ? [
+                  {
+                      files: presentation.files,
+                      rules: { 'bloom/no-unregistered-presentation': 'error' },
                   },
               ]
             : []),

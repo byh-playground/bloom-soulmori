@@ -1,12 +1,7 @@
+import { MAX_FIELD_DROPS } from '../dungeon/loot.js';
 import { fieldLootSlot, RARITY } from '../progression/model.js';
 import { equipmentSvg } from './equipment-icons.js';
 import { SLOT } from '../progression/equipment-catalog.js';
-
-function makeBadge() {
-    const tag = document.createElement('span');
-    tag.className = 'loot-icon';
-    return tag;
-}
 
 function waitForBadgePaint() {
     return new Promise((resolve) => {
@@ -28,51 +23,78 @@ function waitForBadgePaint() {
     });
 }
 
-async function prepareLootBadges(layer, loading) {
-    if (document.hidden || loading.hidden) return;
-    const previousBackground = loading.style.backgroundColor;
-    const samples = Object.keys(SLOT).map((slot, index) => {
-        const tag = makeBadge();
-        tag.dataset.slot = slot;
-        tag.innerHTML = `<i>${equipmentSvg(slot)}</i>`;
-        tag.style.transform = `translate(${32 + index * 32}px, 32px)`;
-        return tag;
-    });
-    loading.style.backgroundColor = '#0d1727';
-    layer.append(...samples);
-    try {
-        await waitForBadgePaint();
-    } finally {
-        for (const tag of samples) tag.remove();
-        loading.style.backgroundColor = previousBackground;
-    }
+function selectSlot(item, slot) {
+    if (item.slot === slot) return;
+    if (item.slot) item.icons[item.slot].hidden = true;
+    item.icons[slot].hidden = false;
+    item.tag.dataset.slot = slot;
+    item.slot = slot;
 }
 
-// Screen-space so the silhouettes stay readable through downsampling and camera motion.
-// The indicator never receives pointer input; picking up still uses the world drop.
-export function createLootIcons(layer, point, preload, loading) {
-    preload.register('field-loot-badges', layer, {
-        prepare: (resource) => prepareLootBadges(resource, loading),
-    });
-    const visible = new Map();
-    let revision = -1;
-    let active = false;
-    function update(loot) {
-        const keep = new Set();
-        for (const drop of loot.drops) {
-            keep.add(drop.key);
-            let item = visible.get(drop.key);
-            if (!item) {
-                const tag = makeBadge();
+class LootBadges {
+    #layer;
+    #point;
+    #free;
+    #visible = new Map();
+    #revision;
+
+    constructor(layer, point, pool) {
+        this.#layer = layer;
+        this.#point = point;
+        this.#free = pool;
+    }
+
+    async prepare(loading) {
+        if (document.hidden || loading.hidden) return;
+        const previousBackground = loading.style.backgroundColor;
+        const samples = Object.keys(SLOT).map((slot, index) => {
+            const item = this.#free[index];
+            selectSlot(item, slot);
+            item.tag.hidden = false;
+            item.tag.style.transform = `translate(${32 + index * 32}px, 32px)`;
+            return item.tag;
+        });
+        loading.style.backgroundColor = '#0d1727';
+        this.#layer.append(...samples);
+        try {
+            await waitForBadgePaint();
+        } finally {
+            for (const tag of samples) {
                 tag.hidden = true;
-                layer.append(tag);
-                item = { tag };
-                visible.set(drop.key, item);
+                tag.remove();
             }
+            loading.style.backgroundColor = previousBackground;
+        }
+    }
+
+    #clearMissing(keep) {
+        for (const [key, item] of this.#visible) {
+            if (keep?.has(key)) continue;
+            item.tag.remove();
+            this.#free.push(item);
+            this.#visible.delete(key);
+        }
+    }
+
+    #take(key) {
+        const existing = this.#visible.get(key);
+        if (existing) return existing;
+        const item = this.#free.pop();
+        if (!item) throw Error('아이템 배지 표시 한도를 초과했습니다.');
+        item.tag.hidden = true;
+        item.px = undefined;
+        item.py = undefined;
+        this.#layer.append(item.tag);
+        this.#visible.set(key, item);
+        return item;
+    }
+
+    #update(loot) {
+        this.#clearMissing(new Set(loot.drops.map(({ key }) => key)));
+        for (const drop of loot.drops) {
+            const item = this.#take(drop.key);
             if (item.seed !== drop.rollSeed) {
-                const slot = fieldLootSlot(drop.rollSeed);
-                item.tag.innerHTML = `<i>${equipmentSvg(slot)}</i>`;
-                item.tag.dataset.slot = slot;
+                selectSlot(item, fieldLootSlot(drop.rollSeed));
                 item.seed = drop.rollSeed;
             }
             if (item.rarity !== drop.rarity) {
@@ -83,31 +105,23 @@ export function createLootIcons(layer, point, preload, loading) {
             item.x = drop.x;
             item.z = drop.z;
         }
-        for (const [key, item] of visible) {
-            if (keep.has(key)) continue;
-            item.tag.remove();
-            visible.delete(key);
-        }
     }
-    return function drawLootIcons(loot, camera, playing) {
+
+    draw(loot, camera, playing) {
         if (!playing) {
-            if (active) {
-                for (const item of visible.values()) item.tag.remove();
-                visible.clear();
-            }
-            active = false;
+            this.#clearMissing();
+            this.#revision = undefined;
             return;
         }
-        if (!active || revision !== loot.revision) {
-            update(loot);
-            revision = loot.revision;
-            active = true;
+        if (this.#revision !== loot.revision) {
+            this.#update(loot);
+            this.#revision = loot.revision;
         }
-        if (!visible.size) return;
+        if (!this.#visible.size) return;
         const width = window.innerWidth;
         const height = window.innerHeight;
-        for (const item of visible.values()) {
-            point.set(item.x, 2.8, item.z).project(camera);
+        for (const item of this.#visible.values()) {
+            const point = this.#point.set(item.x, 2.8, item.z).project(camera);
             const x = Math.round(((point.x + 1) * width) / 2);
             const y = Math.round(((1 - point.y) * height) / 2);
             const hidden =
@@ -118,5 +132,34 @@ export function createLootIcons(layer, point, preload, loading) {
             item.py = y;
             item.tag.style.transform = `translate(${x}px, ${y}px)`;
         }
-    };
+    }
+}
+
+// Picking up uses the world drop; the icon is only the screen-space indicator.
+export function createLootIcons(layer, point, preload, loading) {
+    const readBadges = preload.registerFactory(
+        'field-loot-badges',
+        () => {
+            const pool = [];
+            for (let i = 0; i < MAX_FIELD_DROPS; i++) {
+                const tag = document.createElement('span');
+                const content = document.createElement('i');
+                tag.className = 'loot-icon';
+                tag.hidden = true;
+                tag.append(content);
+                const icons = {};
+                for (const slot of Object.keys(SLOT)) {
+                    const icon = document.createElement('span');
+                    icon.hidden = true;
+                    icon.innerHTML = equipmentSvg(slot);
+                    content.append(icon);
+                    icons[slot] = icon;
+                }
+                pool.push({ tag, icons });
+            }
+            return new LootBadges(layer, point, pool);
+        },
+        { prepare: (resource) => resource.prepare(loading) },
+    );
+    return (loot, camera, playing) => readBadges().draw(loot, camera, playing);
 }
