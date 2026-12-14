@@ -1,9 +1,18 @@
+import { RaidVisualCorrections } from './raid-visual-corrections.js';
+import { createRaidWorldPresentation } from './raid-world-presentation.js';
+import {
+    validateRaidCheckpoint,
+    takeRaidActors,
+    restoreRaidBodies,
+    restoreRaidArrows,
+    restoreRaidWisps,
+} from './checkpoint-restore.js';
 import { integerText } from '../ui/numbers.js';
 import { createDungeonEncounter } from '../dungeon/encounter.js';
 import { createFieldLoot, createLootMarkers } from '../dungeon/loot.js';
 import { BOSS_DEPTH, MAX_DUNGEON_MOBS, SIDES } from '../dungeon/route.js';
 import { buildGiantRig } from './giant-rig.js';
-import { createBossMotion, readProbes, twinPose } from './boss-motion.js';
+import { createBossMotion } from './boss-motion.js';
 import { SHOT, ArcherSpecialties } from './archer-specialties.js';
 import { normalizeLook } from '../progression/looks.js';
 import { createArcherLook } from './archer-looks.js';
@@ -55,7 +64,6 @@ import {
     UNIT_POSES,
     capturePose,
     restorePose,
-    restoreUnit,
     restoreBoss,
     LOCAL_RAID_READER,
     RAID_CHECKPOINT_CAPTURE,
@@ -79,7 +87,7 @@ import {
 } from './render-presentation.js';
 import { createArrowPresentation, createStuckArrowPresentation } from './arrow-presentation.js';
 import { parseGuestProfile, formatGuestDisplayTag } from '../vendor/gamekit/transport.js';
-import { CorrectionOffset, PresentationRuntime } from '../vendor/gamekit/multiplayer.js';
+import { PresentationRuntime } from '../vendor/gamekit/multiplayer.js';
 import * as THREE from 'three';
 import { createLoop, FramePacer } from '../vendor/gamekit/simloop.js';
 import { ActionState, createDOMInput } from '../vendor/gamekit/input.js';
@@ -96,7 +104,7 @@ import { createVolleyNumbers } from './volley-numbers.js';
 import { createResonanceVfx } from './resonance-vfx.js';
 import { createRaidInput, neutralRaidInput } from './raid-input.js';
 import { SeededPRNG, statelessRandom } from '../vendor/gamekit/deterministic.js';
-import { createPoseCorrection, RenderStats, waitForGpu } from '../vendor/gamekit/three-kit.js';
+import { RenderStats, waitForGpu } from '../vendor/gamekit/three-kit.js';
 import { ObjectPool } from '../vendor/gamekit/object-pool.js';
 import {
     BASE,
@@ -116,7 +124,6 @@ import {
 } from './diorama.js';
 
 const ROLLBACK_BLEND_MS = 100;
-const POSITION_AXES = ['x', 'y', 'z'];
 const BOSS_FLASH_INTENSITY = 0.95;
 const COMIC_POP_LIMIT = 32;
 const ALLY_HIT_POP_LIMIT = COMIC_POP_LIMIT / 4;
@@ -3933,96 +3940,27 @@ export async function mountRaid({
         };
     }
     function loadCheckpoint(data, retireSoul) {
-        if (
-            data?.version !== RAID_CHECKPOINT_VERSION ||
-            Boolean(data.dungeon) !== Boolean(dungeon) ||
-            !(retireSoul
-                ? ['playing', 'cleared', 'failed'].includes(data?.raid?.status)
-                : data?.raid?.status === 'playing') ||
-            !Number.isSafeInteger(data.simTick) ||
-            data.simTick < 0 ||
-            data.simTick > limitTicks + lootTicks ||
-            (data.raid.lootUntil !== null &&
-                (!Number.isInteger(data.raid.lootUntil) ||
-                    data.raid.lootUntil > limitTicks + lootTicks)) ||
-            !Array.isArray(data.players) ||
-            data.players.length > RAID_NETWORK_SETTINGS.capacity ||
-            !Array.isArray(data.units) ||
-            data.units.length > RAID_NETWORK_SETTINGS.capacity * (DUNGEON.maxRevives + 2) ||
-            !Array.isArray(data.arrows) ||
-            data.arrows.length > 2048 ||
-            !Array.isArray(data.wisps) ||
-            data.wisps.length > data.units.length
-        )
-            throw Error('유효하지 않은 전장 상태');
+        validateRaidCheckpoint(data, dungeon, Boolean(retireSoul), limitTicks + lootTicks);
         restoring = true;
         try {
-            const oldUnits = new Map(units.splice(0).map((unit) => [unit.id, unit]));
-            const oldArrows = arrows.splice(0);
-            const oldArrowIndices = new Map();
-            for (let i = 0; i < oldArrows.length; i++) {
-                const { shooter } = oldArrows[i];
-                let indices = oldArrowIndices.get(shooter);
-                if (!indices) {
-                    indices = [];
-                    oldArrowIndices.set(shooter, indices);
-                }
-                indices.push(i);
-            }
-            const oldWisps = new Map(soulWisps.splice(0).map((wisp) => [wisp.soul.id, wisp]));
-            players.clear();
-            const vector = (values) => new THREE.Vector3().fromArray(values);
-            const participants = new Map(
-                data.players.map((entry) => [
-                    entry.unitId,
-                    RaidParticipant.restore(entry.participant),
-                ]),
+            const { oldUnits, oldArrows, oldArrowIndices, oldWisps } = takeRaidActors(
+                units,
+                arrows,
+                soulWisps,
             );
-            const localId = data.players.find((entry) => entry.id === localPlayerId)?.unitId;
-            const byId = new Map();
+            const vector = (values) => new THREE.Vector3().fromArray(values);
             const packed = data[LOCAL_RAID_READER];
-            const header = {};
-            for (let index = 0; index < data.units.length; index++) {
-                const entry = packed
-                    ? packed.unitHeader(data.units[index], header)
-                    : data.units[index];
-                const participant = participants.get(entry.isPlayer ? entry.id : entry.ownerId);
-                if (!participant || byId.has(entry.id)) throw Error('유효하지 않은 영혼 소유권');
-                let unit = oldUnits.get(entry.id);
-                if (
-                    unit &&
-                    (unit === player) === (entry.id === localId) &&
-                    unit.participant.profile.look === participant.profile.look &&
-                    unit.isPlayer === entry.isPlayer &&
-                    unit.isUserSoul === entry.isUserSoul &&
-                    unit.ownerId === entry.ownerId
-                ) {
-                    oldUnits.delete(entry.id);
-                    unit.participant = participant;
-                    unit.dash = createDashRules(participant.profile, unit.specialty);
-                } else {
-                    unit = createArcher({
-                        id: entry.id,
-                        mode: entry.id === localId ? 'predicted' : 'interpolated',
-                        ownerId: entry.ownerId,
-                        isPlayer: entry.isPlayer,
-                        isUserSoul: entry.isUserSoul,
-                        x: 0,
-                        z: 0,
-                        participant,
-                    });
-                }
-                if (packed) packed.unitBody(index, unit, unit, unit, vector);
-                else restoreUnit(unit, entry, vector);
-                units.push(unit);
-                byId.set(unit.id, unit);
-            }
-            for (const entry of data.players) {
-                const body = byId.get(entry.unitId);
-                if (!body?.isPlayer) throw Error('참가자 본체 없음');
-                body.nickname = entry.nickname;
-                players.set(entry.id, body);
-            }
+            const byId = restoreRaidBodies({
+                data,
+                packed,
+                oldUnits,
+                units,
+                players,
+                player,
+                localPlayerId,
+                vector,
+                createArcher,
+            });
             const local = players.get(localPlayerId);
             if (local) setLocalBody(local);
             else if (player.id !== -1) player = placeholder();
@@ -4042,70 +3980,26 @@ export async function mountRaid({
                 if (boss.action.kind === 'BOLT')
                     boss.action.volley = createVolley(form, boss.action, COMBAT.arenaEdge);
             }
-            const arrowRecord = {};
-            for (const item of data.arrows) {
-                const saved = packed ? packed.arrow(item, arrowRecord) : item;
-                const shooter = byId.get(saved.shooterId);
-                if (!shooter) throw Error('화살 소유자 없음');
-                const matches = (arrow) =>
-                    arrow?.shooter === shooter &&
-                    arrow.isScatter === saved.isScatter &&
-                    arrow.shot === saved.shot &&
-                    arrow.damage === saved.damage &&
-                    arrow.start.x === saved.start[0] &&
-                    arrow.start.y === saved.start[1] &&
-                    arrow.start.z === saved.start[2] &&
-                    arrow.end.x === saved.end[0] &&
-                    arrow.end.y === saved.end[1] &&
-                    arrow.end.z === saved.end[2];
-                // Buckets preserve the old first-match order and only reuse arrows of the same body.
-                const at = oldArrowIndices.get(shooter)?.find((index) => matches(oldArrows[index]));
-                let arrow;
-                if (at !== undefined) {
-                    arrow = oldArrows[at];
-                    oldArrows[at] = null;
-                    arrows.push(arrow);
-                } else {
-                    spawnArrowProjectile(
-                        shooter,
-                        vector(saved.start),
-                        vector(saved.end),
-                        saved.isScatter,
-                        saved.damage,
-                        saved.shot,
-                    );
-                    arrow = arrows.at(-1);
-                }
-                arrow.age = saved.age;
-                arrow.flightTime = saved.flightTime;
-                arrow.arcHeight = saved.arcHeight;
-                arrow.chargeGroup = saved.chargeGroup;
-                arrow.resonanceBoosted = saved.resonanceBoosted;
-                restorePose(arrow.group, saved.pose, packed?.values);
-            }
-            for (const arrow of oldArrows) {
-                if (!arrow) continue;
-                releaseArrow(arrow);
-            }
-            const wispRecord = {};
-            for (const item of data.wisps) {
-                const saved = packed ? packed.wisp(item, wispRecord) : item;
-                const soul = byId.get(saved.soulId);
-                if (!soul?.isUserSoul || soul.hp > 0) throw Error('잘못된 영혼 잔해');
-                let wisp = oldWisps.get(saved.soulId);
-                if (wisp?.soul === soul) {
-                    oldWisps.delete(saved.soulId);
-                    soulWisps.push(wisp);
-                } else {
-                    spawnSoulWisp(soul);
-                    wisp = soulWisps.at(-1);
-                }
-                wisp.group.position.fromArray(saved.position);
-                wisp.vel.fromArray(saved.vel);
-            }
-            for (const wisp of oldWisps.values()) {
-                removeWisp(wisp);
-            }
+            restoreRaidArrows({
+                records: data.arrows,
+                packed,
+                byId,
+                oldArrows,
+                oldArrowIndices,
+                arrows,
+                vector,
+                spawn: spawnArrowProjectile,
+                release: releaseArrow,
+            });
+            restoreRaidWisps({
+                records: data.wisps,
+                packed,
+                byId,
+                oldWisps,
+                wisps: soulWisps,
+                spawn: spawnSoulWisp,
+                remove: removeWisp,
+            });
             simTick = data.simTick;
             simTimeMs = time.tickToMs(simTick);
             nextUnitId = data.nextUnitId;
@@ -4393,7 +4287,6 @@ export async function mountRaid({
     let demoAnnounced = false;
     const paintLocal = new FramePacer({ minHz: RAID_RENDER_MIN_HZ });
     const resonanceDraws = new Map();
-    const volleyPoseBackups = [];
     function recordResonancePose(shot) {
         const pose = resonanceBowPose(shot.age, shot.shot === SHOT.resonanceEncore);
         if (!pose) return;
@@ -4435,203 +4328,79 @@ export async function mountRaid({
     const dashRoll = createDashRollPresentation();
     const dashTrail = reducedMotion.matches ? null : createDashRollTrail(THREE, scene, boxGeo);
     let correctedFlash = 0;
-    let lastMotion = null,
-        motionFrame = 0;
-    if (debug) window.__soulmoriMotion = () => lastMotion;
     const volleyNumberClock = () => (manualTest ? simTimeMs : performance.now());
-    function drawRaidWorld(view, timeMs, motionTick = simTick) {
-        drawLootMarkers?.(fieldLoot);
-        if (debug) {
-            for (const { root } of actorFrame.units)
-                if (!actors.registry.has(root)) throw Error('미등록 전투 액터를 그릴 수 없습니다.');
-        }
-        const ending = finaleStarted !== null ? raid.reason : null;
-        const endMs = !ending
-            ? 0
-            : onlineConfig
-              ? Math.max(0, performance.now() - finaleStarted)
-              : time.elapsedMs(raid.resultClock, resultDelay(ending));
-        const reduced = reducedMotion.matches;
-        if (ending) {
-            const fade = clamp(endMs / resultDelay(ending), 0, 1);
-            finale.style.setProperty('--fade', String(0.13 + 0.85 * fade ** 3));
-            if (ending === 'timeout')
-                finale.firstElementChild.style.opacity = String(
-                    Math.min(1, endMs / 180, Math.max(0, (1640 - endMs) / 390)),
-                );
-            if (onlineConfig)
-                document.getElementById('hurt-overlay').style.opacity = String(
-                    hurtFlash * Math.max(0, 1 - endMs / 240),
-                );
-        }
-        const normalView = view;
-        view = deathFx.frame(view, player, simTick, ending, endMs, reduced);
-        volleyNumbers.draw(view, volleyNumberClock(), innerWidth, innerHeight, reduced);
-        const triumph = deathFx.victoryPose(ending, endMs, reduced);
-        const action = ending ? null : boss.action;
-        const pattern = action?.pattern;
-        const t = actionProgress(action);
-        drawEncounter(action, pattern, t, boss.root.position);
-        drawVolley(action, t);
-        warning.disk.visible = !(charge && action?.kind === 'LEAP');
-        if (telegraph.visible && action) {
-            warning.update(action, pattern, time.remainingMs(action.clock), reducedMotion.matches);
-        }
-        const charging = player.shotCount === (player.specialty?.every ?? COMBAT.scatterEvery) - 1;
-        const release = player.lastShotScatter ? player.recoilAnim : 0;
-        const draw = charging
-            ? clamp(player.shotCharge / time.start(player.attackIntervalMs), 0, 1)
-            : 0;
-        const strength = reducedMotion.matches ? Number(charging) : Math.max(draw, release);
-        playerRing.material.color.setHex(charging ? 0xffdf4c : release ? 0xfffbe5 : 0x43f9ff);
-        playerRing.scale.setScalar(reducedMotion.matches ? 1 : 1 - draw * 0.16 + release * 0.4);
-        // Only the local bow changes. Keep its original atlas batch and
-        // restore the visual exaggeration before the next simulation tick.
-        const arrow = player.nockedArrow;
-        const arrowWidth = arrow.scale.x;
-        const arrowHeight = arrow.scale.y;
-        const glow = arrow.material.emissiveIntensity;
-        let localRoll = null;
-        try {
-            for (const item of renderBackups) captureRaidRenderPose(item.pose, item.node);
-            const pose = motion.sample(ending ? simTick : motionTick, simTick);
-            if (!ending && !onlineConfig) {
-                boss.root.position.copy(pose.position);
-                boss.root.rotation.y = pose.yaw;
-            }
-            const hitMesh = boss.phase2 ? boss.coreMesh : chestMain;
-            pose.flash = flashing.has(hitMesh)
-                ? clamp(hitMesh.userData.flashTimer / 0.065, 0, 1)
-                : correctedFlash;
-            pose.seconds += endMs / 1000;
-            // Combat ticks stop at the result, but the collapse still has to finish.
-            if (pose.dead) pose.deadAmount = Math.min(1, pose.deadAmount + endMs / 160);
-            if (triumph)
-                Object.assign(pose, {
-                    kind: 'SLAM',
-                    phase: 'WINDUP',
-                    t: triumph,
-                    down: false,
-                    downAmount: 0,
-                    flash: 0,
-                    triumph: true,
-                });
-            const primary = twin ? twinPose(pose, false) : pose;
-            if (creature) creature.animate(primary);
-            else if (!triumph) giant.animate(pose);
-            if (twin) {
-                twin.root.position.copy(pose.twin);
-                twin.root.rotation.y = pose.twinYaw;
-                twin.animate(twinPose(pose, true));
-            }
-            if (debug) {
-                const { id, kind, phase, t, seconds, flash, armor } = primary;
-                lastMotion = {
-                    id,
-                    kind,
-                    phase,
-                    t,
-                    seconds,
-                    flash,
-                    armor,
-                    simTick,
-                    renderFrame: ++motionFrame,
-                    yaw: boss.root.rotation.y,
-                    probes: readProbes(
-                        THREE,
-                        creature?.root ?? boss.root,
-                        (creature ?? giant).probes,
-                    ),
-                };
-            }
-            arrow.scale.x *= 1 + strength * 2;
-            arrow.scale.y *= 1 + strength * 2;
-            arrow.material.emissiveIntensity += strength * 2;
-            for (const u of units) {
-                if (
-                    !u.root.visible ||
-                    !u.rig.visible ||
-                    u.hp <= 0 ||
-                    u.airborne ||
-                    isSoulEmerging(u)
-                )
-                    continue;
-                const active = u.dashRemaining > 0;
-                const recovery =
-                    u.dashVisualClock > 0
-                        ? DASH_ROLL_RECOVERY_MS - time.remainingMs(u.dashVisualClock)
-                        : Infinity;
-                if (active || (recovery >= 0 && recovery < DASH_ROLL_RECOVERY_MS)) {
-                    const phase = dashRoll.apply(u, !active, recovery / DASH_ROLL_RECOVERY_MS);
-                    if (u === player) localRoll = phase;
-                }
-            }
-            deathFx.begin(players, simTick, ending, endMs, reduced);
-            dashTrail?.draw(player, localRoll, timeMs);
-            soulOwners.prepare(players, player, units, soulWisps);
-            for (const [unit, { shot, pose }] of resonanceDraws) {
-                // Visual only. Dash, movement, automatic fire and checkpoints keep their own pose.
-                if (unit.hp <= 0 || unit.airborne || unit.dashRemaining > 0 || isSoulEmerging(unit))
-                    continue;
-                volleyPoseBackups.push([
-                    unit,
-                    unit.root.rotation.y,
-                    unit.bowString.position.z,
-                    unit.nockedArrow.position.z,
-                    unit.nockedArrow.visible,
-                    unit.armR.position.z,
-                ]);
-                const { x, z } = unit.root.position;
-                unit.root.rotation.y = Math.atan2(shot.end.x - x, shot.end.z - z);
-                unit.bowString.position.z = -0.28 - pose.draw;
-                unit.nockedArrow.position.z = 0.15 - pose.draw;
-                unit.nockedArrow.visible = pose.visible;
-                unit.armR.position.z = 0.1 - pose.draw * 0.9;
-            }
-            if (view !== normalView) archerPresentation.render(actorFrame.units, view);
-            artLandscape.update(timeMs / 1000);
-            artPost.render(
-                scene,
-                view,
-                (spectatorTarget()?.target ?? player).root.position
-                    .clone()
-                    .add(new THREE.Vector3(0, 1.2, 0)),
-                false,
-                artPostEnabled,
-                // Avoid resizing the per-actor atlas on every cinematic zoom frame.
-                view === normalView ? actorFrame : undefined,
-            );
-            pointToPlayer(view, charging, release);
-            drawLootIcons?.(fieldLoot, view, raid.status === 'playing');
-            emotes?.draw(view);
-            if (!preview && !referenceArt)
-                soulOwners.drawDrops(soulWisps, view, raid.status === 'playing');
-            drawSoulTimers?.(units, player, view, raid.status === 'playing', soulOwners.owners);
-            drawMainSouls?.(
-                players,
-                player,
-                view,
-                raid.status === 'playing',
-                soulOwners.owners,
-                deathFx.returning,
-            );
-        } finally {
-            for (const [unit, yaw, stringZ, arrowZ, nocked, armZ] of volleyPoseBackups) {
-                unit.root.rotation.y = yaw;
-                unit.bowString.position.z = stringZ;
-                unit.nockedArrow.position.z = arrowZ;
-                unit.nockedArrow.visible = nocked;
-                unit.armR.position.z = armZ;
-            }
-            volleyPoseBackups.length = 0;
-            for (const item of renderBackups) applyRaidRenderPose(item.node, item.pose);
-            deathFx.restore();
-            arrow.scale.x = arrowWidth;
-            arrow.scale.y = arrowHeight;
-            arrow.material.emissiveIntensity = glow;
-            dashRoll.restore();
-        }
-    }
+    const raidWorldPresentation = createRaidWorldPresentation({
+        THREE,
+        actors,
+        actorFrame,
+        boss,
+        motion,
+        onlineConfig,
+        chestMain,
+        flashing,
+        twin,
+        creature,
+        giant,
+        debug,
+        resonanceDraws,
+        isSoulEmerging,
+        archerPresentation,
+        artLandscape,
+        artPost,
+        scene,
+        spectatorTarget,
+        pointToPlayer,
+        drawLootIcons,
+        fieldLoot,
+        raid,
+        preview,
+        referenceArt,
+        soulOwners,
+        soulWisps,
+        drawSoulTimers,
+        units,
+        drawMainSouls,
+        players,
+        deathFx,
+        drawLootMarkers,
+        reducedMotion,
+        volleyNumbers,
+        actionProgress,
+        drawEncounter,
+        drawVolley,
+        warning,
+        charge,
+        telegraph,
+        scatterEvery: COMBAT.scatterEvery,
+        playerRing,
+        renderBackups,
+        dashRoll,
+        dashTrail,
+        finale,
+        volleyNumberClock,
+        get player() {
+            return player;
+        },
+        get simTick() {
+            return simTick;
+        },
+        get finaleStarted() {
+            return finaleStarted;
+        },
+        get hurtFlash() {
+            return hurtFlash;
+        },
+        get correctedFlash() {
+            return correctedFlash;
+        },
+        get artPostEnabled() {
+            return artPostEnabled;
+        },
+        get emotes() {
+            return emotes;
+        },
+    });
+    if (debug) window.__soulmoriMotion = () => raidWorldPresentation.lastMotion;
     function renderRaid({
         frameTimeMs,
         presentedFlight,
@@ -4647,7 +4416,7 @@ export async function mountRaid({
         }
         renderFlyingArrows(view, presentedFlight);
         stats.begin();
-        drawRaidWorld(view, frameTimeMs, motionTick);
+        raidWorldPresentation.draw(view, frameTimeMs, motionTick);
         stats.end();
         if (preview && !demoAnnounced) {
             demoAnnounced = true;
@@ -4731,198 +4500,22 @@ export async function mountRaid({
         let correction = null;
         let requestedTick = -1;
         let capturedCheckpoint = null;
-        let displayedFrame = 0;
-        let actorPoseTracks = new WeakMap();
-        let poseCorrectionPending = false;
-        const appliedPoseCorrections = [];
-        let positionTracks = new WeakMap();
-        const beforeRollback = [];
-        const appliedPositions = [];
-        const flashTracks = [chestMain, boss.coreMesh].map((mesh) => ({
-            mesh,
-            correction: new CorrectionOffset({ durationMs: ROLLBACK_BLEND_MS }),
-            color: new THREE.Color(),
-            intensity: 0,
-            shown: 0,
-            fading: false,
-            pending: false,
-        }));
-        const appliedFlashes = [];
+        const visualCorrections = new RaidVisualCorrections({
+            THREE,
+            actors,
+            camera,
+            playerRing,
+            boss,
+            chestMain,
+            flashing,
+            getPlayer: () => player,
+            writeFlash: (strength) => {
+                correctedFlash = strength;
+            },
+            durationMs: ROLLBACK_BLEND_MS,
+            flashIntensity: BOSS_FLASH_INTENSITY,
+        });
 
-        function visitPositions(visit) {
-            visit(camera, player.hp > 0);
-            visit(playerRing, player.hp > 0);
-            actors.forEachFighter((unit) => visit(unit.root, unit.hp > 0));
-        }
-
-        function positionTrack(node) {
-            let track = positionTracks.get(node);
-            if (!track) {
-                track = {
-                    node,
-                    frame: -1,
-                    shown: new THREE.Vector3(),
-                    before: new THREE.Vector3(),
-                    restore: new THREE.Vector3(),
-                    pending: false,
-                    continuity: false,
-                    offsets: POSITION_AXES.map(
-                        () => new CorrectionOffset({ durationMs: ROLLBACK_BLEND_MS }),
-                    ),
-                };
-                positionTracks.set(node, track);
-            }
-            return track;
-        }
-
-        function rememberRollbackPositions() {
-            beforeRollback.length = 0;
-            visitPositions((node) => {
-                const track = positionTracks.get(node);
-                if (track?.frame !== displayedFrame) return;
-                track.before.copy(node.position);
-                beforeRollback.push(track);
-            });
-        }
-
-        function markVisualCorrection(event) {
-            if (event.type !== 'reconciled') {
-                resetVisualCorrections();
-                return;
-            }
-            poseCorrectionPending = true;
-            let localMoved = false;
-            for (const track of beforeRollback) {
-                if (track.node.position.equals(track.before)) continue;
-                track.pending = true;
-                if (track.node === player.root) localMoved = true;
-            }
-            if (localMoved) {
-                positionTrack(camera).pending = true;
-                positionTrack(playerRing).pending = true;
-            }
-            for (const track of flashTracks) {
-                if (track.shown > 0 && !track.fading) track.pending = true;
-            }
-        }
-
-        function resetVisualCorrections() {
-            actorPoseTracks = new WeakMap();
-            poseCorrectionPending = false;
-            positionTracks = new WeakMap();
-            beforeRollback.length = 0;
-            for (const track of flashTracks) {
-                track.correction.reset();
-                track.shown = 0;
-                track.pending = track.fading = false;
-            }
-        }
-
-        function applyPositionCorrection(node, alive, now) {
-            const track = positionTrack(node);
-            const continuity = node.visible ? (alive ? 'alive' : 'down') : 'hidden';
-            const followsPrevious =
-                track.frame === displayedFrame - 1 && track.continuity === continuity;
-            const target = node.position;
-            track.restore.copy(target);
-            for (let i = 0; i < POSITION_AXES.length; i++) {
-                const axis = POSITION_AXES[i];
-                const offset = track.offsets[i];
-                if (!followsPrevious) offset.reset();
-                else if (track.pending) offset.correct(track.shown[axis], target[axis], now);
-                track.shown[axis] = offset.sample(target[axis], now);
-            }
-            track.pending = false;
-            track.frame = displayedFrame;
-            track.continuity = continuity;
-            if (target.equals(track.shown)) return;
-            target.copy(track.shown);
-            appliedPositions.push(track);
-        }
-
-        function applyActorPoseCorrection(node, position, alive, now) {
-            if (!node.visible) return;
-            let track = actorPoseTracks.get(node);
-            if (!track) {
-                track = {
-                    node,
-                    frame: -1,
-                    alive,
-                    shown: {
-                        position: new THREE.Vector3(),
-                        quaternion: new THREE.Quaternion(),
-                        scale: new THREE.Vector3(),
-                    },
-                    restore: {},
-                    correction: null,
-                    endTime: -Infinity,
-                };
-                actorPoseTracks.set(node, track);
-            }
-            const continuous = track.frame === displayedFrame - 1 && track.alive === alive;
-            if (!continuous) {
-                track.correction?.reset();
-                track.endTime = -Infinity;
-            } else if (poseCorrectionPending) {
-                track.correction ??= createPoseCorrection(THREE, {
-                    durationMs: ROLLBACK_BLEND_MS,
-                    position,
-                });
-                track.endTime = track.correction.correct(track.shown, node, now)
-                    ? now + ROLLBACK_BLEND_MS
-                    : -Infinity;
-            }
-            if (now < track.endTime) {
-                captureRaidRenderPose(track.restore, node);
-                if (track.correction.apply(node, now)) appliedPoseCorrections.push(track);
-            }
-            track.shown.position.copy(node.position);
-            track.shown.quaternion.copy(node.quaternion);
-            track.shown.scale.copy(node.scale);
-            track.frame = displayedFrame;
-            track.alive = alive;
-        }
-
-        function applyActorPoseCorrections(now) {
-            actors.forEachFighter((unit, poses) => {
-                if (!unit.root.visible || unit.rig?.visible === false) return;
-                for (const part of poses)
-                    applyActorPoseCorrection(unit[part], part !== 'root', unit.hp > 0, now);
-            });
-            poseCorrectionPending = false;
-        }
-
-        function applyBossFlashCorrection(now) {
-            correctedFlash = 0;
-            for (const track of flashTracks) {
-                if (flashing.has(track.mesh)) {
-                    track.correction.reset();
-                    track.shown = clamp(track.mesh.userData.flashTimer / 0.065, 0, 1);
-                    track.pending = track.fading = false;
-                    continue;
-                }
-                if (track.pending) track.correction.correct(track.shown, 0, now);
-                track.pending = false;
-                const strength = track.correction.sample(0, now);
-                track.shown = strength;
-                track.fading = strength > 0;
-                if (!track.fading) continue;
-                if (track.mesh === (boss.phase2 ? boss.coreMesh : chestMain))
-                    correctedFlash = strength;
-                const material = track.mesh.material;
-                track.color.copy(material.emissive);
-                track.intensity = material.emissiveIntensity;
-                const base = track.intensity * (1 - strength);
-                const flash = BOSS_FLASH_INTENSITY * strength;
-                material.emissive.setRGB(
-                    track.color.r * base + flash,
-                    track.color.g * base + flash,
-                    track.color.b * base + flash,
-                );
-                material.emissiveIntensity = 1;
-                appliedFlashes.push(track);
-            }
-        }
         let lastRoomKey = null;
         function capture(now, reason) {
             const roomKey = dungeon?.roomKey ?? null;
@@ -4931,7 +4524,7 @@ export async function mountRaid({
                 lastRoomKey = roomKey;
                 revision++;
                 sequence = 0;
-                resetVisualCorrections();
+                visualCorrections.resetVisualCorrections();
             }
             // A new presentation revision snaps every pose. Within the same room a
             // reconciliation keeps live actor identities and their reusable sample buffers.
@@ -5057,7 +4650,7 @@ export async function mountRaid({
             },
             onStart(message) {
                 releaseRetiredSouls();
-                resetVisualCorrections();
+                visualCorrections.resetVisualCorrections();
                 if (message.snapshot) loadCheckpoint(JSON.parse(message.snapshot));
                 else {
                     campaignRng.state = message.seed;
@@ -5080,14 +4673,13 @@ export async function mountRaid({
                 for (const tick of lootTimeline.keys())
                     if (tick >= snapshot.simTick) lootTimeline.delete(tick);
                 lootRevision = -1;
-                rememberRollbackPositions();
+                visualCorrections.rememberRollbackPositions();
                 replayingRaid = true;
                 try {
                     releaseRetiredSouls();
                     loadCheckpoint(snapshot, (soul) => {
                         actors.destroy(soul);
-                        positionTracks.delete(soul.root);
-                        for (const key of UNIT_POSES) actorPoseTracks.delete(soul[key]);
+                        visualCorrections.removeActorTracks(soul);
                         retiredSouls.set(soul.id, soul);
                     });
                     stageLoot(snapshot.simTick - 1);
@@ -5113,7 +4705,7 @@ export async function mountRaid({
             },
             onCorrection(event) {
                 releaseRetiredSouls();
-                markVisualCorrection(event);
+                visualCorrections.markVisualCorrection(event);
                 resetRaidEffects(event.type === 'reconciled');
                 updatePresentation(DT);
                 // Reconciliation publishes the HUD once in onApplied after any fresh steps.
@@ -5174,25 +4766,10 @@ export async function mountRaid({
                 presentation &&
                 online.controller.readPresentation(presentation, now, online.connection);
             actors.registry.present(viewFrame, () => {
-                try {
-                    displayedFrame++;
-                    visitPositions((node, alive) => applyPositionCorrection(node, alive, now));
-                    applyActorPoseCorrections(now);
-                    applyBossFlashCorrection(now);
+                visualCorrections.present(now, () => {
                     renderActorFrame(now, viewFrame);
                     syncNames();
-                } finally {
-                    for (const track of appliedPoseCorrections)
-                        applyRaidRenderPose(track.node, track.restore);
-                    appliedPoseCorrections.length = 0;
-                    for (const track of appliedPositions) track.node.position.copy(track.restore);
-                    appliedPositions.length = 0;
-                    for (const track of appliedFlashes) {
-                        track.mesh.material.emissive.copy(track.color);
-                        track.mesh.material.emissiveIntensity = track.intensity;
-                    }
-                    appliedFlashes.length = 0;
-                }
+                });
             });
             online.controller.updateBadge({
                 now,
@@ -5477,7 +5054,7 @@ export async function mountRaid({
                 const draw = () => {
                     stats.begin();
                     renderFlyingArrows(camera);
-                    drawRaidWorld(camera, simTimeMs);
+                    raidWorldPresentation.draw(camera, simTimeMs);
                     stats.end();
                 };
                 window.__soulmoriCapture = {
