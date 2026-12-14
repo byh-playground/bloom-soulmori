@@ -24,3 +24,7 @@
 - 이 린트는 직접 시계 호출과 직접 모듈 의존성을 검사한다. 동일 입력의 실제 결정론은 확정틱 상태·재접속 비교로 따로 검증한다.
 
 구·신 빌드의 이동·같은 확정틱·재접속은 [로컬 멀티 호환 검수](./multiplayer-compatibility-qa.md)의 한 명령으로 반복 실행한다.
+
+## UI first paint
+
+Before connecting to the relay, prepare the live boss-call node in its real HUD tree under the loading cover. Its dungeon-hidden parent must participate in layout during warm-up. Use the same renderer for normal and danger variants, then restore the original state before play. The WebGL fence does not verify DOM paint. Validate the first boss warning with one GPU-rendered game and four unrendered clients; report frame gaps and post-step tick backlog separately.

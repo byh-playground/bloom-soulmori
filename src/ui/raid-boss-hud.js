@@ -96,6 +96,51 @@ function createBossMeters(byId, boss, combat, phases) {
     };
 }
 
+function paintBossCall(call, variantTag, callText, message, danger, roll) {
+    call.toggleAttribute('hidden', !message);
+    call.classList.toggle('danger', danger);
+    setText(variantTag, roll < 0.25 ? '속공' : roll > 0.75 ? '대형' : '');
+    variantTag.classList.toggle('wide-attack', roll > 0.75);
+    setText(callText, message);
+}
+
+function afterBossCallPaint() {
+    return new Promise((resolve) => {
+        let id = requestAnimationFrame(() => {
+            id = requestAnimationFrame(done);
+        });
+        const timer = setTimeout(done, 300);
+        function done() {
+            cancelAnimationFrame(id);
+            clearTimeout(timer);
+            resolve();
+        }
+    });
+}
+
+export async function prepareBossCall(hud) {
+    const call = hud.querySelector('#boss-call');
+    const variant = call.querySelector('.attack-variant');
+    const label = call.querySelector('span');
+    const previous = [
+        call.hidden,
+        call.className,
+        variant.className,
+        variant.textContent,
+        label.textContent,
+    ];
+    try {
+        // Exercise the live node, in its live stacking context, with both styles.
+        paintBossCall(call, variant, label, '호박석 던지기', false, 0.5);
+        await afterBossCallPaint();
+        paintBossCall(call, variant, label, '호박석 던지기 · 원 밖으로!', true, 0.12);
+        await afterBossCallPaint();
+    } finally {
+        [call.hidden, call.className, variant.className, variant.textContent, label.textContent] =
+            previous;
+    }
+}
+
 export function createBossHud(byId, boss, combat, { form, phases }) {
     const updateMeters = createBossMeters(byId, boss, combat, phases);
     const call = byId('boss-call');
@@ -124,13 +169,16 @@ export function createBossHud(byId, boss, combat, { form, phases }) {
             ready,
             personalWarning,
         });
-        call.toggleAttribute('hidden', !message);
-        call.classList.toggle('danger', !outcome && danger && personalWarning);
         // Only label the extremes. Actual size and timing are continuous.
         const roll = !outcome && danger ? (action.roll ?? 0.5) : 0.5;
-        setText(variantTag, roll < 0.25 ? '속공' : roll > 0.75 ? '광역' : '');
-        variantTag.classList.toggle('wide-attack', roll > 0.75);
-        setText(callText, message);
+        paintBossCall(
+            call,
+            variantTag,
+            callText,
+            message,
+            !outcome && danger && personalWarning,
+            roll,
+        );
         return danger;
     };
 }
