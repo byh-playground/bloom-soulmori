@@ -1,0 +1,181 @@
+{
+    "src/dungeon/encounter.js": {
+        "01df628674f13f8dd919": 1,
+        "2491027e13f9490a694b": 1,
+        "453c48d2334921df0bf7": 1,
+        "60043d6e3ba5e134e676": 1,
+        "63e63d79000326431707": 1,
+        "688f9a7fe505a93afa0d": 1,
+        "847c889f9d5ba05f58de": 1,
+        "f6ad0397371df1538e62": 1
+    },
+    "src/dungeon/room-art.js": {
+        "46f33da591b5379b732e": 1,
+        "7d697abd65906ba3ae64": 1,
+        "a2f3d605c8eb08e63410": 1
+    },
+    "src/dungeon/trap-floor-art.js": {
+        "1a1c1eb93329d179050b": 1,
+        "72531ad9de4f5d2aaff8": 1,
+        "ac15e6af081049fb02b9": 1
+    },
+    "src/raid/actor-pixel-surface.js": {
+        "168c88a6b105d2e8611b": 1,
+        "2afb9faef79b25588e0b": 1,
+        "658513384691b9260c53": 1,
+        "d20f81a5c90fc838c060": 1
+    },
+    "src/raid/archer-presentation.js": {
+        "11e14a356cd61b4f6296": 1,
+        "da2e6443535111447b09": 1
+    },
+    "src/raid/arrow-presentation.js": {
+        "09f6abf04e9abac3abeb": 1,
+        "a7150a159a1f67139674": 1,
+        "cbbe4bd99fe55fb53a12": 1,
+        "eb978054d9ed38be41c4": 1
+    },
+    "src/raid/boss-presentation.js": {
+        "a75790a28df387351221": 1
+    },
+    "src/raid/diorama-materials.js": {
+        "57ebe5a54f69eafb2b31": 1,
+        "b91d68e763645b20d88c": 1
+    },
+    "src/raid/diorama-post.js": {
+        "4e8d881fe983a37ce7c6": 1,
+        "9e1cf0278b788d1a2e74": 1,
+        "c2129be1b5fdc619f60a": 1
+    },
+    "src/raid/diorama-render.js": {
+        "23793b2d0d0a3c2f606e": 1,
+        "43fa1f55c8a52e9477f7": 1,
+        "48678522ec6dec084ef1": 1,
+        "531a1fae156e58cfc20a": 1,
+        "6376215edd601fdab85b": 1,
+        "7deeebf2f6e804d50509": 1,
+        "95e67d6b44c8c5ff50c8": 1,
+        "a06fff7cb3b02478ce82": 1,
+        "aa2f6e736f0a463c29ff": 1,
+        "bcd7036085e6dc718deb": 1,
+        "bf15d6938bf8ad26bc04": 1,
+        "e72d2af2d0cda4cd6b8c": 1,
+        "f132a9e0e0f146633134": 1,
+        "f17a89097405f108784b": 1,
+        "f59c365b9481d76069fb": 1
+    },
+    "src/raid/effect-presentation.js": {
+        "119197b130d26524ed06": 1,
+        "5b8c25fce9424d8419f7": 1,
+        "815c19bfed4d3c604562": 1,
+        "99345423d93c42ac4226": 1,
+        "db19ce038e19c811faf9": 1,
+        "f5f58289340d96e63577": 1
+    },
+    "src/raid/expedition-presentation.js": {
+        "05fbd3f29a90645f16bb": 1,
+        "0f43f0b6657ffe496fa9": 1,
+        "babc3ab0ed00646c0860": 1,
+        "f7800e435c93bcfe2d8f": 2
+    },
+    "src/raid/ground-warning.js": {
+        "073a17525bb112721d51": 1,
+        "2bec33f34f195f5ae337": 1,
+        "a6fd8612b584d2b29af0": 1
+    },
+    "src/raid/raid-hit-effects.js": {
+        "0bcdfb4daca51e80b179": 1,
+        "6c3bd294da409f805962": 1
+    },
+    "src/raid/raid-launch.js": {
+        "c80958cc00a7af3140de": 1,
+        "ca9514c234f89108106a": 1
+    },
+    "src/raid/raid-mount-encounter.js": {
+        "ba7ceec62ffb2678f6a7": 1,
+        "c4b3ae13aab983dbd32e": 1,
+        "e5a2e1d610d07119a1f2": 1
+    },
+    "src/raid/raid-mount-markers.js": {
+        "012b6648a50237ed2155": 1,
+        "4d785d9b11797473742f": 1,
+        "519235d1de1b002dba37": 1,
+        "fe79e487cb5ee2a8a30b": 1
+    },
+    "src/raid/raid-outcome.js": {
+        "96012f096f888e9b4234": 1
+    },
+    "src/raid/raid-scene-resources.js": {
+        "34517f60bf5c4a69352d": 1,
+        "f246a33130d8cf2e08c8": 1
+    },
+    "src/raid/resonance-vfx.js": {
+        "5130e4456b9ad19756cb": 1,
+        "667a7e6f205f861056c1": 1,
+        "d828ded0eda95c4ba684": 1
+    },
+    "src/raid/soul-return.js": {
+        "72113d719d301b8c5f47": 1,
+        "8adc6632eb5cb7c049e4": 1,
+        "f8a41e1ea5c86bb48ddb": 1
+    },
+    "src/raid/toad.js": {
+        "09bdd2f870911fb5e1d7": 1,
+        "0f04e3af700b3b64941c": 1,
+        "3071529eea59fcd029e9": 1,
+        "39efc6358473f22437b1": 1,
+        "3a7d86042a4b6f6a8cc6": 1,
+        "4981f23c096c15a3115d": 1
+    },
+    "src/raid/volley-visuals.js": {
+        "4246fcc76a26a132a872": 1,
+        "a60c862f52d48e4664c2": 1,
+        "de6d67ec12ee8450ab74": 1
+    },
+    "src/raid/voxel-rig.js": {
+        "9e735388d6c1dc037e85": 1,
+        "b0eae06f4c908e4006df": 1,
+        "fe87723418177a7f28a5": 1
+    },
+    "src/raid/wyvern.js": {
+        "1c12a88179fcc03cb631": 1,
+        "2b6a00782ee03f27fc67": 1,
+        "b185a0130aa6b4901541": 1
+    },
+    "src/ui/main-souls.js": {
+        "11b66c4b0bf0468393b1": 1,
+        "2a53ad10d477a3781d9a": 1,
+        "714b5f039ac27dd693bc": 1,
+        "af91fdadeff4964b894c": 1
+    },
+    "src/ui/online-raid-ui.js": {
+        "278a13cdf4e9be1b4fdc": 1,
+        "32a979b8756f5b3c5d4a": 1,
+        "aca18c75b34dd33d3236": 1,
+        "f2a8f5a005e2733edc2f": 1
+    },
+    "src/ui/raid-boss-hud.js": {
+        "044c5827a4d507130849": 1,
+        "c456194ae942baf9dc8b": 1
+    },
+    "src/ui/raid-comic-text.js": {
+        "bbd8c5fca57e1d0482a7": 2
+    },
+    "src/ui/raid-emotes.js": {
+        "c33df75d35b346cdad7c": 1
+    },
+    "src/ui/raid-hud-dom.js": {
+        "1a397a3263e747d1134f": 1
+    },
+    "src/ui/raid-hud.js": {
+        "b04e11c1c84d9e8e9111": 1,
+        "d398720ab64c8fcc4c3b": 1
+    },
+    "src/ui/soul-owners.js": {
+        "9477236be23b30d85a20": 1
+    },
+    "src/ui/soul-timers.js": {
+        "0a6f902add868ab3719b": 1,
+        "3443630b60ef7325ca1a": 1
+    }
+}

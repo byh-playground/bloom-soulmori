@@ -2597,6 +2597,9 @@ body.dungeon-rooms .raid-clock {
     background: var(--loot-color);
     opacity: 0.72;
 }
+.loot-icon > i > span:not([hidden]) {
+    display: contents;
+}
 .loot-icon svg {
     width: 17px;
     height: 17px;

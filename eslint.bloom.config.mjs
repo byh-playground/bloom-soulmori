@@ -1,8 +1,16 @@
+import { readFileSync } from 'node:fs';
 import { bloomLint } from './tools/vendor/bloom-lint/preset.mjs';
 
 export default bloomLint({
     files: ['src/**/*.js', 'server/**/*.js'],
     browser: ['src/**/*.js'],
+    presentation: {
+        files: [
+            'src/{raid,dungeon}/**/*.js',
+            'src/ui/{loot-*,raid-*,online-raid-*,main-souls,soul-*}.js',
+        ],
+        legacy: JSON.parse(readFileSync(new URL('./preload-legacy.json', import.meta.url), 'utf8')),
+    },
     preload: {
         files: ['src/{raid,dungeon}/**/*.js'],
         allow: {

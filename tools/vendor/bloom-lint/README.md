@@ -6,6 +6,7 @@
 - [결정론 모듈 경계](#결정론-모듈-경계)
 - [검수](#검수)
     - [전투 자원 프리로드 (DEV-032)](#전투-자원-프리로드-dev-032)
+    - [미등록 표현 자원 차단](#미등록-표현-자원-차단)
 <!-- bloom-toc:end -->
 
 이 폴더는 공통 프리셋의 원본이다. 게임 빌드나 GameKit 런타임에 넣지 않는다.
@@ -69,4 +70,10 @@ Three 텍스처·렌더 타깃 생성자, 오디오 디코딩과 명시적 GPU �
 실행 중 Three 내부에서 생기는 셰이더 변종·리사이즈·간접 로딩까지 증명하는 규칙은 아닙니다.
 GameKit의 프리로드 등록으로 실제 사용 조건에서 처음 한 번 그려 준비합니다.
 
-소울모리 고정 원본: [BLOOM Reference `8a16362`](https://github.com/byh-playground/bloom-reference/tree/8a1636218a6adae2dd37a39a565186e686f3b345/tools/bloom-lint), `preset.mjs` SHA-256 `2de5bfaa9d71d08d2015c4e7ef55d6cf190c546313793ba61fecfe3dd9b75055`.
+### 미등록 표현 자원 차단
+
+`presentation.files`로 전투 렌더·UI 경로를 지정하면 `bloom/no-unregistered-presentation`이 오류로 적용됩니다. 메시·지오메트리·재질 생성, 태그 생성과 HTML 삽입은 `preload.registerFactory('고정-키', () => { … }, 준비작업)`의 즉시 실행되는 생성 함수 안에서만 허용합니다. 콜백이 나중에 반환하는 함수까지는 허용하지 않습니다. 전투에선 준비된 자원의 읽기 함수만 보관합니다.
+
+기존 게임은 `presentation.legacy`에 파일별 기존 호출의 지문과 횟수만 고정해 단계적으로 옮길 수 있습니다. 새로운 호출, 같은 호출의 추가, 인자가 바뀐 호출은 다시 오류가 납니다. 파일 전체를 허용하거나 CI에서 목록을 자동 갱신하지 않습니다. 셰이더 변종, CSS 합성, 간접적인 외부 렌더러 동작까지 증명하는 규칙은 아니므로 영향받은 첫 사용 장면을 실행해 검수합니다.
+
+소울모리 고정 원본: [BLOOM Reference `eae836f`](https://github.com/byh-playground/bloom-reference/tree/eae836f62537738813a30363c41ce88ad8801455/tools/bloom-lint), `preset.mjs` SHA-256 `6c5d8ed9fdbd363edaf4fcdaf7f464514e55ecfdf3d8ef73daa50d722a5bcca2`.

@@ -49,3 +49,20 @@ test('the simulation cannot import renderer or art from the same parent domain',
         [],
     );
 });
+
+test('new combat files cannot create first-use GPU or DOM loot assets', async () => {
+    assert.deepEqual(
+        await findings(
+            'src/dungeon/future-loot.js',
+            'new THREE.Mesh(shape, paint); new THREE.BoxGeometry(1, 1, 1);',
+        ),
+        ['bloom/no-unregistered-presentation', 'bloom/no-unregistered-presentation'],
+    );
+    assert.deepEqual(
+        await findings(
+            'src/ui/loot-icons.js',
+            "const icon = document.createElement('span'); icon.innerHTML = glyph;",
+        ),
+        ['bloom/no-unregistered-presentation', 'bloom/no-unregistered-presentation'],
+    );
+});
