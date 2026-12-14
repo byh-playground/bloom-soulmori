@@ -32,6 +32,11 @@ jobs:
                   package-manager-cache: false
             - run: npm ci
             - run: npm run check
+            - name: BLOOM lint (변경 JS)
+              if: github.event_name == 'pull_request'
+              env:
+                  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+              run: npm run lint:bloom
             - id: game
               run: npm run build:pages
             - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
