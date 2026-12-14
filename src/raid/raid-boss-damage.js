@@ -76,7 +76,7 @@ export function createBossFinish({
     bossName,
     fieldLoot,
     constrainLoot,
-    clock,
+    readSimTick,
     lootTicks,
     finishRaid,
 }) {
@@ -97,8 +97,9 @@ export function createBossFinish({
             );
         }
         if (fieldLoot) {
-            fieldLoot.boss(BOSS_DEPTH, constrainLoot(boss.root.position.clone()), clock.simTick);
-            raid.lootUntil = clock.simTick + lootTicks;
+            const killTick = readSimTick();
+            fieldLoot.boss(BOSS_DEPTH, constrainLoot(boss.root.position.clone()), killTick);
+            raid.lootUntil = killTick + lootTicks;
         } else finishRaid('cleared');
     }
 

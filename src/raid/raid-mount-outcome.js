@@ -95,7 +95,7 @@ function wireBossDamage({ outcome, encounter, visual, foundation, population, du
         bossName: foundation.encounter.name,
         fieldLoot: dungeon.fieldLoot,
         constrainLoot: (position) => dungeon.dungeon.constrain(position),
-        clock: population.clock,
+        readSimTick: () => population.clock.simTick,
         lootTicks: encounter.lootTicks,
         finishRaid: outcome.finishRaid,
     });
