@@ -108,6 +108,35 @@ export class SoulmoriRoom extends adapter.Room {
     }
 }
 
+// A full directory is not an offline fallback. Resume never reallocates a seat.
+async function resolveRoomAssignment(url, env, tier) {
+    const channel = url.searchParams.get('channel');
+    const ticket = url.searchParams.get('ticket');
+    const resume = Boolean(channel && ticket);
+    if (resume) {
+        if (!raidRoomNames(tier, count(env)).includes(channel)) {
+            const [client, server] = Object.values(new WebSocketPair());
+            server.accept();
+            server.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'Unknown channel');
+            return new Response(null, { status: 101, webSocket: client });
+        }
+        return { channel, ticket, resume };
+    }
+    const assignment = new URL('https://internal/assign');
+    assignment.searchParams.set('tier', String(tier));
+    const previous = url.searchParams.get('previous');
+    if (previous) assignment.searchParams.set('previous', previous);
+    const assigned = await stub(env, 'directory-' + tier).fetch(assignment, {
+        method: 'POST',
+    });
+    const result = await assigned.json();
+    if (result.status !== 'assigned') {
+        // A full channel is not an offline fallback.
+        return new Response('All channels full or unavailable', { status: 503 });
+    }
+    return { channel: result.route.channelId, ticket: result.ticket, resume };
+}
+
 export default {
     async fetch(request, env) {
         const url = new URL(request.url);
@@ -124,32 +153,9 @@ export default {
         const tier = Number(url.searchParams.get('tier'));
         if (!Number.isInteger(tier) || tier < 1 || tier > 6)
             return new Response('Invalid tier', { status: 400 });
-        let channel = url.searchParams.get('channel');
-        let ticket = url.searchParams.get('ticket');
-        const resume = Boolean(channel && ticket);
-        if (resume) {
-            if (!raidRoomNames(tier, count(env)).includes(channel)) {
-                const [client, server] = Object.values(new WebSocketPair());
-                server.accept();
-                server.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'Unknown channel');
-                return new Response(null, { status: 101, webSocket: client });
-            }
-        } else {
-            const assignment = new URL('https://internal/assign');
-            assignment.searchParams.set('tier', String(tier));
-            const previous = url.searchParams.get('previous');
-            if (previous) assignment.searchParams.set('previous', previous);
-            const assigned = await stub(env, 'directory-' + tier).fetch(assignment, {
-                method: 'POST',
-            });
-            const result = await assigned.json();
-            if (result.status !== 'assigned') {
-                // A full channel is not an offline fallback.
-                return new Response('All channels full or unavailable', { status: 503 });
-            }
-            channel = result.route.channelId;
-            ticket = result.ticket;
-        }
+        const assignment = await resolveRoomAssignment(url, env, tier);
+        if (assignment instanceof Response) return assignment;
+        const { channel, ticket, resume } = assignment;
         const headers = new Headers(request.headers);
         headers.set('x-raid-ticket', ticket);
         headers.set('x-raid-resume', resume ? '1' : '0');
