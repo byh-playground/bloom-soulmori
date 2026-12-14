@@ -1,9 +1,59 @@
 import { fieldLootSlot, RARITY } from '../progression/model.js';
 import { equipmentSvg } from './equipment-icons.js';
+import { SLOT } from '../progression/equipment-catalog.js';
+
+function makeBadge() {
+    const tag = document.createElement('span');
+    tag.className = 'loot-icon';
+    return tag;
+}
+
+function waitForBadgePaint() {
+    return new Promise((resolve) => {
+        let frames = 6;
+        let frame;
+        // An occluded/background tab may stop delivering animation callbacks.
+        const timeout = setTimeout(() => {
+            cancelAnimationFrame(frame);
+            resolve();
+        }, 500);
+        function next() {
+            if (--frames > 0) frame = requestAnimationFrame(next);
+            else {
+                clearTimeout(timeout);
+                resolve();
+            }
+        }
+        frame = requestAnimationFrame(next);
+    });
+}
+
+async function prepareLootBadges(layer, loading) {
+    if (document.hidden || loading.hidden) return;
+    const previousBackground = loading.style.backgroundColor;
+    const samples = Object.keys(SLOT).map((slot, index) => {
+        const tag = makeBadge();
+        tag.dataset.slot = slot;
+        tag.innerHTML = `<i>${equipmentSvg(slot)}</i>`;
+        tag.style.transform = `translate(${32 + index * 32}px, 32px)`;
+        return tag;
+    });
+    loading.style.backgroundColor = '#0d1727';
+    layer.append(...samples);
+    try {
+        await waitForBadgePaint();
+    } finally {
+        for (const tag of samples) tag.remove();
+        loading.style.backgroundColor = previousBackground;
+    }
+}
 
 // Screen-space so the silhouettes stay readable through downsampling and camera motion.
 // The indicator never receives pointer input; picking up still uses the world drop.
-export function createLootIcons(layer, point) {
+export function createLootIcons(layer, point, preload, loading) {
+    preload.register('field-loot-badges', layer, {
+        prepare: (resource) => prepareLootBadges(resource, loading),
+    });
     const visible = new Map();
     let revision = -1;
     let active = false;
@@ -13,8 +63,7 @@ export function createLootIcons(layer, point) {
             keep.add(drop.key);
             let item = visible.get(drop.key);
             if (!item) {
-                const tag = document.createElement('span');
-                tag.className = 'loot-icon';
+                const tag = makeBadge();
                 tag.hidden = true;
                 layer.append(tag);
                 item = { tag };
