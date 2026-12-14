@@ -28,3 +28,5 @@
 ## UI first paint
 
 Before connecting to the relay, prepare the live boss-call node in its real HUD tree under the loading cover. Its dungeon-hidden parent must participate in layout during warm-up. Use the same renderer for normal and danger variants, then restore the original state before play. The WebGL fence does not verify DOM paint. Validate the first boss warning with one GPU-rendered game and four unrendered clients; report frame gaps and post-step tick backlog separately.
+
+Prepaint the existing result dialog under the same loading cover. Keep it inert, then restore its hidden state without calling settlement, save or focus. Check the first result frame separately from combat frames because gameplay drawing has already stopped. The fixed boss-loot browser smoke also checks that the result dialog had layout under the loader and never took focus during preparation.

@@ -1,3 +1,4 @@
+import { prepareRaidOverlay } from '../ui/raid-hud.js';
 import { ART, ART_STYLE } from './diorama.js';
 import { time } from './simulation/rules.js';
 import { RaidJoinError } from './entry.js';
@@ -133,6 +134,7 @@ async function launchRaidPlay(options) {
         if (dungeon?.active) boss.root.visible = false;
     }
     if (onlineConfig) loading.textContent = '레이드에 연결하는 중…';
+    if (!onlineConfig && !options.preview) await prepareRaidOverlay(loading);
     loading.hidden = Boolean(!onlineConfig);
     if (!onlineConfig) enableEmotes();
     if (onlineConfig) {
