@@ -70,111 +70,121 @@ function createEdgeHint(layer) {
     return node;
 }
 
-export function createMainSouls(layer, point) {
-    const pool = [];
-    let visible = 0;
-    let edgeHint, lastEdgePose;
-    return function draw(players, player, camera, playing, owners, returning) {
-        const width = window.innerWidth;
-        const height = window.innerHeight;
-        const radius = DUNGEON.rescueRadius;
-        const canHelp = !player.offline && player.participant.phase === 'alive';
-        const pos = player.root.position;
-        let count = 0;
-        let allyVisible = false;
-        let edgeX = 0,
-            edgeY = 0,
-            nearest = Infinity;
-        let w, h;
-        for (const body of players.values()) {
-            if (!playing) break;
-            const origin = body.deathOrigin;
-            if (!origin || body.participant.phase !== 'eliminated') continue;
-            point.copy(origin).project(camera);
-            if (Math.abs(point.z) > 1) continue;
-            if (Math.abs(point.x) > 1 || Math.abs(point.y) > 1) {
-                if (canHelp && body !== player) {
-                    const distance = (pos.x - origin.x) ** 2 + (pos.z - origin.z) ** 2;
-                    if (distance < nearest) {
-                        nearest = distance;
-                        edgeX = point.x * width;
-                        edgeY = -point.y * height;
-                    }
-                }
-                continue;
-            }
-            if (body !== player) allyVisible = true;
-            const beacon = (pool[count] ??= createBeacon(layer));
-            const x = Math.round(((1 + point.x) * width) / 2);
-            const y = Math.round(((1 - point.y) * height) / 2);
-            const near =
-                canHelp && (pos.x - origin.x) ** 2 + (pos.z - origin.z) ** 2 <= radius ** 2;
-            // Orthographic, roll-free raid camera. Project the XZ circle
-            // onto the camera's right/up axes once without reading DOM layout.
-            if (count === 0) {
-                const view = camera.matrixWorld.elements;
-                const lens = camera.projectionMatrix.elements;
-                w = Math.round(width * radius * lens[0] * Math.hypot(view[0], view[2]));
-                h = Math.round(height * radius * lens[5] * Math.hypot(view[4], view[6]));
-            }
-            // Lift the beacon off the helper while they stand in the circle.
-            const forming = Boolean(returning?.has(body.id));
-            beacon.node.classList.toggle('returning', forming);
-            const clearance = forming
-                ? Math.max(36, h * 0.85)
-                : near || body.participant.rescueProgress > 0
-                  ? Math.round(h * 0.55)
-                  : 0;
-            const raise = flagOffset(pool, count, x, y, Math.min(clearance, Math.max(0, y - 68)));
-            if (count >= visible) beacon.node.hidden = false;
-            if (beacon.x !== x || beacon.y !== y) {
-                beacon.node.style.transform = `translate(${x}px,${y}px)`;
-                beacon.x = x;
-                beacon.y = y;
-            }
-            if (beacon.raise !== raise) {
-                beacon.flag.style.bottom = raise + 'px';
-                beacon.raise = raise;
-            }
-            if (beacon.w !== w || beacon.h !== h) {
-                beacon.radius.style.width = w + 'px';
-                beacon.radius.style.height = h + 'px';
-                beacon.w = w;
-                beacon.h = h;
-            }
-            const owner = body === player ? 'mine' : 'ally';
-            const progress = body.participant.rescueProgress;
-            const title =
-                owner === 'mine'
-                    ? '내 영혼'
-                    : near
-                      ? '구조 중'
-                      : (owners?.get(body.id)?.marker ?? '') + '번 구조';
-            if (beacon.owner !== owner) {
-                beacon.node.dataset.owner = owner;
-                beacon.owner = owner;
-            }
-            if (beacon.near !== near) {
-                beacon.node.dataset.near = String(near);
-                beacon.near = near;
-            }
-            if (beacon.label !== title) {
-                beacon.title.textContent = title;
-                beacon.label = title;
-            }
-            if (beacon.progress !== progress) {
-                beacon.fill.style.transform = `scaleX(${progress})`;
-                const remaining = Math.ceil(((1 - progress) * DUNGEON.rescueMs) / 100 - 1e-8) / 10;
-                if (remaining !== beacon.remaining) {
-                    beacon.time.textContent = remaining + '초';
-                    beacon.remaining = remaining;
-                }
-                beacon.progress = progress;
-            }
-            count++;
+function layoutBeacon(beacon, x, y, raise, w, h, show) {
+    if (show) beacon.node.hidden = false;
+    if (beacon.x !== x || beacon.y !== y) {
+        beacon.node.style.transform = `translate(${x}px,${y}px)`;
+        beacon.x = x;
+        beacon.y = y;
+    }
+    if (beacon.raise !== raise) {
+        beacon.flag.style.bottom = raise + 'px';
+        beacon.raise = raise;
+    }
+    if (beacon.w !== w || beacon.h !== h) {
+        beacon.radius.style.width = w + 'px';
+        beacon.radius.style.height = h + 'px';
+        beacon.w = w;
+        beacon.h = h;
+    }
+}
+
+function rescueTitle(own, near, ownerMarker) {
+    if (own) return '내 영혼';
+    if (near) return '구조 중';
+    return (ownerMarker ?? '') + '번 구조';
+}
+
+function updateRescueBadge(beacon, owner, near, title, progress) {
+    if (beacon.owner !== owner) {
+        beacon.node.dataset.owner = owner;
+        beacon.owner = owner;
+    }
+    if (beacon.near !== near) {
+        beacon.node.dataset.near = String(near);
+        beacon.near = near;
+    }
+    if (beacon.label !== title) {
+        beacon.title.textContent = title;
+        beacon.label = title;
+    }
+    if (beacon.progress !== progress) {
+        beacon.fill.style.transform = `scaleX(${progress})`;
+        const remaining = Math.ceil(((1 - progress) * DUNGEON.rescueMs) / 100 - 1e-8) / 10;
+        if (remaining !== beacon.remaining) {
+            beacon.time.textContent = remaining + '초';
+            beacon.remaining = remaining;
         }
-        for (let i = count; i < visible; i++) pool[i].node.hidden = true;
-        visible = count;
+        beacon.progress = progress;
+    }
+}
+
+function rescueDistance(pos, origin) {
+    return (pos.x - origin.x) ** 2 + (pos.z - origin.z) ** 2;
+}
+
+function measureRescueRadius(frame, camera) {
+    // Orthographic, roll-free raid camera. Project the XZ circle
+    // onto the camera's right/up axes once without reading DOM layout.
+    const view = camera.matrixWorld.elements;
+    const lens = camera.projectionMatrix.elements;
+    const radius = DUNGEON.rescueRadius;
+    frame.w = Math.round(frame.width * radius * lens[0] * Math.hypot(view[0], view[2]));
+    frame.h = Math.round(frame.height * radius * lens[5] * Math.hypot(view[4], view[6]));
+}
+
+function flagClearance(forming, near, progress, height) {
+    if (forming) return Math.max(36, height * 0.85);
+    return near || progress > 0 ? Math.round(height * 0.55) : 0;
+}
+
+function showRescueBeacon(beacon, pool, count, visible, frame, point, body, owners, returning) {
+    const { width, height, w, h, near, mine } = frame;
+    const x = Math.round(((1 + point.x) * width) / 2);
+    const y = Math.round(((1 - point.y) * height) / 2);
+    const progress = body.participant.rescueProgress;
+    const forming = Boolean(returning?.has(body.id));
+    beacon.node.classList.toggle('returning', forming);
+    const clearance = flagClearance(forming, near, progress, h);
+    const raise = flagOffset(pool, count, x, y, Math.min(clearance, Math.max(0, y - 68)));
+    layoutBeacon(beacon, x, y, raise, w, h, count >= visible);
+    updateRescueBadge(
+        beacon,
+        mine ? 'mine' : 'ally',
+        near,
+        rescueTitle(mine, near, mine || near ? undefined : owners?.get(body.id)?.marker),
+        progress,
+    );
+}
+
+function recordEdgeCandidate(frame, point, body, player) {
+    if (!frame.canHelp || body === player) return;
+    const distance = rescueDistance(player.root.position, body.deathOrigin);
+    if (!(distance < frame.nearest)) return;
+    frame.nearest = distance;
+    frame.edgeX = point.x * frame.width;
+    frame.edgeY = -point.y * frame.height;
+}
+
+function projectRescue(frame, point, body, player, camera) {
+    const origin = body.deathOrigin;
+    if (!origin || body.participant.phase !== 'eliminated') return false;
+    point.copy(origin).project(camera);
+    if (Math.abs(point.z) > 1) return false;
+    if (Math.abs(point.x) > 1 || Math.abs(point.y) > 1) {
+        recordEdgeCandidate(frame, point, body, player);
+        return false;
+    }
+    frame.mine = body === player;
+    if (!frame.mine) frame.allyVisible = true;
+    frame.near =
+        frame.canHelp && rescueDistance(player.root.position, origin) <= DUNGEON.rescueRadius ** 2;
+    return true;
+}
+
+function createRescueEdge(layer) {
+    let edgeHint, lastEdgePose;
+    return function paintEdge({ width, height, edgeX, edgeY, nearest, allyVisible }) {
         if (allyVisible || nearest === Infinity) {
             if (edgeHint) edgeHint.hidden = true;
             return;
@@ -195,5 +205,43 @@ export function createMainSouls(layer, point) {
             lastEdgePose = pose;
         }
         if (edgeHint.hidden) edgeHint.hidden = false;
+    };
+}
+
+export function createMainSouls(layer, point) {
+    const pool = [];
+    const frame = {};
+    const paintEdge = createRescueEdge(layer);
+    let visible = 0;
+    return function draw(players, player, camera, playing, owners, returning) {
+        frame.width = window.innerWidth;
+        frame.height = window.innerHeight;
+        frame.canHelp = !player.offline && player.participant.phase === 'alive';
+        frame.allyVisible = false;
+        frame.nearest = Infinity;
+        frame.edgeX = frame.edgeY = 0;
+        let count = 0;
+        if (playing) {
+            for (const body of players.values()) {
+                if (!projectRescue(frame, point, body, player, camera)) continue;
+                if (count === 0) measureRescueRadius(frame, camera);
+                const beacon = (pool[count] ??= createBeacon(layer));
+                showRescueBeacon(
+                    beacon,
+                    pool,
+                    count,
+                    visible,
+                    frame,
+                    point,
+                    body,
+                    owners,
+                    returning,
+                );
+                count++;
+            }
+        }
+        for (let i = count; i < visible; i++) pool[i].node.hidden = true;
+        visible = count;
+        paintEdge(frame);
     };
 }
