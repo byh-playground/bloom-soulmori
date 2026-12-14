@@ -13,7 +13,7 @@ import {
     prepareSoulEmergence,
     createLocalParticipant,
 } from './raid-mount-population.js';
-import { bindMarkersPorts, prepareRaidMarkers } from './raid-mount-markers.js';
+import { createRaidMarkers } from './raid-mount-markers.js';
 import { bindWeaponsPorts, prepareArrowPool, prepareBowAttacks } from './raid-mount-weapons.js';
 import { bindControlsPorts, bindRaidInputAndHud } from './raid-mount-controls.js';
 import {
@@ -33,8 +33,10 @@ import {
     bindWorldPresenter,
     createLocalRaidLoop,
 } from './raid-mount-presentation.js';
-import { bindNetworkPorts } from './raid-mount-network.js';
-import { bindLaunchPorts, launchMountedRaid } from './raid-mount-launch.js';
+import { createOnlineRaidStart } from './raid-mount-network.js';
+import { raidLaunchInputs } from './raid-mount-launch.js';
+import { startRaidView } from './raid-launch.js';
+import * as THREE from 'three';
 
 // Each mount creates an isolated state graph; domain ports are not shared between raids.
 function createMountState(options) {
@@ -47,14 +49,11 @@ function createMountState(options) {
         dungeon: {},
         outcome: {},
         population: {},
-        markers: {},
         weapons: {},
         controls: {},
         attacks: {},
         combat: {},
         presentation: {},
-        network: {},
-        launch: {},
     };
 }
 
@@ -65,14 +64,11 @@ export async function mountRaid(options) {
     bindDungeonPorts(mountState);
     bindOutcomePorts(mountState);
     bindPopulationPorts(mountState);
-    bindMarkersPorts(mountState);
     bindWeaponsPorts(mountState);
     bindControlsPorts(mountState);
     bindAttacksPorts(mountState);
     bindCombatPorts(mountState);
     bindPresentationPorts(mountState);
-    bindNetworkPorts(mountState);
-    bindLaunchPorts(mountState);
     // Prepare each domain before exposing the live scene or starting a tick loop.
     prepareRaidRules(mountState);
     bindRaidSettings(mountState);
@@ -87,7 +83,13 @@ export async function mountRaid(options) {
     preparePopulation(mountState);
     prepareSoulEmergence(mountState);
     createLocalParticipant(mountState);
-    prepareRaidMarkers(mountState);
+    mountState.markers = createRaidMarkers({
+        scene: mountState.visual.scene,
+        showPointer: !mountState.options.preview && !mountState.visual.referenceArt,
+        readPlayer: () => mountState.population.player,
+        readRaidStatus: () => mountState.encounter.raid.status,
+        readSimTimeMs: () => mountState.population.clock.simTimeMs,
+    });
     prepareArrowPool(mountState);
     prepareBowAttacks(mountState);
     bindRaidInputAndHud(mountState);
@@ -99,5 +101,5 @@ export async function mountRaid(options) {
     prepareFrameResources(mountState);
     bindWorldPresenter(mountState);
     createLocalRaidLoop(mountState);
-    await launchMountedRaid(mountState);
+    await startRaidView(THREE, raidLaunchInputs(mountState, createOnlineRaidStart(mountState)));
 }

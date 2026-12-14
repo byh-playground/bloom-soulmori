@@ -10,6 +10,7 @@ import { prepareRaidOverlay } from '../ui/raid-hud.js';
 import { DUNGEON, DT } from './rules.js';
 import { loadRaidSession, removeRaidSession, storeRaidSession } from './entry.js';
 import { createRaidConnection } from './online-client.js';
+import { raidNetworkSimulationPorts } from './raid-mount-network-simulation.js';
 import { RAID_RENDER_MIN_HZ } from './render-presentation.js';
 import * as THREE from 'three';
 import { waitForGpu } from '../vendor/gamekit/three-kit.js';
@@ -45,55 +46,6 @@ function acceptRaidIdentity(mountState, id) {
     mountState.population.localPlayerId = id;
 }
 
-function primeOnlineRaid(mountState, message, visualCorrections) {
-    mountState.population.releaseRetiredSouls();
-    visualCorrections.resetVisualCorrections();
-    if (message.snapshot) mountState.combat.loadCheckpoint(JSON.parse(message.snapshot));
-    else {
-        mountState.foundation.campaignRng.state = message.seed;
-        mountState.encounter.boss.patternSeed = message.seed;
-        mountState.dungeon.dungeon?.restart(message.seed);
-        mountState.dungeon.fieldLoot?.reset(message.seed);
-        mountState.dungeon.syncDungeonBoss();
-    }
-    mountState.dungeon.lootTimeline.clear();
-    mountState.dungeon.lootRevision = -1;
-    mountState.dungeon.stageLoot(message.tick - 1);
-}
-
-function restoreOnlineRaid(mountState, snapshot, visualCorrections) {
-    for (const tick of mountState.dungeon.lootTimeline.keys())
-        if (tick >= snapshot.simTick) mountState.dungeon.lootTimeline.delete(tick);
-    mountState.dungeon.lootRevision = -1;
-    visualCorrections.rememberRollbackPositions();
-    mountState.foundation.replayingRaid = true;
-    try {
-        mountState.population.releaseRetiredSouls();
-        mountState.combat.loadCheckpoint(snapshot, (soul) => {
-            mountState.visual.actors.destroy(soul);
-            visualCorrections.removeActorTracks(soul);
-            mountState.population.retiredSouls.set(soul.id, soul);
-        });
-        mountState.dungeon.stageLoot(snapshot.simTick - 1);
-    } finally {
-        mountState.foundation.replayingRaid = false;
-    }
-}
-
-function tickOnlineRaid(mountState, commands, { tick, membership, resimulating }) {
-    mountState.foundation.replayingRaid =
-        resimulating || mountState.foundation.online.connection.confirmedBacklog > 6;
-    mountState.foundation.authorityTick = tick;
-    try {
-        for (const event of membership) mountState.combat.applyMembership(event);
-        mountState.combat.advanceRaidTick(commands);
-        mountState.dungeon.stageLoot(tick);
-    } finally {
-        mountState.foundation.replayingRaid = false;
-        mountState.foundation.authorityTick = null;
-    }
-}
-
 function applyOnlineCorrection(mountState, event, visualCorrections) {
     mountState.population.releaseRetiredSouls();
     visualCorrections.markVisualCorrection(event);
@@ -122,7 +74,7 @@ function createOnlineCorrections(mountState) {
     });
 }
 
-function openRaidSession(mountState, healthUrl, hooks) {
+function openRaidSession(mountState, healthUrl, onTick, hooks) {
     const previousSession = loadRaidSession(mountState.options.activeRun, healthUrl);
     return createRaidConnection({
         healthUrl,
@@ -138,7 +90,7 @@ function openRaidSession(mountState, healthUrl, hooks) {
         onEmote(id, bytes) {
             mountState.foundation.emotes?.receive(id, bytes);
         },
-        onWelcome: mountState.network.acceptRaidIdentity,
+        onWelcome: acceptRaidIdentity.bind(null, mountState),
         onMissedRound() {
             // The previous room ended before our scheduled activation. Keep
             // the progression ticket and request a fresh seat, without loot.
@@ -149,7 +101,7 @@ function openRaidSession(mountState, healthUrl, hooks) {
             storeRaidSession(mountState.options.activeRun, healthUrl, credentials);
         },
         onCheckpoint: mountState.combat.makeCheckpoint,
-        onTick: mountState.network.tickOnlineRaid,
+        onTick,
         onConfirmedBoundary(boundary) {
             mountState.dungeon.publishLoot(boundary);
             mountState.outcome.settlement.observe(
@@ -158,7 +110,7 @@ function openRaidSession(mountState, healthUrl, hooks) {
                 mountState.outcome.settlementFacts,
             );
         },
-        onState: mountState.network.updateOnlineRaidState,
+        onState: updateOnlineRaidState.bind(null, mountState),
         ...hooks,
     });
 }
@@ -190,24 +142,31 @@ function paintOnlineFinale(mountState, now) {
 }
 
 async function startOnline(mountState) {
-    const visualCorrections = mountState.network.createOnlineCorrections();
+    const visualCorrections = createOnlineCorrections(mountState);
+    const simulation = raidNetworkSimulationPorts(mountState);
     const feed = createRaidPresentationFeed(
         mountState.visual.actors,
         visualCorrections,
         () => mountState.dungeon.dungeon?.roomKey ?? null,
     );
-    mountState.foundation.online = mountState.network.openRaidSession(
+    mountState.foundation.online = openRaidSession(
+        mountState,
         mountState.options.onlineConfig.healthUrl,
+        simulation.tick,
         {
             onStart(message) {
-                mountState.network.primeOnlineRaid(message, visualCorrections);
+                simulation.prime(message, visualCorrections);
                 feed.reset(mountState.foundation.online);
             },
             onRestore(snapshot) {
-                mountState.network.restoreOnlineRaid(snapshot, visualCorrections);
+                simulation.restore(snapshot, visualCorrections, (soul) => {
+                    mountState.visual.actors.destroy(soul);
+                    visualCorrections.removeActorTracks(soul);
+                    mountState.population.retiredSouls.set(soul.id, soul);
+                });
             },
             onCorrection(event) {
-                mountState.network.applyOnlineCorrection(event, visualCorrections);
+                applyOnlineCorrection(mountState, event, visualCorrections);
                 feed.correct(event.type);
             },
         },
@@ -223,12 +182,12 @@ async function startOnline(mountState) {
         localDebug && mountState.visual.paramsArt.get('qaGraphics') === '1'
             ? 5
             : RAID_RENDER_MIN_HZ;
-    await mountState.network.prepareOnlineLobby();
+    await prepareOnlineLobby(mountState);
     const connected = mountState.foundation.online.connect();
     startRaidOnlineFrames(mountState.foundation.online, feed, {
         minHz,
         updateRaidHud: mountState.controls.updateRaidHud,
-        paintFinale: mountState.network.paintOnlineFinale,
+        paintFinale: paintOnlineFinale.bind(null, mountState),
         paintActors(now, viewFrame) {
             mountState.visual.actors.registry.present(viewFrame, () => {
                 visualCorrections.present(now, () => {
@@ -249,16 +208,6 @@ async function startOnline(mountState) {
     await connected;
 }
 
-export function bindNetworkPorts(mountState) {
-    mountState.network.updateOnlineRaidState = updateOnlineRaidState.bind(null, mountState);
-    mountState.network.acceptRaidIdentity = acceptRaidIdentity.bind(null, mountState);
-    mountState.network.primeOnlineRaid = primeOnlineRaid.bind(null, mountState);
-    mountState.network.restoreOnlineRaid = restoreOnlineRaid.bind(null, mountState);
-    mountState.network.tickOnlineRaid = tickOnlineRaid.bind(null, mountState);
-    mountState.network.applyOnlineCorrection = applyOnlineCorrection.bind(null, mountState);
-    mountState.network.createOnlineCorrections = createOnlineCorrections.bind(null, mountState);
-    mountState.network.openRaidSession = openRaidSession.bind(null, mountState);
-    mountState.network.prepareOnlineLobby = prepareOnlineLobby.bind(null, mountState);
-    mountState.network.paintOnlineFinale = paintOnlineFinale.bind(null, mountState);
-    mountState.network.startOnline = startOnline.bind(null, mountState);
+export function createOnlineRaidStart(mountState) {
+    return () => startOnline(mountState);
 }

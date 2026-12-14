@@ -1,10 +1,9 @@
-import { startRaidView } from './raid-launch.js';
 import { warmRaidGraphics } from './raid-graphics-warmup.js';
 import * as THREE from 'three';
 
-// Owns the final graphics readiness gate and starts the chosen raid mode.
-async function prepareRaidGraphics(mountState) {
-    await warmRaidGraphics(THREE, {
+// Composition only: map assembled raid dependencies to the graphics contract.
+function raidGraphicsInputs(mountState) {
+    return {
         loading: mountState.foundation.loading,
         renderer: mountState.visual.renderer,
         referenceArt: mountState.visual.referenceArt,
@@ -30,15 +29,11 @@ async function prepareRaidGraphics(mountState) {
         online: Boolean(mountState.options.onlineConfig),
         clearEntity: mountState.combat.clearEntity,
         debug: mountState.presentation.debug,
-    });
+    };
 }
 
-export function bindLaunchPorts(mountState) {
-    mountState.launch.prepareRaidGraphics = prepareRaidGraphics.bind(null, mountState);
-}
-
-export async function launchMountedRaid(mountState) {
-    await startRaidView(THREE, {
+export function raidLaunchInputs(mountState, startOnline) {
+    return {
         resizeView: mountState.controls.resizeView,
         updateRaidHud: mountState.controls.updateRaidHud,
         boss: mountState.encounter.boss,
@@ -56,7 +51,7 @@ export async function launchMountedRaid(mountState) {
         sunLight: mountState.visual.sunLight,
         fillLight: mountState.visual.fillLight,
         loading: mountState.foundation.loading,
-        prepareRaidGraphics: mountState.launch.prepareRaidGraphics,
+        prepareRaidGraphics: () => warmRaidGraphics(THREE, raidGraphicsInputs(mountState)),
         stats: mountState.presentation.stats,
         artPost: mountState.visual.artPost,
         artControls: mountState.visual.artControls,
@@ -65,7 +60,7 @@ export async function launchMountedRaid(mountState) {
         dungeon: mountState.dungeon.dungeon,
         onlineConfig: mountState.options.onlineConfig,
         enableEmotes: mountState.population.enableEmotes,
-        startOnline: mountState.network.startOnline,
+        startOnline,
         manualTest: mountState.presentation.manualTest,
         loop: mountState.presentation.loop,
         preview: mountState.options.preview,
@@ -84,5 +79,5 @@ export async function launchMountedRaid(mountState) {
         hitUnit: mountState.attacks.hitUnit,
         advanceRaidTick: mountState.combat.advanceRaidTick,
         advanceSimulation: mountState.combat.advanceSimulation,
-    });
+    };
 }
