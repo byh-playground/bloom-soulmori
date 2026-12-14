@@ -69,6 +69,13 @@ function travel(a, b) {
     return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
 
+function turntableYaw(phase, t, turns) {
+    if (phase === 'WINDUP') return -0.42 * t + 0;
+    if (phase === 'RECOVER') return -0.42 * (1 - t) + 0;
+    if (phase === 'ACTIVE') return -0.42 + Math.PI * 2 * turns * t;
+    return 0;
+}
+
 export function createMotionSamples(THREE, { tier = 1, kind, roll = 0.5 } = {}) {
     const { form } = bossForTier(tier);
     const rules = createCombatRules(tier);
@@ -118,10 +125,7 @@ export function createMotionSamples(THREE, { tier = 1, kind, roll = 0.5 } = {}) 
         // Horizontal progress is intentionally excluded from the turntable.
         // The local paw measurements also exclude the shared jump and yaw.
         model.root.position.y = jumps && active ? Math.sin(Math.PI * t) * 3.5 : 0;
-        if (pattern.turns) {
-            const wind = phase === 'WINDUP' ? t : phase === 'RECOVER' ? 1 - t : active ? 1 : 0;
-            model.root.rotation.y = -0.42 * wind + (active ? Math.PI * 2 * turns * t : 0);
-        }
+        if (pattern.turns) model.root.rotation.y = turntableYaw(phase, t, turns);
         model.animate(twin ? twinPose(motion, false) : motion);
         if (twin) twin.animate(twinPose(motion, true));
         root.updateMatrixWorld(true);
