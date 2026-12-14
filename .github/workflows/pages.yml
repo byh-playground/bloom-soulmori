@@ -57,6 +57,7 @@ jobs:
                 server/cloudflare
                 server/raid-directory.js
                 server/relay-core.js
+                server/relay-wire.js
                 server/relay-clock.js
                 src/vendor/gamekit
                 src/raid/network-settings.js

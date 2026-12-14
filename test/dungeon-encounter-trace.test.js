@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import * as THREE from '../src/vendor/three/three.module.js';
+import { createRaidActors } from '../src/raid/actors.js';
+import { createDungeonEncounter } from '../src/dungeon/encounter.js';
+import { MAX_DUNGEON_MOBS, ROOM_EDGE, SIDES } from '../src/dungeon/route.js';
+import { DT } from '../src/raid/rules.js';
+
+function makeEncounter(factory, seed) {
+    const geometry = new THREE.BoxGeometry();
+    function box(x, y, z, color, { castShadow = true, ...options } = {}) {
+        const mesh = new THREE.Mesh(
+            geometry,
+            new THREE.MeshStandardMaterial({ color, ...options }),
+        );
+        mesh.scale.set(x, y, z);
+        mesh.castShadow = castShadow;
+        return mesh;
+    }
+    const actors = createRaidActors({ makePart: box, register() {}, unregister() {} });
+    return { room: factory(THREE, new THREE.Scene(), box, seed, actors), actors };
+}
+
+function runTrace(factory, seeds) {
+    const digest = createHash('sha256');
+    const counters = {
+        ticks: 0,
+        hits: 0,
+        seeds: 0,
+        bolts: 0,
+        rushes: 0,
+        windups: 0,
+        entries: 0,
+        doors: 0,
+    };
+    for (const seed of seeds) {
+        const { room, actors } = makeEncounter(factory, seed);
+        const players = Array.from({ length: 3 }, (_, i) => ({
+            id: 41 + i,
+            hp: 100,
+            offline: false,
+            emergenceKind: null,
+            root: { position: new THREE.Vector3() },
+        }));
+        let hitEvents = [];
+        function hit(body, damage, origin, force, lift) {
+            hitEvents.push([body.id, damage, origin.toArray(), force, lift]);
+            counters.hits++;
+        }
+        function onSeed(mob, value) {
+            counters.seeds++;
+            room.damage(mob, value.amount);
+        }
+        for (let depth = 1; depth <= 5; depth++) {
+            for (let tick = 0; tick < 150; tick++) {
+                for (const [i, player] of players.entries()) {
+                    const angle = tick * 0.087 + i * 2.17 + seed * 0.3;
+                    player.root.position.set(
+                        Math.cos(angle) * (3 + i * 3),
+                        tick % 19 === 0 ? 2 : 0,
+                        Math.sin(angle) * (4 + i),
+                    );
+                    player.offline = i === 2 && tick % 7 === 0;
+                }
+                if (tick % 23 === 2) {
+                    const target = room.nearest(players[0].root.position);
+                    if (target)
+                        target.seed = { attackerId: players[0].id, amount: 17, time: DT * 2 };
+                }
+                if (tick % 12 === 5) {
+                    const target = room.nearest(players[1].root.position);
+                    if (target) room.damage(target, 19);
+                }
+                room.advance(DT, players, hit, onSeed);
+                const state = room.snapshot();
+                counters.ticks++;
+                counters.bolts += state.bolts.length;
+                counters.rushes += state.mobs.filter((m) => m.phase === 'rush').length;
+                counters.windups += state.mobs.filter((m) => m.phase === 'windup').length;
+                counters.entries += state.mobs.filter((m) => m.phase === 'enter').length;
+                digest.update(
+                    JSON.stringify(
+                        [state, hitEvents, actors.units.length],
+                        // Normalize low bits of trig across engines; offline A/B also compared raw bytes.
+                        (_, value) =>
+                            typeof value === 'number' && Number.isFinite(value)
+                                ? Math.round(value * 1e8) / 1e8
+                                : value,
+                    ),
+                );
+                hitEvents = [];
+                if (tick % 37 === 19) {
+                    const saved = JSON.parse(JSON.stringify(state));
+                    room.restore(saved);
+                    assert.deepEqual(room.snapshot(), saved);
+                }
+            }
+            for (let tick = 0; room.remaining && tick < 200; tick++) {
+                for (let m; (m = room.nearest(players[0].root.position));) room.damage(m, 100000);
+                room.advance(DT, [], hit, onSeed);
+            }
+            assert.equal(room.remaining, 0);
+            assert.ok(room.activeMobs <= MAX_DUNGEON_MOBS);
+            const exit = (room.entry + 1 + (seed % 3)) % SIDES.length;
+            const [x, z] = SIDES[exit];
+            players[0].root.position.set((ROOM_EDGE - 0.5) * x, 0, (ROOM_EDGE - 0.5) * z);
+            digest.update(JSON.stringify(room.tryCross(players)));
+            counters.doors++;
+        }
+        assert.equal(room.active, false);
+        assert.equal(room.depth, 6);
+    }
+    return { digest: digest.digest('hex'), counters };
+}
+
+test('seeded dungeon combat preserves the v0.23.3 encounter trace and door order', () => {
+    const trace = runTrace(
+        createDungeonEncounter,
+        Array.from({ length: 12 }, (_, i) => i + 17),
+    );
+    assert.deepEqual(trace.counters, {
+        ticks: 9000,
+        hits: 875,
+        seeds: 420,
+        bolts: 4044,
+        rushes: 2916,
+        windups: 16044,
+        entries: 1742,
+        doors: 60,
+    });
+    assert.equal(trace.digest, '89c085fee1e7a82abc7173fdf5f7a4f7b1eb1e3db3ddb807eb2807598b7df11b');
+});

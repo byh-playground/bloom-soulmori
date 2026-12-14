@@ -83,73 +83,84 @@ const createBaseRules = () =>
         },
     });
 
+function nameBearPatterns(p) {
+    p.SLAM.name = '앞발 내려찍기';
+    p.SWEEP.name = '양발 휩쓸기';
+    p.SPIN.name = '회전 할퀴기';
+    p.LEAP.name = '바위곰 도약';
+    p.BOLT.name = '호박석 던지기';
+}
+
+function createChargingBossRules(rules, p, form) {
+    const twins = form === 'twins';
+    p.BOLT.name = twins ? '쌍둥이 바위탄' : '튕기는 바위탄';
+    p.LEAP.name = twins ? '교차 돌진' : '돌뿔 돌진';
+    // Stagger the starts inside the same total active window.
+    Object.assign(p.LEAP, {
+        delayMs: { min: twins ? 96 : 0, max: twins ? 144 : 0 },
+        damage: twins ? 68 : 78,
+        knockback: 17,
+        lift: 6,
+        depth: 4,
+    });
+    p.SLAM.damage = 56;
+    p.SWEEP.damage = 62;
+    p.SLAM.name = '앞발 구르기';
+    p.SWEEP.name = '엄니 휘두르기';
+    return Object.freeze({ ...rules, leapReach: 22 });
+}
+
+function applyWavePattern(p, form) {
+    // One continuous travelling front replaces the spinning arms.
+    p.SPIN.name = form === 'toad' ? '종소리 파동' : '폭풍 파동';
+    Object.assign(p.SPIN, {
+        radius: { min: 19.2, max: 28.8 },
+        // Vary travel speed as well as the distance reached by the wave.
+        activeMs: { min: 748, max: 1452 },
+        damage: 56,
+        knockback: 12,
+        lift: 5,
+    });
+    p.SPIN.turns = 1;
+}
+
+function applyToadPatterns(p) {
+    p.LEAP.damage = 70;
+    p.SLAM.damage = 62;
+    p.BOLT.damage = 54;
+    p.LEAP.name = '두꺼비 도약';
+    p.SLAM.name = '청동 종 내려찍기';
+    p.BOLT.name = '물방울 세례';
+}
+
+function applySkyPatterns(p, form) {
+    if (form === 'storm') {
+        p.SLAM.name = '뇌전 내려찍기';
+        p.SLAM.damage = 65;
+    }
+    p.LEAP.damage = 72;
+    p.BOLT.damage = 58;
+    // The previous lightning already travelled faster than the bear's throw.
+    p.BOLT.activeMs = { min: 272, max: 408 };
+    p.SWEEP.damage = 62;
+    p.LEAP.name = form === 'wyvern' ? '비룡 급강하' : '뇌전 강하';
+    p.BOLT.name = form === 'wyvern' ? '연쇄 낙뢰' : '십자 낙뢰';
+    p.SWEEP.name = form === 'wyvern' ? '날개 휩쓸기' : '폭풍 휩쓸기';
+}
+
 // These values precede tier scaling in hitUnit. Each encounter owns its pattern objects.
 function createCombatRules(tier = 1) {
     const { form } = bossForTier(tier);
     const rules = createBaseRules();
     const p = rules.bossPatterns;
     if (form === 'bear') {
-        p.SLAM.name = '앞발 내려찍기';
-        p.SWEEP.name = '양발 휩쓸기';
-        p.SPIN.name = '회전 할퀴기';
-        p.LEAP.name = '바위곰 도약';
-        p.BOLT.name = '호박석 던지기';
+        nameBearPatterns(p);
         return rules;
     }
-    // Share the bear's timing and reach. Keep the original damage and knockback
-    // for each attack; hitUnit applies the equipment and dungeon multipliers.
-    if (form === 'boar' || form === 'twins') {
-        const twins = form === 'twins';
-        p.BOLT.name = twins ? '쌍둥이 바위탄' : '튕기는 바위탄';
-        p.LEAP.name = twins ? '교차 돌진' : '돌뿔 돌진';
-        // Stagger the starts inside the same total active window.
-        Object.assign(p.LEAP, {
-            delayMs: { min: twins ? 96 : 0, max: twins ? 144 : 0 },
-            damage: twins ? 68 : 78,
-            knockback: 17,
-            lift: 6,
-            depth: 4,
-        });
-        p.SLAM.damage = 56;
-        p.SWEEP.damage = 62;
-        p.SLAM.name = '앞발 구르기';
-        p.SWEEP.name = '엄니 휘두르기';
-        return Object.freeze({ ...rules, leapReach: 22 });
-    }
-    if (form === 'toad' || form === 'storm') {
-        // One continuous travelling front replaces the spinning arms.
-        p.SPIN.name = form === 'toad' ? '종소리 파동' : '폭풍 파동';
-        Object.assign(p.SPIN, {
-            radius: { min: 19.2, max: 28.8 },
-            // Vary travel speed as well as the distance reached by the wave.
-            activeMs: { min: 748, max: 1452 },
-            damage: 56,
-            knockback: 12,
-            lift: 5,
-        });
-        p.SPIN.turns = 1;
-    }
-    if (form === 'toad') {
-        p.LEAP.damage = 70;
-        p.SLAM.damage = 62;
-        p.BOLT.damage = 54;
-        p.LEAP.name = '두꺼비 도약';
-        p.SLAM.name = '청동 종 내려찍기';
-        p.BOLT.name = '물방울 세례';
-    } else {
-        if (form === 'storm') {
-            p.SLAM.name = '뇌전 내려찍기';
-            p.SLAM.damage = 65;
-        }
-        p.LEAP.damage = 72;
-        p.BOLT.damage = 58;
-        // The previous lightning already travelled faster than the bear's throw.
-        p.BOLT.activeMs = { min: 272, max: 408 };
-        p.SWEEP.damage = 62;
-        p.LEAP.name = form === 'wyvern' ? '비룡 급강하' : '뇌전 강하';
-        p.BOLT.name = form === 'wyvern' ? '연쇄 낙뢰' : '십자 낙뢰';
-        p.SWEEP.name = form === 'wyvern' ? '날개 휩쓸기' : '폭풍 휩쓸기';
-    }
+    if (form === 'boar' || form === 'twins') return createChargingBossRules(rules, p, form);
+    if (form === 'toad' || form === 'storm') applyWavePattern(p, form);
+    if (form === 'toad') applyToadPatterns(p);
+    else applySkyPatterns(p, form);
     return rules;
 }
 
