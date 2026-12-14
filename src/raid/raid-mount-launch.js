@@ -5,6 +5,7 @@ import * as THREE from 'three';
 function raidGraphicsInputs({
     attacks,
     combat,
+    dungeon,
     foundation,
     options,
     population,
@@ -24,15 +25,15 @@ function raidGraphicsInputs({
         camera: visual.camera,
         scene: visual.scene,
         bossCoreLight: visual.bossCoreLight,
+        dungeonRun: Boolean(dungeon.dungeon),
         artPost: visual.artPost,
         get artPostEnabled() {
             return visual.artControls.enabled;
         },
-        resonanceVfx: visual.resonanceVfx,
+        preload: foundation.preload,
         combat: foundation.COMBAT,
         form: foundation.form,
         drawVolley: attacks.drawVolley,
-        effects: visual.effects,
         debrisBatch: visual.debrisBatch,
         actorFrame: presentation.actorFrame,
         online: Boolean(options.onlineConfig),
@@ -81,6 +82,7 @@ export function raidLaunchInputs(
                 raidGraphicsInputs({
                     attacks,
                     combat,
+                    dungeon,
                     foundation,
                     options,
                     population,
@@ -88,11 +90,6 @@ export function raidLaunchInputs(
                     visual,
                 }),
             ),
-        prepareRaidAudio: () => {
-            // Allocate the audio graph under the loading overlay. The browser
-            // can still suspend playback until an actual user gesture.
-            void foundation.audio?.unlock();
-        },
         stats: presentation.stats,
         artPost: visual.artPost,
         artControls: visual.artControls,

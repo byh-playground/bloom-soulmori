@@ -73,10 +73,18 @@ export function createRaidSceneResources(
     THREE,
     { renderer, scene, artLandscape, artPost, paramsArt, referenceArt },
     activeRun,
+    preload,
 ) {
     const boxGeo = new THREE.BoxGeometry(1, 1, 1);
     const { makeBox, inferPack } = createStageBoxFactory(THREE, artLandscape, boxGeo);
-    const effects = createEffectPresentation(THREE, renderer, scene, makeBox);
+    const effects = createEffectPresentation(
+        THREE,
+        renderer,
+        scene,
+        makeBox,
+        preload,
+        !referenceArt,
+    );
     const bossPresentation = createBossPresentation(THREE, {
         scene,
         geometry: boxGeo,

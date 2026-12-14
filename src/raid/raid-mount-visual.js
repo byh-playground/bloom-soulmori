@@ -36,7 +36,7 @@ export function prepareRaidVisuals({ foundation, options, visual }) {
         archerPresentation: visual.archerPresentation,
         actors: visual.actors,
         makeBox: visual.makeBox,
-    } = createRaidSceneResources(THREE, visual.stage, options.activeRun));
+    } = createRaidSceneResources(THREE, visual.stage, options.activeRun, foundation.preload));
     visual.clouds = [];
     visual.hitEffects = createRaidHitEffects(THREE, {
         scene: visual.scene,
@@ -55,7 +55,7 @@ export function prepareRaidVisuals({ foundation, options, visual }) {
         flashing: visual.flashing,
         advance: visual.advanceEffects,
     } = visual.hitEffects);
-    visual.resonanceVfx = createResonanceVfx(THREE, visual.scene);
+    visual.resonanceVfx = createResonanceVfx(THREE, visual.scene, foundation.preload);
     visual.volleyNumbers = createVolleyNumbers(THREE);
 }
 

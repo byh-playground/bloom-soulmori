@@ -3,6 +3,20 @@ import { bloomLint } from './tools/vendor/bloom-lint/preset.mjs';
 export default bloomLint({
     files: ['src/**/*.js', 'server/**/*.js'],
     browser: ['src/**/*.js'],
+    preload: {
+        files: ['src/{raid,dungeon}/**/*.js'],
+        allow: {
+            'src/raid/raid-mount-encounter.js': { loadBossCreature: ['import()'] },
+            'src/raid/diorama-post.js': {
+                createPostTargets: ['WebGLRenderTarget', 'DepthTexture'],
+            },
+            'src/raid/actor-pixel-layer.js': {
+                createAtlasTarget: ['WebGLRenderTarget', 'DepthTexture'],
+            },
+            'src/raid/diorama-render.js': { makeGrainTexture: ['DataTexture'] },
+            'src/raid/diorama-materials.js': { makeCanvasTexture: ['CanvasTexture'] },
+        },
+    },
     simulation: {
         roots: ['src/raid/simulation', 'src/dungeon/simulation'],
         forbidden: [
