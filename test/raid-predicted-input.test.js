@@ -119,3 +119,63 @@ test('received movement, release and dash predict on the next update; a late das
     assert(a.replica.tick > predictionLimit);
     assert.equal(a.state().held, 1);
 });
+
+test('longer prediction keeps dash immediate during a seal gap, then agrees with the relay', () => {
+    let now = 0;
+    const controller = new MultiplayerController({ ...RAID_NETWORK_SETTINGS, now: () => now });
+    const group = {
+        id: 'star-gap',
+        epoch: 0,
+        hostId: 'relay',
+        hostKind: 'server',
+        players: ['a'],
+    };
+    const host = controller.createHost({ group });
+    let dashes = 0;
+    const world = controller.createRollbackReplica({
+        group,
+        localPlayerId: 'a',
+        adapter: {
+            save: () => Uint8Array.of(dashes),
+            load: (bytes) => {
+                [dashes] = bytes;
+            },
+            step({ commands }) {
+                dashes += commands.filter((command) => command.payload[2] === 1).length;
+            },
+        },
+    });
+    const frame = () => {
+        now += controller.settings.tickMs;
+        controller.advanceFrame({ now, replica: world });
+    };
+    const seal = () => host.seal(host.nextTick + 1);
+    const oldLimit = Math.ceil(400 / controller.settings.tickMs);
+    for (let attempt = 0; attempt < 16 && world.tick < oldLimit; attempt++) frame();
+    assert.equal(world.confirmedBoundary, 0);
+    assert.equal(world.tick, oldLimit);
+    assert.equal(controller.settings.rollback.windowTicks, 12);
+    assert.equal(RAID_NETWORK_SETTINGS.inputLimits.reservationWindowTicks, 13);
+
+    const delayedSeals = [seal(), seal(), seal()];
+    let executeAt = -1;
+    assert(
+        world.submitLocal(1, Uint8Array.of(128, 128, 1), (sequence, payload, tick) => {
+            executeAt = tick;
+            return host.reserve('a', sequence, payload, tick) === 'accepted';
+        }),
+    );
+    frame();
+    assert.equal(executeAt, oldLimit);
+    assert.equal(dashes, 1);
+    assert.equal(world.confirmedBoundary, 0);
+
+    while (host.nextTick <= executeAt) delayedSeals.push(seal());
+    for (const packet of delayedSeals) {
+        world.replica.receive(group.hostId, packet);
+        frame();
+    }
+    assert.equal(world.confirmedBoundary, executeAt + 1);
+    assert.equal(world.saveConfirmed().bytes[0], 1);
+    assert.equal(dashes, 1);
+});

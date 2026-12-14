@@ -9,6 +9,7 @@ export const RAID_COMBAT_TPS = 20;
 export const RAID_LIMIT_MS = 10 * 60 * 1000;
 export const RAID_LOOT_GRACE_MS = 8_000;
 const { ceilTicks } = tickTime({ tickRate: RAID_COMBAT_TPS });
+const rollbackWindowTicks = ceilTicks(600);
 export const RAID_JOIN_LEAD_TICKS = ceilTicks(100);
 export const RAID_SNAPSHOT_INTERVAL_TICKS = ceilTicks(100);
 
@@ -20,7 +21,7 @@ export const RAID_NETWORK_SETTINGS = Object.freeze({
     capacity: 30,
     playout: Object.freeze({ maxSteps: 8, budgetMs: 10 }),
     rollback: Object.freeze({
-        windowTicks: ceilTicks(400),
+        windowTicks: rollbackWindowTicks,
         reservationLeadTicks: ceilTicks(250),
         primeHeadroomTicks: ceilTicks(300),
         maxHistoryBytes: 8 * 1024 * 1024,
@@ -28,7 +29,8 @@ export const RAID_NETWORK_SETTINGS = Object.freeze({
     inputLimits: Object.freeze({
         inputDelayTicks: 0,
         maxBufferedTicks: ceilTicks(12_800),
-        reservationWindowTicks: ceilTicks(500),
+        // The last predicted tick can also carry an input; the reservation limit is exclusive.
+        reservationWindowTicks: rollbackWindowTicks + 1,
         maxPayloadBytes: 3,
         maxPlayers: 256,
     }),
