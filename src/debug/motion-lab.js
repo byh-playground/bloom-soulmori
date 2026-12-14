@@ -49,13 +49,7 @@ function measureClip({ root, frames, pose }) {
     return { bounds, gameBounds, gameView };
 }
 
-function createStudio(samples) {
-    const { bounds, gameBounds, gameView } = measureClip(samples);
-    const scene = new THREE.Scene();
-    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 150);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+function buildStudioScene(scene, root) {
     scene.background = new THREE.Color(0x101d2e);
     scene.fog = new THREE.Fog(0x101d2e, 52, 88);
     const grid = new THREE.GridHelper(120, 120, 0x55758c, 0x344e65);
@@ -85,7 +79,18 @@ function createStudio(samples) {
     const rim = new THREE.DirectionalLight(0x8ed7ff, 1.6);
     rim.position.set(-5, 7, -8);
     const sky = new THREE.HemisphereLight(0xfffaff, 0xc7d8f6, 1.75);
-    scene.add(samples.root, grid, floor, sky, key, rim);
+    scene.add(root, grid, floor, sky, key, rim);
+    return { grid, floor, key };
+}
+
+function createStudio(samples) {
+    const { bounds, gameBounds, gameView } = measureClip(samples);
+    const scene = new THREE.Scene();
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 150);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    const { grid, floor, key } = buildStudioScene(scene, samples.root);
     const directions = {
         game: gameDirection,
         front: new THREE.Vector3(0, 0, 1),

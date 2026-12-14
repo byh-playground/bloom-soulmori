@@ -15,12 +15,11 @@ function swing(value) {
 
 // The checkpoint rig is built for every tier. Only the storm giant uses it
 // for display, and the caller restores the simulation transforms after drawing.
-export function buildGiantRig(THREE, boss, bossPresentation, form) {
-    const marbleDark = form === 'storm' ? 0x312e81 : 0x334155;
-    const marbleLight = form === 'storm' ? 0x818cf8 : 0x64748b;
-    const goldTrim = 0xf59e0b;
-    const skyRune = 0x38bdf8;
 
+const goldTrim = 0xf59e0b;
+const skyRune = 0x38bdf8;
+
+function buildGiantLegs(THREE, boss, bossPresentation, marbleDark, marbleLight) {
     function buildColossusLeg(xOffset) {
         const leg = new THREE.Group();
         leg.position.set(xOffset, 2.2, 0);
@@ -36,7 +35,25 @@ export function buildGiantRig(THREE, boss, bossPresentation, form) {
     boss.leftLeg = buildColossusLeg(-1.35);
     boss.rightLeg = buildColossusLeg(1.35);
     boss.root.add(boss.leftLeg, boss.rightLeg);
+}
 
+function buildGiantArmor(boss, bossPresentation, marbleLight, goldTrim) {
+    const armorSpecs = [
+        { w: 1.6, h: 1.5, d: 0.7, x: -0.95, y: 0.15, z: 1.35, c: marbleLight },
+        { w: 1.6, h: 1.5, d: 0.7, x: 0.95, y: 0.15, z: 1.35, c: marbleLight },
+        { w: 1.8, h: 1.5, d: 2.8, x: -2.4, y: 1.1, z: 0, c: goldTrim },
+        { w: 1.8, h: 1.5, d: 2.8, x: 2.4, y: 1.1, z: 0, c: goldTrim },
+        { w: 2.8, h: 1.2, d: 0.8, x: 0, y: 0.3, z: -1.4, c: marbleLight },
+    ];
+    armorSpecs.forEach((s) => {
+        const plate = bossPresentation.makePart(s.w, s.h, s.d, s.c);
+        plate.position.set(s.x, s.y, s.z);
+        boss.torso.add(plate);
+        boss.armorChunks.push(plate);
+    });
+}
+
+function buildGiantTorso(boss, bossPresentation, marbleDark, marbleLight, form) {
     boss.torso.position.y = 3.6;
     const chestMain = bossPresentation.makePart(3.8, 2.8, 2.6, marbleDark);
     const runeBand = bossPresentation.makePart(3.9, 0.35, 2.7, skyRune, {
@@ -51,20 +68,7 @@ export function buildGiantRig(THREE, boss, bossPresentation, form) {
     });
     boss.coreMesh.position.set(0, 0.1, 0.95);
 
-    const armorSpecs = [
-        { w: 1.6, h: 1.5, d: 0.7, x: -0.95, y: 0.15, z: 1.35, c: marbleLight },
-        { w: 1.6, h: 1.5, d: 0.7, x: 0.95, y: 0.15, z: 1.35, c: marbleLight },
-        { w: 1.8, h: 1.5, d: 2.8, x: -2.4, y: 1.1, z: 0, c: goldTrim },
-        { w: 1.8, h: 1.5, d: 2.8, x: 2.4, y: 1.1, z: 0, c: goldTrim },
-        { w: 2.8, h: 1.2, d: 0.8, x: 0, y: 0.3, z: -1.4, c: marbleLight },
-    ];
-    armorSpecs.forEach((s) => {
-        const plate = bossPresentation.makePart(s.w, s.h, s.d, s.c);
-        plate.position.set(s.x, s.y, s.z);
-        boss.torso.add(plate);
-        boss.armorChunks.push(plate);
-    });
-
+    buildGiantArmor(boss, bossPresentation, marbleLight, goldTrim);
     for (let i = -1; i <= 1; i++) {
         const spike = bossPresentation.makePart(0.7, 1.8, 0.7, 0x7dd3fc, {
             emissive: 0x0284c7,
@@ -99,6 +103,10 @@ export function buildGiantRig(THREE, boss, bossPresentation, form) {
     boss.torso.add(chestMain, runeBand, boss.coreMesh, boss.head);
 
     boss.rightArmPivot.position.set(-2.7, 0.8, 0.2);
+    return chestMain;
+}
+
+function buildGiantArms(boss, bossPresentation, marbleDark, marbleLight) {
     const rUpperArm = bossPresentation.makePart(1.3, 1.6, 1.3, marbleDark);
     rUpperArm.position.y = -0.7;
     const pillarCollar = bossPresentation.makePart(1.8, 0.7, 1.8, goldTrim);
@@ -136,16 +144,85 @@ export function buildGiantRig(THREE, boss, bossPresentation, form) {
     boss.torso.add(boss.rightArmPivot, boss.leftArmPivot);
     boss.root.add(boss.torso);
 
-    const probes = {
-        body: boss.torso,
-        head: boss.head,
-        armL: lKnuckle,
-        armR: boss.drillBit.children.at(-1),
-        legL: boss.leftLeg.children.at(-1),
-        legR: boss.rightLeg.children.at(-1),
-    };
+    return lKnuckle;
+}
 
-    function animate({
+function deriveStormContact(pose, kind, t, wind, active, weight, awake, windupMs, activeMs) {
+    const slam = kind === 'SLAM';
+    const apex = 0.51;
+    const lead = windupMs * (1 - apex);
+    const elapsed = wind ? (t - apex) * windupMs : lead + (active ? t : 1) * activeMs;
+    const stroke = slam ? swing(elapsed / (lead + 0.38 * activeMs)) : 0;
+    const lift = slam ? (wind ? swing(t / apex) : 1) * (1 - stroke) * awake : 0;
+    const contact = stroke * (wind ? awake : weight);
+    pose.lift = lift;
+    pose.contact = contact;
+}
+
+function poseGiantTorso(
+    boss,
+    { breath, contact, crouch, slump, lift, flight, cast, release, walk, deadAmount },
+) {
+    boss.torso.position.set(
+        0,
+        3.6 + 0.075 * breath - 0.42 * contact - 0.55 * crouch - 1.45 * slump,
+        0.48 * contact,
+    );
+    boss.torso.rotation.set(
+        0.27 * contact -
+            0.11 * lift +
+            0.17 * crouch -
+            0.1 * flight +
+            cast * (0.32 * release - 0.16) +
+            0.91 * slump,
+        0.15 * lift - 0.2 * cast * (1 - release),
+        0.045 * walk - 0.045 * lift - 0.03 * deadAmount,
+    );
+}
+
+function poseGiantLimbs(
+    boss,
+    { walk, lift, cast, contact, flight, crouch, wave, slump, sweep, release, leap, seconds },
+) {
+    boss.rightArmPivot.rotation.set(
+        -0.74 -
+            0.14 * walk -
+            1.05 * lift -
+            0.12 * cast -
+            0.25 * contact -
+            0.6 * flight -
+            0.12 * crouch -
+            0.46 * wave -
+            0.82 * slump,
+        0,
+        -0.26 - 1.27 * sweep - 0.95 * wave + 0.65 * contact - 0.3 * crouch - 0.75 * slump,
+    );
+    boss.leftArmPivot.rotation.set(
+        -0.13 +
+            0.29 * walk -
+            0.65 * lift +
+            0.44 * contact -
+            cast * (2.13 - 1.03 * release) -
+            flight -
+            0.55 * wave -
+            0.78 * slump,
+        0,
+        0.22 +
+            1.27 * sweep +
+            1.04 * wave +
+            0.29 * cast +
+            0.44 * leap +
+            0.45 * contact +
+            0.61 * slump,
+    );
+    boss.leftLeg.rotation.x = 0.32 * walk - 0.23 * flight;
+    boss.rightLeg.rotation.x = -0.32 * walk + 0.36 * flight;
+    boss.drillBit.rotation.y = 7 * seconds + 2.6 * lift + 1.2 * wave;
+}
+
+function createGiantMotion(boss, form) {
+    const pose = {};
+    return function animate({
         seconds = 0,
         kind,
         phase,
@@ -173,13 +250,7 @@ export function buildGiantRig(THREE, boss, bossPresentation, form) {
 
         // The shortest slam only has 27 ms between activation and impact.
         // Start the downswing during the warning and plant the drill at 38%.
-        const slam = kind === 'SLAM';
-        const apex = 0.51;
-        const lead = windupMs * (1 - apex);
-        const elapsed = wind ? (t - apex) * windupMs : lead + (active ? t : 1) * activeMs;
-        const stroke = slam ? swing(elapsed / (lead + 0.38 * activeMs)) : 0;
-        const lift = slam ? (wind ? swing(t / apex) : 1) * (1 - stroke) * awake : 0;
-        const contact = stroke * (wind ? awake : weight);
+        deriveStormContact(pose, kind, t, wind, active, weight, awake, windupMs, activeMs);
         const sweep = kind === 'SWEEP' ? weight : 0;
         const wave = kind === 'SPIN' ? weight : 0;
         const cast = kind === 'BOLT' ? weight : 0;
@@ -188,55 +259,38 @@ export function buildGiantRig(THREE, boss, bossPresentation, form) {
         const flight = active ? leap * (4 * t * (1 - t)) ** 2 : 0;
         const crouch = leap - flight;
 
-        boss.torso.position.set(
-            0,
-            3.6 + 0.075 * breath - 0.42 * contact - 0.55 * crouch - 1.45 * slump,
-            0.48 * contact,
-        );
-        boss.torso.rotation.set(
-            0.27 * contact -
-                0.11 * lift +
-                0.17 * crouch -
-                0.1 * flight +
-                cast * (0.32 * release - 0.16) +
-                0.91 * slump,
-            0.15 * lift - 0.2 * cast * (1 - release),
-            0.045 * walk - 0.045 * lift - 0.03 * deadAmount,
-        );
-        boss.rightArmPivot.rotation.set(
-            -0.74 -
-                0.14 * walk -
-                1.05 * lift -
-                0.12 * cast -
-                0.25 * contact -
-                0.6 * flight -
-                0.12 * crouch -
-                0.46 * wave -
-                0.82 * slump,
-            0,
-            -0.26 - 1.27 * sweep - 0.95 * wave + 0.65 * contact - 0.3 * crouch - 0.75 * slump,
-        );
-        boss.leftArmPivot.rotation.set(
-            -0.13 +
-                0.29 * walk -
-                0.65 * lift +
-                0.44 * contact -
-                cast * (2.13 - 1.03 * release) -
-                flight -
-                0.55 * wave -
-                0.78 * slump,
-            0,
-            0.22 +
-                1.27 * sweep +
-                1.04 * wave +
-                0.29 * cast +
-                0.44 * leap +
-                0.45 * contact +
-                0.61 * slump,
-        );
-        boss.leftLeg.rotation.x = 0.32 * walk - 0.23 * flight;
-        boss.rightLeg.rotation.x = -0.32 * walk + 0.36 * flight;
-        boss.drillBit.rotation.y = 7 * seconds + 2.6 * lift + 1.2 * wave;
-    }
-    return { chestMain, probes, animate };
+        pose.breath = breath;
+        pose.crouch = crouch;
+        pose.slump = slump;
+        pose.flight = flight;
+        pose.cast = cast;
+        pose.release = release;
+        pose.walk = walk;
+        pose.deadAmount = deadAmount;
+        pose.wave = wave;
+        pose.sweep = sweep;
+        pose.leap = leap;
+        pose.seconds = seconds;
+        poseGiantTorso(boss, pose);
+        poseGiantLimbs(boss, pose);
+    };
+}
+
+export function buildGiantRig(THREE, boss, bossPresentation, form) {
+    const marbleDark = form === 'storm' ? 0x312e81 : 0x334155;
+    const marbleLight = form === 'storm' ? 0x818cf8 : 0x64748b;
+
+    buildGiantLegs(THREE, boss, bossPresentation, marbleDark, marbleLight);
+    const chestMain = buildGiantTorso(boss, bossPresentation, marbleDark, marbleLight, form);
+    const lKnuckle = buildGiantArms(boss, bossPresentation, marbleDark, marbleLight);
+    const probes = {
+        body: boss.torso,
+        head: boss.head,
+        armL: lKnuckle,
+        armR: boss.drillBit.children.at(-1),
+        legL: boss.leftLeg.children.at(-1),
+        legR: boss.rightLeg.children.at(-1),
+    };
+
+    return { chestMain, probes, animate: createGiantMotion(boss, form) };
 }

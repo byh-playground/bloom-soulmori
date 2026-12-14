@@ -11,9 +11,7 @@ const aqua = 0x5cfff2;
 const sun = 0xffbc38;
 const white = 0xfffcec;
 
-// All bodies share a single box batch. Replay, corrections and skipped frames
-// sample the same flight paths directly, without integrating particle state.
-export function createSoulReturn(THREE, scene) {
+function prepareSoulBatch(THREE, scene) {
     // 5 trails × 16 boxes + 3 core boxes + 51 burst boxes. The 38-box
     // winged form replaces the trails before its first visible frame.
     const capacity = RAID_NETWORK_SETTINGS.capacity * 134;
@@ -39,17 +37,12 @@ export function createSoulReturn(THREE, scene) {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(mesh);
 
+    return { mesh, tint, capacity };
+}
+function createSoulBatch(THREE, scene) {
+    const { mesh, tint, capacity } = prepareSoulBatch(THREE, scene);
     const color = new THREE.Color();
     const part = new THREE.Matrix4();
-    const pose = new THREE.Matrix4();
-    const wing = new THREE.Matrix4();
-    const front = new THREE.Matrix4().makeRotationFromEuler(
-        new THREE.Euler(-Math.atan2(30, Math.hypot(29, 29)), PI / 4, 0, 'YXZ'),
-    );
-    const a = new THREE.Vector3();
-    const b = new THREE.Vector3();
-    const up = new THREE.Vector3(0, 1, 0);
-    const size = new THREE.Vector3();
     let opacity = 1;
 
     function stamp(rgb, alpha = 1, intensity = 1) {
@@ -70,6 +63,34 @@ export function createSoulReturn(THREE, scene) {
         box(x, y, z, r * 0.54, r * 0.54, r * 0.54, white, 1, 2.8);
     }
 
+    return {
+        begin() {
+            mesh.count = 0;
+        },
+        box,
+        stamp,
+        mote,
+        part,
+        setOpacity(value) {
+            opacity = value;
+        },
+        end() {
+            mesh.visible = mesh.count > 0;
+            if (!mesh.visible) return;
+            for (const attribute of [mesh.instanceMatrix, tint]) {
+                attribute.clearUpdateRanges();
+                attribute.addUpdateRange(0, mesh.count * attribute.itemSize);
+                attribute.needsUpdate = true;
+            }
+        },
+    };
+}
+
+function createReturnTrails(THREE, { part, stamp, box, mote }) {
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+    const size = new THREE.Vector3();
     // A narrow, banked arc from each captured archer or wisp. Different
     // bearings keep the arcs distinct even if several wisps start together.
     function arc(out, start, end, i, t) {
@@ -86,7 +107,7 @@ export function createSoulReturn(THREE, scene) {
                 ),
             );
     }
-    function trail(start, end, i, ms) {
+    return function trail(start, end, i, ms) {
         const t = (ms - 200 - i * 40) / 840;
         if (t < 0 || t >= 1) return;
         const hue = i % 2 ? 0x70eaff : 0xb9a3ff;
@@ -108,9 +129,11 @@ export function createSoulReturn(THREE, scene) {
         }
         arc(a, start, end, i, t);
         mote(a.x, a.y, a.z, radius * 1.34, hue);
-    }
+    };
+}
 
-    function burst(origin, t, rescue) {
+function createReturnBurst(THREE, { part, stamp, box }, { pose, front, size }) {
+    return function burst(origin, t, rescue) {
         if (t <= 0 || t >= 1) return;
         const fade = 1 - smooth(t);
         const radius = 0.4 + (1 - (1 - t) ** 3) * (rescue ? 4.5 : 3.4);
@@ -147,12 +170,14 @@ export function createSoulReturn(THREE, scene) {
             box(0, 0, 0, 7 * pulse, 0.24, 0.28, white, pulse, 3, pose);
             box(0, 0, 0, 0.24, 5 * pulse, 0.28, white, pulse, 3, pose);
         }
-    }
+    };
+}
 
+function createReturnSpirit({ box }, { pose, front, wing, size }) {
     function tile(x, y, z, w, h, d, rgb, frame = pose) {
         box(x, y, z, w, h, d, rgb, 1, 1, frame);
     }
-    function spirit(origin, y, scale, open, flap) {
+    return function spirit(origin, y, scale, open, flap) {
         if (scale <= 0.01) return;
         const unit = 0.22 * scale;
         pose.copy(front)
@@ -192,17 +217,68 @@ export function createSoulReturn(THREE, scene) {
         tile(0, 9.5, 1, 10, 2.8, 1, sun);
         tile(0, 9.5, 2, 7, 1.1, 1, ink);
         tile(-1, 10.5, 2, 6, 0.85, 1, white);
-    }
+    };
+}
 
-    function draw(origin, sources, ms, mode, reduced) {
+function gatherTraces(origin, sources, ms, { trail, mote, burst }) {
+    if (ms < 1200) {
+        for (let i = 0; i < Math.min(5, sources.length); i++) trail(sources[i], origin, i, ms);
+    }
+    if (ms < 1320) {
+        const charge = smooth((ms - 180) / 1020) * smooth((1320 - ms) / 120);
+        if (charge > 0) mote(origin.x, origin.y + 1.1, origin.z, 1.48 * charge, aqua);
+    }
+    burst(origin, (ms - 1120) / 530, false);
+}
+
+function writeContrail(box, origin, flight) {
+    for (let j = 1; j <= 12; j++) {
+        const p = flight - j * 0.029;
+        if (p < 0) break;
+        const r = 0.34 * (1 - j / 13);
+        box(
+            origin.x + sin(j * 2.4) * 0.74,
+            origin.y + 2.5 + p * p * 23,
+            origin.z + cos(j * 2.4) * 0.74,
+            r,
+            r * 1.65,
+            r,
+            j % 3 ? white : sun,
+            1 - j / 13,
+            2.2,
+        );
+    }
+}
+
+function ascendSpirit(origin, ms, wipe, end, { box, spirit, setOpacity }) {
+    if (ms < 1200) return;
+    const spring = clamp((ms - 1200) / 450);
+    const lift = 1 - (1 - spring) ** 2 + sin(PI * spring) * 0.37;
+    const flight = clamp((ms - 1650) / 950);
+    const y = 1 + 1.65 * lift + flight * flight * 23;
+    setOpacity(smooth((end - ms) / (wipe ? 210 : 80)));
+    if (flight > 0) writeContrail(box, origin, flight);
+    spirit(
+        origin,
+        y,
+        lift * (1 - 0.42 * flight),
+        smooth(spring * 2.4),
+        0.1 + 0.25 * sin(spring * 2 * PI + flight * 4 * PI),
+    );
+    setOpacity(1);
+}
+
+function createSoulChoreography(paint) {
+    const { spirit, burst, setOpacity } = paint;
+    return function draw(origin, sources, ms, mode, reduced) {
         const rescue = mode === 'rescue',
             wipe = mode === 'wipe';
         const end = rescue ? 650 : wipe ? 2600 : 1650;
         if (ms < 0 || ms >= end) return;
         if (reduced) {
-            opacity = smooth(ms / 180) * smooth((end - ms) / 200);
+            setOpacity(smooth(ms / 180) * smooth((end - ms) / 200));
             spirit(origin, 2.55, 0.92, 1, 0.07);
-            opacity = 1;
+            setOpacity(1);
             return;
         }
         if (rescue) {
@@ -211,60 +287,25 @@ export function createSoulReturn(THREE, scene) {
             burst(origin, (ms - 230) / 420, true);
             return;
         }
-        if (ms < 1200) {
-            for (let i = 0; i < Math.min(5, sources.length); i++) trail(sources[i], origin, i, ms);
-        }
-        if (ms < 1320) {
-            const charge = smooth((ms - 180) / 1020) * smooth((1320 - ms) / 120);
-            if (charge > 0) mote(origin.x, origin.y + 1.1, origin.z, 1.48 * charge, aqua);
-        }
-        burst(origin, (ms - 1120) / 530, false);
-        if (ms < 1200) return;
-        const spring = clamp((ms - 1200) / 450);
-        const lift = 1 - (1 - spring) ** 2 + sin(PI * spring) * 0.37;
-        const flight = clamp((ms - 1650) / 950);
-        const y = 1 + 1.65 * lift + flight * flight * 23;
-        opacity = smooth((end - ms) / (wipe ? 210 : 80));
-        if (flight > 0) {
-            for (let j = 1; j <= 12; j++) {
-                const p = flight - j * 0.029;
-                if (p < 0) break;
-                const r = 0.34 * (1 - j / 13);
-                box(
-                    origin.x + sin(j * 2.4) * 0.74,
-                    origin.y + 2.5 + p * p * 23,
-                    origin.z + cos(j * 2.4) * 0.74,
-                    r,
-                    r * 1.65,
-                    r,
-                    j % 3 ? white : sun,
-                    1 - j / 13,
-                    2.2,
-                );
-            }
-        }
-        spirit(
-            origin,
-            y,
-            lift * (1 - 0.42 * flight),
-            smooth(spring * 2.4),
-            0.1 + 0.25 * sin(spring * 2 * PI + flight * 4 * PI),
-        );
-        opacity = 1;
-    }
-    return {
-        begin() {
-            mesh.count = 0;
-        },
-        draw,
-        end() {
-            mesh.visible = mesh.count > 0;
-            if (!mesh.visible) return;
-            for (const attribute of [mesh.instanceMatrix, tint]) {
-                attribute.clearUpdateRanges();
-                attribute.addUpdateRange(0, mesh.count * attribute.itemSize);
-                attribute.needsUpdate = true;
-            }
-        },
+        gatherTraces(origin, sources, ms, paint);
+        ascendSpirit(origin, ms, wipe, end, paint);
     };
+}
+
+// All bodies share one box batch; every trajectory is evaluated from the presentation clock.
+export function createSoulReturn(THREE, scene) {
+    const batch = createSoulBatch(THREE, scene);
+    const pose = new THREE.Matrix4();
+    const wing = new THREE.Matrix4();
+    const front = new THREE.Matrix4().makeRotationFromEuler(
+        new THREE.Euler(-Math.atan2(30, Math.hypot(29, 29)), PI / 4, 0, 'YXZ'),
+    );
+    const space = { pose, wing, front, size: new THREE.Vector3() };
+    const paint = {
+        ...batch,
+        trail: createReturnTrails(THREE, batch),
+        burst: createReturnBurst(THREE, batch, space),
+        spirit: createReturnSpirit(batch, space),
+    };
+    return { begin: batch.begin, end: batch.end, draw: createSoulChoreography(paint) };
 }

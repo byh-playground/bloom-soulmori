@@ -15,24 +15,21 @@ function swing(t) {
     return (u - edge / 2) / (1 - edge);
 }
 
-// The raid owns yaw and jump height. All poses below are local, facing +Z.
-export function createBear(THREE) {
-    const { root, rig, joint, box, build } = createVoxelRig(THREE);
-    const stone = 0x746975,
-        shade = 0x493f50,
-        granite = 0x998a89;
-    const charcoal = 0x282034,
-        cream = 0xffdea1,
-        honey = 0xffa11f;
-    const moss = 0x7baa26,
-        lime = 0xc3df43,
-        pine = 0x407234;
+const stone = 0x746975,
+    shade = 0x493f50,
+    granite = 0x998a89;
+const charcoal = 0x282034,
+    cream = 0xffdea1,
+    honey = 0xffa11f;
+const moss = 0x7baa26,
+    lime = 0xc3df43,
+    pine = 0x407234;
+
+function sculptBearBody({ rig, joint, box }) {
     const body = joint(rig, 0, 3.15, -0.25);
     const head = joint(body, 0, 1.67, 0.98);
     body.name = 'body';
     head.name = 'head';
-    const probes = { body, head };
-    const limbs = [];
     // Broad, low pear-shaped belly. Honey-coloured crystal seated under two stone plates.
     box(body, shade, 0, -0.27, -0.22, 4.42, 3.32, 3.48);
     box(body, stone, 0, 0.42, -0.25, 4.84, 2.56, 3.7);
@@ -51,6 +48,11 @@ export function createBear(THREE) {
     box(head, granite, 0, 1.15, 0.19, 3.94, 1.02, 2.52);
     box(head, cream, 0, -0.34, 1.57, 1.88, 1.07, 0.46);
     box(head, charcoal, 0, -0.36, 1.82, 0.84, 0.2, 0.08);
+    return { body, head };
+}
+
+function sculptBearLimbs({ rig, joint, box }, { body, head }, probes) {
+    const limbs = [];
     for (const s of [-1, 1]) {
         const ear = joint(head, s * 1.98, 1.58, -0.2);
         box(ear, shade, 0, 0, 0, 1.52, 1.24, 1.15);
@@ -89,6 +91,10 @@ export function createBear(THREE) {
         box(shoulder, moss, s * 0.61, 0.39, 1.19, 0.58, 1.12, 0.35);
         limbs.push({ arm, leg, ear, shoulder, s });
     }
+    return limbs;
+}
+
+function sculptBearCrown({ joint, box }, head) {
     box(head, pine, 0, 1.59, 0, 3.01, 0.44, 2.63);
     box(head, moss, 0, 1.86, 0, 2.74, 0.46, 2.51);
     box(head, lime, -0.39, 2.11, 0, 1.54, 0.33, 1.76);
@@ -103,7 +109,102 @@ export function createBear(THREE) {
     }
     box(bloom, honey, 0, 0, 0.15, 0.61, 0.61, 0.28, 0, 0, 0, 0.4);
 
-    const { material, submit } = build();
+    return flower;
+}
+
+function strikeImpact(slam, toss, recover, ready, stroke) {
+    if (!slam && !toss) return 0;
+    return recover ? ready : stroke;
+}
+
+function attackBlend(t, pose) {
+    const { wind, active, recover, ready, slam, toss, triumph, windupMs, activeMs } = pose;
+    // Reach the 38% contact point without concentrating the downswing in the shortest active tick.
+    const riseEnd = 0.54;
+    const lead = (1 - riseEnd) * windupMs;
+    const elapsed = wind ? (t - riseEnd) * windupMs : lead + (active ? t : 1) * activeMs;
+    let stroke = 0,
+        lift = 0;
+    if (slam) {
+        stroke = swing(elapsed / (lead + 0.38 * activeMs));
+        lift = (wind ? swing(t / riseEnd) : 1) * (1 - stroke);
+    } else {
+        if (toss && active) stroke = ease(t / 0.42);
+        if (toss || triumph) lift = ready * (recover ? 0 : 1 - stroke);
+    }
+    pose.lift = lift;
+    pose.impact = strikeImpact(slam, toss, recover, ready, stroke);
+}
+
+function phaseBlend(pose, phase, t) {
+    pose.wind = phase === 'WINDUP';
+    pose.active = phase === 'ACTIVE';
+    pose.recover = phase === 'RECOVER';
+    pose.ready = pose.wind ? ease(t) : pose.active ? 1 : pose.recover ? 1 - ease(t) : 0;
+}
+
+function poseBearBody(
+    { body, head, flower },
+    { slam, impact, breath, crouch, slump, toss, lift, deadAmount, seconds },
+) {
+    const contact = slam ? impact : 0;
+    body.position.z = -0.25 + 0.78 * contact;
+    body.position.y =
+        3.15 + breath * 0.07 * (1 - contact) - 0.59 * crouch - 1.31 * slump - 0.25 * contact;
+    body.rotation.x =
+        0.07 +
+        0.48 * slump +
+        (slam ? 0.37 * impact - 0.14 * lift : toss ? -0.2 * lift + 0.15 * impact : 0);
+    head.rotation.x = -0.28 + 0.05 * breath + 0.32 * slump - 0.18 * crouch;
+    head.rotation.z = 0.31 * deadAmount + 0.028 * breath * (1 - deadAmount);
+    flower.rotation.z = Math.sin(seconds * 4) * 0.19 + slump * 0.94;
+}
+
+function poseBearArm(
+    arm,
+    shoulder,
+    s,
+    { walk, slump, toss, slam, triumph, lift, impact, airborne, sweep, ready, crouch },
+) {
+    const throwing = toss && s === -1;
+    const raised = slam || triumph || throwing;
+    const reach = raised ? (throwing ? 1.98 : 1.62) * lift + (throwing ? 1.08 : 0.35) * impact : 0;
+    arm.rotation.x = -0.26 + walk * s * 0.22 - reach - 1.31 * airborne;
+    arm.rotation.z =
+        s *
+        (0.32 +
+            (sweep ? ready * 1.25 : 0) +
+            0.43 * slump +
+            0.37 * crouch +
+            (raised ? 0.12 * lift : 0) -
+            (slam ? 0.17 * impact : 0));
+    arm.position.z = slam ? impact * 0.66 : 0;
+    arm.position.y = 0.76 + (raised ? lift * 0.14 : 0) + slump * 0.66 + crouch * 0.25;
+    shoulder.position.y = arm.position.y;
+    shoulder.position.z = arm.position.z * 0.62;
+    shoulder.rotation.x = 0.13 * (arm.rotation.x + 0.26);
+    shoulder.rotation.z = 0.28 * (arm.rotation.z - s * 0.32);
+}
+function poseBearLegs(limbs, pose) {
+    const { walk, breath, slump } = pose;
+    for (const { arm, leg, ear, shoulder, s } of limbs) {
+        leg.position.z = 0.43 * walk * s;
+        leg.position.y = 0.85 + Math.max(0, walk * s) * 0.31;
+        ear.rotation.z = s * (0.11 + 0.09 * breath + slump * 0.55);
+        poseBearArm(arm, shoulder, s, pose);
+    }
+}
+
+// The raid owns yaw and jump height. These poses are local, facing +Z.
+export function createBear(THREE) {
+    const rig = createVoxelRig(THREE);
+    const { body, head } = sculptBearBody(rig);
+    const probes = { body, head };
+    const limbs = sculptBearLimbs(rig, probes, probes);
+    const flower = sculptBearCrown(rig, head);
+    const nodes = { body, head, flower };
+    const { material, submit } = rig.build();
+    const pose = {};
     function animate({
         seconds = 0,
         kind,
@@ -122,75 +223,36 @@ export function createBear(THREE) {
         deadAmount = dead ? 1 : 0,
         phase2Amount = phase2 ? 1 : 0,
     } = {}) {
-        const wind = phase === 'WINDUP';
-        const active = phase === 'ACTIVE';
-        const recover = phase === 'RECOVER';
-        const ready = wind ? ease(t) : active ? 1 : recover ? 1 - ease(t) : 0;
+        phaseBlend(pose, phase, t);
+        const { ready, active } = pose;
         const breath = Math.sin(seconds * 3.1) * (1 + 0.15 * phase2Amount);
         const sweep = kind === 'SWEEP' || kind === 'SPIN';
         const slam = kind === 'SLAM' && !triumph;
         const toss = kind === 'BOLT';
         const leap = kind === 'LEAP';
-        // Bear SLAM active time is only 72–108 ms. Start the downswing in
-        // the last part of the windup, reaching contact at the existing 38%
-        // hit. Elapsed time across both phases keeps speed continuous.
-        const riseEnd = 0.54;
-        const lead = (1 - riseEnd) * windupMs;
-        const elapsed = wind ? (t - riseEnd) * windupMs : lead + (active ? t : 1) * activeMs;
-        const stroke = slam
-            ? swing(elapsed / (lead + 0.38 * activeMs))
-            : toss && active
-              ? ease(t / 0.42)
-              : 0;
-        const lift = slam
-            ? (wind ? swing(t / riseEnd) : 1) * (1 - stroke)
-            : toss || triumph
-              ? ready * (recover ? 0 : 1 - stroke)
-              : 0;
-        const impact = slam || toss ? (recover ? ready : stroke) : 0;
+        pose.slam = slam;
+        pose.toss = toss;
+        pose.triumph = triumph;
+        pose.windupMs = windupMs;
+        pose.activeMs = activeMs;
+        attackBlend(t, pose);
         const airborne = leap && active ? Math.sin(Math.PI * t) ** 2 : 0;
         const crouch = leap ? ready * (1 - airborne) : 0;
         const walk = stride * (1 - ready) * (1 - Math.max(deadAmount, downAmount));
         const slump = deadAmount + (1 - deadAmount) * 0.68 * downAmount;
-        const contact = slam ? impact : 0;
-        body.position.z = -0.25 + 0.78 * contact;
-        body.position.y =
-            3.15 + breath * 0.07 * (1 - contact) - 0.59 * crouch - 1.31 * slump - 0.25 * contact;
-        body.rotation.x =
-            0.07 +
-            0.48 * slump +
-            (slam ? 0.37 * impact - 0.14 * lift : toss ? -0.2 * lift + 0.15 * impact : 0);
-        head.rotation.x = -0.28 + 0.05 * breath + 0.32 * slump - 0.18 * crouch;
-        head.rotation.z = 0.31 * deadAmount + 0.028 * breath * (1 - deadAmount);
-        flower.rotation.z = Math.sin(seconds * 4) * 0.19 + slump * 0.94;
-        for (const { arm, leg, ear, shoulder, s } of limbs) {
-            leg.position.z = 0.43 * walk * s;
-            leg.position.y = 0.85 + Math.max(0, walk * s) * 0.31;
-            ear.rotation.z = s * (0.11 + 0.09 * breath + slump * 0.55);
-            const throwing = toss && s === -1;
-            const raised = slam || triumph || throwing;
-            const reach = raised
-                ? (throwing ? 1.98 : 1.62) * lift + (throwing ? 1.08 : 0.35) * impact
-                : 0;
-            arm.rotation.x = -0.26 + walk * s * 0.22 - reach - 1.31 * airborne;
-            arm.rotation.z =
-                s *
-                (0.32 +
-                    (sweep ? ready * 1.25 : 0) +
-                    0.43 * slump +
-                    0.37 * crouch +
-                    (raised ? 0.12 * lift : 0) -
-                    (slam ? 0.17 * impact : 0));
-            arm.position.z = slam ? impact * 0.66 : 0;
-            arm.position.y = 0.76 + (raised ? lift * 0.14 : 0) + slump * 0.66 + crouch * 0.25;
-            shoulder.position.y = arm.position.y;
-            shoulder.position.z = arm.position.z * 0.62;
-            shoulder.rotation.x = 0.13 * (arm.rotation.x + 0.26);
-            shoulder.rotation.z = 0.28 * (arm.rotation.z - s * 0.32);
-        }
+        pose.walk = walk;
+        pose.breath = breath;
+        pose.slump = slump;
+        pose.airborne = airborne;
+        pose.crouch = crouch;
+        pose.sweep = sweep;
+        pose.deadAmount = deadAmount;
+        pose.seconds = seconds;
+        poseBearBody(nodes, pose);
+        poseBearLegs(limbs, pose);
         material.emissive.setRGB(flash * 0.95, flash * 0.74, flash * 0.43);
         submit(armor, (1 - deadAmount) * (0.6 + ready * 1.4 + phase2Amount * 0.8));
     }
     animate();
-    return { root, animate, probes };
+    return { root: rig.root, animate, probes };
 }

@@ -1,17 +1,14 @@
 // Keep 17 of the 24 batched boxes for the outfit. The other seven are
 // the animated sleeves and the shared bow, string and nocked arrow.
-export function createArcherLook({ makePart, rig, look, isUserSoul, spiritOpts = {} }) {
-    const sprout = look === 'sprout';
-    const bunny = look === 'bunny';
-    const tunic = sprout ? 0x508ce0 : bunny ? 0x243970 : 0x274ba2;
-    const leather = 0x83502e;
-    const ink = 0x1b1826;
-    const lavender = 0xb699fc;
-    const plum = 0x7046bc;
-    const pearl = 0xe9daff;
-    const violet = 0x8b5cf6;
+const leather = 0x83502e;
+const ink = 0x1b1826;
+const lavender = 0xb699fc;
+const plum = 0x7046bc;
+const pearl = 0xe9daff;
+const violet = 0x8b5cf6;
 
-    function box(pack, color, soulColor, x, y, z, w, h, d, tumble) {
+function makeOutfitBox({ makePart, rig, isUserSoul, spiritOpts }) {
+    return function box(pack, color, soulColor, x, y, z, w, h, d, tumble) {
         const part = makePart(w, h, d, isUserSoul ? soulColor : color, {
             pack,
             ...spiritOpts,
@@ -20,13 +17,16 @@ export function createArcherLook({ makePart, rig, look, isUserSoul, spiritOpts =
         if (tumble) part.userData.tumble = tumble;
         rig.add(part);
         return part;
-    }
+    };
+}
 
-    const boots = bunny ? 0x253350 : leather;
-    const legL = box('wood', boots, plum, -0.2, 0.19, 0, 0.255, 0.38, 0.37);
-    const legR = box('wood', boots, plum, 0.2, 0.19, 0, 0.255, 0.38, 0.37);
-    const body = box('cloth', tunic, violet, 0, 0.68, 0, 0.69, 0.72, 0.57);
+function outfitColors(look) {
+    if (look === 'sprout') return { tunic: 0x508ce0, hood: 0x292431 };
+    if (look === 'bunny') return { tunic: 0x243970, hood: 0x2b418a };
+    return { tunic: 0x274ba2, hood: 0x2399fc };
+}
 
+function addQuiver(box) {
     // Offset the quiver so both arrow tips remain visible past the hood.
     box('wood', leather, plum, -0.39, 0.7, -0.405, 0.39, 0.53, 0.28, 'quiver').rotation.z = 0.22;
     for (const side of [-1, 1]) {
@@ -43,9 +43,10 @@ export function createArcherLook({ makePart, rig, look, isUserSoul, spiritOpts =
             'quiver',
         ).rotation.z = 0.22;
     }
+}
 
+function addHood(box, sprout, hood) {
     // The full hood also supplies the head silhouette for the dash trail.
-    const hood = sprout ? 0x292431 : bunny ? 0x2b418a : 0x2399fc;
     const head = box(
         'cloth',
         hood,
@@ -73,80 +74,102 @@ export function createArcherLook({ makePart, rig, look, isUserSoul, spiritOpts =
     }
     box('generic', ink, 0x291e57, 0, 1.245, 0.493, 0.168, 0.055, 0.041);
 
-    if (sprout) {
-        box('cloth', 0x6db1ff, lavender, 0, 0.755, 0.005, 1.025, 0.365, 0.7);
-        box('cloth', 0x2c55c7, violet, 0, 1.8, 0, 1.43, 0.182, 1.16, 'hat');
-        box('cloth', 0x284bbb, plum, 0, 1.985, -0.025, 0.87, 0.215, 0.8, 'hat');
-        box('generic', 0x76c322, violet, 0, 2.188, 0, 0.116, 0.24, 0.126, 'hat');
-        for (const side of [-1, 1]) {
-            const leaf = box(
-                'generic',
-                side < 0 ? 0xb5dd2b : 0xc9ec39,
-                pearl,
-                side * 0.208,
-                2.32,
-                0,
-                0.4,
-                0.195,
-                0.235,
-                'hat',
-            );
-            leaf.rotation.z = side * 0.33;
-            if (!isUserSoul) {
-                leaf.material.emissive.setHex(0x9ccc16);
-                leaf.material.emissiveIntensity = 0.48;
-            }
-        }
-    } else if (bunny) {
-        const cyan = 0x42e2fa;
-        box('cloth', cyan, pearl, 0, 0.89, 0.035, 0.91, 0.194, 0.834);
-        box('cloth', cyan, pearl, 0.71, 0.923, -0.17, 0.784, 0.181, 0.24, 'scarf').rotation.y =
-            0.29;
-        for (const side of [-1, 1]) {
-            const height = side < 0 ? 0.58 : 0.39;
-            box(
-                'cloth',
-                hood,
-                lavender,
-                side * 0.269,
-                1.915 + height / 2,
-                0,
-                0.295,
-                height,
-                0.305,
-                'ear',
-            );
-            box(
-                'cloth',
-                0x86ebff,
-                pearl,
-                side * 0.269,
-                1.915 + (height - 0.102) / 2,
-                0,
-                0.145,
-                height - 0.102,
-                0.34,
-                'ear',
-            );
-        }
-    } else {
-        box('wood', 0x6d4028, plum, 0, 0.585, 0, 0.72, 0.128, 0.606);
-        box('trim', 0xffcc24, pearl, 0, 0.585, 0.314, 0.182, 0.165, 0.07);
-        box('cloth', 0x335cc5, lavender, 0, 0.939, 0, 0.583, 0.127, 0.638);
-        for (let i = 0; i < 3; i++) {
-            box(
-                'trim',
-                0xffd328,
-                pearl,
-                -0.343 - i * 0.103,
-                2.002 + i * 0.122,
-                0.088,
-                0.144,
-                0.198,
-                0.155,
-                'feather',
-            );
+    return head;
+}
+
+function dressSprout(box, isUserSoul) {
+    box('cloth', 0x6db1ff, lavender, 0, 0.755, 0.005, 1.025, 0.365, 0.7);
+    box('cloth', 0x2c55c7, violet, 0, 1.8, 0, 1.43, 0.182, 1.16, 'hat');
+    box('cloth', 0x284bbb, plum, 0, 1.985, -0.025, 0.87, 0.215, 0.8, 'hat');
+    box('generic', 0x76c322, violet, 0, 2.188, 0, 0.116, 0.24, 0.126, 'hat');
+    for (const side of [-1, 1]) {
+        const leaf = box(
+            'generic',
+            side < 0 ? 0xb5dd2b : 0xc9ec39,
+            pearl,
+            side * 0.208,
+            2.32,
+            0,
+            0.4,
+            0.195,
+            0.235,
+            'hat',
+        );
+        leaf.rotation.z = side * 0.33;
+        if (!isUserSoul) {
+            leaf.material.emissive.setHex(0x9ccc16);
+            leaf.material.emissiveIntensity = 0.48;
         }
     }
+}
+
+function dressBunny(box, hood) {
+    const cyan = 0x42e2fa;
+    box('cloth', cyan, pearl, 0, 0.89, 0.035, 0.91, 0.194, 0.834);
+    box('cloth', cyan, pearl, 0.71, 0.923, -0.17, 0.784, 0.181, 0.24, 'scarf').rotation.y = 0.29;
+    for (const side of [-1, 1]) {
+        const height = side < 0 ? 0.58 : 0.39;
+        box(
+            'cloth',
+            hood,
+            lavender,
+            side * 0.269,
+            1.915 + height / 2,
+            0,
+            0.295,
+            height,
+            0.305,
+            'ear',
+        );
+        box(
+            'cloth',
+            0x86ebff,
+            pearl,
+            side * 0.269,
+            1.915 + (height - 0.102) / 2,
+            0,
+            0.145,
+            height - 0.102,
+            0.34,
+            'ear',
+        );
+    }
+}
+
+function dressFeather(box) {
+    box('wood', 0x6d4028, plum, 0, 0.585, 0, 0.72, 0.128, 0.606);
+    box('trim', 0xffcc24, pearl, 0, 0.585, 0.314, 0.182, 0.165, 0.07);
+    box('cloth', 0x335cc5, lavender, 0, 0.939, 0, 0.583, 0.127, 0.638);
+    for (let i = 0; i < 3; i++) {
+        box(
+            'trim',
+            0xffd328,
+            pearl,
+            -0.343 - i * 0.103,
+            2.002 + i * 0.122,
+            0.088,
+            0.144,
+            0.198,
+            0.155,
+            'feather',
+        );
+    }
+}
+
+export function createArcherLook({ makePart, rig, look, isUserSoul, spiritOpts = {} }) {
+    const sprout = look === 'sprout';
+    const bunny = look === 'bunny';
+    const { tunic, hood } = outfitColors(look);
+    const box = makeOutfitBox({ makePart, rig, isUserSoul, spiritOpts });
+    const boots = bunny ? 0x253350 : leather;
+    const legL = box('wood', boots, plum, -0.2, 0.19, 0, 0.255, 0.38, 0.37);
+    const legR = box('wood', boots, plum, 0.2, 0.19, 0, 0.255, 0.38, 0.37);
+    const body = box('cloth', tunic, violet, 0, 0.68, 0, 0.69, 0.72, 0.57);
+
+    addQuiver(box);
+    const head = addHood(box, sprout, hood);
+    if (sprout) dressSprout(box, isUserSoul);
+    else if (bunny) dressBunny(box, hood);
+    else dressFeather(box);
     return { legL, legR, body, head };
 }
