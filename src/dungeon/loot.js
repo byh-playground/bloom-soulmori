@@ -2,6 +2,7 @@ import { statelessRandom } from '../vendor/gamekit/deterministic.js';
 import { RAID_COMBAT_TPS } from '../raid/network-settings.js';
 
 export const MOB_DROP_PERCENT = 5;
+export const MAX_FIELD_DROPS = 18;
 const STRIDE = 32;
 const PICKUP_RADIUS = 1.65;
 const REVEAL_TICKS = Math.ceil(RAID_COMBAT_TPS / 4);
@@ -45,7 +46,7 @@ function validateLootSnapshot(data) {
         !validUInt(data.seed) ||
         typeof data.firstRoomDropped !== 'boolean' ||
         !Array.isArray(data.drops) ||
-        data.drops.length > 18 ||
+        data.drops.length > MAX_FIELD_DROPS ||
         !Array.isArray(data.claims) ||
         data.claims.length > 57 ||
         !Array.isArray(data.firstRoom) ||
@@ -198,40 +199,4 @@ class FieldLoot {
 
 export function createFieldLoot(initialSeed, tier) {
     return new FieldLoot(initialSeed, tier);
-}
-
-export function createLootMarkers(THREE, scene) {
-    const geometry = new THREE.BoxGeometry(0.55, 0.4, 0.42);
-    const trim = new THREE.BoxGeometry(0.13, 0.42, 0.45);
-    const metal = new THREE.MeshBasicMaterial({ color: 0xffe19b });
-    const materials = [0xc4d4d5, 0x6befac, 0x7faeff, 0xd5a5ff, 0xffbd60].map(
-        (color) => new THREE.MeshBasicMaterial({ color }),
-    );
-    const bins = new Map();
-    let revision;
-    return (loot) => {
-        if (revision === loot.revision) return;
-        revision = loot.revision;
-        const present = new Set();
-        for (const drop of loot.drops) {
-            present.add(drop.key);
-            let marker = bins.get(drop.key);
-            if (!marker) {
-                marker = new THREE.Group();
-                marker.add(
-                    new THREE.Mesh(geometry, materials[drop.rarity]),
-                    new THREE.Mesh(trim, metal),
-                );
-                bins.set(drop.key, marker);
-                scene.add(marker);
-            }
-            marker.position.set(drop.x, 0.67, drop.z);
-            marker.rotation.y = Math.PI / 4;
-        }
-        for (const [key, marker] of bins)
-            if (!present.has(key)) {
-                marker.removeFromParent();
-                bins.delete(key);
-            }
-    };
 }

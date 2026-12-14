@@ -1,5 +1,6 @@
 import { createDungeonEncounter } from '../dungeon/encounter.js';
-import { createFieldLoot, createLootMarkers } from '../dungeon/loot.js';
+import { createFieldLoot } from '../dungeon/loot.js';
+import { createLootMarkers } from '../dungeon/loot-markers.js';
 import { createEncounterFx } from './expedition-presentation.js';
 import { createRaidBossTargets } from './simulation/raid-boss-targets.js';
 import { createRaidLootConfirmation } from './raid-loot-confirmation.js';
@@ -28,9 +29,16 @@ export function prepareDungeon({ dungeon, encounter, foundation, options, popula
     dungeon.fieldLoot = dungeon.dungeon
         ? createFieldLoot(options.launchSeed, options.dungeonTier)
         : null;
-    dungeon.drawLootMarkers = dungeon.fieldLoot ? createLootMarkers(THREE, visual.scene) : null;
+    dungeon.drawLootMarkers = dungeon.fieldLoot
+        ? createLootMarkers(THREE, visual.scene, foundation.preload)
+        : null;
     dungeon.drawLootIcons = dungeon.fieldLoot
-        ? createLootIcons(document.getElementById('loot-labels'), new THREE.Vector3())
+        ? createLootIcons(
+              document.getElementById('loot-labels'),
+              new THREE.Vector3(),
+              foundation.preload,
+              foundation.loading,
+          )
         : null;
     Object.assign(
         dungeon,
