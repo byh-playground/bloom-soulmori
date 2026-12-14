@@ -1,3 +1,14 @@
+import {
+    createRaidPresentationFeed,
+    startRaidOnlineFrames,
+    updateOnlineBadge,
+} from './raid-online-frames.js';
+import { createArcherState } from './archer-state.js';
+import { createSoulHazard } from './soul-hazard.js';
+import { createSoulLanding } from './soul-landing.js';
+import { stepRaidArcher, resolveRaidCrowd, advanceMainSouls } from './archer-runtime.js';
+import { createArcherSteering } from './archer-steering.js';
+import { stepRaidBoss } from './boss-runtime.js';
 import { warmRaidGraphics } from './raid-graphics-warmup.js';
 import { createOnlineNameLabels, projectLabel, showRaidRecovery } from '../ui/online-raid-ui.js';
 import { createBossHitEffects } from './boss-hit-effects.js';
@@ -28,9 +39,7 @@ import {
     chargeProgress,
     chargeTouches,
     raidTarget,
-    closestLane,
     createEncounterFx,
-    expeditionPattern,
     twinPoint,
     waveTouches,
     WAVE_HALF_WIDTH,
@@ -43,10 +52,9 @@ import { createSoulTimers } from '../ui/soul-timers.js';
 import { createLootIcons } from '../ui/loot-icons.js';
 import { createRaidEmotes } from '../ui/raid-emotes.js';
 import { createRaidHud, prepareRaidOverlay } from '../ui/raid-hud.js';
-import { createVolley, volleyHazard } from './volley.js';
+import { createVolley } from './volley.js';
 import { createVolleyVisuals } from './volley-visuals.js';
 import { createGroundWarning } from './ground-warning.js';
-import { dashDistanceAt } from './dash-motion.js';
 import {
     createDashRollPresentation,
     createDashRollTrail,
@@ -107,7 +115,7 @@ import {
 import { createVolleyNumbers } from './volley-numbers.js';
 import { createResonanceVfx } from './resonance-vfx.js';
 import { createRaidInput, neutralRaidInput } from './raid-input.js';
-import { SeededPRNG, statelessRandom } from '../vendor/gamekit/deterministic.js';
+import { SeededPRNG } from '../vendor/gamekit/deterministic.js';
 import { RenderStats, waitForGpu } from '../vendor/gamekit/three-kit.js';
 import { ObjectPool } from '../vendor/gamekit/object-pool.js';
 import {
@@ -131,8 +139,6 @@ const ROLLBACK_BLEND_MS = 100;
 const BOSS_FLASH_INTENSITY = 0.95;
 const COMIC_POP_LIMIT = 32;
 const ALLY_HIT_POP_LIMIT = COMIC_POP_LIMIT / 4;
-const SHOWCASE_SOUL_TARGET = 5;
-const SHOWCASE_EARLY_DASH_CHANCE = 0.25;
 
 // A spent slot starts a serial refill. Another use does not reset an in-flight refill.
 function spendRoll(unit, time) {
@@ -140,18 +146,15 @@ function spendRoll(unit, time) {
     if (unit.dashCooldown <= 0) unit.dashCooldown = time.start(unit.dash.cooldownMs);
 }
 
-function advanceRollRefill(unit, time) {
-    if (unit.dashCharges >= unit.dash.charges) return;
-    unit.dashCooldown = time.advance(unit.dashCooldown);
-    if (!time.done(unit.dashCooldown)) return;
-    unit.dashCharges++;
-    unit.dashCooldown = unit.dashCharges < unit.dash.charges ? time.start(unit.dash.cooldownMs) : 0;
-}
-
 function consumeSeed(unit) {
     const damage = unit.seedDamage;
     unit.seedClock = unit.seedDamage = 0;
     return damage;
+}
+
+function resolveBossDamage(damage, boosted, volley) {
+    if (volley) return boosted ? volley.resonanceBoosted : damage;
+    return Math.round(damage * (boosted ? 1.35 : 1));
 }
 
 export async function mountRaid({
@@ -815,11 +818,7 @@ export async function mountRaid({
         if (raid.status !== 'playing' || boss.hp <= 0) return;
         const exposed = charge && boss.action?.kind === 'LEAP' && boss.action.phase === 'RECOVER';
         const boosted = boss.state === 'DOWN' || exposed;
-        const damage = volley
-            ? boosted
-                ? volley.resonanceBoosted
-                : dmg
-            : Math.round(dmg * (boosted ? 1.35 : 1));
+        const damage = resolveBossDamage(dmg, boosted, volley);
         if (damage <= 0) return;
         const dealt = Math.min(boss.hp, damage);
         boss.hp = Math.max(0, boss.hp - damage);
@@ -1209,78 +1208,18 @@ export async function mountRaid({
             for (let i = 0; i < UNIT_POSES.length; i++) restorePose(parts[UNIT_POSES[i]], poses[i]);
         }
         parts.root.position.set(x, 0, z);
-        const unit = {
+        const unit = createArcherState(THREE, {
             isPlayer,
             isUserSoul,
-            root: parts.root,
-            rig: parts.rig,
-            legL: parts.legL,
-            legR: parts.legR,
-            armL: parts.armL,
-            armR: parts.armR,
-            bowPivot: parts.bowPivot,
-            bowString: parts.bowString,
-            nockedArrow: parts.nockedArrow,
-            body: parts.body,
-            head: parts.head,
+            parts,
             id,
             participant,
-            offline: false,
             specialty,
             dash,
-            vel: new THREE.Vector3(),
             hp,
-            maxHp: hp,
-            shieldHp: isUserSoul ? 0 : profile.shield,
-            attackRange: isUserSoul ? profile.soulRange : profile.range,
-            moveSpeed: isUserSoul ? profile.soulMove : profile.move,
-            attackIntervalMs: Math.max(
-                1,
-                Math.round(1000 / (isUserSoul ? profile.soulRate : profile.rate)),
-            ),
-            ownerId: opts.ownerId ?? null,
-            shotCharge: 0,
-            shotCount: 0,
-            resonanceCharge: 0,
-            resonanceStillMs: 0,
-            recoilAnim: 0,
-            lastShotScatter: false,
-            dashCharges: dash.charges,
-            dashCooldown: 0,
-            dashVisualClock: 0,
-            seedClock: 0,
-            seedDamage: 0,
-            dashRemaining: 0,
-            dashDirection: new THREE.Vector3(0, 0, -1),
-            lastMove: new THREE.Vector3(0, 0, -1),
-            airVel: 0,
-            airborne: false,
-            airTime: 0,
-            landing: 0,
-            impactProtection: 0,
-            reviveRemaining: 0,
-            soulRemaining: 0,
-            deathClock: 0,
-            deathOrigin: null,
-            deathTick: -1,
-            emergence: 0,
-            emergenceDurationMs: 0,
-            emergenceKind: null,
-            emergenceDirection: new THREE.Vector3(),
-            birthOrigin: new THREE.Vector3(),
-            emergenceTarget: new THREE.Vector3(),
-            emergenceCorrected: false,
-            aiEvadeCast: 0,
-            aiWarningCast: 0,
-            aiWarningTick: 0,
-            preferredRange:
-                profile.soulRange *
-                (SOUL_AI.rangeTargetMinRatio +
-                    ((styleIdx % 3) / 2) *
-                        (SOUL_AI.rangeTargetMaxRatio - SOUL_AI.rangeTargetMinRatio)),
-            strafeSign: styleIdx % 2 === 0 ? 1 : -1,
-            walkTime: styleIdx * 2.399963,
-        };
+            ownerId: opts.ownerId,
+            styleIdx,
+        });
         const actor = actors.create(unit, { mode: opts.mode, poses: UNIT_POSES });
         actor.add(unit, RaidLimbPose);
         return unit;
@@ -1302,165 +1241,26 @@ export async function mountRaid({
         return p;
     }
 
-    // The same center/radius contract as showWarning, hitBossArea and hitSweptArms.
-    // One-shot impact is no longer dangerous once landed; rotating arms remain dangerous
-    // until the active phase ends. No guessing from visual mesh or warning opacity.
-    function currentSoulHazard(pos) {
-        const a = boss.action;
-        if (!a || a.phase === 'RECOVER' || boss.hp <= 0) return null;
-        const p = a.pattern;
-        if (a.kind === 'BOLT') return volleyHazard(a, pos, time.remainingMs(a.clock));
-        if (charge && a.kind === 'LEAP' && pos) {
-            let center = closestLane(pos, boss.root.position, a.point);
-            if (twins) {
-                const other = closestLane(pos, secondBoar(), twinPoint(a.point));
-                if (planarDistance(pos, other) < planarDistance(pos, center)) center = other;
-            }
-            return {
-                id: a.id,
-                center,
-                radius: p.radius,
-                until: a.phase === 'WINDUP' ? time.remainingMs(a.clock) : 0,
-                sweep: true,
-                active: a.phase === 'ACTIVE',
-            };
-        }
-        if (wave && a.kind === 'SPIN' && pos) {
-            const progress =
-                a.phase === 'ACTIVE' ? time.elapsedMs(a.clock, p.activeMs) / p.activeMs : 0;
-            const radius = p.radius * progress;
-            const distance = planarDistance(pos, a.origin);
-            if (distance < radius - WAVE_HALF_WIDTH || distance > radius + 3.2) return null;
-            return {
-                id: a.id,
-                center: a.origin,
-                radius: radius + 3.2,
-                until: 0,
-                sweep: true,
-                active: true,
-            };
-        }
-        const sweep = a.kind === 'SPIN' || a.kind === 'SWEEP';
-        if (!sweep && a.landed) return null;
-        let until = time.remainingMs(a.clock);
-        if (a.phase === 'WINDUP' && !sweep)
-            until += a.kind === 'SLAM' ? p.activeMs * 0.38 : p.activeMs;
-        if (a.phase === 'ACTIVE' && a.kind === 'SLAM')
-            until = Math.max(0, until - p.activeMs * 0.62);
-        return {
-            id: a.id,
-            center: sweep ? boss.root.position : a.point,
-            radius: p.radius,
-            until,
-            sweep,
-            active: a.phase === 'ACTIVE',
-        };
-    }
-
-    const landingClearanceRadius = Math.max(
-        COMBAT.bossPatterns.SWEEP.radius.max,
-        wave || charge ? 0 : COMBAT.bossPatterns.SPIN.radius.max,
-    );
-    function soulLandingClearance(pos, hazard) {
-        if (boss.hp <= 0) return Infinity;
-        const radius = landingClearanceRadius;
-        // The next close-range cast must not catch a soul at its materialization site.
-        let clearance = planarDistance(pos, nearestBody(pos)) - radius - SOUL_AI.landingMargin;
-        if (charge || wave || boss.action?.kind === 'BOLT') hazard = currentSoulHazard(pos);
-        if (boss.action?.kind === 'LEAP' && boss.action.phase !== 'RECOVER') {
-            clearance = Math.min(
-                clearance,
-                planarDistance(pos, boss.action.point) - radius - SOUL_AI.landingMargin,
-            );
-        }
-        if (hazard)
-            clearance = Math.min(
-                clearance,
-                planarDistance(pos, hazard.center) - hazard.radius - SOUL_AI.landingMargin,
-            );
-        return clearance;
-    }
-
-    // One synchronous search at a time. Callers copy the selected point into the soul.
-    const landingCandidate = new THREE.Vector3();
-    const landingBest = new THREE.Vector3();
-    const landingOutward = new THREE.Vector3();
-    const cosines = new Float64Array(SOUL_AI.landingAngles);
-    const sines = new Float64Array(SOUL_AI.landingAngles);
-    const reservedPositions = [];
-    function chooseSoulLanding(u, origin, direction, maxDistance = Infinity) {
-        const hazard = currentSoulHazard(origin);
-        const anchor =
-            boss.action?.kind === 'LEAP' && boss.action.phase !== 'RECOVER'
-                ? boss.action.point
-                : boss.root.position;
-        const outward = landingOutward.set(origin.x - anchor.x, 0, origin.z - anchor.z);
-        if (outward.lengthSq() < 0.0001) outward.copy(direction || u.lastMove);
-        if (outward.lengthSq() < 0.0001) outward.set(1, 0, 0);
-        outward.normalize();
-        const baseAngle = Math.atan2(outward.z, outward.x) + ((u.id % 3) - 1) * 0.15;
-        for (const other of units) {
-            if (other === u || other.hp <= 0) continue;
-            reservedPositions.push(
-                isSoulEmerging(other) ? other.emergenceTarget : other.root.position,
-            );
-        }
-        const p = landingCandidate;
-        const best = landingBest;
-        const spacing = SOUL_AI.landingSpacing;
-        const minRange = u.attackRange * SOUL_AI.rangeMinRatio;
-        const maxRange = u.attackRange * SOUL_AI.rangeMaxRatio;
-        let hasCandidate = false;
-        let bestScore = -Infinity;
-
-        function scoreCandidate(travel) {
-            if (!hasCandidate) {
-                best.copy(p);
-                hasCandidate = true;
-            }
-            // All penalties are nonnegative. A tie keeps the earlier candidate.
-            if (travel > maxDistance + 1e-6 || 1000 - travel <= bestScore) return;
-            const clearance = soulLandingClearance(p, hazard);
-            const range = planarDistance(p, anchor);
-            const rangePenalty = Math.max(0, minRange - range, range - maxRange);
-            const baseScore =
-                (clearance >= 0 ? 1000 : clearance * 50) - travel - rangePenalty * 0.55;
-            if (baseScore <= bestScore) return;
-            let crowdPenalty = 0;
-            for (const reserved of reservedPositions) {
-                const dx = p.x - reserved.x;
-                const dz = p.z - reserved.z;
-                if (Math.abs(dx) > spacing || Math.abs(dz) > spacing) continue;
-                crowdPenalty += Math.max(0, spacing - Math.hypot(dx, dz));
-            }
-            // Safe positions dominate. If none exists, choose maximum clearance, not a wall-clamped dead end.
-            const score =
-                baseScore - crowdPenalty * 5 - (travel < SOUL_AI.landingMinTravel ? 4 : 0);
-            if (score > bestScore) {
-                bestScore = score;
-                best.copy(p);
-            }
-        }
-
-        for (let i = 0; i < SOUL_AI.landingAngles; i++) {
-            const a = baseAngle + (i * Math.PI * 2) / SOUL_AI.landingAngles;
-            cosines[i] = Math.cos(a);
-            sines[i] = Math.sin(a);
-        }
-        for (const r of SOUL_AI.landingRings) {
-            if (r > maxDistance) continue;
-            for (let i = 0; i < SOUL_AI.landingAngles; i++) {
-                clampArena(p.set(origin.x + cosines[i] * r, 0, origin.z + sines[i] * r));
-                const travel = planarDistance(p, origin);
-                if (travel >= SOUL_AI.landingMinTravel) scoreCandidate(travel);
-            }
-        }
-        // Score the clamped origin last, as the fallback for corners and bounded corrections.
-        clampArena(p.copy(origin).setY(0));
-        scoreCandidate(planarDistance(p, origin));
-        reservedPositions.length = 0;
-        return best;
-    }
+    const currentSoulHazard = createSoulHazard({
+        boss,
+        charge,
+        wave,
+        twins,
+        secondBoar,
+        planarDistance,
+    });
+    const { soulLandingClearance, chooseSoulLanding } = createSoulLanding(THREE, {
+        boss,
+        combat: COMBAT,
+        wave,
+        charge,
+        planarDistance,
+        nearestBody,
+        currentSoulHazard,
+        units,
+        isSoulEmerging,
+        clampArena,
+    });
 
     function beginEmergence(u, kind, direction = null) {
         u.emergenceKind = kind;
@@ -2751,479 +2551,62 @@ export async function mountRaid({
         if (t >= 1) action.landed = true;
     }
 
-    function advanceBossPattern(dt) {
-        const a = boss.action,
-            p = a.pattern;
-        const phaseMs =
-            a.phase === 'WINDUP' ? p.windupMs : a.phase === 'ACTIVE' ? p.activeMs : p.recoveryMs;
-        const previous = time.elapsedMs(a.clock, phaseMs);
-        a.clock = time.advance(a.clock);
-        const elapsed = time.elapsedMs(a.clock, phaseMs);
-        if (a.phase === 'WINDUP') {
-            const t = clamp(elapsed / p.windupMs, 0, 1);
-            showWarning(a);
-            if (a.kind === 'SLAM') {
-                boss.rightArmPivot.rotation.x = -0.35 - 1.75 * t;
-                boss.torso.rotation.x = -0.12 * t;
-            } else if (a.kind === 'LEAP') {
-                boss.torso.position.y = 3.6 - 0.5 * t;
-                boss.torso.rotation.x = 0.16 * t;
-            } else if (a.kind === 'BOLT') {
-                boss.leftArmPivot.rotation.x = -1.8 * t;
-                boss.torso.rotation.x = -0.12 * t;
-            } else {
-                boss.rightArmPivot.rotation.z = -0.15 - 1.3 * t;
-                boss.leftArmPivot.rotation.z = 0.22 + 1.28 * t;
-                boss.root.rotation.y = a.yaw - 0.42 * t;
-            }
-            if (time.done(a.clock)) {
-                a.phase = 'ACTIVE';
-                if (p.turns > 0) cue('slam');
-                a.clock = time.start(p.activeMs);
-                // Keep the range boundary until the strike / rotation is over.
-                telegraph.visible = a.kind !== 'BOLT';
-                if (a.kind === 'BOLT') spawnShockwaveRing(a.origin, 2.5, impactColor);
-            }
-            return;
-        }
-        if (a.phase === 'ACTIVE') {
-            const t = clamp(elapsed / p.activeMs, 0, 1),
-                old = clamp(previous / p.activeMs, 0, 1);
-            if (charge && a.kind === 'LEAP') {
-                boss.root.position.lerpVectors(a.origin, a.point, chargeProgress(p, t));
-                hitCharge(a, p, old, t);
-                if (twins) hitCharge(a, p, old, t, true);
-                if (time.done(a.clock)) {
-                    a.landed = true;
-                    cue('slam');
-                    for (const pos of twins ? [a.point, twinPoint(a.point)] : [a.point]) {
-                        spawnDebris(pos, 0xfbbf24, 18, 10);
-                    }
-                    triggerShake(0.38);
-                }
-            } else if (wave && a.kind === 'SPIN') {
-                for (const u of livingUnits()) {
-                    if (
-                        a.hitIds.has(u.id) ||
-                        !waveTouches(planarDistance(u.root.position, a.origin), old, t, p.radius)
-                    )
-                        continue;
-                    if (hitUnit(u, p.damage, a.origin, p.knockback, p.lift) || u.dashRemaining > 0)
-                        a.hitIds.add(u.id);
-                }
-            } else if (a.kind === 'SLAM') {
-                boss.rightArmPivot.rotation.x = -2.1 + 2.75 * Math.min(1, t * 2.3);
-                boss.torso.rotation.x = 0.15;
-                if (t >= 0.38 && !a.landed) {
-                    a.landed = true;
-                    telegraph.visible = false;
-                    hitBossArea(a, a.point, p.radius);
-                    spawnBossImpact(a.point, p.radius, 0xf97316);
-                    spawnDebris(a.point, preview ? 0xcbd5e1 : 0xd5ba8c, preview ? 22 : 14, 12);
-                    triggerShake(0.55);
-                }
-            } else if (a.kind === 'LEAP') {
-                boss.root.position.lerpVectors(a.origin, a.point, t);
-                boss.root.position.y = Math.sin(Math.PI * t) * 3.5;
-                boss.torso.position.y = 3.6;
-                if (t >= 1 && !a.landed) {
-                    a.landed = true;
-                    boss.root.position.y = 0;
-                    telegraph.visible = false;
-                    hitBossArea(a, a.point, p.radius);
-                    spawnBossImpact(a.point, p.radius, 0xf97316);
-                    spawnDebris(a.point, 0xcbd5e1, 28, 12);
-                    triggerShake(0.82);
-                }
-            } else if (a.kind === 'BOLT') {
-                boss.leftArmPivot.rotation.x = -1.8 + 2.15 * Math.min(1, t * 3);
-                landVolley(a, old, t);
-            } else {
-                const base = a.yaw - 0.42,
-                    arc = Math.PI * 2 * p.turns;
-                const before = base + arc * old,
-                    after = base + arc * t;
-                boss.root.rotation.y = after;
-                boss.rightArmPivot.rotation.z = -1.45;
-                boss.leftArmPivot.rotation.z = 1.5;
-                // Visualize exactly the swept bands, not a simultaneous circular hit.
-                showSweepWind(a, before, after);
-                hitSweptArms(a, before, after);
-                if (!a.landed) {
-                    a.landed = true;
-                    triggerShake(0.22);
-                }
-            }
-            if (time.done(a.clock)) {
-                a.phase = 'RECOVER';
-                a.clock = time.start(p.recoveryMs);
-                telegraph.visible = false;
-                sweepWind.visible = false;
-            }
-            return;
-        }
-        const f = Math.min(1, dt * 11);
-        boss.rightArmPivot.rotation.x = THREE.MathUtils.lerp(
-            boss.rightArmPivot.rotation.x,
-            -0.35,
-            f,
-        );
-        boss.rightArmPivot.rotation.z = THREE.MathUtils.lerp(
-            boss.rightArmPivot.rotation.z,
-            -0.15,
-            f,
-        );
-        boss.leftArmPivot.rotation.z = THREE.MathUtils.lerp(boss.leftArmPivot.rotation.z, 0.22, f);
-        boss.leftArmPivot.rotation.x = THREE.MathUtils.lerp(boss.leftArmPivot.rotation.x, 0, f);
-        boss.torso.rotation.x = THREE.MathUtils.lerp(boss.torso.rotation.x, 0, f);
-        boss.torso.position.y = THREE.MathUtils.lerp(boss.torso.position.y, 3.6, f);
-        if (time.done(a.clock)) {
-            boss.state = 'IDLE';
-            boss.stateTimer = time.start(
-                boss.phase2 ? COMBAT.bossPhase2IdleDelayMs : COMBAT.bossIdleDelayMs,
-            );
-            boss.action = null;
-        }
-    }
-
+    const bossRuntime = {
+        THREE,
+        boss,
+        bossCoreLight,
+        combat: COMBAT,
+        form,
+        clamp,
+        telegraph,
+        sweepWind,
+        preview,
+        wave,
+        charge,
+        impactColor,
+        cue,
+        spawnShockwaveRing,
+        showWarning,
+        hitCharge,
+        twins,
+        spawnDebris,
+        triggerShake,
+        livingUnits,
+        planarDistance,
+        hitUnit,
+        hitBossArea,
+        spawnBossImpact,
+        landVolley,
+        showSweepWind,
+        hitSweptArms,
+        beginBossPattern,
+        nearestUnit,
+        spawnComicText,
+        players,
+        nextPattern,
+        castCount: () => castSequence,
+        toward,
+    };
     function updateBoss(dt) {
-        boss.staggerCooldown = time.advance(boss.staggerCooldown);
-        boss.rangedCooldown = time.advance(boss.rangedCooldown);
-        boss.hitReaction = time.advance(boss.hitReaction);
-        boss.torso.rotation.z =
-            boss.hitReaction > 0 ? Math.sin(time.remainingMs(boss.hitReaction) * 0.095) * 0.025 : 0;
-        boss.drillBit.rotation.y += dt * (boss.action?.phase === 'WINDUP' ? 16 : 7);
-        boss.coreMesh.rotation.y += dt * 2.2;
-        boss.coreMesh.rotation.x += dt * 1.4;
-        bossCoreLight.position.copy(boss.root.position).add(new THREE.Vector3(0, 3.5, 0));
-
-        if (boss.state === 'DEAD') {
-            boss.root.position.y = Math.max(0, boss.root.position.y - 10 * dt);
-            boss.torso.rotation.x = THREE.MathUtils.lerp(
-                boss.torso.rotation.x,
-                1.05,
-                Math.min(1, dt * 4),
-            );
-            boss.torso.position.y = THREE.MathUtils.lerp(
-                boss.torso.position.y,
-                2.0,
-                Math.min(1, dt * 4),
-            );
-            return;
-        }
-        if (boss.state === 'DOWN') {
-            boss.torso.rotation.x = THREE.MathUtils.lerp(
-                boss.torso.rotation.x,
-                0.94,
-                Math.min(1, dt * 8),
-            );
-            boss.torso.position.y = THREE.MathUtils.lerp(
-                boss.torso.position.y,
-                2.35,
-                Math.min(1, dt * 7),
-            );
-            boss.downTimer = time.advance(boss.downTimer);
-            if (boss.downTimer <= 0) {
-                boss.torso.position.y = 3.6;
-                boss.torso.rotation.x = 0;
-                boss.staggerCooldown = time.start(COMBAT.stagger.cooldownMs);
-                beginBossPattern(
-                    wave ? 'SPIN' : twins ? 'LEAP' : 'SWEEP',
-                    nearestUnit().unit,
-                    true,
-                );
-            }
-            return;
-        }
-        if (
-            boss.staggerCooldown <= 0 &&
-            boss.staggerDamage >= boss.maxHp * COMBAT.stagger.fraction &&
-            (!boss.action || boss.action.phase === 'RECOVER')
-        ) {
-            boss.state = 'DOWN';
-            boss.action = null;
-            boss.downTimer = time.start(COMBAT.stagger.downMs);
-            boss.staggerDamage = 0;
-            telegraph.visible = false;
-            spawnComicText(
-                boss.root.position.clone().add(new THREE.Vector3(0, 3, 0)),
-                '자세 붕괴!',
-                '#fde047',
-                '24px',
-            );
-            triggerShake(0.55);
-            return;
-        }
-        if (boss.action) {
-            advanceBossPattern(dt);
-            return;
-        }
-
-        boss.torso.position.y = 3.6 + Math.sin(simTimeMs * 0.004) * 0.09;
-        boss.stateTimer = time.advance(boss.stateTimer);
-        const { unit, dist } = nearestUnit();
-        if (!unit) return;
-        const close = livingUnits().filter(
-            (u) => planarDistance(u.root.position, boss.root.position) < 6.8,
-        ).length;
-
-        if (time.done(boss.stateTimer)) {
-            if (form !== 'bear') {
-                const target = raidTarget(players.values(), boss.basicCount) ?? unit;
-                const distance = planarDistance(target.root.position, boss.root.position);
-                let move = expeditionPattern(
-                    form,
-                    boss.specialCount++,
-                    distance <= 6.8,
-                    boss.phase2,
-                );
-                // Don't spend a close attack in empty space after a moving target has escaped.
-                if (
-                    (move === 'SLAM' && distance > 6.8) ||
-                    (move === 'SWEEP' && dist > nextPattern(move).pattern.radius)
-                ) {
-                    move = 'BOLT';
-                }
-                if (
-                    move === 'LEAP' &&
-                    !charge &&
-                    distance > COMBAT.leapReach + nextPattern(move).pattern.radius
-                )
-                    move = 'BOLT';
-                // A failed close-range choice can fall next to a scheduled
-                // volley. Close the gap instead of chaining ranged casts.
-                if (move === 'BOLT' && castSequence > 0 && boss.sinceVolley === 0) move = 'LEAP';
-                if ((move === 'LEAP' || move === 'BOLT') && target.isPlayer)
-                    boss.basicCount = target.id + 1;
-                beginBossPattern(move, target);
-                return;
-            }
-            if (time.done(boss.rangedCooldown)) {
-                // Prefer the living player outside close range; otherwise choose the farthest living fighter.
-                let far = null,
-                    farDistance = COMBAT.rangedMinDistance;
-                for (const candidate of livingUnits()) {
-                    const d = planarDistance(candidate.root.position, boss.root.position);
-                    if (d >= farDistance) {
-                        far = candidate;
-                        farDistance = d;
-                    }
-                }
-                // Prefer a living body independently of the local player's camera/identity.
-                let bodyDistance = COMBAT.rangedMinDistance;
-                for (const candidate of players.values()) {
-                    const d = planarDistance(candidate.root.position, boss.root.position);
-                    if (candidate.hp > 0 && d >= bodyDistance) {
-                        far = candidate;
-                        bodyDistance = d;
-                    }
-                }
-                if (!far && boss.sinceVolley >= 3) far = raidTarget(players.values(), 0) ?? unit;
-                if (far) {
-                    beginBossPattern('BOLT', far);
-                    return;
-                }
-            }
-            if (dist <= 6.8) {
-                if (boss.basicCount >= 1 && close >= 2) {
-                    boss.specialCount++;
-                    boss.basicCount = 0;
-                    beginBossPattern(boss.specialCount % 2 === 1 ? 'SPIN' : 'SWEEP', unit);
-                    return;
-                }
-                boss.basicCount++;
-                beginBossPattern('SLAM', unit);
-                return;
-            }
-            if (dist > 8.2) {
-                beginBossPattern('LEAP', unit);
-                return;
-            }
-        }
-
-        if (dist > 4.5) {
-            const dir = toward(boss.root.position, unit.root.position).normalize();
-            boss.root.rotation.y = Math.atan2(dir.x, dir.z);
-            const spd = COMBAT.bossMoveSpeed * (boss.phase2 ? 1.12 : 1.0);
-            boss.root.position.addScaledVector(dir, dt * spd);
-            boss.root.position.x = clamp(boss.root.position.x, -COMBAT.bossEdge, COMBAT.bossEdge);
-            boss.root.position.z = clamp(boss.root.position.z, -COMBAT.bossEdge, COMBAT.bossEdge);
-            boss.leftLeg.rotation.x = Math.sin(simTimeMs * 0.009) * 0.32;
-            boss.rightLeg.rotation.x = -boss.leftLeg.rotation.x;
-        } else {
-            boss.leftLeg.rotation.x *= Math.max(0, 1 - dt * 10);
-            boss.rightLeg.rotation.x *= Math.max(0, 1 - dt * 10);
-        }
+        stepRaidBoss(bossRuntime, dt, simTimeMs);
     }
 
-    const soulHeading = new THREE.Vector3();
-    const soulEndpoint = new THREE.Vector3();
-    const soulNeighbor = new THREE.Vector3();
-    // updateUnit consumes directions immediately. Keep both escape scores until dash selection.
-    const soulDesired = new THREE.Vector3();
-    const soulStrafe = new THREE.Vector3();
-    const soulBest = new THREE.Vector3();
-    const walkEscape = { dir: new THREE.Vector3(), clearance: 0 };
-    const dashEscape = { dir: new THREE.Vector3(), clearance: 0 };
-
-    // Choose an escape direction using actual bounded endpoints; a radial vector into a
-    // wall is not a valid dodge. Compare both walking and existing dash movement.
-    function soulEscapeDirection(u, hazard, distance, result) {
-        const pos = u.root.position;
-        const away = soulDesired.set(pos.x - hazard.center.x, 0, pos.z - hazard.center.z);
-        if (away.lengthSq() < 0.0001) away.set(Math.cos(u.id * 2.4), 0, Math.sin(u.id * 2.4));
-        away.normalize();
-        const yaw = Math.atan2(away.z, away.x);
-        const best = result.dir.set(0, 0, 0);
-        let bestScore = -Infinity,
-            bestClearance = planarDistance(pos, hazard.center) - hazard.radius;
-        for (let i = 0; i < 16; i++) {
-            const a = yaw + (i * Math.PI * 2) / 16;
-            const dir = soulHeading.set(Math.cos(a), 0, Math.sin(a));
-            const end = clampArena(soulEndpoint.copy(pos).addScaledVector(dir, distance));
-            const moved = planarDistance(pos, end);
-            const clearance = planarDistance(end, hazard.center) - hazard.radius;
-            const bodyGap = planarDistance(end, nearestBody(end)) - COMBAT.bossRadius - 0.35;
-            const score = clearance - Math.max(0, -bodyGap) * 5 - (distance - moved) * 0.6;
-            if (score > bestScore) {
-                bestScore = score;
-                best.copy(dir);
-                bestClearance = clearance;
-            }
-        }
-        result.clearance = bestClearance;
-        return result;
-    }
-
-    function getBotDirection(u) {
-        if (dungeon?.active) {
-            const enemy = dungeon.nearest(u.root.position);
-            if (!enemy) {
-                const owner = units.find((body) => body.isPlayer && body.id === u.ownerId);
-                return owner
-                    ? soulDesired
-                          .subVectors(owner.root.position, u.root.position)
-                          .setY(0)
-                          .normalize()
-                          .multiplyScalar(0.45)
-                    : soulBest.set(0, 0, 0);
-            }
-            const direction = soulDesired.subVectors(enemy.root.position, u.root.position).setY(0);
-            return direction.length() > u.attackRange * 0.77
-                ? direction.normalize()
-                : direction.set(0, 0, 0);
-        }
-        if (boss.hp <= 0 || isSoulEmerging(u) || u.dashRemaining > 0) return soulBest.set(0, 0, 0);
-        const pos = u.root.position;
-        const hazard = currentSoulHazard(pos);
-        if (hazard) {
-            if (u.aiWarningCast !== hazard.id) {
-                u.aiWarningCast = hazard.id;
-                u.aiWarningTick = simTick;
-            }
-            const reaction = SOUL_AI.reactionMs + ((u.id % 5) * SOUL_AI.reactionSpreadMs) / 4;
-            const reacted = time.tickToMs(simTick - u.aiWarningTick) >= reaction;
-            const danger =
-                planarDistance(pos, hazard.center) < hazard.radius + SOUL_AI.dangerMargin;
-            if (reacted && danger) {
-                const walkDistance =
-                    u.moveSpeed *
-                    Math.max(
-                        DT,
-                        Math.min(0.45, hazard.sweep && hazard.active ? 0.25 : hazard.until / 1000),
-                    );
-                const walk = soulEscapeDirection(u, hazard, walkDistance, walkEscape);
-                // A sufficiently safe walk or a used escape cannot take the dash branch.
-                if (!(walk.clearance < SOUL_AI.dangerMargin) || u.aiEvadeCast === hazard.id) {
-                    return walk.dir;
-                }
-                const dash = soulEscapeDirection(
-                    u,
-                    hazard,
-                    (u.dash.speed * u.dash.durationMs) / 1000,
-                    dashEscape,
-                );
-                // Normal movement first. A dash is not an always-on immunity or a perfect predictor.
-                if (
-                    dash.clearance > walk.clearance + 0.25 &&
-                    (!preview ||
-                        !u.isPlayer ||
-                        u.participant.deaths >= SHOWCASE_SOUL_TARGET ||
-                        statelessRandom(launchSeed, hazard.id) / 0x100000000 <
-                            SHOWCASE_EARLY_DASH_CHANCE) &&
-                    startDash(u, dash.dir)
-                ) {
-                    u.aiEvadeCast = hazard.id;
-                    return dash.dir;
-                }
-                return walk.dir;
-            }
-        }
-        const target = nearestBody(pos);
-        const toBoss = soulDesired.set(target.x - pos.x, 0, target.z - pos.z);
-        const distance = toBoss.length();
-        if (distance < 0.001) toBoss.set(Math.cos(u.id * 2.4), 0, Math.sin(u.id * 2.4));
-        else toBoss.normalize();
-        const inner = u.attackRange * SOUL_AI.rangeMinRatio,
-            outer = u.attackRange * SOUL_AI.rangeMaxRatio;
-        const strafe = soulStrafe.set(-toBoss.z * u.strafeSign, 0, toBoss.x * u.strafeSign);
-        const radial =
-            distance > outer
-                ? 1
-                : distance < inner
-                  ? -1
-                  : clamp((distance - u.preferredRange) / 2, -0.45, 0.45);
-        const desired = toBoss
-            .multiplyScalar(radial)
-            .addScaledVector(strafe, SOUL_AI.orbitStrength);
-        // Local separation is steering, not teleportation. Existing physical collision remains.
-        for (const other of units) {
-            if (other === u || other.hp <= 0 || isSoulEmerging(other)) continue;
-            const otherPos = other.root.position;
-            const dx = pos.x - otherPos.x;
-            const dz = pos.z - otherPos.z;
-            if (Math.abs(dx) > SOUL_AI.spacing || Math.abs(dz) > SOUL_AI.spacing) continue;
-            const delta = soulNeighbor.set(dx, 0, dz);
-            const d = delta.length();
-            if (d >= SOUL_AI.spacing) continue;
-            if (d < 0.001) delta.set(Math.cos(u.id * 2.4), 0, Math.sin(u.id * 2.4));
-            else delta.multiplyScalar(1 / d);
-            desired.addScaledVector(delta, (1 - d / SOUL_AI.spacing) * 1.1);
-        }
-        // Pick a legal nearby heading, refusing to step into a telegraphed hit area from outside.
-        // The band is a preference: it cannot override an escape or force a soul outside the arena.
-        if (desired.lengthSq() < 0.0001) return soulBest.set(0, 0, 0);
-        const strength = Math.min(1, desired.length());
-        desired.normalize();
-        const look = u.moveSpeed * SOUL_AI.steerLookAheadSec * strength;
-        const yaw = Math.atan2(desired.z, desired.x),
-            currentDanger = hazard ? planarDistance(pos, hazard.center) - hazard.radius : Infinity;
-        const best = soulBest.set(0, 0, 0);
-        let bestScore = -Infinity;
-        for (let i = 0; i < 12; i++) {
-            const a = yaw + (i * Math.PI * 2) / 12;
-            const dir = soulHeading.set(Math.cos(a), 0, Math.sin(a));
-            const end = clampArena(soulEndpoint.copy(pos).addScaledVector(dir, look));
-            const alignment = desired.dot(dir) * 2;
-            const shortfall = (look - planarDistance(pos, end)) * 1.5;
-            // Both remaining penalties are nonnegative. Ties keep the first heading.
-            if (alignment - shortfall <= bestScore) continue;
-            if (hazard && currentDanger >= 0 && planarDistance(end, hazard.center) < hazard.radius)
-                continue;
-            const dist = planarDistance(end, nearestBody(end));
-            const rangeError = Math.max(0, inner - dist, dist - outer);
-            const score =
-                alignment -
-                rangeError * 0.8 -
-                shortfall -
-                Math.max(0, COMBAT.bossRadius + 0.35 - dist) * 5;
-            if (score > bestScore) {
-                bestScore = score;
-                best.copy(dir).multiplyScalar(strength);
-            }
-        }
-        return best;
-    }
+    const getBotDirection = createArcherSteering(THREE, {
+        boss,
+        dungeon,
+        units,
+        isSoulEmerging,
+        currentSoulHazard,
+        startDash,
+        clampArena,
+        nearestBody,
+        planarDistance,
+        clamp,
+        combat: COMBAT,
+        preview,
+        launchSeed,
+        readTick: () => simTick,
+    });
 
     function updateDeathPose(u) {
         if (!u.deathOrigin || !u.root.visible) return;
@@ -3359,186 +2742,33 @@ export async function mountRaid({
         }
     }
 
-    function updateUnit(u, dt) {
-        if (u.hp <= 0) {
-            if (!u.isPlayer || u.deathTick === simTick) return;
-            updateDeathPose(u);
-            if (u.participant.phase !== 'reviving') return;
-            u.reviveRemaining = time.advance(u.reviveRemaining);
-            if (time.done(u.reviveRemaining)) revivePlayer(u);
-            return;
-        }
-        u.impactProtection = time.advance(u.impactProtection);
-        advanceRollRefill(u, time);
-        u.dashVisualClock = time.advance(u.dashVisualClock);
-        u.landing = time.advance(u.landing);
-        u.recoilAnim = Math.max(0, u.recoilAnim - dt * 5.2);
-        // All soul birth/recovery paths share the same non-combat materialization flight.
-        if (isSoulEmerging(u)) {
-            advanceEmergence(u);
-            return;
-        }
-        const dir = u.isPlayer && !preview ? getInputDirection(u) : getBotDirection(u);
-        if (dir.lengthSq() > 0.01 && !u.airborne && u.dashRemaining <= 0)
-            u.lastMove.copy(dir).normalize();
-        if (u.airborne) {
-            u.airTime += dt;
-            u.airVel -= COMBAT.impact.gravity * dt;
-            u.root.position.y += u.airVel * dt;
-            u.root.position.addScaledVector(u.vel, dt);
-            u.root.position.addScaledVector(dir, dt * 1.7);
-            u.vel.multiplyScalar(Math.exp(-1.3 * dt));
-            const flip = u.airTime * 7.6;
-            setFlip(u, flip);
-            u.rig.rotation.z = Math.sin(flip) * 0.23;
-            if (u.root.position.y <= 0 && u.airVel < 0) {
-                u.root.position.y = 0;
-                u.airborne = false;
-                u.airVel = 0;
-                u.vel.multiplyScalar(0.22);
-                u.landing = time.start(COMBAT.impact.recoveryMs);
-                setFlip(u, 0);
-                u.rig.rotation.z = 0;
-                spawnDebris(u.root.position, u.isUserSoul ? 0xc4b5fd : 0x86efac, 4, 3);
-            }
-        } else if (u.dashRemaining > 0) {
-            const duration = u.dash.durationMs;
-            const previous = time.elapsedMs(u.dashRemaining, duration) / duration;
-            u.dashRemaining = time.advance(u.dashRemaining);
-            const progress = clamp(time.elapsedMs(u.dashRemaining, duration) / duration, 0, 1);
-            // Integrate the whole tick, including its last partial slice.
-            const distance =
-                (dashDistanceAt(progress) - dashDistanceAt(previous)) *
-                u.dash.speed *
-                (duration / 1000);
-            u.root.position.addScaledVector(u.dashDirection, distance);
-            u.root.position.y = Math.sin(progress * Math.PI) * u.dash.height;
-            setFlip(u, progress * Math.PI * 2);
-            if (time.done(u.dashRemaining)) {
-                u.root.position.y = 0;
-                setFlip(u, 0);
-            }
-        } else {
-            setFlip(u, 0);
-            if (u.rig.rotation.z !== 0) u.rig.rotation.z = 0;
-            const moveSpeed = u.moveSpeed * (u.landing > 0 ? 0.3 : 1);
-            if (dir.lengthSq() > 0.001) {
-                u.root.position.addScaledVector(dir, moveSpeed * dt);
-                if (u.recoilAnim <= 0.1) u.root.rotation.y = Math.atan2(dir.x, dir.z);
-                u.walkTime += dt * 18 * dir.length();
-                u.legL.rotation.x = Math.sin(u.walkTime) * 0.75;
-                u.legR.rotation.x = -u.legL.rotation.x;
-                u.root.position.y = Math.abs(Math.sin(u.walkTime)) * 0.14;
-            } else {
-                const f = Math.max(0, 1 - dt * 12);
-                if (u.legL.rotation.x) u.legL.rotation.x *= f;
-                if (u.legR.rotation.x) u.legR.rotation.x *= f;
-                u.root.position.y *= f;
-            }
-            u.root.position.addScaledVector(u.vel, dt);
-            u.vel.multiplyScalar(Math.exp(-10 * dt));
-        }
-        // Birth animation cannot override a physical hit or the player's dash.
-        if (u.emergence && !u.airborne && !u.dashRemaining) advanceEmergence(u);
-        else if (u.emergence) {
-            u.emergence = 0;
-            u.emergenceKind = null;
-            u.rig.scale.setScalar(1);
-        }
-        if (dungeon?.active) dungeon.constrain(u.root.position);
-        // Clamp before target checks. No passive HP farming/heal; lives and soul recovery are the progression loop.
-        u.root.position.x = clamp(u.root.position.x, -COMBAT.arenaEdge, COMBAT.arenaEdge);
-        u.root.position.z = clamp(u.root.position.z, -COMBAT.arenaEdge, COMBAT.arenaEdge);
-        const profile = u.participant.profile;
-        if (u.isPlayer && (profile.regen > 0 || profile.regenRatio > 0))
-            u.hp = Math.min(u.maxHp, u.hp + (profile.regen + u.maxHp * profile.regenRatio) * dt);
-        updateBow(u);
-        if (u.isUserSoul) {
-            u.soulRemaining = time.advance(u.soulRemaining);
-            if (time.done(u.soulRemaining)) {
-                u.hp = 0;
-                killArcher(u);
-            }
-        }
-    }
-
-    function separateCrowd() {
-        const unitGap = 0.88;
-        for (let i = 0; i < units.length; i++) {
-            const a = units[i];
-            if (a.hp <= 0 || a.airborne || isSoulEmerging(a)) continue;
-            const p = a.root.position;
-            if (!dungeon?.active && boss.hp > 0 && boss.root.position.y < 1.0) {
-                const b = nearestBody(p),
-                    dx = p.x - b.x,
-                    dz = p.z - b.z,
-                    d = Math.hypot(dx, dz),
-                    min = COMBAT.bossRadius + 0.35;
-                if (d < min) {
-                    const angle = d > 1e-5 ? Math.atan2(dz, dx) : a.id * 2.4;
-                    p.x = b.x + Math.cos(angle) * min;
-                    p.z = b.z + Math.sin(angle) * min;
-                }
-            }
-            if (a.dashRemaining > 0) continue;
-            for (let j = i + 1; j < units.length; j++) {
-                const b = units[j];
-                if (b.hp <= 0 || b.airborne || b.dashRemaining > 0 || isSoulEmerging(b)) continue;
-                const q = b.root.position,
-                    dx = q.x - p.x,
-                    dz = q.z - p.z;
-                if (Math.abs(dx) > unitGap || Math.abs(dz) > unitGap) continue;
-                const d = Math.hypot(dx, dz);
-                if (d >= unitGap) continue;
-                const angle = d > 1e-5 ? Math.atan2(dz, dx) : (i + j) * 2.4,
-                    push = (unitGap - d) * 0.5;
-                const pushX = Math.cos(angle) * push;
-                const pushZ = Math.sin(angle) * push;
-                p.x -= pushX;
-                p.z -= pushZ;
-                q.x += pushX;
-                q.z += pushZ;
-            }
-        }
-        for (const u of livingUnits()) {
-            const p = u.root.position;
-            p.x = clamp(p.x, -COMBAT.arenaEdge, COMBAT.arenaEdge);
-            p.z = clamp(p.z, -COMBAT.arenaEdge, COMBAT.arenaEdge);
-        }
-    }
-
-    // Accumulate once per soul and tick, regardless of helper count. Apply
-    // rescues together so a newly returned body cannot help on the same tick.
-    function advanceMainSouls() {
-        let ready;
-        for (const fallen of players.values()) {
-            if (
-                fallen.participant.phase !== 'eliminated' ||
-                !fallen.deathOrigin ||
-                fallen.deathTick === simTick
-            )
-                continue;
-            let assisted = false;
-            for (const helper of players.values()) {
-                if (
-                    helper === fallen ||
-                    !helper.isPlayer ||
-                    helper.hp <= 0 ||
-                    helper.offline ||
-                    helper.participant.phase !== 'alive'
-                )
-                    continue;
-                if (
-                    planarDistance(helper.root.position, fallen.deathOrigin) <= DUNGEON.rescueRadius
-                ) {
-                    assisted = true;
-                    break;
-                }
-            }
-            if (fallen.participant.advanceRescue(assisted)) (ready ??= []).push(fallen);
-        }
-        if (ready) for (const body of ready) revivePlayer(body);
-    }
+    const archerTick = {
+        combat: COMBAT,
+        preview,
+        dungeon,
+        clamp,
+        updateDeathPose,
+        revivePlayer,
+        isSoulEmerging,
+        advanceEmergence,
+        getInputDirection,
+        getBotDirection,
+        setFlip,
+        spawnDebris,
+        updateBow,
+        killArcher,
+    };
+    const archerCrowd = {
+        units,
+        dungeon,
+        boss,
+        combat: COMBAT,
+        clamp,
+        isSoulEmerging,
+        livingUnits,
+        nearestBody,
+    };
+    const mainSoulRevival = { players, planarDistance, revivePlayer };
 
     function actionProgress(action) {
         if (!action) return 0;
@@ -3654,8 +2884,8 @@ export async function mountRaid({
         if (dungeon?.active) dungeon.advance(DT, units, hitUnit, burstDungeonSeed);
         else updateBoss(DT);
         if (raid.status !== 'playing') return;
-        for (const u of units) updateUnit(u, DT);
-        separateCrowd();
+        for (const u of units) stepRaidArcher(archerTick, u, DT, simTick);
+        resolveRaidCrowd(archerCrowd);
         if (dungeon?.active) for (const u of units) dungeon.constrain(u.root.position);
         advanceArrows(DT);
         if (!dungeon?.active) advanceSeeds();
@@ -3672,7 +2902,7 @@ export async function mountRaid({
             finishRaid('failed', 'timeout');
             return;
         }
-        advanceMainSouls();
+        advanceMainSouls(mainSoulRevival, simTick);
         advanceSoulRemnants(DT);
         if (replayingRaid) return;
         advanceEffects(DT);
@@ -4325,22 +3555,85 @@ export async function mountRaid({
     });
 
     // Rollback predicts one combat step per command tick. The relay seals input only.
-    async function startOnline() {
-        const { healthUrl } = onlineConfig;
-        const previousSession = loadRaidSession(activeRun, healthUrl);
-        const badge = document.getElementById('multiplayer-status');
-        const qa =
-            debug &&
-            ['localhost', '127.0.0.1'].includes(location.hostname) &&
-            paramsArt.get('qaGraphics') === '1';
-        const paintOnline = new FramePacer({ minHz: qa ? 5 : RAID_RENDER_MIN_HZ });
-        let presentation;
-        let revision = 0;
-        let sequence = 0;
-        let correction = null;
-        let requestedTick = -1;
-        let capturedCheckpoint = null;
-        const visualCorrections = new RaidVisualCorrections({
+    function updateOnlineRaidState(status, failed) {
+        onlineReady = status === '온라인';
+        document.getElementById('raid-mode').textContent = status;
+        updateRaidHud();
+        if (onlineReady) {
+            enableEmotes();
+            loading.hidden = true;
+            resetInputs();
+        } else {
+            resetInputs();
+            settings.hidePopover();
+            emotes?.setConnected(false);
+            loading.hidden = false;
+            showRaidRecovery(loading, status, failed, () => routeTo('/', true));
+        }
+    }
+    function acceptRaidIdentity(id) {
+        if (id !== localPlayerId) {
+            if (localPlayerId === 'local') emotes?.assignLocalId(id);
+            else destroyEmotes();
+        }
+        localPlayerId = id;
+    }
+    function primeOnlineRaid(message, visualCorrections) {
+        releaseRetiredSouls();
+        visualCorrections.resetVisualCorrections();
+        if (message.snapshot) loadCheckpoint(JSON.parse(message.snapshot));
+        else {
+            campaignRng.state = message.seed;
+            boss.patternSeed = message.seed;
+            dungeon?.restart(message.seed);
+            fieldLoot?.reset(message.seed);
+            syncDungeonBoss();
+        }
+        lootTimeline.clear();
+        lootRevision = -1;
+        stageLoot(message.tick - 1);
+    }
+    function restoreOnlineRaid(snapshot, visualCorrections) {
+        for (const tick of lootTimeline.keys())
+            if (tick >= snapshot.simTick) lootTimeline.delete(tick);
+        lootRevision = -1;
+        visualCorrections.rememberRollbackPositions();
+        replayingRaid = true;
+        try {
+            releaseRetiredSouls();
+            loadCheckpoint(snapshot, (soul) => {
+                actors.destroy(soul);
+                visualCorrections.removeActorTracks(soul);
+                retiredSouls.set(soul.id, soul);
+            });
+            stageLoot(snapshot.simTick - 1);
+        } finally {
+            replayingRaid = false;
+        }
+    }
+    function tickOnlineRaid(commands, { tick, membership, resimulating }) {
+        replayingRaid = resimulating || online.connection.confirmedBacklog > 6;
+        authorityTick = tick;
+        try {
+            for (const event of membership) applyMembership(event);
+            advanceRaidTick(commands);
+            stageLoot(tick);
+        } finally {
+            replayingRaid = false;
+            authorityTick = null;
+        }
+    }
+    function applyOnlineCorrection(event, visualCorrections) {
+        releaseRetiredSouls();
+        visualCorrections.markVisualCorrection(event);
+        resetRaidEffects(event.type === 'reconciled');
+        updatePresentation(DT);
+        // Reconciliation publishes the HUD once in onApplied after any fresh steps.
+        // A disconnect resets prediction outside advanceFrame and has no such callback.
+        if (event.type === 'prediction-reset') updateRaidHud();
+    }
+    function createOnlineCorrections() {
+        return new RaidVisualCorrections({
             THREE,
             actors,
             camera,
@@ -4355,52 +3648,10 @@ export async function mountRaid({
             durationMs: ROLLBACK_BLEND_MS,
             flashIntensity: BOSS_FLASH_INTENSITY,
         });
-
-        let lastRoomKey = null;
-        function capture(now, reason) {
-            const roomKey = dungeon?.roomKey ?? null;
-            const changedRoom = roomKey !== lastRoomKey;
-            if (changedRoom) {
-                lastRoomKey = roomKey;
-                revision++;
-                sequence = 0;
-                visualCorrections.resetVisualCorrections();
-            }
-            // A new presentation revision snaps every pose. Within the same room a
-            // reconciliation keeps live actor identities and their reusable sample buffers.
-            const reset = changedRoom || Boolean(reason);
-            if (reset && (changedRoom || reason !== 'reconciled')) actors.registry.reset();
-            online.controller.capturePresentation(
-                presentation,
-                {
-                    revision,
-                    sequence: sequence++,
-                    timeMs: online.tick * online.controller.settings.tickMs,
-                    mode: reset ? 'reset' : 'continuous',
-                    entities: actors.capture(),
-                },
-                now,
-                online.connection,
-            );
-        }
-        const syncNames = createOnlineNameLabels(labels, new THREE.Vector3(), DUNGEON.rescueRadius);
-        function state(status, failed) {
-            onlineReady = status === '온라인';
-            document.getElementById('raid-mode').textContent = status;
-            updateRaidHud();
-            if (onlineReady) {
-                enableEmotes();
-                loading.hidden = true;
-                resetInputs();
-            } else {
-                resetInputs();
-                settings.hidePopover();
-                emotes?.setConnected(false);
-                loading.hidden = false;
-                showRaidRecovery(loading, status, failed, () => routeTo('/', true));
-            }
-        }
-        online = createRaidConnection({
+    }
+    function openRaidSession(healthUrl, hooks) {
+        const previousSession = loadRaidSession(activeRun, healthUrl);
+        return createRaidConnection({
             healthUrl,
             tier: dungeonTier,
             meta: {
@@ -4414,13 +3665,7 @@ export async function mountRaid({
             onEmote(id, bytes) {
                 emotes?.receive(id, bytes);
             },
-            onWelcome(id) {
-                if (id !== localPlayerId) {
-                    if (localPlayerId === 'local') emotes?.assignLocalId(id);
-                    else destroyEmotes();
-                }
-                localPlayerId = id;
-            },
+            onWelcome: acceptRaidIdentity,
             onMissedRound() {
                 // The previous room ended before our scheduled activation. Keep
                 // the progression ticket and request a fresh seat, without loot.
@@ -4430,75 +3675,19 @@ export async function mountRaid({
             onCredentials(credentials) {
                 storeRaidSession(activeRun, healthUrl, credentials);
             },
-            onStart(message) {
-                releaseRetiredSouls();
-                visualCorrections.resetVisualCorrections();
-                if (message.snapshot) loadCheckpoint(JSON.parse(message.snapshot));
-                else {
-                    campaignRng.state = message.seed;
-                    boss.patternSeed = message.seed;
-                    dungeon?.restart(message.seed);
-                    fieldLoot?.reset(message.seed);
-                    syncDungeonBoss();
-                }
-                lootTimeline.clear();
-                lootRevision = -1;
-                stageLoot(message.tick - 1);
-                revision++;
-                sequence = 0;
-                presentation = online.controller.createPresentation();
-                capture(performance.now(), 'start');
-                correction = null;
-            },
             onCheckpoint: makeCheckpoint,
-            onRestore(snapshot) {
-                for (const tick of lootTimeline.keys())
-                    if (tick >= snapshot.simTick) lootTimeline.delete(tick);
-                lootRevision = -1;
-                visualCorrections.rememberRollbackPositions();
-                replayingRaid = true;
-                try {
-                    releaseRetiredSouls();
-                    loadCheckpoint(snapshot, (soul) => {
-                        actors.destroy(soul);
-                        visualCorrections.removeActorTracks(soul);
-                        retiredSouls.set(soul.id, soul);
-                    });
-                    stageLoot(snapshot.simTick - 1);
-                } finally {
-                    replayingRaid = false;
-                }
-            },
-            onTick(commands, { tick, membership, resimulating }) {
-                replayingRaid = resimulating || online.connection.confirmedBacklog > 6;
-                authorityTick = tick;
-                try {
-                    for (const event of membership) applyMembership(event);
-                    advanceRaidTick(commands);
-                    stageLoot(tick);
-                } finally {
-                    replayingRaid = false;
-                    authorityTick = null;
-                }
-            },
+            onTick: tickOnlineRaid,
             onConfirmedBoundary(boundary) {
                 publishLoot(boundary);
                 settlement.observe(raid, boundary, settlementFacts);
             },
-            onCorrection(event) {
-                releaseRetiredSouls();
-                visualCorrections.markVisualCorrection(event);
-                resetRaidEffects(event.type === 'reconciled');
-                updatePresentation(DT);
-                // Reconciliation publishes the HUD once in onApplied after any fresh steps.
-                // A disconnect resets prediction outside advanceFrame and has no such callback.
-                if (event.type === 'prediction-reset') updateRaidHud();
-                revision++;
-                sequence = 0;
-                correction = event.type;
-            },
-            onState: state,
+            onState: updateOnlineRaidState,
+            ...hooks,
         });
+    }
+
+    async function prepareOnlineLobby() {
+        const badge = document.getElementById('multiplayer-status');
         online.controller.mountBadge(badge);
         badge.querySelector('details').addEventListener('toggle', (event) => {
             if (!event.target.open && badge.contains(document.activeElement)) {
@@ -4508,100 +3697,62 @@ export async function mountRaid({
         // Paint the actual lobby controls and composited world before joining.
         // A WebGL fence alone can't cover the browser's separate UI raster work.
         enableEmotes();
-        online.controller.updateBadge({
-            now: performance.now(),
-            connection: online.connection,
-            visible: true,
-            locale: 'ko',
-        });
+        updateOnlineBadge(online, performance.now());
         await prepareRaidOverlay(loading);
         await waitForGpu(renderer);
+    }
+
+    function paintOnlineFinale(now) {
+        if (finaleStarted === null) return false;
+        // Keep sampling the local camera and effects after the battle ends.
+        const delta = Math.max(0, now - lastFinaleFrame);
+        if (delta > 0) advanceEffects(Math.min(0.5, delta / 1000));
+        lastFinaleFrame = now;
+        renderRaid({ frameTimeMs: now });
+        return true;
+    }
+
+    async function startOnline() {
+        const visualCorrections = createOnlineCorrections();
+        const feed = createRaidPresentationFeed(
+            actors,
+            visualCorrections,
+            () => dungeon?.roomKey ?? null,
+        );
+        online = openRaidSession(onlineConfig.healthUrl, {
+            onStart(message) {
+                primeOnlineRaid(message, visualCorrections);
+                feed.reset(online);
+            },
+            onRestore(snapshot) {
+                restoreOnlineRaid(snapshot, visualCorrections);
+            },
+            onCorrection(event) {
+                applyOnlineCorrection(event, visualCorrections);
+                feed.correct(event.type);
+            },
+        });
+        const syncNames = createOnlineNameLabels(labels, new THREE.Vector3(), DUNGEON.rescueRadius);
+        const localDebug = debug && ['localhost', '127.0.0.1'].includes(location.hostname);
+        const minHz = localDebug && paramsArt.get('qaGraphics') === '1' ? 5 : RAID_RENDER_MIN_HZ;
+        await prepareOnlineLobby();
         const connected = online.connect();
-        function frame(now) {
-            if (online.connection.ended) return;
-            online.advance(now, () => {
-                // 로딩 화면 뒤에서 과거 입력을 따라잡는 동안 표시용 포즈는 폐기된다.
-                if (!online.ready && online.connection.confirmedBacklog > 6) return;
-                updateRaidHud(!correction);
-                capture(now, correction);
-                correction = null;
-            });
-            if (requestedTick === online.confirmedTick) {
-                capturedCheckpoint = online.saveConfirmed();
-                requestedTick = -1;
-            }
-            if (!online.ready || !paintOnline.accept(now)) {
-                requestAnimationFrame(frame);
-                return;
-            }
-            if (finaleStarted !== null) {
-                // The battle is over. Keep sampling the local camera and effects
-                // instead of holding the final interpolation snapshot on screen.
-                const delta = Math.max(0, now - lastFinaleFrame);
-                if (delta > 0) advanceEffects(Math.min(0.5, delta / 1000));
-                lastFinaleFrame = now;
-                renderRaid({ frameTimeMs: now });
-                requestAnimationFrame(frame);
-                return;
-            }
-            const viewFrame =
-                presentation &&
-                online.controller.readPresentation(presentation, now, online.connection);
-            actors.registry.present(viewFrame, () => {
-                visualCorrections.present(now, () => {
-                    renderActorFrame(now, viewFrame);
-                    syncNames(players, localPlayerId, soulOwners.owners, camera);
+        startRaidOnlineFrames(online, feed, {
+            minHz,
+            updateRaidHud,
+            paintFinale: paintOnlineFinale,
+            paintActors(now, viewFrame) {
+                actors.registry.present(viewFrame, () => {
+                    visualCorrections.present(now, () => {
+                        renderActorFrame(now, viewFrame);
+                        syncNames(players, localPlayerId, soulOwners.owners, camera);
+                    });
                 });
-            });
-            online.controller.updateBadge({
-                now,
-                connection: online.connection,
-                visible: true,
-                locale: 'ko',
-            });
-            if (viewFrame)
-                online.controller.noteRendered({
-                    now,
-                    frame: viewFrame,
-                    appliedTick: online.tick,
-                    elapsedMs: online.tick * online.controller.settings.tickMs,
-                    connection: online.connection,
-                });
-            requestAnimationFrame(frame);
-        }
-        if (debug && ['localhost', '127.0.0.1'].includes(location.hostname)) {
-            window.__soulmoriOnline = {
-                get tick() {
-                    return online.tick;
-                },
-                get ready() {
-                    return online.ready;
-                },
-                get playerId() {
-                    return localPlayerId;
-                },
-                checkpoint: () => online.saveConfirmed(),
-                predictedCheckpoint: makeCheckpoint,
-                get confirmedTick() {
-                    return online.confirmedTick;
-                },
-                get lastClose() {
-                    return online.lastClose;
-                },
-                suspend: () => online.suspend(),
-                captureAt(tick) {
-                    if (!Number.isSafeInteger(tick) || tick <= online.tick)
-                        throw Error('Invalid capture tick');
-                    requestedTick = tick;
-                    capturedCheckpoint = null;
-                },
-                get capturedCheckpoint() {
-                    return capturedCheckpoint;
-                },
-                disconnect: () => online.close(),
-            };
-        }
-        requestAnimationFrame(frame);
+            },
+            debug: localDebug,
+            getPlayerId: () => localPlayerId,
+            makeCheckpoint,
+        });
         await connected;
     }
 
