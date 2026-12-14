@@ -98,11 +98,12 @@ export function createDungeonHits({
             '#fff3d4',
             strong ? '16px' : '14px',
             'volley-hit-pop',
-            { start: attacker.root.position, end: pos },
+            attacker && { start: attacker.root.position, end: pos },
         );
         pop?.classList.add('boss-hit-pop');
         const player = readPlayer();
-        if (attacker === player || attacker.ownerId === player.id) cue(strong ? 'heavyHit' : 'hit');
+        if (attacker === player || attacker?.ownerId === player.id)
+            cue(strong ? 'heavyHit' : 'hit');
         if (!dungeon.remaining) cue('soulRecover');
         return dealt;
     }
@@ -112,5 +113,9 @@ export function createDungeonHits({
         if (attacker) hitDungeonMob(target, mark.amount, attacker, 0xa3e635, true);
     }
 
-    return { hitDungeonMob, burstDungeonSeed };
+    return {
+        hitDungeonMob,
+        burstDungeonSeed,
+        hitDungeonTrap: (target, damage) => hitDungeonMob(target, damage, null, 0xffac64, true),
+    };
 }

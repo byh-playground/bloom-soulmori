@@ -5,7 +5,7 @@ import { STATS, DYNAMIC_FIELDS, UNIT_VECTORS, UNIT_POSES, scalar } from './check
 import { PackedRaidWriter, createRaidWordReader } from './checkpoint-words.js';
 
 // Gameplay checkpoint: no Three.js meshes, materials, camera or cosmetic RNG.
-export const RAID_CHECKPOINT_VERSION = 15;
+export const RAID_CHECKPOINT_VERSION = 16;
 
 export { UNIT_POSES };
 const UNIT_FIELDS = [...STATS, ...DYNAMIC_FIELDS];

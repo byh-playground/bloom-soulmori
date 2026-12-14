@@ -10,6 +10,14 @@ import { ROSTER, WALL_MARGIN, ENTRY_SECONDS, MOB_GROUND } from './simulation/mob
 import { DungeonMobCombat, edgeDistance, mobDistance, reached } from './simulation/mob-combat.js';
 import { separateDungeonMobs } from './simulation/mob-spacing.js';
 import { createDungeonRoomArt } from './room-art.js';
+import { TrapFloor, FLOOR_TRAP } from './simulation/trap-floor.js';
+import {
+    TRAP_WARDEN,
+    launchTrapWarden,
+    stepTrapWarden,
+    validateWardenFlight,
+} from './simulation/trap-warden.js';
+import { createTrapFloorArt } from './trap-floor-art.js';
 import {
     validateDungeonSnapshot,
     validateDungeonLayout,
@@ -45,12 +53,15 @@ class DungeonEncounter {
     #fixed = [];
     #clock = 0;
     #lineup = [];
+    #trap = null;
+    #drawTrap;
 
     constructor(THREE, scene, makeBox, seed, actors) {
         this.#THREE = THREE;
         this.#actors = actors;
         this.#route = createDungeonRoute(seed);
         this.#view = createDungeonRoomArt(THREE, scene, makeBox);
+        this.#drawTrap = createTrapFloorArt(THREE, this.#view.world);
         this.#tellMaterial = new THREE.MeshBasicMaterial({
             color: 0xffba70,
             transparent: true,
@@ -118,7 +129,8 @@ class DungeonEncounter {
         const art = createDungeonMob(this.#THREE, kind, this.#actors.makePart);
         root.add(art.rig);
         root.visible = visible;
-        const spec = ROSTER[kind];
+        const spec = this.#trap ? TRAP_WARDEN : ROSTER[kind];
+        if (this.#trap) art.rig.scale.setScalar(TRAP_WARDEN.scale);
         const area =
             spec.rushSpeed || spec.boltSpeed
                 ? this.#stripGeometry
@@ -153,7 +165,7 @@ class DungeonEncounter {
             const [sx, sz] = SIDES[this.#route.entry];
             root.position.set(-sz * across - sx * forward, MOB_GROUND, sx * across - sz * forward);
         }
-        m.art.animate({ ...m, clock: this.#clock });
+        this.#poseMob(m);
         if (visible) this.#registerMob(m);
         this.#enemies.push(m);
     }
@@ -163,6 +175,9 @@ class DungeonEncounter {
         this.#view.world.visible = !this.#route.boss;
         for (const m of this.#enemies) this.#removeMob(m);
         this.#enemies.length = 0;
+        const { seed } = this.#route.snapshot();
+        this.#trap = this.#route.trap ? new TrapFloor(seed, this.#route.key) : null;
+        this.#drawTrap(null);
         this.#lineup = this.#route.encounter();
         for (let i = 0; i < Math.min(MAX_DUNGEON_MOBS, this.#lineup.length); i++)
             this.#addMob(i, initialVisible);
@@ -229,7 +244,28 @@ class DungeonEncounter {
         const { x, y, z } = m.root.position;
         this.#addBolt([x, y + 0.96, z], m.dir.x, m.dir.z, 0, m.spec.damage);
     }
-    advance(dt, units, hit, onSeed) {
+    #strikeTrap(living, hit, onTrapMob) {
+        const { playerDamage, mobDamageRatio, push, lift } = FLOOR_TRAP;
+        for (const unit of living) {
+            const contact = this.#trap.contact(unit.root.position);
+            if (contact) hit(unit, playerDamage, contact, push, lift);
+        }
+        const mob = this.#enemies[0];
+        if (!mob.hp) return;
+        const contact = this.#trap.contact(mob.root.position, MOB_GROUND);
+        if (!contact) return;
+        onTrapMob(mob, Math.round(mob.spec.hp * mobDamageRatio));
+        if (mob.hp) launchTrapWarden(mob, contact);
+    }
+
+    #poseMob(m) {
+        m.art.animate({ ...m, clock: this.#clock });
+        if (!this.#trap) return;
+        m.rig.scale.y *= TRAP_WARDEN.scale;
+        m.rig.rotation.z = m.flight ? Math.sin(m.flight.age * 12) * 0.53 : 0;
+    }
+
+    advance(dt, units, hit, onSeed, onTrapMob = (mob, amount) => this.damage(mob, amount)) {
         this.#clock += dt;
         const living = units.filter((u) => u.hp > 0 && !u.offline && !u.emergenceKind);
         this.#solid.length = this.#fixed.length = 0;
@@ -243,14 +279,21 @@ class DungeonEncounter {
                 this.#advanceSeed(m, dt, onSeed);
                 if (!m.hp) continue;
             }
-            const locked = this.#combat.advance(m, dt, living, hit);
+            const flying = Boolean(m.flight);
+            if (flying) stepTrapWarden(m, dt);
+            const locked = flying || this.#combat.advance(m, dt, living, hit);
             this.#solid.push(m);
             this.#fixed.push(locked);
-            m.art.animate({ ...m, clock: this.#clock });
+            this.#poseMob(m);
         }
         separateDungeonMobs(this.#solid, this.#fixed);
         this.#combat.advanceBolts(this.#bolts, dt, living, hit, this.#actors);
         this.#fillVacancies();
+        if (this.#trap?.advance()) this.#strikeTrap(living, hit, onTrapMob);
+    }
+
+    paintFloor() {
+        this.#drawTrap(this.#trap?.frame());
     }
 
     #advanceEntry(m, dt) {
@@ -288,6 +331,10 @@ class DungeonEncounter {
                 struck: [...m.struck],
                 seed: m.seed && { ...m.seed },
             })),
+            ...(this.#trap && {
+                trap: this.#trap.snapshot(),
+                flight: this.#enemies[0].flight ? { ...this.#enemies[0].flight } : null,
+            }),
             bolts: this.#bolts.map((b) => ({
                 position: b.mesh.position.toArray(),
                 x: b.x,
@@ -304,8 +351,19 @@ class DungeonEncounter {
         this.#fitMobRoster(data.mobs);
         this.#clock = data.clock;
         for (const [i, saved] of data.mobs.entries()) this.#restoreMob(this.#enemies[i], saved, i);
+        this.#restoreTrap(data);
         this.#restoreBolts(data.bolts);
         this.#resetDoors();
+    }
+
+    #restoreTrap(data) {
+        if (!this.#trap && !data.trap && !data.flight) return;
+        if (!this.#trap || !data.trap || data.bolts.length) throw Error('잘못된 함정방 상태');
+        this.#trap.restore(data.trap);
+        const mob = this.#enemies[0];
+        if (data.flight) validateWardenFlight(data.flight);
+        mob.flight = data.flight && { ...data.flight };
+        this.#poseMob(mob);
     }
 
     #fitMobRoster(saved) {
@@ -344,7 +402,7 @@ class DungeonEncounter {
             (m.phase === 'windup' ||
                 (m.kind === 'lantern' && m.phase === 'recover' && m.age < 0.16));
         if (m.warn.visible) this.#warnAt(m);
-        m.art.animate({ ...m, clock: this.#clock });
+        this.#poseMob(m);
     }
 
     #restoreBolts(saved) {
@@ -367,6 +425,9 @@ class DungeonEncounter {
     }
     get active() {
         return !this.#route.boss;
+    }
+    get trap() {
+        return Boolean(this.#trap);
     }
     get depth() {
         return this.#route.depth;

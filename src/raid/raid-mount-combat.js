@@ -335,6 +335,7 @@ export function bindRaidCombatTick({
         units: population.units,
         hitUnit: attacks.hitUnit,
         burstDungeonSeed: weapons.burstDungeonSeed,
+        hitDungeonTrap: weapons.hitDungeonTrap,
         updateBoss: attacks.updateBoss,
         archerTick: combat.archerTick,
         archerCrowd: combat.archerCrowd,

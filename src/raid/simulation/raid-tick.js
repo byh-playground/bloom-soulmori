@@ -84,10 +84,20 @@ function chargeResonance(players) {
 }
 
 function moveRaidActors(
-    { dungeon, units, hitUnit, burstDungeonSeed, updateBoss, raid, archerTick, archerCrowd },
+    {
+        dungeon,
+        units,
+        hitUnit,
+        burstDungeonSeed,
+        hitDungeonTrap,
+        updateBoss,
+        raid,
+        archerTick,
+        archerCrowd,
+    },
     simTick,
 ) {
-    if (dungeon?.active) dungeon.advance(DT, units, hitUnit, burstDungeonSeed);
+    if (dungeon?.active) dungeon.advance(DT, units, hitUnit, burstDungeonSeed, hitDungeonTrap);
     else updateBoss(DT);
     if (raid.status !== 'playing') return false;
     for (const u of units) stepRaidArcher(archerTick, u, DT, simTick);

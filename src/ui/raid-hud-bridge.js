@@ -29,13 +29,20 @@ function createSpectating(players, readPlayer) {
     };
 }
 
+function activeRoomHint(dungeon) {
+    if (dungeon.trap)
+        return dungeon.remaining ? '함정방 · 유도해서 수호몹 처치' : '문 열림 · 함정을 피해 탈출';
+    if (!dungeon.remaining) return '문이 열렸어요 · 세 문 중 하나로 이동';
+    return `남은 몹 ${dungeon.remaining}${dungeon.reserves ? ` · 대기 증원 ${dungeon.reserves}` : ''}`;
+}
+
 function createRoomNotice(roomNotice, dungeon, raid, fieldLoot) {
     let lastRoomHint = '';
     return function updateDungeonHint(simTick) {
         if (!roomNotice) return;
         document.body.classList.toggle('dungeon-rooms', dungeon.active);
         const message = dungeon.active
-            ? `방 ${dungeon.depth}/${BOSS_DEPTH} · ${dungeon.remaining ? `남은 몹 ${dungeon.remaining}${dungeon.reserves ? ` · 대기 증원 ${dungeon.reserves}` : ''}` : '문이 열렸어요 · 세 문 중 하나로 이동'}`
+            ? `방 ${dungeon.depth}/${BOSS_DEPTH} · ${activeRoomHint(dungeon)}`
             : raid.lootUntil !== null
               ? `보스 처치 · 장비에 다가가 루팅 ${Math.max(0, Math.ceil(time.tickToMs(raid.lootUntil - simTick) / 1000))}초`
               : `마지막 방 ${BOSS_DEPTH}/${BOSS_DEPTH}`;
