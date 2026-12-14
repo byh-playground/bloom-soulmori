@@ -245,7 +245,7 @@ class DungeonEncounter {
         this.#addBolt([x, y + 0.96, z], m.dir.x, m.dir.z, 0, m.spec.damage);
     }
     #strikeTrap(living, hit, onTrapMob) {
-        const { playerDamage, mobDamageRatio, push, lift } = FLOOR_TRAP;
+        const { playerDamage, mobDamage, push, lift } = FLOOR_TRAP;
         for (const unit of living) {
             const contact = this.#trap.contact(unit.root.position);
             if (contact) hit(unit, playerDamage, contact, push, lift);
@@ -254,7 +254,7 @@ class DungeonEncounter {
         if (!mob.hp) return;
         const contact = this.#trap.contact(mob.root.position, MOB_GROUND);
         if (!contact) return;
-        onTrapMob(mob, Math.round(mob.spec.hp * mobDamageRatio));
+        onTrapMob(mob, mobDamage);
         if (mob.hp) launchTrapWarden(mob, contact);
     }
 
