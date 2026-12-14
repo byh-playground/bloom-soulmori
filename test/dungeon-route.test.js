@@ -370,13 +370,25 @@ test('one warden and player take trap hits, rollback preserves flight, and only 
     tick(peer);
     assert.ok(room.snapshot().mobs[0].position[1] > 0.27);
     assert.deepEqual(peer.snapshot(), room.snapshot());
+    while (!floor.advance()) {}
+    const finalTile = trapTileCenter(floor.frame().tiles[0]);
     const before = room.snapshot();
-    const near = room.nearest(body.root.position);
-    room.damage(near, 640);
+    before.trap = { ...floor.snapshot(), tick: floor.snapshot().tick - 1 };
+    Object.assign(before.mobs[0], {
+        hp: 128,
+        position: [finalTile.x, 0.27, finalTile.z],
+    });
+    before.flight = null;
+    room.restore(before);
+    const kills = [];
+    room.advance(DT, [], noHit, noHit, (mob, damage) => {
+        kills.push(room.damage(mob, damage));
+    });
+    assert.deepEqual(kills, [128], 'a final floor hit, not the passage of time, unlocks doors');
     assert.equal(room.remaining, 0);
     for (let i = 0; i < 200; i++) tick(room);
     assert.equal(room.remaining, 0);
-    assert.equal(room.snapshot().trap.tick, before.trap.tick + 200);
+    assert.equal(room.snapshot().trap.tick, before.trap.tick + 201);
     assert.ok(room.tryCross([door]));
     assert.equal(room.trap, false);
     peer.restore(save);
