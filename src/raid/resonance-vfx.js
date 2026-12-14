@@ -27,7 +27,7 @@ function createRingGeometry(THREE) {
     return new THREE.ShapeGeometry(shape);
 }
 
-export function createResonanceVfx(THREE, scene) {
+export function createResonanceVfx(THREE, scene, preload) {
     // 30 × six shooters × two local layers with room for the overlapping beats.
     const capacity = 720;
     const layer = new THREE.InstancedMesh(
@@ -55,19 +55,20 @@ export function createResonanceVfx(THREE, scene) {
         layer.setColorAt(count++, color.setHex(tint));
     }
 
-    return {
-        prime(draw) {
-            layer.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0));
-            layer.setColorAt(0, color.setHex(0xffffff));
-            layer.count = 1;
-            layer.visible = true;
-            try {
-                draw();
-            } finally {
-                layer.visible = false;
-                layer.count = 0;
-            }
-        },
+    function sample(_resource, draw) {
+        layer.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0));
+        layer.setColorAt(0, color.setHex(0xffffff));
+        layer.count = 1;
+        layer.visible = true;
+        try {
+            return draw();
+        } finally {
+            layer.visible = false;
+            layer.count = 0;
+        }
+    }
+
+    const resource = {
         begin() {
             count = 0;
         },
@@ -86,6 +87,7 @@ export function createResonanceVfx(THREE, scene) {
             }
         },
     };
+    return preload.register('raid-resonance', resource, { sample });
 }
 
 function stampWindup(stamp, arrow, reduced, family, tint) {

@@ -119,7 +119,6 @@ async function launchRaidPlay(options) {
         dungeon,
         boss,
         prepareRaidGraphics,
-        prepareRaidAudio,
         onlineConfig,
         loading,
         enableEmotes,
@@ -133,7 +132,6 @@ async function launchRaidPlay(options) {
     } finally {
         if (dungeon?.active) boss.root.visible = false;
     }
-    prepareRaidAudio();
     if (onlineConfig) loading.textContent = '레이드에 연결하는 중…';
     loading.hidden = Boolean(!onlineConfig);
     if (!onlineConfig) enableEmotes();

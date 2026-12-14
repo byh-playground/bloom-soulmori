@@ -1,14 +1,72 @@
-# BLOOM Reference 린트 사본
+# BLOOM 개발 린트
 
-원본: [BLOOM Reference / tools/bloom-lint](https://github.com/byh-playground/bloom-reference/tree/8ba1b069a453410c829178dcdef9f0297fcc8b1c/tools/bloom-lint)
+<!-- bloom-toc:begin -->
+## 목차
 
-직접 수정하지 않는다. 원본을 먼저 변경한 뒤 새 고정 커밋에서 두 파일을 함께 가져온다.
+- [결정론 모듈 경계](#결정론-모듈-경계)
+- [검수](#검수)
+    - [전투 자원 프리로드 (DEV-032)](#전투-자원-프리로드-dev-032)
+<!-- bloom-toc:end -->
 
-- `npm run lint:bloom`: 로컬 변경 파일에 새 규칙 검사.
-- `npm run lint:bloom -- --all`: 전수 스캔.
-- 전수 리팩터링 작업 중에는 PR에서 전체 스캔을 적용한다.
-- 기존 `npm run check`와 게임 코드·배포 규칙은 그대로다.
+이 폴더는 공통 프리셋의 원본이다. 게임 빌드나 GameKit 런타임에 넣지 않는다.
+소비 레포는 `preset.mjs`와 `run.mjs`를 이 레포의 **고정 커밋**에서 가져오고, 원본 커밋과 SHA-256을 함께 기록한다. 실행 시 원격의 최신 코드를 받지 않는다.
+게임 측은 대상 파일·순수 시뮬레이션·공개 API·데이터 파일만 지정한다.
 
-가져온 파일의 SHA-256:
-- `3249da889df373788fd79ccca7cfa13e756a3aa63c5f9faf7400618cc04c889d  preset.mjs`
-- `7d15d32adf1ff819ce53dd990128b2f0c510b77b4c02ea910eee16cc75dbcd8e  run.mjs`
+| 규칙                                             | 기본               | 의도와 고치는 방법                                                                                                                                                            |
+| ------------------------------------------------ | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bloom/no-inline-config`                         | 오류               | 소스 주석으로 검사 우회 금지. 코드 수정 또는 사유가 있는 좁은 설정 예외를 리뷰한다.                                                                                           |
+| `bloom/no-silent-catch`                          | 오류               | 실패를 숨기지 않는다. 복구·보고하거나 무시해도 안전한 이유를 남긴다.                                                                                                          |
+| `bloom/browser-boundary` / `bloom/core-boundary` | 오류               | 브라우저가 서버 구현을, 순수 시뮬레이션이 UI·서버 구현을 가져오지 않는다. 공용 계약을 사용하거나 의존성을 주입한다.                                                           |
+| `bloom/no-ambient-time`                          | 오류               | 순수 시뮬레이션에서 환경 시계·난수를 직접 읽지 않는다. 틱 시간과 시드 RNG를 입력으로 사용한다.                                                                                |
+| `bloom/owned-public-api`                         | 오류               | 도메인 동작의 소유자를 호출부에 드러낸다. 상태가 없으면 `RaidDamage.calculate()`, 앱 공유 상태는 `AudioManager.instance().play()`, 월드별 상태는 월드 인스턴스 메서드로 둔다. |
+| `sonarjs/cognitive-complexity`                   | 15 초과 오류       | 중첩 분기와 상태 전이를 읽기 쉽게 나눈다.                                                                                                                                     |
+| `max-lines` / `max-lines-per-function`           | 500 / 80 초과 오류 | 빈 줄·주석은 제외한다. 역할이 다른 코드만 분리하고 숫자를 맞추려고 억지로 쪼개지 않는다.                                                                                      |
+
+`instance()`는 초기화나 부작용 없이 이미 만들어진 앱 스코프 객체를 반환한다. 로컬 헬퍼·콜백·GameKit 기존 API는 공개 도메인 검사로 일괄 전환하지 않는다.
+공개 함수 검사는 해당 파일 안의 선언과 로컬 export 별칭을 추적한다. 외부 모듈의 심벌 종류를 파고들어 재노출까지 판정하지 않는다.
+
+## 결정론 모듈 경계
+
+신규 적용은 순수 틱 계산·월드 판정 모듈을 `simulation/` 폴더로 묶고 폴더를 한 번만 선언한다. 파일을 새로 추가해도 자동 검사되며, 같은 상위 폴더의 렌더러나 브라우저 시계가 필요한 표시·전송 코드는 넣지 않는다.
+
+```js
+bloomLint({
+  files: ["src/**/*.js", "server/**/*.js"],
+  browser: ["src/**/*.js"],
+  simulation: {
+    roots: ["src/raid/simulation"],
+    forbidden: ["src/raid/render-*.js", "src/dungeon/*-art.js"],
+  },
+  moduleAliases: {
+    "@raid/": "src/raid/",
+    "@renderer": "src/raid/render-presentation.js",
+  },
+});
+```
+
+- `roots`는 저장소 기준의 실제 디렉터리이며, 하위 JavaScript 모듈을 모두 검사한다. 기존 `simulation: ['…']` 설정은 호환되지만 신규 시뮬레이션에는 사용하지 않는다.
+- `forbidden`은 기본 UI·서버 경계에 **더** 적용하는 대상 경로 glob이다. 같은 상위 폴더의 렌더/아트도 막을 수 있고, UI가 시뮬레이션 모듈을 가져가는 반대 방향은 허용한다.
+- 상대 경로, 프로젝트 기준 절대 경로 및 `moduleAliases`에 등록한 별칭을 동일한 경로로 처리한다. 별칭에는 실제 import map/번들러와 동일한 대상을 입력한다. 접두 별칭은 `/`로 끝내고, 더 구체적인 별칭을 우선한다. 등록하지 않은 외부 패키지는 경로 규칙의 대상이 아니다.
+- 정적 import·재노출·고정 문자열 동적 import에 같은 경계를 적용한다. 계산형 동적 import는 경로를 확인할 수 없어 오류다. 일반 유틸 모듈의 간접 의존성까지 찾아가는 전체 그래프 검사나 결정론 증명은 아니다.
+
+시계·난수 검사는 직접 참조를 잡는 가드레일이지, 별칭·간접 호출까지 증명하는 결정론 검증기는 아니다.
+
+소비 레포의 기존 린트와 테스트는 유지한다. 새 프로필만 PR 변경 JS 파일에 실행한다.
+설정·프리셋 변경은 분리해 리뷰하고 `--all`로 전수 영향 범위를 확인한다.
+PR에서는 변경한 JS 파일 전체의 모든 새 프리셋 오류가 차단된다. 손대지 않은 레거시 파일은 다른 PR을 막지 않는다. 전수 검사는 기존 부채도 동일한 오류로 보여 준다.
+`explainLint()`는 파일·행·규칙 ID와 수정 방향을 CI 로그에 같이 출력한다.
+
+## 검수
+
+문서 생성기가 설치 의존성의 Markdown을 읽지 않도록 이 폴더를 임시 디렉터리에 복사한 다음 그곳에서 `npm ci && npm test`를 실행한다. 정상 경로·위반 경로를 각각 검증한다.
+
+### 전투 자원 프리로드 (DEV-032)
+
+`preload: { files: ['src/raid/**/*.js'], allow: {} }`를 지정하면
+`bloom/no-direct-preload`가 오류로 켜집니다. 동적 import, 브라우저 로더,
+Three 텍스처·렌더 타깃 생성자, 오디오 디코딩과 명시적 GPU 준비 호출을 막습니다.
+예외는 파일 전체가 아니라 단일 최상위 로딩 함수와 해당 API 이름만 지정합니다.
+실행 중 Three 내부에서 생기는 셰이더 변종·리사이즈·간접 로딩까지 증명하는 규칙은 아닙니다.
+GameKit의 프리로드 등록으로 실제 사용 조건에서 처음 한 번 그려 준비합니다.
+
+소울모리 고정 원본: [BLOOM Reference `8a16362`](https://github.com/byh-playground/bloom-reference/tree/8a1636218a6adae2dd37a39a565186e686f3b345/tools/bloom-lint), `preset.mjs` SHA-256 `2de5bfaa9d71d08d2015c4e7ef55d6cf190c546313793ba61fecfe3dd9b75055`.

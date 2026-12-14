@@ -38,7 +38,7 @@ test('the simulation cannot import renderer or art from the same parent domain',
     );
     assert.deepEqual(
         await findings('src/dungeon/simulation/route.js', "import('../mob-art.js');"),
-        ['bloom/core-boundary'],
+        ['bloom/no-direct-preload', 'bloom/core-boundary'],
     );
     assert.deepEqual(
         await findings('src/raid/simulation/arrow-flight.js', "import './arrow-arc.js';"),

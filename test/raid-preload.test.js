@@ -1,3 +1,4 @@
+import { PreloadRegistry } from '../src/vendor/gamekit/three-kit.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { startRaidView } from '../src/raid/raid-launch.js';
@@ -6,6 +7,19 @@ test('raid prepares graphics and audio before accepting online battle', async ()
     const actions = [];
     const boss = { root: { visible: false } };
     const loading = { hidden: false };
+    const preload = new PreloadRegistry();
+    const audio = { unlock: () => new Promise(() => {}) };
+    assert.equal(
+        preload.register('audio', audio, {
+            prepare(registered) {
+                assert.equal(registered, audio);
+                assert.equal(loading.hidden, false);
+                actions.push('audio');
+                void registered.unlock();
+            },
+        }),
+        audio,
+    );
     await startRaidView(null, {
         resizeView() {},
         updateRaidHud() {},
@@ -18,13 +32,7 @@ test('raid prepares graphics and audio before accepting online battle', async ()
         async prepareRaidGraphics() {
             assert.equal(loading.hidden, false);
             assert.equal(boss.root.visible, true);
-            actions.push('graphics');
-        },
-        prepareRaidAudio() {
-            assert.equal(loading.hidden, false);
-            actions.push('audio');
-            // An autoplay gate must not prevent entry.
-            return new Promise(() => {});
+            await preload.prepare(() => actions.push('graphics'));
         },
         async startOnline() {
             assert.equal(boss.root.visible, false);

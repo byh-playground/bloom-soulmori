@@ -89,7 +89,7 @@ function primeEffects(three, scene, { core, halo, ground }, retained, effects, d
             }
         }
         scene.add(samples);
-        draw();
+        return draw();
     } finally {
         samples.removeFromParent();
         samples.clear();
@@ -98,23 +98,25 @@ function primeEffects(three, scene, { core, halo, ground }, retained, effects, d
     }
 }
 
-export function createEffectPresentation(three, renderer, scene, makeBox) {
+export function createEffectPresentation(
+    three,
+    renderer,
+    scene,
+    makeBox,
+    preload,
+    sampleCombat = true,
+) {
     const opaque = new MeshBatch(three, scene);
     const ordered = new OrderedMeshBatch(three, renderer, scene);
     const templates = createEffectTemplates(three, makeBox);
     const { core, halo, ground } = templates;
-    let retained = null;
 
     // Keep two registered cores for the instanced path. Reuse them when real
     // souls drop so removing the last wisp doesn't evict the program.
     const spareCores = [];
     const spareHalos = [];
     const spareGround = new Map(Object.keys(ground).map((kind) => [kind, []]));
-    return {
-        prime(draw) {
-            retained ??= retainEffectBatches(three, templates);
-            primeEffects(three, scene, templates, retained, this, draw);
-        },
+    const effects = {
         makeWisp() {
             const coreMesh = spareCores.pop() ?? clonePart(core);
             coreMesh.rotation.set(0, 0, 0);
@@ -164,4 +166,12 @@ export function createEffectPresentation(three, renderer, scene, makeBox) {
             ordered.prepare(camera);
         },
     };
+    let retained;
+    return preload.register('raid-effects', effects, {
+        sample(resource, draw) {
+            if (!sampleCombat) return draw();
+            retained ??= retainEffectBatches(three, templates);
+            return primeEffects(three, scene, templates, retained, resource, draw);
+        },
+    });
 }

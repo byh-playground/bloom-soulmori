@@ -24,32 +24,31 @@ function sampleRaidArchers({ referenceArt, units, createArcher, player }) {
           ];
 }
 
-function warmWorldEffects(
-    THREE,
-    {
-        scene,
-        camera,
-        artPost,
-        artPostEnabled,
-        resonanceVfx,
-        referenceArt,
-        combat,
-        form,
-        drawVolley,
-        effects,
-    },
-    drawAtlas,
-) {
-    const world = () => {
+function compileWorldModes({ scene, camera, artPost, artPostEnabled, bossCoreLight, dungeonRun }) {
+    artPost.warmUpWorld(scene, camera, artPostEnabled);
+    if (!dungeonRun) return;
+    // Generic warmUp makes hidden objects visible and can re-enable the boss
+    // light even when the actual dungeon pass has no point light.
+    const mask = bossCoreLight.layers.mask;
+    bossCoreLight.layers.disableAll();
+    try {
         artPost.warmUpWorld(scene, camera, artPostEnabled);
+    } finally {
+        bossCoreLight.layers.mask = mask;
+    }
+}
+
+function warmWorldEffects(THREE, options, drawAtlas) {
+    const { referenceArt, combat, form, drawVolley } = options;
+    const world = () => {
+        compileWorldModes(options);
         // Keep the effect templates in the scene through the real render passes.
         // GameKit warmUp temporarily enables hidden lights; a dungeon normally
         // has no boss point light and uses a different shader variant.
         drawAtlas();
     };
     if (referenceArt) {
-        resonanceVfx.prime(world);
-        return;
+        return world();
     }
     // Create the stage's actual projectile buffers and landing disks
     // without allocating a cast ID, taking a roll or advancing time.
@@ -75,7 +74,7 @@ function warmWorldEffects(
         0.1,
     );
     try {
-        effects.prime(() => resonanceVfx.prime(world));
+        return world();
     } finally {
         drawVolley(null, 0);
     }
@@ -94,6 +93,7 @@ function warmAtlas(
         artPostEnabled,
         actorFrame,
         bossCoreLight,
+        dungeonRun,
         online,
         units,
         clearEntity,
@@ -117,12 +117,13 @@ function warmAtlas(
         draw(roster);
         // Dungeon rooms and the final boss use different point-light counts.
         // Warm both color/atlas shader variants before the room can change.
-        if (!bossCoreLight.visible) {
-            bossCoreLight.visible = true;
+        if (dungeonRun) {
+            const original = bossCoreLight.visible;
+            bossCoreLight.visible = !original;
             try {
                 draw(roster);
             } finally {
-                bossCoreLight.visible = false;
+                bossCoreLight.visible = original;
             }
         }
         // Replacing the atlas occupants also exercises dirty-tile clearing.
@@ -134,7 +135,7 @@ function warmAtlas(
 }
 
 export async function warmRaidGraphics(THREE, options) {
-    const { loading, renderer, camera, archerPresentation, debrisBatch, debug } = options;
+    const { loading, renderer, camera, archerPresentation, debrisBatch, debug, preload } = options;
     loading.textContent = '전장과 전투 효과를 준비하는 중…';
     // Yield a paint for the loader and HUD before synchronous driver work.
     if (!document.hidden)
@@ -144,15 +145,21 @@ export async function warmRaidGraphics(THREE, options) {
     try {
         const samples = sampleRaidArchers(options);
         archerPresentation.render(samples, camera);
-        warmWorldEffects(THREE, options, () => {
-            debrisBatch.count = 0;
-            warmAtlas(samples, options);
+        await preload.prepare(() => {
+            warmWorldEffects(THREE, options, () => {
+                debrisBatch.count = 0;
+                warmAtlas(samples, options);
+            });
+            return finishGpuWarmup(renderer, debug);
         });
-        const ready = await waitForGpu(renderer, { timeoutMs: 5000 });
-        if (debug && !ready) console.warn('GPU 완료 신호를 확인하지 못했습니다.');
-        if (renderer.getContext().isContextLost()) throw Error('그래픽 장치 연결이 끊어졌어요.');
     } finally {
         debrisBatch.count = 0;
         canvas.style.visibility = '';
     }
+}
+
+async function finishGpuWarmup(renderer, debug) {
+    const ready = await waitForGpu(renderer, { timeoutMs: 5000 });
+    if (debug && !ready) console.warn('GPU 완료 신호를 확인하지 못했습니다.');
+    if (renderer.getContext().isContextLost()) throw Error('그래픽 장치 연결이 끊어졌어요.');
 }

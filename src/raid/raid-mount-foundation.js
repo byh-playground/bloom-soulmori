@@ -1,3 +1,4 @@
+import { PreloadRegistry } from '../vendor/gamekit/three-kit.js';
 import { normalizeLook } from '../progression/looks.js';
 import { bossForTier } from './boss-roster.js';
 import { createRaidAudio } from './audio.js';
@@ -40,7 +41,9 @@ export function prepareRaidFoundation({
     const loading = document.getElementById('loading');
     document.querySelector('#mori-card img').src =
         './src/assets/archer-' + normalizeLook(launchProfile.look) + '.png';
+    const preload = new PreloadRegistry();
     const runtime = {
+        preload,
         campaignRng,
         COMBAT,
         encounter,
@@ -54,7 +57,15 @@ export function prepareRaidFoundation({
         restoring: false,
         onlineReady: false,
         replayingRaid: false,
-        audio: appMode === 'raid' || rehearsal ? createRaidAudio() : null,
+        audio:
+            appMode === 'raid' || rehearsal
+                ? preload.register('raid-audio', createRaidAudio(), {
+                      prepare: (audio) => {
+                          // Activation (browser policy) is not a readiness prerequisite.
+                          void audio.unlock();
+                      },
+                  })
+                : null,
         settingsToggle: document.getElementById('raid-settings-toggle'),
         settings: document.getElementById('raid-settings'),
         authorityTick: null,

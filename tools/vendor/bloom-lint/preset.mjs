@@ -233,6 +233,120 @@ function ownedPublicApi(legacy) {
     );
 }
 
+const preloadConstructors = new Set([
+    'Audio',
+    'AudioContext',
+    'webkitAudioContext',
+    'Image',
+    'XMLHttpRequest',
+    'Texture',
+    'CanvasTexture',
+    'DataTexture',
+    'DataArrayTexture',
+    'DepthTexture',
+    'CubeTexture',
+    'CompressedTexture',
+    'VideoTexture',
+    'WebGLRenderTarget',
+    'WebGLArrayRenderTarget',
+    'WebGLCubeRenderTarget',
+    'Loader',
+    'FileLoader',
+    'ImageLoader',
+    'ImageBitmapLoader',
+    'TextureLoader',
+    'CubeTextureLoader',
+    'AudioLoader',
+    'GLTFLoader',
+    'RGBELoader',
+    'KTX2Loader',
+]);
+const preloadMethods = new Set(['decodeAudioData', 'loadAsync', 'initTexture', 'compileAsync']);
+const preloadGlobals = new Set([
+    'Audio',
+    'AudioContext',
+    'webkitAudioContext',
+    'Image',
+    'XMLHttpRequest',
+    'fetch',
+    'createImageBitmap',
+]);
+
+function preloadName(node) {
+    return node.type === 'MemberExpression' ? property(node) : node.name;
+}
+
+function noDirectPreload(allowed) {
+    return rule(
+        '전투 코드가 준비된 자원만 사용하게 합니다',
+        {
+            direct: '{{api}} 직접 호출·할당 금지. 의도: 플레이 중 첫 로딩과 GPU·오디오 초기화를 막습니다. 해결: 로딩 단계의 프리로드 등록 경로에서 준비하고 전투에는 준비된 자원을 전달하세요.',
+        },
+        (context) => {
+            const filename = normalizedPath(relative(context.cwd, context.filename));
+            function check(node, api) {
+                const owner = context.sourceCode.getAncestors(node).findLast(isFunction);
+                if (
+                    owner?.id &&
+                    ['Program', 'ExportNamedDeclaration'].includes(owner.parent.type) &&
+                    allowed[filename]?.[owner.id.name]?.includes(api)
+                )
+                    return;
+                context.report({ node, messageId: 'direct', data: { api } });
+            }
+            return {
+                ImportExpression: (node) => check(node, 'import()'),
+                ImportSpecifier(node) {
+                    const api = exportedName(node.imported);
+                    if (preloadConstructors.has(api)) check(node, api);
+                },
+                'VariableDeclarator[id.type="ObjectPattern"]'(node) {
+                    for (const part of node.id.properties) {
+                        if (
+                            part.type !== 'Property' ||
+                            (part.computed && part.key.type !== 'Literal')
+                        )
+                            continue;
+                        const api = exportedName(part.key);
+                        if (
+                            preloadConstructors.has(api) ||
+                            preloadMethods.has(api) ||
+                            (['window', 'self', 'globalThis'].includes(node.init?.name) &&
+                                preloadGlobals.has(api))
+                        )
+                            check(part, api);
+                    }
+                },
+                MemberExpression(node) {
+                    const api = preloadName(node);
+                    if (
+                        preloadConstructors.has(api) ||
+                        preloadMethods.has(api) ||
+                        (['window', 'self', 'globalThis'].includes(node.object.name) &&
+                            preloadGlobals.has(api))
+                    )
+                        check(node, api);
+                },
+                'Program:exit'(node) {
+                    // Unresolved or configured globals appear in scope references; local homonyms do not.
+                    const scope = context.sourceCode.getScope(node);
+                    const references = [
+                        ...scope.through,
+                        ...scope.variables
+                            .filter((variable) => !variable.defs.length)
+                            .flatMap((variable) => variable.references),
+                    ];
+                    for (const { identifier } of new Map(
+                        references.map((ref) => [ref.identifier, ref]),
+                    ).values()) {
+                        if (preloadGlobals.has(identifier.name)) check(identifier, identifier.name);
+                    }
+                },
+            };
+        },
+    );
+}
+
 export function bloomLint({
     files,
     simulation = [],
@@ -241,6 +355,7 @@ export function bloomLint({
     data = [],
     legacy = [],
     moduleAliases = {},
+    preload = null,
 }) {
     const sim = simulationProfiles(simulation);
     const aliases = Object.entries(moduleAliases).sort(([a], [b]) => b.length - a.length);
@@ -249,6 +364,7 @@ export function bloomLint({
             'no-inline-config': noInline,
             'no-silent-catch': noSilentCatch,
             'no-ambient-time': noAmbientTime,
+            'no-direct-preload': noDirectPreload(preload?.allow ?? {}),
             'core-boundary': boundary({
                 roots: ['src/ui', 'server'],
                 patterns: sim.forbidden,
@@ -292,6 +408,14 @@ export function bloomLint({
                 ],
             },
         },
+        ...(preload?.files.length
+            ? [
+                  {
+                      files: preload.files,
+                      rules: { 'bloom/no-direct-preload': 'error' },
+                  },
+              ]
+            : []),
         ...(browser.length
             ? [{ files: browser, rules: { 'bloom/browser-boundary': 'error' } }]
             : []),
