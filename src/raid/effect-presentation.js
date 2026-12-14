@@ -1,4 +1,4 @@
-import { MeshBatch, OrderedMeshBatch } from '../vendor/gamekit/three-kit.js';
+import { InstanceLayer, MeshBatch, OrderedMeshBatch } from '../vendor/gamekit/three-kit.js';
 
 function createEffectTemplates(three, makeBox) {
     const core = makeBox(0.62, 0.62, 0.62, 0xc4b5fd, {
@@ -45,13 +45,33 @@ function clonePart(template) {
     return mesh;
 }
 
-function primeEffects(three, scene, { core, halo, ground }, effects, draw) {
+// Live batches can grow, replacing their material. Keep one warmed reference
+// per variant so the renderer cannot evict its program between effects.
+function retainEffectBatches(three, { core, halo, ground }) {
+    return [core, halo, ...Object.values(ground)].map((template) => {
+        const { geometry, material } = template;
+        const layer = new InstanceLayer(three, {
+            geometry,
+            material,
+            capacity: 1,
+            instanceEmissive: material.isMeshStandardMaterial,
+        });
+        layer.material.opacity = 1;
+        layer.mesh.castShadow = Boolean(template.castShadow);
+        layer.mesh.receiveShadow = Boolean(template.receiveShadow);
+        layer.add(new three.Matrix4(), new three.Color(0xffffff), 1);
+        layer.end();
+        return layer;
+    });
+}
+
+function primeEffects(three, scene, { core, halo, ground }, retained, effects, draw) {
     const samples = new three.Group();
     const pairs = [];
     const rings = [];
     try {
         // Single draws keep references on the actual template materials.
-        samples.add(core, halo);
+        samples.add(core, halo, ...retained.map((layer) => layer.mesh));
         for (const { geometry, material } of Object.values(ground))
             samples.add(new three.Mesh(geometry, material));
         // OrderedMeshBatch combines adjacent pairs only. Allocate them in
@@ -81,20 +101,27 @@ function primeEffects(three, scene, { core, halo, ground }, effects, draw) {
 export function createEffectPresentation(three, renderer, scene, makeBox) {
     const opaque = new MeshBatch(three, scene);
     const ordered = new OrderedMeshBatch(three, renderer, scene);
-    const { core, halo, ground } = createEffectTemplates(three, makeBox);
+    const templates = createEffectTemplates(three, makeBox);
+    const { core, halo, ground } = templates;
+    let retained = null;
 
     // Keep two registered cores for the instanced path. Reuse them when real
     // souls drop so removing the last wisp doesn't evict the program.
     const spareCores = [];
+    const spareHalos = [];
+    const spareGround = new Map(Object.keys(ground).map((kind) => [kind, []]));
     return {
         prime(draw) {
-            primeEffects(three, scene, { core, halo, ground }, this, draw);
+            retained ??= retainEffectBatches(three, templates);
+            primeEffects(three, scene, templates, retained, this, draw);
         },
         makeWisp() {
             const coreMesh = spareCores.pop() ?? clonePart(core);
             coreMesh.rotation.set(0, 0, 0);
             coreMesh.position.set(0, 0, 0);
-            const haloMesh = clonePart(halo);
+            const haloMesh = spareHalos.pop() ?? clonePart(halo);
+            haloMesh.rotation.set(0, 0, 0);
+            haloMesh.position.set(0, 0, 0);
             opaque.register(coreMesh, { material: core.material });
             ordered.register(haloMesh, halo.material);
             return { core: coreMesh, halo: haloMesh };
@@ -108,12 +135,18 @@ export function createEffectPresentation(three, renderer, scene, makeBox) {
             ordered.unregister(wisp.halo);
             wisp.group.removeFromParent();
             wisp.core.removeFromParent();
-            wisp.halo.material.dispose();
+            wisp.halo.removeFromParent();
+            if (spareHalos.length < 2) spareHalos.push(wisp.halo);
+            else wisp.halo.material.dispose();
         },
         makeGround(kind, color, opacity) {
             const { geometry, material } = ground[kind];
-            const mesh = new three.Mesh(geometry, material.clone());
+            const mesh = spareGround.get(kind).pop() ?? new three.Mesh(geometry, material.clone());
             mesh.name = material.name;
+            mesh.userData.effectKind = kind;
+            mesh.position.set(0, 0, 0);
+            mesh.rotation.set(0, 0, 0);
+            mesh.scale.set(1, 1, 1);
             mesh.material.color.setHex(color);
             mesh.material.opacity = opacity;
             ordered.register(mesh, material);
@@ -122,7 +155,9 @@ export function createEffectPresentation(three, renderer, scene, makeBox) {
         removeGround(mesh) {
             ordered.unregister(mesh);
             mesh.removeFromParent();
-            mesh.material.dispose();
+            const spares = spareGround.get(mesh.userData.effectKind);
+            if (spares && spares.length < 4) spares.push(mesh);
+            else mesh.material.dispose();
         },
         prepare(camera) {
             opaque.prepare();
