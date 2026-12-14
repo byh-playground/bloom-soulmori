@@ -23,6 +23,7 @@ function raidGraphicsInputs({
         archerPresentation: visual.archerPresentation,
         camera: visual.camera,
         scene: visual.scene,
+        bossCoreLight: visual.bossCoreLight,
         artPost: visual.artPost,
         get artPostEnabled() {
             return visual.artControls.enabled;
@@ -87,6 +88,11 @@ export function raidLaunchInputs(
                     visual,
                 }),
             ),
+        prepareRaidAudio: () => {
+            // Allocate the audio graph under the loading overlay. The browser
+            // can still suspend playback until an actual user gesture.
+            void foundation.audio?.unlock();
+        },
         stats: presentation.stats,
         artPost: visual.artPost,
         artControls: visual.artControls,

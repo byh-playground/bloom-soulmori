@@ -38,8 +38,15 @@ function warmWorldEffects(
         drawVolley,
         effects,
     },
+    drawAtlas,
 ) {
-    const world = () => artPost.warmUpWorld(scene, camera, artPostEnabled);
+    const world = () => {
+        artPost.warmUpWorld(scene, camera, artPostEnabled);
+        // Keep the effect templates in the scene through the real render passes.
+        // GameKit warmUp temporarily enables hidden lights; a dungeon normally
+        // has no boss point light and uses a different shader variant.
+        drawAtlas();
+    };
     if (referenceArt) {
         resonanceVfx.prime(world);
         return;
@@ -86,6 +93,7 @@ function warmAtlas(
         player,
         artPostEnabled,
         actorFrame,
+        bossCoreLight,
         online,
         units,
         clearEntity,
@@ -103,12 +111,24 @@ function warmAtlas(
             referenceArt ? undefined : { ...actorFrame, units: roster },
         );
     };
-    draw(samples);
-    if (!referenceArt) {
+    if (referenceArt) draw(samples);
+    else {
+        const roster = actorFrame.units;
+        draw(roster);
+        // Dungeon rooms and the final boss use different point-light counts.
+        // Warm both color/atlas shader variants before the room can change.
+        if (!bossCoreLight.visible) {
+            bossCoreLight.visible = true;
+            try {
+                draw(roster);
+            } finally {
+                bossCoreLight.visible = false;
+            }
+        }
         // Replacing the atlas occupants also exercises dirty-tile clearing.
         draw(online ? [samples[1]] : units);
-        if (online) draw(units);
-        archerPresentation.render(units, camera);
+        if (online) draw(actorFrame.units);
+        archerPresentation.render(actorFrame.units, camera);
         for (const sample of samples) clearEntity(sample);
     }
 }
@@ -124,10 +144,10 @@ export async function warmRaidGraphics(THREE, options) {
     try {
         const samples = sampleRaidArchers(options);
         archerPresentation.render(samples, camera);
-        warmWorldEffects(THREE, options);
-        debrisBatch.count = 0;
-        // Preload postprocessing and both solid and transparent atlas paths.
-        warmAtlas(samples, options);
+        warmWorldEffects(THREE, options, () => {
+            debrisBatch.count = 0;
+            warmAtlas(samples, options);
+        });
         const ready = await waitForGpu(renderer, { timeoutMs: 5000 });
         if (debug && !ready) console.warn('GPU 완료 신호를 확인하지 못했습니다.');
         if (renderer.getContext().isContextLost()) throw Error('그래픽 장치 연결이 끊어졌어요.');
