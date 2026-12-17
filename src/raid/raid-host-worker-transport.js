@@ -86,16 +86,6 @@ class RaidHostWorkerTransport {
         });
     }
 
-    #membership(current) {
-        if (!this.#host) return;
-        for (const { playerId: entrantId, tick } of current.admissions ?? []) {
-            if (this.#host.playerIndex(entrantId) !== undefined) continue;
-            // The canonical join tick is unchanged. A pending local seal can
-            // already span it; that seal cannot contain this unknown player's input.
-            this.#host.authorizePlayerAt(entrantId, Math.max(tick, this.#host.nextTick));
-        }
-    }
-
     assign(next) {
         if (this.#closed || next.group.epoch < (this.#state?.group.epoch ?? 0)) return;
         const old = this.#state;
@@ -124,7 +114,7 @@ class RaidHostWorkerTransport {
             }
             (0, this.#callbacks.onAuthority)(next, old);
         }
-        this.#membership(next);
+        this.#host?.importAdmissions(next.admissions);
         this.#io.emit({ type: 'raid-host-window-state', state: next, playerId: this.#playerId });
     }
 

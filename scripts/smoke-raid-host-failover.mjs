@@ -301,6 +301,17 @@ try {
     const initialCount = args.scenario === 'baseline' ? 4 : 5;
     for (let i = 0; i < initialCount; i++) roster.push(await openClient(i + 1));
     const firstTick = await compareConfirmed('starting roster confirmed', roster);
+    const assignments = await Promise.all(roster.map(({ page }) => getAuthority(page)));
+    assert(
+        assignments.every(
+            (state) =>
+                state?.roomId === assignments[0]?.roomId &&
+                state?.epoch === 0 &&
+                state?.hostId === roster[0].id,
+        ),
+        'healthy admissions must not replace the starting host',
+    );
+
     const survivors =
         args.scenario === 'baseline' ? roster : await proveFailover(roster, firstTick);
     survivors.push(await openClient(initialCount + 1));

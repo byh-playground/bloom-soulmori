@@ -29,7 +29,7 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   repository: byh-playground/bloom-gamekit
-                  ref: 4823254889e7c34e22fa7e27174358a5496ec3fd
+                  ref: 36dd0654efae4df5eb4cd2671357d4a6231ed946
                   path: .gamekit-candidate
                   persist-credentials: false
             - name: Build the pinned SDK without touching the production lock
@@ -37,7 +37,7 @@ jobs:
                   set -euo pipefail
                   (
                       cd .gamekit-candidate
-                      test "$(git rev-parse HEAD)" = 4823254889e7c34e22fa7e27174358a5496ec3fd
+                      test "$(git rev-parse HEAD)" = 36dd0654efae4df5eb4cd2671357d4a6231ed946
                       npm ci --ignore-scripts --no-audit --no-fund
                       npm run build
                       node project/verify-dist.mjs
