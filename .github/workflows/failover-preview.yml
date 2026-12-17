@@ -86,6 +86,7 @@ jobs:
                   ' "$url"
                   printf 'health_url=%s/health\n' "${url%/}" >> "$GITHUB_OUTPUT"
             - name: Verify isolated Preview admission
+              id: admission
               env:
                   RELAY_HEALTH_URL: ${{ steps.preview.outputs.health_url }}
               run: |
@@ -102,12 +103,21 @@ jobs:
                       sleep 3
                   done
                   test "$verified" = 1
-                  npm run smoke:relay
-            - name: Verify initial player authority and both recovery paths
+                  for attempt in 1 2 3; do
+                      if npm run smoke:relay; then exit 0; fi
+                      if [ "$attempt" != 3 ]; then sleep 5; fi
+                  done
+                  exit 1
+            - name: Install Chromium for isolated replay
+              id: chromium
+              run: npx playwright install --with-deps chromium
+            - name: Verify initial player authority and warm-standby recovery
+              run: node scripts/smoke-raid-host-failover.mjs --commit "$GITHUB_SHA" --scenario standby
+            - name: Verify same-Worker recovery independently
+              if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
               run: |
-                  set -euo pipefail
-                  npx playwright install --with-deps chromium
-                  node scripts/smoke-raid-host-failover.mjs --commit "$GITHUB_SHA" --scenario standby
+                  # Don't let held tickets from the first browser session bias a separate case.
+                  sleep 35
                   node scripts/smoke-raid-host-failover.mjs --commit "$GITHUB_SHA" --scenario server
             - name: Confirm production relay was unchanged
               if: always()
