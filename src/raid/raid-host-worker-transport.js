@@ -89,8 +89,10 @@ class RaidHostWorkerTransport {
     #membership(current) {
         if (!this.#host) return;
         for (const { playerId: entrantId, tick } of current.admissions ?? []) {
-            if (this.#host.playerIndex(entrantId) === undefined)
-                this.#host.authorizePlayerAt(entrantId, tick);
+            if (this.#host.playerIndex(entrantId) !== undefined) continue;
+            // The canonical join tick is unchanged. A pending local seal can
+            // already span it; that seal cannot contain this unknown player's input.
+            this.#host.authorizePlayerAt(entrantId, Math.max(tick, this.#host.nextTick));
         }
     }
 

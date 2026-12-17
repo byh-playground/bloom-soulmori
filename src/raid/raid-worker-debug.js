@@ -3,9 +3,13 @@ export function createRaidWorkerDebug({ host, stage, state, enabled }) {
     if (!enabled) return () => {};
     let nextId = 0;
     let authority;
+    let status;
     const pending = new Map();
     window.__soulmoriMotion = () => ({ renderFrame: state.drawCount ?? 0 });
     window.__soulmoriWorkerView = {
+        get status() {
+            return status;
+        },
         get authority() {
             return authority;
         },
@@ -54,6 +58,7 @@ export function createRaidWorkerDebug({ host, stage, state, enabled }) {
         },
     };
     return (event) => {
+        if (event.type === 'status') status = { text: event.status, failed: Boolean(event.failed) };
         if (event.type === 'raid-host-window-state') {
             const { group, standbyId, nextTick } = event.state;
             authority = {

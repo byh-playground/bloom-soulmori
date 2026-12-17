@@ -165,6 +165,7 @@ async function compareConfirmed(label, roster) {
                             tick: view?.tick,
                             confirmedTick: view?.confirmedTick,
                             authority: view?.authority,
+                            status: view?.status,
                         };
                     }),
                 })),
@@ -258,6 +259,7 @@ async function proveFailover(roster, beforeTick) {
                             tick: view?.tick,
                             confirmedTick: view?.confirmedTick,
                             authority: view?.authority,
+                            status: view?.status,
                         };
                     });
                     console.error('survivor on timeout', id, state);
