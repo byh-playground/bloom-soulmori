@@ -1,6 +1,7 @@
 import { MAX_DUNGEON_MOBS } from './simulation/route.js';
 import { ENTRY_SECONDS, ROSTER } from './simulation/mob-rules.js';
 
+export const DUNGEON_BOLT_CAPACITY = 16;
 const validVec = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 const validId = (id) => Number.isSafeInteger(id) && id >= 0;
 const phases = ['enter', 'idle', 'windup', 'rush', 'recover'];
@@ -11,7 +12,7 @@ export function validateDungeonSnapshot(data) {
         data.clock < 0 ||
         !Array.isArray(data.mobs) ||
         !Array.isArray(data.bolts) ||
-        data.bolts.length > 16
+        data.bolts.length > DUNGEON_BOLT_CAPACITY
     )
         throw Error('잘못된 던전 상태');
 }

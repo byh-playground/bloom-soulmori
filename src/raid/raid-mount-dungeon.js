@@ -24,6 +24,7 @@ export function prepareDungeon({ dungeon, encounter, foundation, options, popula
               visual.makeBox,
               options.launchSeed,
               visual.actors,
+              foundation.preload,
           )
         : null;
     dungeon.fieldLoot = dungeon.dungeon

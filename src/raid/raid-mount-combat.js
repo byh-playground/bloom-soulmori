@@ -1,5 +1,6 @@
 import { createWorldCheckpoint } from './raid-world-checkpoint.js';
-import { createRaidCombatStep, createDungeonTraversal } from './simulation/raid-tick.js';
+import { createDungeonTraversal } from './simulation/raid-tick.js';
+import { createRaidCombatStep } from './raid-combat-step.js';
 import { createRaidRoster } from './raid-roster.js';
 import { createArrowFlight } from './simulation/arrow-flight.js';
 import { createArcherSteering } from './simulation/archer-steering.js';

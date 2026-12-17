@@ -20,6 +20,8 @@ export function openRaidSocket(healthUrl, tier, credentials, previousChannel) {
     } else if (previousChannel) {
         url.searchParams.set('previous', previousChannel);
     }
+    // The simulation worker receives and applies native WebSocket events in its own realm.
+    if (!globalThis.document) return new WebSocket(url);
     return (
         createWorkerWebSocket(url, {
             mirrorKinds: [REGION_COMMAND_FRAME, REGION_WIDE_COMMAND_FRAME],

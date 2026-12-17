@@ -152,7 +152,7 @@ export class DungeonMobCombat {
         return locked || m.warn.visible;
     }
 
-    advanceBolts(bolts, dt, living, hit, actors) {
+    advanceBolts(bolts, dt, living, hit, removeBolt) {
         for (let i = bolts.length - 1; i >= 0; i--) {
             const b = bolts[i];
             const p = b.mesh.position;
@@ -163,7 +163,7 @@ export class DungeonMobCombat {
             const player = living.find((u) => this.#boltHits(u, p));
             if (player) hit(player, b.damage, this.#contactPosition, 2, 0);
             if (player || b.age > 1.65 || Math.max(Math.abs(p.x), Math.abs(p.z)) > ROOM_EDGE) {
-                actors.removeEffect(b.mesh);
+                removeBolt?.(b.mesh);
                 bolts.splice(i, 1);
             }
         }

@@ -75,11 +75,9 @@ test('online entry rejects stale and missing game versions at health and WebSock
     }
 });
 
-test('real WebSocket late admission, same confirmed commands, recovery and leave', async () => {
+test('native WebSocket without a document: late admission, confirmed commands, recovery and leave', async () => {
     const server = await relayForTest();
-    const originalDocument = globalThis.document;
-    globalThis.document = new EventTarget();
-    globalThis.document.hidden = false;
+    assert.equal(globalThis.document, undefined);
     const clients = [];
     let timer;
     function client() {
@@ -238,8 +236,6 @@ test('real WebSocket late admission, same confirmed commands, recovery and leave
         clearInterval(timer);
         for (const item of clients) item.conn.close();
         await server.close();
-        if (originalDocument === undefined) delete globalThis.document;
-        else globalThis.document = originalDocument;
     }
 });
 

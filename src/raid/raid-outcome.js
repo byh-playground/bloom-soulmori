@@ -1,6 +1,7 @@
 import { resultDelay } from './death-presentation.js';
 import { createConfirmedRaidSettlement } from './settlement.js';
 import { time } from './simulation/rules.js';
+import { createRaidTerminalState } from './simulation/raid-authority-state.js';
 import { BOSS_DEPTH } from '../dungeon/simulation/route.js';
 
 function settlementFacts({ units, readPlayer, raid, boss, fieldLoot }) {
@@ -66,21 +67,20 @@ function presentRaidResult(
 function createFinishRaid(options, readFacts, persistRaidReward) {
     const { raid, telegraph, sweepWind, onlineConfig, readAuthorityTick, activeRun, isRestoring } =
         options;
-    return function finishRaid(status, reason = null) {
-        if (raid.status !== 'playing') return;
-        raid.status = status;
-        raid.reason = reason;
-        telegraph.visible = false;
-        sweepWind.visible = false;
-        if (onlineConfig) {
-            // Gameplay can reach a speculative terminal state. All outside effects wait for its seal.
-            raid.finishedAt = readAuthorityTick();
-            return;
-        }
-        raid.resultClock = time.start(resultDelay(reason));
-        presentRaidResult(options, readFacts());
-        if (activeRun && !isRestoring()) persistRaidReward();
-    };
+    return createRaidTerminalState({
+        raid,
+        online: Boolean(onlineConfig),
+        readAuthorityTick,
+        onFinished() {
+            telegraph.visible = false;
+            sweepWind.visible = false;
+        },
+        onOfflineFinish(reason) {
+            raid.resultClock = time.start(resultDelay(reason));
+            presentRaidResult(options, readFacts());
+            if (activeRun && !isRestoring()) persistRaidReward();
+        },
+    });
 }
 
 function showSavedRaidResult(
