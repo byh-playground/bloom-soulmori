@@ -192,7 +192,7 @@ async function captureDigestWindow(page, from) {
             return JSON.stringify(value);
         };
         const encoder = new TextEncoder();
-        const states = await window.__soulmoriWorkerView.captureWindow(cursor, 12);
+        const states = await window.__soulmoriWorkerView.captureWindow(cursor, 96);
         return Promise.all(
             states.map(async (state) => ({
                 tick: state.simTick,
@@ -353,7 +353,7 @@ async function proveFailover(roster, beforeTick) {
                         roomId: current.roomId,
                         expectedHost: args.scenario === 'server' ? null : standby.id,
                     },
-                    { timeout: 15000, polling: 100 },
+                    { timeout: 15000, polling: 20 },
                 )
                 .catch(async (error) => {
                     console.error('survivor on timeout', id, await readState(page), trace);
@@ -375,6 +375,17 @@ async function proveFailover(roster, beforeTick) {
             .size,
         1,
     );
+    if (args.scenario === 'server') {
+        const tps = await survivors[0].page.evaluate(async () => {
+            const view = window.__soulmoriWorkerView;
+            const start = view.confirmedTick;
+            const time = performance.now();
+            await new Promise((resolve) => setTimeout(resolve, 2500));
+            return ((view.confirmedTick - start) * 1000) / (performance.now() - time);
+        });
+        console.log('steady Cloudflare fallback confirmed TPS', tps.toFixed(2));
+        assert(tps >= 17 && tps <= 23, 'Expected 20 TPS after Worker takeover, got ' + tps);
+    }
     assert(
         (await compareConfirmed('same room after forced authority exit', survivors)) > beforeTick,
     );

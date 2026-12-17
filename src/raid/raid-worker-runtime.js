@@ -97,7 +97,7 @@ function setCaptureRequest(state, enabled, message) {
             from: message.from,
             until: performance.now() + 5000,
             limit: Number.isSafeInteger(message.limit)
-                ? Math.max(1, Math.min(24, message.limit))
+                ? Math.max(1, Math.min(96, message.limit))
                 : 24,
             samples: [],
         };

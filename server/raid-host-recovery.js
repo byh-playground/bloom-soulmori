@@ -4,6 +4,7 @@ import {
     RAID_COMPATIBILITY,
     RAID_JOIN_LEAD_TICKS,
 } from '../src/raid/network-settings.js';
+import { RAID_RELAY_CLOCK } from './relay-clock.js';
 import { bindRaidSocket, sendRaidMessage } from './relay-wire.js';
 
 /**
@@ -20,7 +21,13 @@ class RaidHostRecovery {
     #state;
     #chain = Promise.resolve();
     #closed = false;
-    #pendingDue = 0;
+    #pendingSeals = 0;
+    #countSeals = RAID_RELAY_CLOCK.createPulse({
+        forwardInputs() {},
+        sealTick: () => {
+            this.#pendingSeals = Math.min(this.#pendingSeals + 1, 128);
+        },
+    });
     #pulsePending;
 
     constructor(options, context) {
@@ -325,13 +332,13 @@ class RaidHostRecovery {
     }
 
     pulse(due) {
-        this.#pendingDue = Math.min(this.#pendingDue + due, 128);
+        this.#countSeals(due);
         this.#pulsePending ??= this.#run(async () => {
-            const dueNow = this.#pendingDue;
-            this.#pendingDue = 0;
+            const seals = this.#pendingSeals;
+            this.#pendingSeals = 0;
             this.#state = await this.#failover.reconcile();
-            if (this.#state?.group.hostKind === 'server') {
-                const packet = await this.#failover.sealDue(dueNow);
+            if (seals > 0 && this.#state?.group.hostKind === 'server') {
+                const packet = await this.#failover.sealDue(seals);
                 this.#state = await this.#authority.state();
                 if (packet) await this.#publishFrom(packet.fromTick);
             }
