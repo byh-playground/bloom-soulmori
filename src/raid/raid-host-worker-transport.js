@@ -13,6 +13,7 @@ const CLOCK = createStarRelayClock({ tickRate: RAID_COMBAT_TPS });
 const FRAME = 'gamekit-simulation-packet-v1';
 const RESPONSE_MS = 650;
 const LIVENESS_MS = 150;
+const COMMIT_RETRY_DELAY_MS = 50;
 
 function commandBytes(serialized) {
     if (
@@ -60,6 +61,8 @@ class RaidHostWorkerTransport {
     #nextSealAt = null;
     #nextRelayAt = null;
     #dueTick = 0;
+    #retryAt = 0;
+    #commitFlushing = false;
     #nextLivenessAt = null;
     #livenessSequence = 0;
 
@@ -100,6 +103,8 @@ class RaidHostWorkerTransport {
             this.#early.length = 0;
             this.#nextSealAt = this.#nextRelayAt = null;
             this.#dueTick = next.nextTick;
+            this.#retryAt = 0;
+            this.#commitFlushing = false;
             this.#nextLivenessAt = null;
             this.#livenessSequence = 0;
             if (next.group.hostKind !== 'server' && next.group.hostId === this.#playerId) {
@@ -110,6 +115,13 @@ class RaidHostWorkerTransport {
                         const result = await this.#request('raid-host-commit', {
                             packet: encodePacket(packet),
                         });
+                        if (result.status === 'retry') {
+                            // A storage failure is not a rejected proposal. GameKit retains
+                            // the exact seal until the next durable receipt or authority change.
+                            if (this.#state.group.epoch === packet.epoch)
+                                this.#retryAt = performance.now() + COMMIT_RETRY_DELAY_MS;
+                            throw new Error('Retry the pending raid seal');
+                        }
                         if (result.canonicalPacket)
                             result.canonicalPacket = decodePacket(result.canonicalPacket);
                         return result;
@@ -285,12 +297,23 @@ class RaidHostWorkerTransport {
             this.#nextSealAt += due * tickMs;
             this.#dueTick += due;
         }
-        if (this.#dueTick > this.#host.nextTick) {
+        if (
+            !this.#commitFlushing &&
+            now >= this.#retryAt &&
+            (this.#host.hasPendingSeal || this.#dueTick > this.#host.nextTick)
+        ) {
             const target = Math.min(
                 this.#dueTick,
                 this.#host.nextTick + this.#host.limits.maxBatchTicks,
             );
-            void this.#host.flush(target).catch(this.#callbacks.onFault);
+            const host = this.#host;
+            this.#commitFlushing = true;
+            void host
+                .flush(target)
+                .catch(this.#callbacks.onFault)
+                .finally(() => {
+                    if (this.#host === host) this.#commitFlushing = false;
+                });
         }
     }
     close() {

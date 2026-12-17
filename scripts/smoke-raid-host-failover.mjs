@@ -45,6 +45,7 @@ const entries = [];
 let browser;
 let latency;
 let relayOrigin = PREVIEW;
+const commitReplies = { retry: 0, invalid: 0 };
 
 function observeAuthorityFrames(socket, trace) {
     const pending = new Map();
@@ -89,6 +90,8 @@ function observeAuthorityFrames(socket, trace) {
         } else if (message?.type === 'raid-host-reply' && pending.has(message.id)) {
             const request = pending.get(message.id);
             pending.delete(message.id);
+            const status = message.result.status;
+            if (Object.hasOwn(commitReplies, status)) commitReplies[status]++;
             note({
                 kind: 'commit-ack',
                 ms: Date.now() - request.at,
@@ -568,7 +571,15 @@ try {
         const max = sorted.at(-1);
         const limit = args.scenario === 'standby' ? 1000 : 2000;
         console.log(
-            JSON.stringify({ scenario: args.scenario, samples, jitterMs, p95, max, limit }),
+            JSON.stringify({
+                scenario: args.scenario,
+                samples,
+                jitterMs,
+                p95,
+                max,
+                limit,
+                commitReplies,
+            }),
         );
         assert(p95 <= limit, 'p95 confirmed-stream gap exceeds ' + limit + ' ms');
     }

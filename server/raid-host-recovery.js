@@ -3,6 +3,7 @@ import {
     RAID_CHANNELS,
     RAID_COMPATIBILITY,
     RAID_JOIN_LEAD_TICKS,
+    RAID_NETWORK_SETTINGS,
 } from '../src/raid/network-settings.js';
 import { RAID_RELAY_CLOCK } from './relay-clock.js';
 import { bindRaidSocket, sendRaidMessage } from './relay-wire.js';
@@ -278,7 +279,9 @@ class RaidHostRecovery {
         else if (message.type === 'raid-host-fallback-input')
             request = recovery.fallbackInput(peer.id, message.packet);
         else return true;
-        request.then(reply, () => reply({ status: 'invalid' }));
+        request.then(reply, () =>
+            reply({ status: message.type === 'raid-host-commit' ? 'retry' : 'invalid' }),
+        );
         return true;
     }
 
@@ -317,22 +320,24 @@ class RaidHostRecovery {
     commit(peerId, packet) {
         return this.#run(async () => {
             if (!this.#context.isEligible(peerId)) return { status: 'fenced' };
-            if (!Array.isArray(packet?.commands) || packet.commands.length > 256) {
-                throw Error('Invalid raid host range');
-            }
-            const commands = packet.commands.map((command) => {
+            if (!Array.isArray(packet?.commands) || packet.commands.length > 256)
+                return { status: 'invalid' };
+            const commands = [];
+            for (const command of packet.commands) {
                 if (
-                    !Array.isArray(command.payload) ||
-                    command.payload.length > 1024 ||
+                    !Array.isArray(command?.payload) ||
+                    command.payload.length > RAID_NETWORK_SETTINGS.inputLimits.maxPayloadBytes ||
                     !command.payload.every(
                         (byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255,
                     )
                 ) {
-                    throw Error('Invalid raid host command');
+                    return { status: 'invalid' };
                 }
-                return { ...command, payload: Uint8Array.from(command.payload) };
-            });
-            const result = await this.#authority.commit(peerId, { ...packet, commands });
+                commands.push({ ...command, payload: Uint8Array.from(command.payload) });
+            }
+            const commit = this.#prepareCommit(peerId, { ...packet, commands });
+            if (!commit) return { status: 'invalid' };
+            const result = await commit;
             if (result.record && !this.#closed) {
                 this.#state = await this.#authority.state();
                 this.#publish({ status: 'batch', ...result.record });
@@ -352,6 +357,16 @@ class RaidHostRecovery {
                     : {}),
             };
         });
+    }
+
+    #prepareCommit(peerId, packet) {
+        try {
+            // GameKit validates the packet synchronously before opening its storage transaction.
+            return this.#authority.commit(peerId, packet);
+        } catch (error) {
+            if (!(error instanceof TypeError)) throw error;
+            return null;
+        }
     }
 
     catchUp(tick) {
