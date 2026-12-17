@@ -37,6 +37,22 @@ for (const pathname of qaPresentationPaths) {
     if (source !== original) await writeFile(file, source);
 }
 assert.equal(isolatedViews, 2, 'QA presentation transforms did not match expected paint phases');
+// Reuse the production worker's existing 250ms diagnostic response; do not
+// infer the worker backlog from sockets that Chromium attributes to a different target.
+const debugFile = out + '/src/raid/raid-worker-debug.js';
+const debug = await readFile(debugFile, 'utf8');
+assert(debug.includes("        if (event.type === 'status')"));
+await writeFile(
+    debugFile,
+    debug.replace(
+        "        if (event.type === 'status')",
+        `        if (event.type === 'diagnostic' && Number.isFinite(event.confirmedBacklog)) {
+            (window.__qaBacklog ??= []).push({ at: Date.now(), ticks: event.confirmedBacklog });
+            if (window.__qaBacklog.length > 256) window.__qaBacklog.shift();
+        }
+        if (event.type === 'status')`,
+    ),
+);
 await packageRaidWorker(out, { modules });
 await writeFile(out + '/qa-gamekit-manifest.json', manifest);
 await writeFile(

@@ -221,7 +221,7 @@ async function openPlayer(browser, index) {
                 };
             }
         }
-    }, index !== 0);
+    }, index !== renderedClientIndex);
     const page = await context.newPage();
     const errors = [];
     const wss = observeWss(page);
@@ -248,7 +248,7 @@ async function openPlayer(browser, index) {
             window.__qaSuppressWebGlDraw = suppressDraw;
             const view = window.__soulmoriWorkerView;
             return { id: view.playerId, mode: view.mode, isolated: crossOriginIsolated };
-        }, index !== 0);
+        }, index !== renderedClientIndex);
         assert.equal(
             stats.mode,
             'shared',
@@ -302,7 +302,8 @@ function snapshot(page, settings) {
             if (performance.now() - start >= windowMs) break;
             await sleep(start + Math.min((i + 1) * 100, windowMs) - performance.now());
         }
-        return values;
+        const backlog = (window.__qaBacklog ?? []).filter(({ at }) => at >= startAt);
+        return { points: values, backlog };
     }, settings);
 }
 
@@ -408,6 +409,7 @@ async function readDigests(page, from) {
     }, from);
 }
 
+const renderedClientIndex = 1;
 const roster = [];
 let browser;
 try {
@@ -425,6 +427,12 @@ try {
     const readAuthority = (page) => page.evaluate(() => window.__soulmoriWorkerView.authority);
     const current = await readAuthority(roster[0].page);
     const host = roster.find(({ id }) => id === current.hostId);
+    console.log(
+        'admitted roster authority',
+        current,
+        'expected original room player',
+        roster[0].id,
+    );
     assert(
         host && current.hostKind === 'player',
         'The chamber fell back before the steady P2P test',
@@ -489,7 +497,7 @@ try {
     await cdp.detach();
 
     const expectedAuthority = [current.roomId, current.epoch, current.hostId, 'player'];
-    const rows = measurements.map((points, index) => {
+    const rows = measurements.map(({ points, backlog }, index) => {
         for (const point of points) {
             assert.deepEqual(
                 [point.room, point.epoch, point.host, point.kind],
@@ -501,16 +509,12 @@ try {
         const first = points[0];
         const last = points.at(-1);
         assert(last.confirmedTick > first.confirmedTick, 'Client confirmed ticks did not advance');
-        const observed = roster[index].wss.commits.filter(({ epoch }) => epoch === current.epoch);
-        const gaps = [];
-        let cursor = 0;
-        let received;
-        for (const point of points) {
-            while (cursor < observed.length && observed[cursor].receivedAtMs <= point.sampledAtMs) {
-                received = Math.max(received ?? 0, observed[cursor++].tick);
-            }
-            if (received !== undefined) gaps.push(Math.max(0, received - point.confirmedTick));
-        }
+        const gaps = backlog.map(({ ticks }) => ticks);
+        if (values['qa-gamekit-manifest'])
+            assert(
+                gaps.length >= Math.floor(duration / 500),
+                'Missing live worker backlog samples',
+            );
         return {
             client: index + 1,
             confirmedTps:
@@ -559,7 +563,7 @@ try {
             qaGameKitManifest: build.qaGameKitManifest ?? null,
             commit: relay.commit,
             oneStablePlayerAuthority: true,
-            hostAllowedToDraw: host === roster[0],
+            hostAllowedToDraw: host === roster[renderedClientIndex],
             sameConfirmedStateTicks: common,
             mainThread: {
                 metric: 'CDP TaskDuration delta/wall, includes monitoring margins',
@@ -577,9 +581,9 @@ try {
                 socketsSeen: wssAfter.sockets,
             },
             backlogDefinition:
-                'max(0, most recent authoritative WSS commit observed at or before the ~100ms sample - client applied confirmed boundary). Browser/observer scheduling can hide shorter stalls; unavailable rather than zero without committed frames.',
+                'The application worker reports sealedThrough minus appliedTick via its existing diagnostic path (~250ms samples); sub-sample spikes are not covered.',
             rendering:
-                'Only first tab renders; 29 tabs use isolated presentation to retain real UI controls, packaged workers, simulation, and WSS/RTC without shader warmup',
+                'One non-anchor tab renders; other tabs suppress presentation to retain real UI controls, packaged workers, simulation, and WSS/RTC without shader warmup',
             clientConfirmedTps: {
                 min: Math.min(...rows.map(({ confirmedTps }) => confirmedTps)),
                 p50: percentile(
