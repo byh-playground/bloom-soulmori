@@ -58,6 +58,8 @@ class RaidHostRecovery {
                         .map(({ playerId: id }) => id),
                 ),
             isEligible: context.isEligible,
+            // Only the admitted socket owned by this room can prove a close.
+            isDisconnected: (id) => !context.getPeer(id)?.socket,
             clock: context.now,
             candidatePolicy: options.candidatePolicy,
             inputOptions: options.inputOptions,
