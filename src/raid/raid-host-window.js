@@ -131,6 +131,10 @@ class RaidHostWindow {
         this.#timer ??= setInterval(() => this.#refresh(), 100);
     }
 
+    readyPeers() {
+        return this.#pool?.readyIds() ?? [];
+    }
+
     receive(message) {
         if (this.#closed) return false;
         if (message.type === PACKETS) {

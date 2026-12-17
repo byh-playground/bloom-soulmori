@@ -19,13 +19,16 @@ function checkpointRequests(post) {
 }
 
 // Checkpoints are produced only on explicit QA requests.
-export function createRaidWorkerDebug({ host, stage, state, enabled }) {
+export function createRaidWorkerDebug({ host, stage, state, enabled, readyPeers }) {
     if (!enabled) return () => {};
     let authority;
     let status;
     const checkpoints = checkpointRequests((message) => host.send(message));
     window.__soulmoriMotion = () => ({ renderFrame: state.drawCount ?? 0 });
     window.__soulmoriWorkerView = {
+        get rtcPeers() {
+            return readyPeers?.() ?? [];
+        },
         get status() {
             return status;
         },
@@ -60,7 +63,8 @@ export function createRaidWorkerDebug({ host, stage, state, enabled }) {
                 }
             );
         },
-        captureWindow: (from) => checkpoints.request({ type: 'checkpoint-window', from }, [], 6000),
+        captureWindow: (from, limit) =>
+            checkpoints.request({ type: 'checkpoint-window', from, limit }, [], 6000),
         async capture(tick) {
             const point = await checkpoints.request({ type: 'checkpoint', tick }, null, 15000);
             return point ? { tick: point.simTick, state: point } : null;

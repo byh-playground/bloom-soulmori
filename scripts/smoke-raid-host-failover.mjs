@@ -48,6 +48,57 @@ const fingerprintJson = (value) => {
     return JSON.stringify(value);
 };
 
+function observeAuthorityFrames(socket, trace) {
+    const pending = new Map();
+    const read = (payload) => {
+        if (typeof payload !== 'string' || !payload.startsWith('{')) return null;
+        try {
+            return JSON.parse(payload);
+        } catch {
+            return null;
+        }
+    };
+    const note = (event) => {
+        trace.push({ at: Date.now(), ...event });
+        if (trace.length > 32) trace.shift();
+    };
+    socket.on('framesent', ({ payload }) => {
+        const message = read(payload);
+        if (message?.type !== 'raid-host-commit') return;
+        if (pending.size >= 40) pending.delete(pending.keys().next().value);
+        pending.set(message.id, {
+            at: Date.now(),
+            from: message.packet.fromTick,
+            to: message.packet.toTick,
+        });
+    });
+    socket.on('framereceived', ({ payload }) => {
+        const message = read(payload);
+        if (message?.type === 'raid-host-authority') {
+            const { group, standbyId, nextTick, leaseUntilMs } = message.state;
+            note({
+                kind: 'authority',
+                epoch: group.epoch,
+                host: group.hostId,
+                standbyId,
+                nextTick,
+                leaseUntilMs,
+            });
+        } else if (message?.type === 'raid-host-reply' && pending.has(message.id)) {
+            const request = pending.get(message.id);
+            pending.delete(message.id);
+            note({
+                kind: 'commit-ack',
+                ms: Date.now() - request.at,
+                status: message.result.status,
+                from: request.from,
+                to: request.to,
+            });
+        }
+    });
+    socket.on('close', () => note({ kind: 'closed', pending: [...pending.values()] }));
+}
+
 async function openClient(number) {
     const context = await browser.newContext({
         viewport: { width: 390, height: 750 },
@@ -68,7 +119,11 @@ async function openClient(number) {
     const errors = [];
     const previews = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    page.on('websocket', (socket) => previews.push(socket.url()));
+    const trace = [];
+    page.on('websocket', (socket) => {
+        previews.push(socket.url());
+        observeAuthorityFrames(socket, trace);
+    });
     const painted = await isolateMixedRendering(page, assets.url);
     const url = new URL('/', assets.url);
     const params = {
@@ -80,7 +135,11 @@ async function openClient(number) {
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
     await page.goto(url.href, { waitUntil: 'domcontentloaded' });
     await page.locator('.main-play').click({ timeout: 45000 });
-    const entry = Object.assign({ number, page, context, errors, previews }, await waitReady(page));
+    const ready = await waitReady(page).catch(async (error) => {
+        console.error('admission timeout', number, errors, trace, await readState(page));
+        throw error;
+    });
+    const entry = Object.assign({ number, page, context, errors, previews, trace }, ready);
     painted();
     entries.push(entry);
     console.log('joined page', number, 'authority', entry.mode, 'seat', entry.id);
@@ -124,7 +183,7 @@ async function compareConfirmed(label, roster) {
     const from = Math.max(...heads) + 12;
     const match = await Promise.all(
         roster.map(({ page }) =>
-            page.evaluate((cursor) => window.__soulmoriWorkerView.captureWindow(cursor), from),
+            page.evaluate((cursor) => window.__soulmoriWorkerView.captureWindow(cursor, 12), from),
         ),
     );
     const maps = match.map((states) => new Map(states.map((state) => [state.simTick, state])));
@@ -158,17 +217,66 @@ async function reconnect(entry) {
     assert(restored.confirmedTick >= entry.confirmedTick, 'Reconnect reset the authority tick');
 }
 
-async function getAuthority(page) {
+async function readState(page) {
     return page.evaluate(() => {
         const view = window.__soulmoriWorkerView ?? window.__soulmoriOnline;
-        return view?.authority ?? null;
+        return {
+            ready: view?.ready,
+            tick: view?.tick,
+            confirmedTick: view?.confirmedTick,
+            authority: view?.authority ?? null,
+            rtcPeers: view?.rtcPeers ?? [],
+            status: view?.status,
+        };
     });
+}
+
+async function getAuthority(page) {
+    return (await readState(page)).authority;
+}
+
+async function waitStableStar(roster) {
+    const start = Date.now();
+    let stableSince = 0;
+    let stableKey;
+    while (Date.now() - start < 7500) {
+        const states = await Promise.all(roster.map(({ page }) => readState(page)));
+        const current = states[0].authority;
+        assert(
+            states.every(({ authority }) => authority?.epoch === 0),
+            'Healthy host changed before the forced exit: ' + JSON.stringify(states),
+        );
+        const standby = roster.findIndex(({ id }) => id === current?.standbyId);
+        const ready =
+            standby >= 0 &&
+            states.every(
+                ({ ready, authority, rtcPeers }, i) =>
+                    ready &&
+                    authority?.standbyId === current.standbyId &&
+                    authority?.hostId === roster[0].id &&
+                    (i === standby ||
+                        i === 0 ||
+                        (rtcPeers.includes(roster[standby].id) &&
+                            states[standby].rtcPeers.includes(roster[i].id))),
+            );
+        if (!ready) {
+            stableSince = 0;
+        } else if (stableKey !== current.standbyId || !stableSince) {
+            stableKey = current.standbyId;
+            stableSince = Date.now();
+        } else if (Date.now() - stableSince >= 1300) {
+            return current;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 125));
+    }
+    const states = await Promise.all(roster.map(({ page }) => readState(page)));
+    throw Error('No sustained warm standby before forced outage: ' + JSON.stringify(states));
 }
 
 async function proveFailover(roster, beforeTick) {
     // Implemented by the new runtime's QA checkpoint projection; never infer authority from join order.
     // Expected shape: { roomId, epoch, hostId, standbyId, hostKind }.
-    const current = await getAuthority(roster[0].page);
+    const current = await waitStableStar(roster);
     assert(
         current?.roomId && current.hostKind === 'player' && current.hostId && current.standbyId,
         'No authenticated player-host/standby test evidence on this build',
@@ -178,11 +286,15 @@ async function proveFailover(roster, beforeTick) {
     assert(primary && standby && primary !== standby);
     const toClose = args.scenario === 'server' ? [primary, standby] : [primary];
     const survivors = roster.filter((entry) => !toClose.includes(entry));
+    console.log(
+        'pre-fault authority trace',
+        JSON.stringify(toClose.map(({ trace }) => trace.slice(-10))),
+    );
     console.log('forcing authority exit', args.scenario, current);
     const killedAt = Date.now();
     await Promise.all(toClose.map(({ page }) => page.close({ runBeforeUnload: false })));
     const next = await Promise.all(
-        survivors.map(async ({ page, id }) => {
+        survivors.map(async ({ page, id, trace }) => {
             const recoveredAt = await page
                 .waitForFunction(
                     ({ epoch, roomId, expectedHost }) => {
@@ -204,17 +316,7 @@ async function proveFailover(roster, beforeTick) {
                     { timeout: 15000, polling: 100 },
                 )
                 .catch(async (error) => {
-                    const state = await page.evaluate(() => {
-                        const view = window.__soulmoriWorkerView ?? window.__soulmoriOnline;
-                        return {
-                            ready: view?.ready,
-                            tick: view?.tick,
-                            confirmedTick: view?.confirmedTick,
-                            authority: view?.authority,
-                            status: view?.status,
-                        };
-                    });
-                    console.error('survivor on timeout', id, state);
+                    console.error('survivor on timeout', id, await readState(page), trace);
                     throw error;
                 });
             const state = await waitReady(page);

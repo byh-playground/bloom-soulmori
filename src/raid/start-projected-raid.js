@@ -403,7 +403,13 @@ async function wireHost({
         },
     });
     bridge = createRaidHostWindow({ post: (message) => host.send(message) });
-    onDebug = createRaidWorkerDebug({ host, stage, state, enabled: diagnostic });
+    onDebug = createRaidWorkerDebug({
+        host,
+        stage,
+        state,
+        enabled: diagnostic,
+        readyPeers: () => bridge.readyPeers(),
+    });
     return { host, admitted: admitted.promise, bridge };
 }
 
