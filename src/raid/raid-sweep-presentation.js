@@ -44,6 +44,26 @@ export function createBossSweepPresentation({
         sweepWind.visible = true;
     }
 
+    function applyProjectedSweep(sample) {
+        sweepWind.visible = Boolean(sample);
+        if (!sample) return;
+        pending.radius = sample.radius;
+        pending.middle = sample.middle;
+        pending.halfAngle = sample.halfAngle;
+        pending.dirty = true;
+        sweepWind.position.fromArray(sample.position);
+    }
+    function readProjectedSweep() {
+        return sweepWind.visible
+            ? {
+                  radius: pending.radius,
+                  middle: pending.middle,
+                  halfAngle: pending.halfAngle,
+                  position: sweepWind.position.toArray(),
+              }
+            : null;
+    }
+
     function submitSweepWind() {
         if (!sweepWind.visible || !pending.dirty) return;
         writeSweepWindVertices(
@@ -57,5 +77,11 @@ export function createBossSweepPresentation({
         pending.dirty = false;
     }
 
-    return { sweptWindInterval, showSweepWind, submitSweepWind };
+    return {
+        sweptWindInterval,
+        showSweepWind,
+        submitSweepWind,
+        applyProjectedSweep,
+        readProjectedSweep,
+    };
 }

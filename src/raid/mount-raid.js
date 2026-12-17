@@ -24,6 +24,8 @@ import { createOnlineRaidStart } from './raid-mount-network.js';
 import { raidLaunchInputs } from './raid-mount-launch.js';
 import { startRaidView } from './raid-launch.js';
 import * as THREE from 'three';
+import { createSimulationHost, RAID_WORKER_URLS } from './raid-worker-urls.js';
+import { startProjectedRaid } from './start-projected-raid.js';
 
 // Each mount creates an isolated state graph; domain ports are not shared between raids.
 function createRaidOwners(options) {
@@ -284,6 +286,8 @@ async function startRaidPresentation({
 }
 
 export async function mountRaid(options) {
+    if (options.onlineConfig && options.activeRun && !options.preview)
+        return startProjectedRaid(options, createSimulationHost, RAID_WORKER_URLS);
     const owners = createRaidOwners(options);
     const foundation = prepareRaidFoundation(owners.options);
     const ready = { ...owners, foundation };

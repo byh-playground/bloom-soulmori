@@ -5,7 +5,7 @@ import { MAX_DUNGEON_MOBS } from '../dungeon/simulation/route.js';
 import { DUNGEON_BOLT_CAPACITY } from '../dungeon/encounter-save.js';
 
 const slots =
-    5 * RAID_NETWORK_SETTINGS.capacity * (DUNGEON.maxRevives + 2) +
+    7 * RAID_NETWORK_SETTINGS.capacity * (DUNGEON.maxRevives + 2) +
     MAX_DUNGEON_MOBS * 3 +
     DUNGEON_BOLT_CAPACITY +
     2 +
@@ -27,8 +27,11 @@ export const RAID_POSE = Object.freeze({
     archerAction: 11,
     projectileMotion: 12,
     dungeonMobMotion: 13,
+    archerLife: 14,
+    wispMotion: 15,
 });
 
+export const LIFE_PHASES = ['alive', 'reviving', 'eliminated'];
 export const MOB_PHASES = ['idle', 'enter', 'windup', 'rush', 'recover'];
 
 function writePose(ints, floats, at, kind, id, node, value = 0) {
@@ -76,6 +79,18 @@ function projectArchers(units, append, appendData) {
             Number(archer.lastShotScatter),
             Number(archer.emergenceKind != null),
         ]);
+        const { deathOrigin, dashDirection, participant } = archer;
+        appendData(RAID_POSE.archerLife, archer.id, Boolean(deathOrigin), [
+            LIFE_PHASES.indexOf(participant.phase),
+            deathOrigin?.x ?? 0,
+            deathOrigin?.y ?? 0,
+            deathOrigin?.z ?? 0,
+            participant.rescueProgress,
+            participant.profile.soulDurationMs,
+            dashDirection.x,
+            dashDirection.z,
+            archer.reviveRemaining,
+        ]);
     }
 }
 
@@ -115,7 +130,16 @@ export function writeRaidWorkerFrame(bytes, world, { epoch, tick, confirmedTick 
             arrow.shooter.id,
         ]);
     }
-    for (const wisp of world.wisps) append(RAID_POSE.soulWisp, wisp.soul.id, wisp.group);
+    for (const wisp of world.wisps) {
+        append(RAID_POSE.soulWisp, wisp.soul.id, wisp.group);
+        appendData(RAID_POSE.wispMotion, wisp.soul.id, true, [
+            wisp.core.rotation.x,
+            wisp.core.rotation.y,
+            wisp.core.position.y,
+            wisp.halo.rotation.y,
+            wisp.halo.position.y,
+        ]);
+    }
     append(RAID_POSE.boss, 0, boss.root, boss.hp);
     if (twin) append(RAID_POSE.twin, 0, twin.root);
     dungeon.visitFrame(

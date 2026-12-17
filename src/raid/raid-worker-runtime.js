@@ -93,9 +93,13 @@ function bindCommands({ io, online, visibility, diagnostic, state, advance }) {
                     if (state.running) return;
                     state.running = true;
                     state.timer = setInterval(advance, 10);
-                    void online
-                        .connect()
-                        .catch((error) => io.emit({ type: 'join-error', error: error.message }));
+                    void online.connect().catch((error) =>
+                        io.emit({
+                            type: 'join-error',
+                            error: error.message,
+                            channel: error.channel,
+                        }),
+                    );
                     break;
                 case 'controls':
                     handleControls(online, state, message);

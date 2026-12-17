@@ -169,6 +169,7 @@ export function createRaidHeadlessWorld(init, { onFx = noop, onLoot = noop } = {
         canStartDash: controls.canStartDash,
         findBowTarget: weapons.findBowTarget,
         currentSoulHazard: population.currentSoulHazard,
+        readProjectedSweep: attacks.readProjectedSweep,
         isSoulEmerging: population.isSoulEmerging,
         encounter,
         dungeon,

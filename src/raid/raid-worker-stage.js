@@ -16,8 +16,15 @@ import { createArcherRig } from './raid-archer-authority.js';
 import { disposeGroup } from './raid-scene-resources.js';
 import { createRaidWorkerHudView } from './raid-worker-hud-view.js';
 import { twinPose } from './boss-motion.js';
-import { DT, time } from './simulation/rules.js';
+import { createBossSweepPresentation } from './raid-sweep-presentation.js';
+import { DT, time, DUNGEON } from './simulation/rules.js';
+import { createOnlineNameLabels } from '../ui/online-raid-ui.js';
 import { RAID_POSE } from './raid-worker-frame.js';
+import {
+    createDashRollPresentation,
+    createDashRollTrail,
+    DASH_ROLL_RECOVERY_MS,
+} from './dash-roll.js';
 
 const vec = (value) => value && new THREE.Vector3(...value);
 const shots = (volley) =>
@@ -33,10 +40,19 @@ function createBossView({ visual, foundation, encounter }) {
         scene,
         drawShots: createVolleyVisuals(THREE, scene, foundation.form),
     });
+    const sweep = createBossSweepPresentation({
+        boss: encounter.boss,
+        sweepWind: encounter.sweepWind,
+        windVertices: encounter.windVertices,
+        windGeometry: encounter.windGeometry,
+        segments: encounter.WIND_SEGMENTS,
+        sweepHalfAngleRad: foundation.COMBAT.sweepHalfAngleRad,
+    });
     const drawEncounter = createEncounterFx(THREE, scene, foundation);
     let current = null;
     function draw() {
         const { action, pose, telegraph } = current ?? {};
+        sweep.submitSweepWind();
         if (pose && encounter.boss.root.visible) {
             const sample = { ...pose, flash: 0 };
             const { twin, creature, giant } = encounter;
@@ -66,9 +82,11 @@ function createBossView({ visual, foundation, encounter }) {
         drawVolley,
         reset() {
             current = null;
+            sweep.applyProjectedSweep(null);
         },
         receive(data) {
             const { pose, action } = data;
+            sweep.applyProjectedSweep(data.sweep);
             current = {
                 ...data,
                 pose: pose && { ...pose, volley: shots(pose.volley), twin: vec(pose.twin) },
@@ -140,6 +158,83 @@ function createWorkerArrowPainter({ visual, encounter, actorView, readPlayer }) 
     });
 }
 
+function createDropDisplay(scene, foundation) {
+    const drawLoot = createLootMarkers(THREE, scene, foundation.preload);
+    const drawLootIcons = createLootIcons(
+        document.getElementById('loot-labels'),
+        new THREE.Vector3(),
+        foundation.preload,
+        foundation.loading,
+    );
+    return { drawLoot, drawLootIcons };
+}
+
+function bindProjectedScene(visual) {
+    const { scene } = visual;
+    scene.onBeforeRender = (_renderer, _scene, drawCamera) => {
+        visual.bossPresentation.render();
+        visual.effects.prepare(drawCamera);
+    };
+}
+
+function makeProjectedMarkers({ scene, readPlayer, hud, clock }) {
+    return createRaidMarkers({
+        scene,
+        showPointer: true,
+        readPlayer,
+        readRaidStatus: () => (hud.isPlaying() ? 'playing' : 'finished'),
+        readSimTimeMs: () => clock.simTimeMs,
+    });
+}
+
+function createProjectedOverlays({ markers, visual, actorView, hud }) {
+    const drawNames = createOnlineNameLabels(
+        markers.labels,
+        new THREE.Vector3(),
+        DUNGEON.rescueRadius,
+    );
+    const roll = createDashRollPresentation();
+    const trail = visual.reducedMotion.matches
+        ? null
+        : createDashRollTrail(THREE, visual.scene, visual.boxGeo);
+    function decorate(player, now) {
+        const { units } = visual.actors;
+        const { players, wisps } = actorView;
+        markers.soulOwners.prepare(players, player, units, wisps);
+        let localRoll = null;
+        for (const unit of units) {
+            if (!unit.isPlayer && !unit.isUserSoul) continue;
+            if (
+                !unit.root.visible ||
+                !unit.rig.visible ||
+                unit.hp <= 0 ||
+                unit.airborne ||
+                unit.emergenceKind
+            )
+                continue;
+            const active = unit.dashRemaining > 0;
+            const elapsed =
+                unit.dashVisualClock > 0
+                    ? DASH_ROLL_RECOVERY_MS - time.remainingMs(unit.dashVisualClock)
+                    : Infinity;
+            if (!active && !(elapsed >= 0 && elapsed < DASH_ROLL_RECOVERY_MS)) continue;
+            const phase = roll.apply(unit, !active, elapsed / DASH_ROLL_RECOVERY_MS);
+            if (unit === player) localRoll = phase;
+        }
+        trail?.draw(player, localRoll, now);
+    }
+    function overlay(player, camera, localSeat) {
+        const { units } = visual.actors;
+        const { players, wisps } = actorView;
+        const { owners } = markers.soulOwners;
+        drawNames(players, localSeat, owners, camera);
+        markers.soulOwners.drawDrops(wisps, camera, hud.isPlaying());
+        markers.drawSoulTimers?.(units, player, camera, hud.isPlaying(), owners);
+        markers.drawMainSouls?.(players, player, camera, hud.isPlaying(), owners, () => false);
+    }
+    return { decorate, overlay, restore: roll.restore };
+}
+
 function createWorkerPainting({
     actorView,
     bossView,
@@ -153,25 +248,14 @@ function createWorkerPainting({
     const { scene, camera } = visual;
     const playerForPaint = readPlayer;
     const loot = { revision: -1, drops: [] };
-    const markers = createRaidMarkers({
-        scene,
-        showPointer: true,
-        readPlayer: playerForPaint,
-        readRaidStatus: () => (hud.isPlaying() ? 'playing' : 'finished'),
-        readSimTimeMs: () => clock.simTimeMs,
-    });
+    const markers = makeProjectedMarkers({ scene, readPlayer, hud, clock });
     const actorFrame = {
         units: visual.actors.units,
         archer: visual.archerPresentation,
         tickMs: DT * 1000,
     };
-    const drawLoot = createLootMarkers(THREE, scene, foundation.preload);
-    const drawLootIcons = createLootIcons(
-        document.getElementById('loot-labels'),
-        new THREE.Vector3(),
-        foundation.preload,
-        foundation.loading,
-    );
+    const { drawLoot, drawLootIcons } = createDropDisplay(scene, foundation);
+    const overlays = createProjectedOverlays({ markers, visual, actorView, hud });
     const updateCamera = createRaidPresentationStep({
         ...visual,
         clock,
@@ -182,11 +266,12 @@ function createWorkerPainting({
         spectatorTarget: () => ({ target: hud.target() }),
     });
     const drawArrows = createWorkerArrowPainter({ visual, encounter, actorView, readPlayer });
-    scene.onBeforeRender = (_renderer, _scene, drawCamera) => {
-        visual.bossPresentation.render();
-        visual.effects.prepare(drawCamera);
-    };
+    bindProjectedScene(visual);
+    let localSeat = null;
     return {
+        setSeat(id) {
+            localSeat = id;
+        },
         setDrops(message) {
             loot.revision = message.revision;
             loot.drops = message.drops;
@@ -206,15 +291,22 @@ function createWorkerPainting({
             const focus = (hud.target() ?? player).root.position
                 .clone()
                 .add(new THREE.Vector3(0, 1.2, 0));
-            visual.artPost.render(
-                scene,
-                camera,
-                focus,
-                false,
-                visual.artControls.enabled,
-                actorFrame,
-            );
+            overlays.decorate(player, now);
+            try {
+                visual.artPost.render(
+                    scene,
+                    camera,
+                    focus,
+                    false,
+                    visual.artControls.enabled,
+                    actorFrame,
+                );
+            } finally {
+                overlays.restore();
+            }
             markers.pointToPlayer(camera, false, 0);
+            overlays.overlay(player, camera, localSeat);
+            foundation.emotes?.draw(camera);
             drawLootIcons(loot, camera, hud.isPlaying());
         },
     };

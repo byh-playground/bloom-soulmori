@@ -14,7 +14,7 @@ function shots(volley) {
 
 export function projectRaidBossView(world) {
     if (world.dungeon.dungeon.active) return null;
-    const { boss, motion, telegraph, sweepWind } = world.encounter;
+    const { boss, motion, telegraph } = world.encounter;
     const tick = world.clock.simTick;
     const pose = motion.get(tick);
     const action = boss.action;
@@ -27,6 +27,9 @@ export function projectRaidBossView(world) {
             pattern: pose.pattern,
             volley: shots(pose.volley),
             seconds: pose.seconds,
+            windupMs: pose.windupMs,
+            activeMs: pose.activeMs,
+            recoveryMs: pose.recoveryMs,
             t: pose.t,
             stride: pose.stride,
             down: pose.down,
@@ -57,6 +60,6 @@ export function projectRaidBossView(world) {
             location: vector(telegraph.position),
             scale: vector(telegraph.scale),
         },
-        sweep: sweepWind.visible && { position: vector(sweepWind.position) },
+        sweep: world.readProjectedSweep(),
     };
 }

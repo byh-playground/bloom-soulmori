@@ -100,6 +100,9 @@ export function createRaidWorkerHudView({
             outcome = value;
             redraw();
         },
+        readSouls() {
+            return wireHud?.state.souls ?? 0;
+        },
         readPlayer() {
             return wireHud?.state.player;
         },

@@ -23,6 +23,8 @@ function hudPlayer(player) {
             phase,
             revivesRemaining,
             rescueProgress,
+            moveX,
+            moveY,
             profile: { soulDurationMs },
         },
     } = player;
@@ -43,7 +45,14 @@ function hudPlayer(player) {
         resonanceCharge,
         dash: { charges: dash.charges, cooldownMs: dash.cooldownMs },
         specialty: specialty && { every: specialty.every, attack: specialty.attack },
-        participant: { phase, revivesRemaining, rescueProgress, profile: { soulDurationMs } },
+        participant: {
+            phase,
+            revivesRemaining,
+            rescueProgress,
+            x: Math.round(moveX * 127 + 128),
+            y: Math.round(moveY * 127 + 128),
+            profile: { soulDurationMs },
+        },
     };
 }
 

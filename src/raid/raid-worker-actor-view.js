@@ -1,4 +1,6 @@
 import * as THREE from '../vendor/three/three.module.js';
+import { createWorkerPoseInterpolation } from './raid-worker-interpolator.js';
+import { DT } from './simulation/rules.js';
 import { createDungeonMob } from '../dungeon/mob-art.js';
 import { createDungeonRoomArt } from '../dungeon/room-art.js';
 import { createTrapFloorArt } from '../dungeon/trap-floor-art.js';
@@ -8,7 +10,7 @@ import { PreloadRegistry } from '../vendor/gamekit/three-kit.js';
 import { TRAP_WARDEN } from '../dungeon/simulation/trap-warden.js';
 import { createArcherRig } from './raid-archer-authority.js';
 import { disposeGroup } from './raid-scene-resources.js';
-import { MOB_PHASES, RAID_POSE, visitRaidWorkerFrame } from './raid-worker-frame.js';
+import { LIFE_PHASES, MOB_PHASES, RAID_POSE, visitRaidWorkerFrame } from './raid-worker-frame.js';
 
 export function applyPose(node, pose, visible) {
     node.position.set(pose[0], pose[1], pose[2]);
@@ -17,7 +19,7 @@ export function applyPose(node, pose, visible) {
     node.visible = visible;
 }
 
-function createProjectedArchers(actors) {
+function createProjectedArchers(actors, samplePose, isLocal) {
     const units = new Map();
     function update(metadata) {
         for (const [id, unit] of units) {
@@ -37,6 +39,8 @@ function createProjectedArchers(actors) {
                 isPlayer: item.player,
                 ownerId: item.ownerId,
                 participant: { profile: { look: item.look } },
+                dashDirection: new THREE.Vector3(),
+                deathAnchor: new THREE.Vector3(),
                 nickname: item.nickname,
                 hp: 0,
             };
@@ -51,10 +55,10 @@ function createProjectedArchers(actors) {
         switch (kind) {
             case RAID_POSE.archer:
                 unit.hp = pose[9];
-                applyPose(unit.root, pose, visible);
+                samplePose(unit.root, pose, visible, isLocal(unit.id));
                 break;
             case RAID_POSE.rig:
-                applyPose(unit.rig, pose, visible);
+                samplePose(unit.rig, pose, visible, isLocal(unit.id));
                 break;
             case RAID_POSE.archerMotion:
                 unit.legL.rotation.x = pose[0];
@@ -68,6 +72,14 @@ function createProjectedArchers(actors) {
                 unit.dashVisualClock = pose[7];
                 unit.deathTick = pose[8];
                 unit.airborne = pose[9] === 1;
+                break;
+            case RAID_POSE.archerLife:
+                unit.participant.phase = LIFE_PHASES[pose[0]];
+                unit.deathOrigin = visible ? unit.deathAnchor.set(pose[1], pose[2], pose[3]) : null;
+                unit.participant.rescueProgress = pose[4];
+                unit.participant.profile.soulDurationMs = pose[5];
+                unit.dashDirection.set(pose[6], 0, pose[7]);
+                unit.reviveRemaining = pose[8];
                 break;
             case RAID_POSE.archerAction:
                 unit.dash = { durationMs: pose[0], speed: pose[1], height: pose[2] };
@@ -135,7 +147,10 @@ function bindDungeonHazards({ scene, world, preload, room }) {
     };
 }
 
-function createProjectedDungeon({ scene, makeBox, actors, preload = new PreloadRegistry() }) {
+function createProjectedDungeon(
+    { scene, makeBox, actors, preload = new PreloadRegistry() },
+    samplePose,
+) {
     const art = createDungeonRoomArt(THREE, scene, makeBox);
     const drawTrap = createTrapFloorArt(THREE, art.world);
     const mobs = new Map();
@@ -171,7 +186,7 @@ function createProjectedDungeon({ scene, makeBox, actors, preload = new PreloadR
             mobs.set(id, mob);
         }
         mob.hp = pose[9];
-        applyPose(mob.root, pose, visible);
+        samplePose(mob.root, pose, visible);
         drawn.add(id);
     }
     function animate(id, walking, pose) {
@@ -192,7 +207,7 @@ function createProjectedDungeon({ scene, makeBox, actors, preload = new PreloadR
     return { update, apply, animate, endFrame, drawTrap, applyHazard: hazards.apply };
 }
 
-function createProjectedArrows(readArcher) {
+function createProjectedArrows(readArcher, samplePose) {
     const records = new Map();
     const arrows = [];
     const pool = [];
@@ -212,7 +227,7 @@ function createProjectedArrows(readArcher) {
             }
             arrow.order = id;
             arrow.age = values[9];
-            applyPose(arrow.group, values, visible);
+            samplePose(arrow.group, values, visible);
         } else {
             const arrow = records.get(id);
             const shooter = readArcher(values[9]);
@@ -241,22 +256,76 @@ function createProjectedArrows(readArcher) {
     return { begin, apply, arrows, end };
 }
 
+function createProjectedWisps(visual, readSoul, samplePose) {
+    const live = new Map();
+    const wisps = [];
+    return {
+        wisps,
+        begin() {
+            wisps.length = 0;
+        },
+        apply(kind, id, visible, pose) {
+            let wisp = live.get(id);
+            const soul = readSoul(id);
+            if (!soul || !visual.effects) return;
+            if (!wisp && kind === RAID_POSE.soulWisp) {
+                const group = new THREE.Group();
+                const { core, halo } = visual.effects.makeWisp();
+                group.add(core, halo);
+                visual.scene.add(group);
+                wisp = { group, core, halo, soul };
+                live.set(id, wisp);
+            }
+            if (!wisp) return;
+            if (kind === RAID_POSE.soulWisp) {
+                wisp.soul = soul;
+                samplePose(wisp.group, pose, visible);
+                wisps.push(wisp);
+            } else {
+                wisp.core.rotation.set(pose[0], pose[1], 0);
+                wisp.core.position.y = pose[2];
+                wisp.halo.rotation.y = pose[3];
+                wisp.halo.position.y = pose[4];
+            }
+        },
+        end() {
+            for (const wisp of wisps) wisp.live = true;
+            for (const [id, wisp] of live) {
+                if (wisp.live) wisp.live = false;
+                else {
+                    visual.effects.removeWisp(wisp);
+                    live.delete(id);
+                }
+            }
+        },
+    };
+}
+
 // The actual art factories consume view-owned transforms. No combat or
 // checkpoint objects are present here; stale scene poses are rejected.
 export function createRaidWorkerActorView(visual) {
-    const archers = createProjectedArchers(visual.actors);
-    const dungeon = createProjectedDungeon(visual);
-    const arrows = createProjectedArrows((id) => archers.units.get(id));
+    let local = -1;
+    const interpolate = createWorkerPoseInterpolation(DT * 1000);
+    const archers = createProjectedArchers(visual.actors, interpolate.sample, (id) => id === local);
+    const dungeon = createProjectedDungeon(visual, interpolate.sample);
+    const readActor = (id) => archers.units.get(id);
+    const arrows = createProjectedArrows(readActor, interpolate.sample);
+    const wisps = createProjectedWisps(visual, readActor, interpolate.sample);
     let epoch;
+    const players = new Map();
     return {
         setScene(info) {
             if (epoch !== undefined && info.epoch <= epoch) return false;
             epoch = info.epoch;
+            interpolate.reset();
             archers.update(info.archers);
+            players.clear();
+            for (const item of info.archers)
+                if (item.seat) players.set(item.seat, archers.units.get(item.id));
             dungeon.update(info);
             return true;
         },
-        readFrame(bytes, extraPose = () => {}) {
+        readFrame(bytes, extraPose = () => {}, now = performance.now()) {
             const state = visitRaidWorkerFrame(
                 bytes,
                 epoch,
@@ -267,6 +336,7 @@ export function createRaidWorkerActorView(visual) {
                             RAID_POSE.rig,
                             RAID_POSE.archerMotion,
                             RAID_POSE.archerAction,
+                            RAID_POSE.archerLife,
                         ].includes(kind)
                     )
                         archers.apply(kind, id, visible, pose);
@@ -277,18 +347,33 @@ export function createRaidWorkerActorView(visual) {
                         arrows.apply(kind, id, visible, pose);
                     else if (kind === RAID_POSE.warning || kind === RAID_POSE.dungeonBolt)
                         dungeon.applyHazard(kind, id, visible, pose);
+                    else if (kind === RAID_POSE.soulWisp || kind === RAID_POSE.wispMotion)
+                        wisps.apply(kind, id, visible, pose);
                     else extraPose(kind, id, visible, pose);
                 },
-                arrows.begin,
+                () => {
+                    interpolate.begin(now);
+                    arrows.begin();
+                    wisps.begin();
+                },
             );
             if (state) {
+                interpolate.end(state.tick);
+                interpolate.update(now);
                 dungeon.endFrame(state.remaining);
                 arrows.end();
+                wisps.end();
             }
             return state;
         },
+        setLocalActor(id) {
+            local = id;
+        },
+        interpolate: interpolate.update,
         drawTrap: dungeon.drawTrap,
+        players,
         arrows: arrows.arrows,
+        wisps: wisps.wisps,
         archer(id) {
             return archers.units.get(id);
         },

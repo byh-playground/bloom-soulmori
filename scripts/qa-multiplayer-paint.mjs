@@ -1,9 +1,14 @@
 // Route only the loopback QA pages. No source rewrite reaches a shipped build.
 const paintGuard = 'if (online.ready && paintOnline.accept(now) && !paintFinale(now))';
 const inlineGuard = 'if (!online.ready || !paintOnline.accept(now))';
-const rafPaths = new Set(['/src/raid/raid-online-frames.js', '/src/raid/mount-raid.js']);
+const rafPaths = new Set([
+    '/src/raid/raid-online-frames.js',
+    '/src/raid/mount-raid.js',
+    '/src/raid/start-projected-raid.js',
+]);
 const warmPaths = new Set([
     '/src/raid/raid-launch.js',
+    '/src/raid/start-projected-raid.js',
     '/src/raid/raid-mount-network.js',
     '/src/raid/raid-online-lobby.js',
     '/src/raid/mount-raid.js',
@@ -30,6 +35,15 @@ export async function isolateMixedRendering(page, origin) {
             }
             if (pathname === '/src/raid/mount-raid.js' && source.includes(inlineGuard)) {
                 source = source.replace(inlineGuard, 'if (true)');
+                paintIsolated = true;
+            }
+            if (
+                pathname === '/src/raid/start-projected-raid.js' &&
+                source.includes('if (paint.accept(now))')
+            ) {
+                source = source
+                    .replace('if (paint.accept(now))', 'if (false)')
+                    .replace('await stage.painting.warm();', 'await Promise.resolve();');
                 paintIsolated = true;
             }
             // Keep the real UI, socket, commands, and fixed-tick simulation; avoid GPU
