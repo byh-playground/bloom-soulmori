@@ -7,133 +7,143 @@ import { bindSimulationPacketTransport } from '../vendor/gamekit/simulation-host
 
 const PACKETS = 'gamekit-simulation-packet-v1';
 
-export function createRaidHostWindow({ post }) {
-    const links = new Map();
-    const byId = new Map();
-    let scopes;
-    let pool;
-    let roomId;
-    let localId;
-    let assignment;
-    let timer;
-    let nextId = 0;
-    let closed = false;
+class RaidHostWindow {
+    #links = new Map();
+    #byId = new Map();
+    #scopes;
+    #pool;
+    #roomId;
+    #localId;
+    #assignment;
+    #timer;
+    #nextId = 0;
+    #closed = false;
+    #post;
 
-    function closeLink(id) {
-        const link = links.get(id);
+    constructor(post) {
+        this.#post = post;
+    }
+
+    #closeLink(id) {
+        const link = this.#links.get(id);
         if (!link) return;
-        links.delete(id);
-        byId.delete(link.id);
+        this.#links.delete(id);
+        this.#byId.delete(link.id);
         link.bridge.close();
-        post({ type: 'raid-host-link-closed', remoteId: id, id: link.id });
+        this.#post({ type: 'raid-host-link-this.#closed', remoteId: id, id: link.id });
     }
 
-    function release() {
-        clearInterval(timer);
-        timer = undefined;
-        for (const id of links.keys()) closeLink(id);
-        pool?.dispose();
-        scopes?.close();
-        pool = scopes = undefined;
+    #release() {
+        clearInterval(this.#timer);
+        this.#timer = undefined;
+        for (const id of this.#links.keys()) this.#closeLink(id);
+        this.#pool?.dispose();
+        this.#scopes?.close();
+        this.#pool = this.#scopes = undefined;
     }
 
-    function refresh() {
-        if (!pool || closed) return;
-        const ready = new Set(pool.readyIds());
-        for (const id of links.keys()) {
-            if (!ready.has(id) || links.get(id).peer !== pool.peer(id)) closeLink(id);
+    #refresh() {
+        if (!this.#pool || this.#closed) return;
+        const ready = new Set(this.#pool.readyIds());
+        for (const id of this.#links.keys()) {
+            if (!ready.has(id) || this.#links.get(id).peer !== this.#pool.peer(id))
+                this.#closeLink(id);
         }
         for (const remoteId of ready) {
-            let link = links.get(remoteId);
+            let link = this.#links.get(remoteId);
             if (!link) {
-                const peer = pool.peer(remoteId);
-                const id = 'raid-rtc:' + ++nextId;
-                post({ type: 'raid-host-link-open', id, remoteId });
+                const peer = this.#pool.peer(remoteId);
+                const id = 'raid-rtc:' + ++this.#nextId;
+                this.#post({ type: 'raid-host-link-open', id, remoteId });
                 const bridge = bindSimulationPacketTransport({
                     id,
                     transport: peer.transport,
-                    post,
-                    onError: () => closeLink(remoteId),
+                    post: this.#post,
+                    onError: () => this.#closeLink(remoteId),
                 });
                 const probe = createRegionHostProbe({
-                    from: localId,
+                    from: this.#localId,
                     to: remoteId,
                     peerConnection: peer.peerConnection,
                     transport: peer.transport,
                     now: () => performance.timeOrigin + performance.now(),
                 });
                 link = { id, peer, bridge, probe, sampledAt: 0 };
-                links.set(remoteId, link);
-                byId.set(id, link);
+                this.#links.set(remoteId, link);
+                this.#byId.set(id, link);
             }
             const now = performance.now();
             if (now - link.sampledAt < 1000) continue;
             link.sampledAt = now;
             void link.probe.sample().then((report) => {
-                if (!closed && links.get(remoteId) === link) {
-                    post({
+                if (!this.#closed && this.#links.get(remoteId) === link) {
+                    this.#post({
                         type: 'raid-host-link-quality',
-                        report: { ...report, epoch: assignment.group.epoch },
+                        report: { ...report, epoch: this.#assignment.group.epoch },
                     });
                 }
             });
         }
     }
 
-    return Object.freeze({
-        receive(message) {
-            if (closed) return false;
-            if (message.type === PACKETS) {
-                return byId.get(message.id)?.bridge.receive(message) ?? false;
-            }
-            if (message.type === 'raid-host-window-signal') {
-                return scopes?.receive(message.envelope) ?? false;
-            }
-            if (message.type === 'raid-host-window-state') {
-                const state = message.state;
-                if (roomId !== state.group.id || localId !== message.playerId) {
-                    release();
-                    roomId = state.group.id;
-                    localId = message.playerId;
-                    scopes = createRegionHostSignalScopes({
-                        localPlayerId: localId,
-                        readAssignment: () => assignment,
-                        send: (envelope) => post({ type: 'raid-host-route', envelope }),
-                    });
-                    pool = createRegionHostLinks({
-                        localPlayerId: localId,
-                        roomId,
-                        signalerFor: scopes.signalerFor,
-                    });
-                }
-                assignment = state;
-                const players = state.members
-                    ?.filter((entry) => entry.status === 'online')
-                    .map((entry) => entry.playerId);
-                // An admitted player can be in the epoch's admission tail without
-                // being in the immutable initial index roster used by the sequencer.
-                const rtcAssignment = {
-                    ...state,
-                    group: {
-                        ...state.group,
-                        players: Array.from(
-                            new Set([
-                                ...state.group.players,
-                                ...(state.admissions ?? []).map(({ playerId }) => playerId),
-                            ]),
-                        ),
-                    },
-                };
-                pool.reconcile(rtcAssignment, players);
-                refresh();
-                timer ??= setInterval(refresh, 100);
-                return true;
-            }
-            return false;
-        },
-        close() {
-            closed = true;
-            release();
-        },
-    });
+    #reconcile(state, playerId) {
+        if (this.#roomId !== state.group.id || this.#localId !== playerId) {
+            this.#release();
+            this.#roomId = state.group.id;
+            this.#localId = playerId;
+            this.#scopes = createRegionHostSignalScopes({
+                localPlayerId: this.#localId,
+                readAssignment: () => this.#assignment,
+                send: (envelope) => this.#post({ type: 'raid-host-route', envelope }),
+            });
+            this.#pool = createRegionHostLinks({
+                localPlayerId: this.#localId,
+                roomId: this.#roomId,
+                signalerFor: this.#scopes.signalerFor,
+            });
+        }
+        this.#assignment = state;
+        const players = state.members
+            ?.filter((entry) => entry.status === 'online')
+            .map((entry) => entry.playerId);
+        // An admitted player can be in the epoch's admission tail without
+        // being in the immutable initial index roster used by the sequencer.
+        const rtcAssignment = {
+            ...state,
+            group: {
+                ...state.group,
+                players: Array.from(
+                    new Set([
+                        ...state.group.players,
+                        ...(state.admissions ?? []).map(({ playerId }) => playerId),
+                    ]),
+                ),
+            },
+        };
+        this.#pool.reconcile(rtcAssignment, players);
+        this.#refresh();
+        this.#timer ??= setInterval(() => this.#refresh(), 100);
+    }
+
+    receive(message) {
+        if (this.#closed) return false;
+        if (message.type === PACKETS) {
+            return this.#byId.get(message.id)?.bridge.receive(message) ?? false;
+        }
+        if (message.type === 'raid-host-window-signal') {
+            return this.#scopes?.receive(message.envelope) ?? false;
+        }
+        if (message.type !== 'raid-host-window-state') return false;
+        this.#reconcile(message.state, message.playerId);
+        return true;
+    }
+
+    close() {
+        this.#closed = true;
+        this.#release();
+    }
+}
+
+export function createRaidHostWindow({ post }) {
+    return new RaidHostWindow(post);
 }

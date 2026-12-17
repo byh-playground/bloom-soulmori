@@ -90,8 +90,18 @@ jobs:
                   RELAY_HEALTH_URL: ${{ steps.preview.outputs.health_url }}
               run: |
                   set -euo pipefail
-                  curl -fsS --retry 5 --retry-all-errors --retry-delay 2 "$RELAY_HEALTH_URL" |
-                      jq -e --arg sha "$GITHUB_SHA" '.available and .commit == $sha'
+                  verified=0
+                  for attempt in $(seq 1 15); do
+                      if health="$(curl -fsS --max-time 6 "$RELAY_HEALTH_URL")"; then
+                          jq -c '{available,commit,protocol,version}' <<< "$health"
+                          if jq -e --arg sha "$GITHUB_SHA" '.available and .commit == $sha' <<< "$health" >/dev/null; then
+                              verified=1
+                              break
+                          fi
+                      fi
+                      sleep 3
+                  done
+                  test "$verified" = 1
                   npm run smoke:relay
             - name: Verify initial player authority and both recovery paths
               run: |

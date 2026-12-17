@@ -205,26 +205,41 @@ async function proveFailover(roster, beforeTick) {
     assert(primary && standby && primary !== standby);
     const toClose = args.scenario === 'server' ? [primary, standby] : [primary];
     const survivors = roster.filter((entry) => !toClose.includes(entry));
+    console.log('forcing authority exit', args.scenario, current);
     await Promise.all(toClose.map(({ page }) => page.close({ runBeforeUnload: false })));
     const next = await Promise.all(
         survivors.map(async ({ page, id }) => {
-            await page.waitForFunction(
-                ({ epoch, roomId, expectedHost }) => {
-                    const view = window.__soulmoriWorkerView ?? window.__soulmoriOnline;
-                    const authority = view?.authority;
-                    if (authority?.roomId !== roomId || authority.epoch <= epoch || !view.ready)
-                        return false;
-                    return expectedHost
-                        ? authority.hostKind === 'player' && authority.hostId === expectedHost
-                        : authority.hostKind === 'server';
-                },
-                {
-                    epoch: current.epoch,
-                    roomId: current.roomId,
-                    expectedHost: args.scenario === 'server' ? null : standby.id,
-                },
-                { timeout: 15000, polling: 100 },
-            );
+            await page
+                .waitForFunction(
+                    ({ epoch, roomId, expectedHost }) => {
+                        const view = window.__soulmoriWorkerView ?? window.__soulmoriOnline;
+                        const authority = view?.authority;
+                        if (authority?.roomId !== roomId || authority.epoch <= epoch || !view.ready)
+                            return false;
+                        return expectedHost
+                            ? authority.hostKind === 'player' && authority.hostId === expectedHost
+                            : authority.hostKind === 'server';
+                    },
+                    {
+                        epoch: current.epoch,
+                        roomId: current.roomId,
+                        expectedHost: args.scenario === 'server' ? null : standby.id,
+                    },
+                    { timeout: 15000, polling: 100 },
+                )
+                .catch(async (error) => {
+                    const state = await page.evaluate(() => {
+                        const view = window.__soulmoriWorkerView ?? window.__soulmoriOnline;
+                        return {
+                            ready: view?.ready,
+                            tick: view?.tick,
+                            confirmedTick: view?.confirmedTick,
+                            authority: view?.authority,
+                        };
+                    });
+                    console.error('survivor on timeout', id, state);
+                    throw error;
+                });
             const state = await waitReady(page);
             assert.equal(state.id, id, 'Surviving client was reseated');
             return getAuthority(page);
