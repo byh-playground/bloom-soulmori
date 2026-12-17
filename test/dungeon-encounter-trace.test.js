@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createRaidActors } from '../src/raid/actors.js';
 import { createDungeonEncounter } from '../src/dungeon/encounter.js';
+import { createDungeonAuthority } from '../src/dungeon/simulation/encounter.js';
 import {
     createDungeonRoute,
     MAX_DUNGEON_MOBS,
@@ -27,7 +28,7 @@ function makeEncounter(factory, seed) {
     return { room: factory(THREE, new THREE.Scene(), box, seed, actors), actors };
 }
 
-function runTrace(factory, seeds) {
+function runTrace(factory, seeds, includeActorCount = true) {
     const digest = createHash('sha256');
     const counters = {
         ticks: 0,
@@ -87,7 +88,7 @@ function runTrace(factory, seeds) {
                 counters.entries += state.mobs.filter((m) => m.phase === 'enter').length;
                 digest.update(
                     JSON.stringify(
-                        [state, hitEvents, actors.units.length],
+                        [state, hitEvents, ...(includeActorCount ? [actors.units.length] : [])],
                         // Normalize low bits of trig across engines; offline A/B also compared raw bytes.
                         (_, value) =>
                             typeof value === 'number' && Number.isFinite(value)
@@ -137,4 +138,69 @@ test('normal rooms preserve the v0.23.3 encounter trace and door order', () => {
         doors: 60,
     });
     assert.equal(trace.digest, 'f5cfd6c9231408fa782b0703de6d68d1666c80164572c27048c3af12537dba8b');
+});
+
+test('headless dungeon produces the same 7200-tick combat and rollback trace without art', () => {
+    const seeds = Array.from({ length: 12 }, (_, i) => i + 17);
+    const headless = (THREE, _scene, _box, seed) => createDungeonAuthority(THREE, seed);
+    assert.deepEqual(
+        runTrace(headless, seeds, false),
+        runTrace(createDungeonEncounter, seeds, false),
+    );
+});
+
+test('the headless trap room preserves floor patterns, damage and warden knockback', () => {
+    const seed = 91;
+    const { room: view } = makeEncounter(createDungeonEncounter, seed);
+    const authority = createDungeonAuthority(THREE, seed);
+    const unit = {
+        id: 42,
+        hp: 100,
+        offline: false,
+        emergenceKind: null,
+        root: { position: new THREE.Vector3() },
+    };
+    while (!authority.trap && authority.active) {
+        for (const room of [view, authority]) {
+            for (let tick = 0; room.remaining && tick < 200; tick++) {
+                for (let m; (m = room.nearest(unit.root.position));) room.damage(m, 100000);
+                room.advance(
+                    DT,
+                    [],
+                    () => {},
+                    () => {},
+                );
+            }
+            assert.equal(room.remaining, 0);
+            const [x, z] = SIDES[(room.entry + 1) % SIDES.length];
+            unit.root.position.set((ROOM_EDGE - 0.5) * x, 0, (ROOM_EDGE - 0.5) * z);
+            assert.ok(room.tryCross([unit]));
+        }
+    }
+    assert.equal(authority.trap, true);
+    const hits = [[], []];
+    let flights = 0;
+    for (let tick = 0; tick < 500; tick++) {
+        unit.root.position.set(Math.sin(tick / 5) * 13, 0, Math.cos(tick / 3) * 13);
+        for (const [i, room] of [view, authority].entries()) {
+            room.advance(
+                DT,
+                [unit],
+                (_, damage, origin) => hits[i].push([tick, damage, origin.x, origin.y, origin.z]),
+                () => {},
+            );
+        }
+        const expected = authority.snapshot();
+        assert.deepEqual(view.snapshot(), expected);
+        if (expected.flight) flights++;
+        if (tick % 31 === 8) {
+            for (const room of [view, authority]) {
+                room.restore(JSON.parse(JSON.stringify(expected)));
+                assert.deepEqual(room.snapshot(), expected);
+            }
+        }
+    }
+    assert.deepEqual(hits[0], hits[1]);
+    assert.ok(hits[0].length > 0);
+    assert.ok(flights > 0);
 });

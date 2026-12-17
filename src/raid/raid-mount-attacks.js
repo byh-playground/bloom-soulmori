@@ -20,7 +20,7 @@ export function bindBossSweep({ attacks, encounter, foundation }) {
     );
 }
 
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 
 export function bindBossCastAndDamage({
     attacks,
@@ -111,7 +111,6 @@ export function bindBossActionClock({
     population,
     visual,
 }) {
-    const drawShots = createVolleyVisuals(THREE, visual.scene, foundation.form);
     const impactColor = {
         bear: 0xffbd35,
         boar: 0xff9c4e,
@@ -120,14 +119,16 @@ export function bindBossActionClock({
         twins: 0xffbd63,
         storm: 0xb9a2ff,
     }[foundation.form];
-    attacks.drawVolley = createBossVolleyWarnings({
-        raid: encounter.raid,
-        reducedMotion: visual.reducedMotion,
-        preview: options.preview,
-        referenceArt: visual.referenceArt,
-        scene: visual.scene,
-        drawShots,
-    });
+    if (visual.scene) {
+        attacks.drawVolley = createBossVolleyWarnings({
+            raid: encounter.raid,
+            reducedMotion: visual.reducedMotion,
+            preview: options.preview,
+            referenceArt: visual.referenceArt,
+            scene: visual.scene,
+            drawShots: createVolleyVisuals(THREE, visual.scene, foundation.form),
+        });
+    }
     const landVolley = createBossVolleyLanding({
         raid: encounter.raid,
         hitBossArea: attacks.hitBossArea,

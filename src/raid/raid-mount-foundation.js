@@ -1,9 +1,7 @@
 import { PreloadRegistry } from '../vendor/gamekit/three-kit.js';
 import { normalizeLook } from '../progression/looks.js';
-import { bossForTier } from './boss-roster.js';
 import { createRaidAudio } from './audio.js';
-import { createCombatRules } from './simulation/rules.js';
-import { SeededPRNG } from '../vendor/gamekit/deterministic.js';
+import { createRaidAuthorityState } from './simulation/raid-authority-state.js';
 
 // Audio owns its playback gate and reads only the two restore/replay flags.
 function bindAudioSettings({ soundButton, settingsToggle, audio, isMutedBySimulation }) {
@@ -33,30 +31,17 @@ export function prepareRaidFoundation({
     appMode,
     rehearsal,
 }) {
-    const campaignRng = new SeededPRNG(launchSeed);
-    const COMBAT = createCombatRules(dungeonTier);
-    const encounter = bossForTier(dungeonTier);
-    const { form } = encounter;
-    const twins = form === 'twins';
     const loading = document.getElementById('loading');
     document.querySelector('#mori-card img').src =
         './src/assets/archer-' + normalizeLook(launchProfile.look) + '.png';
     const preload = new PreloadRegistry();
     const runtime = {
         preload,
-        campaignRng,
-        COMBAT,
-        encounter,
-        form,
-        twins,
-        charge: twins || form === 'boar',
-        wave: form === 'toad' || form === 'storm',
+        ...createRaidAuthorityState({ launchSeed, dungeonTier }),
         loading,
         online: null,
         emotes: null,
-        restoring: false,
         onlineReady: false,
-        replayingRaid: false,
         audio:
             appMode === 'raid' || rehearsal
                 ? preload.register('raid-audio', createRaidAudio(), {
@@ -68,7 +53,6 @@ export function prepareRaidFoundation({
                 : null,
         settingsToggle: document.getElementById('raid-settings-toggle'),
         settings: document.getElementById('raid-settings'),
-        authorityTick: null,
     };
     runtime.cue = bindAudioSettings({
         soundButton: document.getElementById('raid-sound'),

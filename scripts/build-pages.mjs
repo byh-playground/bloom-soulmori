@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { VERSION, GAMEKIT_VERSION } from '../src/version.js';
 import { RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
+import { packageRaidWorker } from './build-raid-worker.mjs';
 
 if (RAID_COMPATIBILITY.version !== VERSION)
     throw Error('Pages and raid compatibility must use the same game version');
@@ -43,9 +44,12 @@ for (const [directory, entries] of [
         if (digest !== sha256) throw Error('GameKit hash does not match: ' + file);
     }
 }
+// Only the newly built artifacts belong in this generated Pages tree.
+rmSync('_site', { recursive: true, force: true });
 mkdirSync('_site', { recursive: true });
 const publishFiles = ['index.html', 'src', 'manifest.webmanifest', 'sw.js', 'pwa'];
 for (const file of publishFiles) cpSync(file, '_site/' + file, { recursive: true });
+await packageRaidWorker('_site', lock);
 writeFileSync('_site/.nojekyll', '');
 writeFileSync(
     '_site/bloom-game.json',

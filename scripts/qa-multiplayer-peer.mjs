@@ -28,6 +28,8 @@ async function waitReady(page, label) {
     try {
         await page.waitForFunction(
             () => {
+                const worker = window.__soulmoriWorkerView;
+                if (worker) return worker.ready && worker.player;
                 const online = window.__soulmoriOnline;
                 return (
                     online?.ready &&
@@ -53,6 +55,7 @@ async function waitReady(page, label) {
 
 async function readSeatMotion(page) {
     return page.evaluate(() => {
+        if (window.__soulmoriWorkerView) return window.__soulmoriWorkerView.player ?? {};
         const online = window.__soulmoriOnline;
         const state = online.checkpoint();
         const seat = state.players.find((p) => p.id === online.playerId);
@@ -93,6 +96,8 @@ async function driveMovement(page) {
 }
 
 async function captureExact(page, target) {
+    const worker = await page.evaluate(() => Boolean(window.__soulmoriWorkerView));
+    if (worker) return page.evaluate((tick) => window.__soulmoriWorkerView.capture(tick), target);
     const scheduled = await page.evaluate((tick) => {
         const online = window.__soulmoriOnline;
         if (online.tick >= tick || online.confirmedTick >= tick) return false;
@@ -123,8 +128,22 @@ export function soulmoriPeer({ page, label, origin, relay, fullRender, networkOn
             await waitReady(page, label);
             checkPaint?.();
         },
-        seat: () => page.evaluate(() => window.__soulmoriOnline.playerId),
+        seat: () =>
+            page.evaluate(() => (window.__soulmoriWorkerView ?? window.__soulmoriOnline).playerId),
         async waitForRoster(seats) {
+            if (await page.evaluate(() => Boolean(window.__soulmoriWorkerView))) {
+                for (let attempt = 0; attempt < 3; attempt++) {
+                    const target = (await this.currentTick()) + RAID_SNAPSHOT_INTERVAL_TICKS * 10;
+                    const sample = await captureExact(page, target);
+                    if (
+                        sample &&
+                        sample.state.players.length === seats.length &&
+                        seats.every((id) => sample.state.players.some((p) => p.id === id))
+                    )
+                        return;
+                }
+                throw Error(label + ' did not synchronize the expected worker roster');
+            }
             await page.waitForFunction(
                 (expected) => {
                     const online = window.__soulmoriOnline;
@@ -141,9 +160,10 @@ export function soulmoriPeer({ page, label, origin, relay, fullRender, networkOn
         },
         move: () => driveMovement(page),
         async currentTick() {
-            const tick = await page.evaluate(() =>
-                Math.max(window.__soulmoriOnline.tick, window.__soulmoriOnline.confirmedTick),
-            );
+            const tick = await page.evaluate(() => {
+                const online = window.__soulmoriWorkerView ?? window.__soulmoriOnline;
+                return Math.max(online.tick, online.confirmedTick);
+            });
             // Exported confirmed snapshots are anchored to this cadence.
             return Math.ceil(tick / RAID_SNAPSHOT_INTERVAL_TICKS) * RAID_SNAPSHOT_INTERVAL_TICKS;
         },

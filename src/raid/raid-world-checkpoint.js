@@ -171,7 +171,7 @@ export function createWorldCheckpoint(options) {
             telegraph.visible = false;
             sweepWind.visible = false;
             if (raid.status === 'playing' && currentSoulHazard()) showWarning(boss.action);
-            updateRaidHud();
+            updateRaidHud?.();
         } finally {
             setRestoring(false);
         }

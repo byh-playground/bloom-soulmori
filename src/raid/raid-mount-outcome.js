@@ -2,7 +2,7 @@ import { createRaidOutcome } from './raid-outcome.js';
 import { createBossHitEffects } from './boss-hit-effects.js';
 import { createBossDamage, createBossFinish } from './raid-boss-damage.js';
 import { SHOT } from './simulation/archer-specialties.js';
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 
 export function bindRaidOutcome({
     controls,
@@ -14,26 +14,7 @@ export function bindRaidOutcome({
     population,
     visual,
 }) {
-    outcome.archerImpact = {
-        [SHOT.heavy]: { sound: 'heavyHit', color: 0xffd477, text: '#ffe29a', count: 5, force: 8 },
-        [SHOT.seed]: { sound: 'seedHit', color: 0xbbf78a, text: '#e2ffc1', count: 2, force: 4 },
-        [SHOT.burst]: { sound: 'quickHit', color: 0xa3edff, text: '#bcefff', count: 2, force: 5 },
-        seedBurst: { sound: 'seedBurst', color: 0xa3e635, text: '#d9f99d', count: 6, force: 5 },
-    };
-    outcome.bossHitEffects = createBossHitEffects(THREE, {
-        boss: encounter.boss,
-        form: foundation.form,
-        encounter: foundation.encounter,
-        preview: options.preview,
-        archerImpact: outcome.archerImpact,
-        chestMain: encounter.chestMain,
-        cue: foundation.cue,
-        spawnDebris: visual.spawnDebris,
-        spawnComicText: visual.spawnComicText,
-        triggerShake: visual.triggerShake,
-        flashMesh: visual.flashMesh,
-        spawnShockwaveRing: visual.spawnShockwaveRing,
-    });
+    bindHitEffects({ outcome, encounter, visual, foundation, options });
     ({
         finishRaid: outcome.finishRaid,
         settlement: outcome.settlement,
@@ -82,7 +63,37 @@ export function bindRaidOutcome({
     wireBossDamage({ outcome, encounter, visual, foundation, population, dungeon, options });
 }
 
-function wireBossDamage({ outcome, encounter, visual, foundation, population, dungeon, options }) {
+export function bindHitEffects({ outcome, encounter, visual, foundation, options }) {
+    outcome.archerImpact = {
+        [SHOT.heavy]: { sound: 'heavyHit', color: 0xffd477, text: '#ffe29a', count: 5, force: 8 },
+        [SHOT.seed]: { sound: 'seedHit', color: 0xbbf78a, text: '#e2ffc1', count: 2, force: 4 },
+        [SHOT.burst]: { sound: 'quickHit', color: 0xa3edff, text: '#bcefff', count: 2, force: 5 },
+        seedBurst: { sound: 'seedBurst', color: 0xa3e635, text: '#d9f99d', count: 6, force: 5 },
+    };
+    outcome.bossHitEffects = createBossHitEffects(THREE, {
+        boss: encounter.boss,
+        form: foundation.form,
+        encounter: foundation.encounter,
+        preview: options.preview,
+        archerImpact: outcome.archerImpact,
+        chestMain: encounter.chestMain,
+        cue: foundation.cue,
+        spawnDebris: visual.spawnDebris,
+        spawnComicText: visual.spawnComicText,
+        triggerShake: visual.triggerShake,
+        flashMesh: visual.flashMesh,
+        spawnShockwaveRing: visual.spawnShockwaveRing,
+    });
+}
+export function wireBossDamage({
+    outcome,
+    encounter,
+    visual,
+    foundation,
+    population,
+    dungeon,
+    options,
+}) {
     outcome.finishBoss = createBossFinish({
         boss: encounter.boss,
         raid: encounter.raid,

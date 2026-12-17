@@ -1,7 +1,7 @@
 import { BOSS_DEPTH } from '../dungeon/simulation/route.js';
 import { SHOT } from './simulation/archer-specialties.js';
 import { time } from './simulation/rules.js';
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 import { resolveBossDamage } from './raid-mount-shared.js';
 
 // Damage owns the boss mutation; visuals and rewards are explicit downstream effects.

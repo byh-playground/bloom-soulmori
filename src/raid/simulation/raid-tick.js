@@ -126,11 +126,9 @@ function settleEndOfTick(
     return false;
 }
 
-export function createRaidCombatStep(options) {
+export function createRaidAuthorityStep(options) {
     const {
         raid,
-        onlineConfig,
-        advanceTerminalPresentation,
         clock,
         players,
         startDash,
@@ -141,16 +139,9 @@ export function createRaidCombatStep(options) {
         advanceSeeds,
         mainSoulRevival,
         advanceSoulRemnants,
-        isReplaying,
-        advanceEffects,
-        updatePresentation,
-        updateRaidHud,
     } = options;
-    return function simulateRaidTick(commands) {
-        if (raid.status !== 'playing') {
-            if (!onlineConfig) advanceTerminalPresentation();
-            return;
-        }
+    return function advanceAuthority(commands) {
+        if (raid.status !== 'playing') return false;
         const simTick = ++clock.simTick;
         const simTimeMs = (clock.simTimeMs = time.tickToMs(simTick));
         applyRaidCommands(
@@ -160,15 +151,12 @@ export function createRaidCombatStep(options) {
             fireResonance,
         );
         chargeResonance(players);
-        if (!moveRaidActors(options, simTick)) return;
+        if (!moveRaidActors(options, simTick)) return false;
         advanceArrows(DT);
         if (!dungeon?.active) advanceSeeds();
-        if (settleEndOfTick(options, simTick)) return;
+        if (settleEndOfTick(options, simTick)) return false;
         advanceMainSouls(mainSoulRevival, simTick);
         advanceSoulRemnants(DT, simTimeMs);
-        if (isReplaying()) return;
-        advanceEffects(DT);
-        updatePresentation(DT);
-        updateRaidHud(true);
+        return true;
     };
 }

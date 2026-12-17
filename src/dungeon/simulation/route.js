@@ -3,6 +3,7 @@ import { statelessRandom } from '../../vendor/gamekit/deterministic.js';
 export const BOSS_DEPTH = 6;
 export const MAX_DUNGEON_MOBS = 5;
 const REINFORCEMENTS_PER_ROOM = 3;
+export const MAX_DUNGEON_ROSTER = MAX_DUNGEON_MOBS + (BOSS_DEPTH - 2) * REINFORCEMENTS_PER_ROOM;
 const TRAP_ROOM_SALT = 0x07fa53c9;
 export const ROOM_EDGE = 18;
 export const ENTRY = 2;

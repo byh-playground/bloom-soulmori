@@ -9,7 +9,13 @@ function isDefaultEmote(packet) {
     return view.getUint32(4) === 0 && view.getUint32(8) !== 0;
 }
 
-export function openRaidSocket(healthUrl, tier, credentials, previousChannel) {
+export function openRaidSocket(
+    healthUrl,
+    tier,
+    credentials,
+    previousChannel,
+    nativeSocket = false,
+) {
     const url = new URL(healthUrl);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     url.pathname = url.pathname.replace(/\/health\/?$/, '/multiplayer');
@@ -20,6 +26,8 @@ export function openRaidSocket(healthUrl, tier, credentials, previousChannel) {
     } else if (previousChannel) {
         url.searchParams.set('previous', previousChannel);
     }
+    // The simulation worker receives and applies native WebSocket events in its own realm.
+    if (nativeSocket || !globalThis.document) return new WebSocket(url);
     return (
         createWorkerWebSocket(url, {
             mirrorKinds: [REGION_COMMAND_FRAME, REGION_WIDE_COMMAND_FRAME],

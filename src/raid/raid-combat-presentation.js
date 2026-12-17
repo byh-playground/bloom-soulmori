@@ -1,7 +1,7 @@
 import { resetRaidComicText } from '../ui/raid-comic-text.js';
 import { time, DT } from './simulation/rules.js';
 import { ROLLBACK_BLEND_MS } from './raid-mount-shared.js';
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 
 export function createRaidPresentationStep({
     isReplaying,

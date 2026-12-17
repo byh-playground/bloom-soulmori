@@ -1,6 +1,6 @@
 import { createGroundWarning } from './ground-warning.js';
 import { time } from './simulation/rules.js';
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 
 export function createBossVolleyWarnings({
     raid,

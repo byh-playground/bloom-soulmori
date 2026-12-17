@@ -1,58 +1,26 @@
-import { buildGiantRig } from './giant-rig.js';
-import { createBossMotion } from './boss-motion.js';
+import { createRaidEncounterState } from './simulation/raid-encounter-state.js';
 import { createDeathPresentation } from './death-presentation.js';
 import { createGroundWarning } from './ground-warning.js';
-import { DUNGEON, time } from './simulation/rules.js';
 import { BOSS_POSES } from './checkpoint.js';
-import { RAID_LOOT_GRACE_MS } from './network-settings.js';
 import { RaidRenderPose, captureRaidRenderPose } from './render-presentation.js';
 import * as THREE from 'three';
-import { DEFINITIONS, tierInfo } from '../progression/model.js';
+import { DEFINITIONS } from '../progression/model.js';
 
 // Owns boss, motion probes, warning shapes and stage creature construction.
 
 export function prepareBossState({ encounter, foundation, options, visual }) {
-    encounter.boss = {
-        root: new THREE.Group(),
-        torso: new THREE.Group(),
-        head: new THREE.Group(),
-        leftLeg: new THREE.Group(),
-        rightLeg: new THREE.Group(),
-        rightArmPivot: new THREE.Group(),
-        drillBit: new THREE.Group(),
-        leftArmPivot: new THREE.Group(),
-        coreMesh: null,
-        armorChunks: [],
-        hp: tierInfo(options.dungeonTier).hp,
-        maxHp: tierInfo(options.dungeonTier).hp,
-        phase2: false,
-        hitReaction: 0,
-        state: 'IDLE',
-        stateTimer: 0,
-        rangedCooldown: 0,
-        sinceVolley: 0,
-        action: null,
-        basicCount: 0,
-        specialCount: 0,
-        patternSeed: options.launchSeed,
-        lastRoll: {},
-        staggerDamage: 0,
-        staggerCooldown: 0,
-        downTimer: 0,
-    };
-    encounter.tierCombat = tierInfo(options.dungeonTier);
+    Object.assign(
+        encounter,
+        createRaidEncounterState(THREE, {
+            dungeonTier: options.dungeonTier,
+            launchSeed: options.launchSeed,
+            form: foundation.form,
+            makePart: visual.bossPresentation.makePart,
+        }),
+    );
     encounter.equippedWeapon = options.activeRun?.loadout.weapon
         ? DEFINITIONS[options.activeRun.loadout.weapon.defId].name
         : '기본 활';
-    encounter.raid = {
-        status: 'playing',
-        reason: null,
-        resultClock: 0,
-        finishedAt: null,
-        lootUntil: null,
-    };
-    encounter.limitTicks = time.ceilTicks(DUNGEON.raidLimitMs);
-    encounter.lootTicks = time.ceilTicks(RAID_LOOT_GRACE_MS);
     encounter.finale = document.getElementById('raid-finale');
     encounter.finaleClock = { started: null, lastFrame: 0 };
     encounter.deathFx = createDeathPresentation(
@@ -62,18 +30,6 @@ export function prepareBossState({ encounter, foundation, options, visual }) {
         visual.camOffset,
         encounter.boss,
     );
-    encounter.clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-    encounter.planarDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-    encounter.wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-    encounter.toward = (a, b) => new THREE.Vector3(b.x - a.x, 0, b.z - a.z);
-    encounter.giant = buildGiantRig(
-        THREE,
-        encounter.boss,
-        visual.bossPresentation,
-        foundation.form,
-    );
-    ({ chestMain: encounter.chestMain } = encounter.giant);
-    encounter.motion = createBossMotion();
     encounter.renderBackups = (foundation.form === 'storm' ? BOSS_POSES : ['root']).map((key) => ({
         node: encounter.boss[key],
         pose: {},

@@ -15,7 +15,7 @@ export function createRaidNetworkSimulation({
 }) {
     function prime(message, visualCorrections) {
         releaseRetiredSouls();
-        visualCorrections.resetVisualCorrections();
+        visualCorrections?.resetVisualCorrections();
         if (message.snapshot) restoreCheckpoint(JSON.parse(message.snapshot));
         else restartWorld(message.seed);
         resetLootHistory();
@@ -24,7 +24,7 @@ export function createRaidNetworkSimulation({
 
     function restore(snapshot, visualCorrections, retireSoul) {
         rewindLootHistory(snapshot.simTick);
-        visualCorrections.rememberRollbackPositions();
+        visualCorrections?.rememberRollbackPositions();
         writeReplaying(true);
         try {
             releaseRetiredSouls();

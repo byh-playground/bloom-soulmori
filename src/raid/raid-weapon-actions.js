@@ -1,6 +1,6 @@
 import { integerText } from '../ui/numbers.js';
 import { time } from './simulation/rules.js';
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 import { mitigatedDamage } from '../progression/model.js';
 import { consumeSeed } from './raid-mount-shared.js';
 

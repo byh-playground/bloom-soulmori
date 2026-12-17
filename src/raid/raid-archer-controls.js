@@ -1,6 +1,6 @@
 import { DASH_ROLL_RECOVERY_MS } from './dash-roll.js';
 import { time } from './simulation/rules.js';
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 import { spendRoll } from './raid-mount-shared.js';
 
 export function setRaidArcherFlip(u, angle) {

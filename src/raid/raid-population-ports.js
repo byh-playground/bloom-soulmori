@@ -1,6 +1,6 @@
 import { RaidParticipant } from './simulation/participant.js';
 import { createRaidEmotes } from '../ui/raid-emotes.js';
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 
 export function createSoulBurst({ spawnShockwaveRing, spawnDebris, spawnComicText }) {
     function spawnSoulBurst(pos, label) {

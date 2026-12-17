@@ -2,12 +2,7 @@ import { createOnlineInput, createOnlineReplica } from './online-replica.js';
 import { MultiplayerController, createRegionCommandInbox } from '../vendor/gamekit/multiplayer.js';
 import { classifyChannelClose, matchesMultiplayerVersion } from '../vendor/gamekit/transport.js';
 import { RaidJoinError, RaidSessionInvalidError } from './entry.js';
-import {
-    openRaidSocket,
-    confirmedRaidReply,
-    decodeRaidEmote,
-    trySendRaidEmote,
-} from './online-wire.js';
+import * as wire from './online-wire.js';
 import { createRaidCheckpointCodec } from './checkpoint.js';
 import {
     RAID_NETWORK_SETTINGS,
@@ -51,6 +46,7 @@ class RaidConnection {
     #lastClose = null;
     #listeners = new Set();
     #healthUrl;
+    #visibility;
     #tier;
     #meta;
     #previousChannel;
@@ -66,6 +62,7 @@ class RaidConnection {
     #onState;
     constructor({
         healthUrl,
+        visibility = globalThis.document,
         tier,
         meta,
         resumeCredentials,
@@ -96,6 +93,7 @@ class RaidConnection {
         this.#meta = meta;
         this.#tier = tier;
         this.#healthUrl = healthUrl;
+        this.#visibility = visibility;
         this.#controller = new MultiplayerController({
             ...RAID_NETWORK_SETTINGS,
             rollback: {
@@ -105,7 +103,7 @@ class RaidConnection {
         });
         this.#checkpointCodec = createRaidCheckpointCodec(onCheckpoint);
         this.#credentials = resumeCredentials;
-        document.addEventListener('visibilitychange', this.#visibilityChanged);
+        this.#visibility?.addEventListener('visibilitychange', this.#visibilityChanged);
     }
     #control(message) {
         if (this.#socket?.readyState !== 1) return false;
@@ -132,7 +130,7 @@ class RaidConnection {
         this.#ready = this.#connected = false;
         clearTimeout(this.#timeout);
         clearTimeout(this.#retryTimer);
-        document.removeEventListener('visibilitychange', this.#visibilityChanged);
+        this.#visibility?.removeEventListener('visibilitychange', this.#visibilityChanged);
         this.#input?.close();
         this.#socket?.close();
     }
@@ -211,11 +209,12 @@ class RaidConnection {
             this.#retryHeld = true;
     }
     #open(resume = false) {
-        const current = openRaidSocket(
+        const current = wire.openRaidSocket(
             this.#healthUrl,
             this.#tier,
             resume ? this.#credentials : null,
             this.#previousChannel,
+            this.#visibility !== globalThis.document,
         );
         this.#socket = current;
         current.binaryType = 'arraybuffer';
@@ -260,7 +259,7 @@ class RaidConnection {
             this.#retryUsed = true;
             this.#reconnecting = true;
             this.#state('기존 채널 재연결 중…');
-            if (document.hidden) this.#awaitingVisible = true;
+            if (this.#visibility?.hidden) this.#awaitingVisible = true;
             else this.#retryTimer = setTimeout(() => this.#open(true), 400);
         } else this.#fail('온라인 레이드에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.');
     }
@@ -306,7 +305,7 @@ class RaidConnection {
             return;
         }
         // 이미 보관한 확정본을 요청 시에만 전송 형식으로 변환한다.
-        this.#control(confirmedRaidReply(id, this.#world.saveConfirmed()));
+        this.#control(wire.confirmedRaidReply(id, this.#world.saveConfirmed()));
     }
     #receiveEmote({ senderId, packet }) {
         if (
@@ -316,7 +315,7 @@ class RaidConnection {
             senderId === this.#localId
         )
             return;
-        const bytes = decodeRaidEmote(packet);
+        const bytes = wire.decodeRaidEmote(packet);
         if (!bytes) return;
         try {
             (0, this.#onEmote)(senderId, bytes);
@@ -326,8 +325,8 @@ class RaidConnection {
     }
     #visibilityChanged = () => {
         if (this.#closed) return;
-        if (document.hidden && this.#ready) this.#socket?.close(1000, 'Inactive');
-        if (!document.hidden && this.#awaitingVisible) {
+        if (this.#visibility?.hidden && this.#ready) this.#socket?.close(1000, 'Inactive');
+        if (!this.#visibility?.hidden && this.#awaitingVisible) {
             this.#awaitingVisible = false;
             this.#retryTimer = setTimeout(() => this.#open(true), 400);
         }
@@ -410,7 +409,8 @@ class RaidConnection {
         };
     }
     #advance(now, onApplied) {
-        if (!this.#connected || !this.#replica || this.#closed || document.hidden) return 0;
+        if (!this.#connected || !this.#replica || this.#closed || this.#visibility?.hidden)
+            return 0;
         let count;
         try {
             const before = this.#world.confirmedBoundary;
@@ -481,7 +481,7 @@ class RaidConnection {
             },
             submit: owner.#submit.bind(owner),
             sendEmote(packet) {
-                return owner.#ready && trySendRaidEmote(owner.#socket, packet);
+                return owner.#ready && wire.trySendRaidEmote(owner.#socket, packet);
             },
             advance: owner.#advance.bind(owner),
             saveConfirmed() {

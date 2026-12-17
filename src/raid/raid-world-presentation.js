@@ -14,7 +14,7 @@ function finaleElapsed(ending, { onlineConfig, finaleStarted, raid }) {
           : time.elapsedMs(raid.resultClock, resultDelay(ending));
 }
 
-function paintFinaleFade(ending, endMs, { finale, onlineConfig, hurtFlash }) {
+export function paintFinaleFade(ending, endMs, { finale, onlineConfig, hurtFlash }) {
     if (!ending) return;
     const fade = clamp(endMs / resultDelay(ending), 0, 1);
     finale.style.setProperty('--fade', String(0.13 + 0.85 * fade ** 3));

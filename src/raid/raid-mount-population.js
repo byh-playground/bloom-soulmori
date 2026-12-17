@@ -1,8 +1,9 @@
+import { createRaidArcherAuthorityFactory } from './raid-archer-authority.js';
 import { createArcherEmergence } from './simulation/archer-emergence.js';
 import { createSoulRemnants } from './soul-remnants.js';
 import { createSoulHazard } from './simulation/soul-hazard.js';
 import { createSoulLanding } from './simulation/soul-landing.js';
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 import { createRaidArcherFactory } from './raid-archer-factory.js';
 import {
     createRaidPopulation,
@@ -24,16 +25,27 @@ function setupPopulationPorts({ combat, encounter, foundation, options, populati
         clamp: encounter.clamp,
         arenaEdge: foundation.COMBAT.arenaEdge,
     });
+    const archerOptions = {
+        online: Boolean(options.onlineConfig),
+        preview: options.preview,
+        referenceArt: visual.referenceArt,
+        clock: population.clock,
+    };
     Object.assign(
         population,
-        createRaidArcherFactory({
-            archerPresentation: visual.archerPresentation,
-            online: Boolean(options.onlineConfig),
-            preview: options.preview,
-            referenceArt: visual.referenceArt,
-            clock: population.clock,
-            actors: visual.actors,
-        }),
+        visual.archerPresentation
+            ? createRaidArcherFactory({
+                  ...archerOptions,
+                  archerPresentation: visual.archerPresentation,
+                  actors: visual.actors,
+              })
+            : createRaidArcherAuthorityFactory({
+                  ...archerOptions,
+                  onCreate(unit) {
+                      unit.body.userData.workerVisual = ['archer', unit.id, 'body'];
+                      unit.head.userData.workerVisual = ['archer', unit.id, 'head'];
+                  },
+              }),
     );
     const roster = createRaidPopulation({
         clock: population.clock,

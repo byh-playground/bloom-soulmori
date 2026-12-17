@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as THREE from '../src/vendor/three/three.module.js';
+import {
+    createRaidAuthorityState,
+    createRaidTerminalState,
+} from '../src/raid/simulation/raid-authority-state.js';
+import { createRaidEncounterState } from '../src/raid/simulation/raid-encounter-state.js';
+import { createRaidAuthorityStep } from '../src/raid/simulation/raid-tick.js';
+import { createRaidCombatStep } from '../src/raid/raid-combat-step.js';
+import { DT } from '../src/raid/simulation/rules.js';
+import { BOSS_POSES, capturePose } from '../src/raid/checkpoint.js';
+import { readProbes } from '../src/raid/boss-motion.js';
+
+function encounterSeed(dungeonTier) {
+    const options = { dungeonTier, launchSeed: 271828 };
+    const authority = createRaidAuthorityState(options);
+    return { ...options, form: authority.form };
+}
+
+test('headless raid encounter uses the same checkpoint and contact transforms at every tier', () => {
+    for (let tier = 1; tier <= 6; tier++) {
+        const options = encounterSeed(tier);
+        const headless = createRaidEncounterState(THREE, options);
+        const presented = createRaidEncounterState(THREE, {
+            ...options,
+            makePart: () => new THREE.Mesh(),
+        });
+        assert.equal(headless.boss.hp, presented.boss.hp);
+        assert.equal(headless.boss.patternSeed, options.launchSeed);
+        assert.equal(headless.limitTicks, 12000);
+        assert.equal(headless.lootTicks, 160);
+        for (const phase of ['WINDUP', 'ACTIVE', 'RECOVER']) {
+            for (const state of [headless, presented]) {
+                state.giant.animate({ kind: 'SLAM', phase, t: 0.5, seconds: 2 });
+            }
+            assert.deepEqual(
+                BOSS_POSES.map((part) => capturePose(headless.boss[part])),
+                BOSS_POSES.map((part) => capturePose(presented.boss[part])),
+            );
+            assert.deepEqual(
+                readProbes(THREE, headless.boss.root, headless.giant.probes),
+                readProbes(THREE, presented.boss.root, presented.giant.probes),
+            );
+        }
+    }
+});
+
+test('online terminal state records the authoritative tick without invoking offline effects', () => {
+    const { raid } = createRaidEncounterState(THREE, encounterSeed(1));
+    const events = [];
+    const finishRaid = createRaidTerminalState({
+        raid,
+        online: true,
+        readAuthorityTick: () => 212,
+        onFinished: () => events.push('finish'),
+        onOfflineFinish: () => assert.fail('online rewards must wait for confirmation'),
+    });
+    finishRaid('cleared');
+    finishRaid('failed', 'timeout');
+    assert.equal(raid.finishedAt, 212);
+    assert.equal(raid.status, 'cleared');
+    assert.equal(raid.resultClock, 0);
+    assert.deepEqual(events, ['finish']);
+});
+
+function makeStepOptions() {
+    return {
+        raid: { status: 'playing', lootUntil: null },
+        clock: { simTick: 0, simTimeMs: 0 },
+        players: new Map(),
+        units: [],
+        updateBoss() {},
+        archerCrowd: {
+            units: [],
+            livingUnits: () => [],
+        },
+        advanceArrows() {},
+        advanceSeeds() {},
+        advanceDungeonDoor() {},
+        limitTicks: 12000,
+        mainSoulRevival: { players: new Map() },
+        advanceSoulRemnants() {},
+    };
+}
+
+test('authority-only and presented ticks advance the same clock; replay skips presentation', () => {
+    const authority = makeStepOptions();
+    const visual = makeStepOptions();
+    const calls = [];
+    let replaying = false;
+    const step = createRaidAuthorityStep(authority);
+    const drawStep = createRaidCombatStep({
+        ...visual,
+        isReplaying: () => replaying,
+        advanceEffects: (dt) => calls.push(['effects', dt]),
+        updatePresentation: (dt) => calls.push(['view', dt]),
+        updateRaidHud: (value) => calls.push(['hud', value]),
+    });
+    step([]);
+    drawStep([]);
+    assert.deepEqual(calls, [
+        ['effects', DT],
+        ['view', DT],
+        ['hud', true],
+    ]);
+    replaying = true;
+    step([]);
+    drawStep([]);
+    assert.deepEqual(authority.clock, visual.clock);
+    assert.deepEqual(calls, [
+        ['effects', DT],
+        ['view', DT],
+        ['hud', true],
+    ]);
+});
