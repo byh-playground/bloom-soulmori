@@ -80,7 +80,7 @@ test('native WebSocket without a document: late admission, confirmed commands, r
     assert.equal(globalThis.document, undefined);
     const clients = [];
     let timer;
-    function client() {
+    function client(visibility) {
         let players = {};
         let status;
         let id;
@@ -92,6 +92,7 @@ test('native WebSocket without a document: late admission, confirmed commands, r
         let repairs = 0;
         const conn = createRaidConnection({
             healthUrl: server.url + '/health',
+            visibility,
             tier: 1,
             meta: { loadout: {}, guest: { nickname: 'Guest' } },
             onWelcome(value) {
@@ -190,7 +191,8 @@ test('native WebSocket without a document: late admission, confirmed commands, r
         assert.equal(sharedTick % interval, 0);
         assert.equal(a.conn.saveConfirmed().ticks, sharedTick);
         assert.equal(a.savedTicks.length, captured);
-        const b = client();
+        const visibility = Object.assign(new EventTarget(), { hidden: false });
+        const b = client(visibility);
         await b.conn.connect();
         assert(Number.isSafeInteger(b.restoredFrom) && b.restoredFrom >= sharedTick);
         assert.equal(b.restoredFrom % interval, 0);
@@ -205,6 +207,17 @@ test('native WebSocket without a document: late admission, confirmed commands, r
         );
         assert.deepEqual(a.players, b.players);
         const bId = b.id;
+        for (let background = 0; background < 2; background++) {
+            const before = b.conn.confirmedTick;
+            visibility.hidden = true;
+            visibility.dispatchEvent(new Event('visibilitychange'));
+            await until(() => b.conn.confirmedTick >= before + 4, 'confirmed ticks while hidden');
+            assert(b.conn.ready);
+            assert(a.players[bId]?.online);
+            assert.equal(b.conn.lastClose, null);
+            visibility.hidden = false;
+            visibility.dispatchEvent(new Event('visibilitychange'));
+        }
         for (let interruption = 0; interruption < 2; interruption++) {
             const beforeResume = a.conn.tick;
             b.conn.suspend();

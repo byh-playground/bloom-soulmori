@@ -20,7 +20,7 @@ const PBR_PROFILES = {
         nx: 128,
         ny: 158,
         nz: 255,
-        normalScale: 0.4,
+        normalScale: 0.2,
     },
     leaves: {
         base: [90, 129, 52],
@@ -150,6 +150,15 @@ function cloneTexture(base) {
 }
 
 function paintAlbedoPixel(ctx, p, kind, x, y) {
+    if (kind === 'grass') {
+        const tip = 1 - y / 63;
+        const r = clamp255(p.base[0] + tip * 14);
+        const g = clamp255(p.base[1] + tip * 18);
+        const b = clamp255(p.base[2] + tip * 8);
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fillRect(x, y, 1, 1);
+        return;
+    }
     const i = ((x >> 2) + (y >> 2)) & 1;
     const n = (artHash(x + 17, y + 37) - 0.5) * 18;
     let r = p.base[0] + (i ? 8 : -8) + n,
@@ -164,11 +173,6 @@ function paintAlbedoPixel(ctx, p, kind, x, y) {
         r -= 20;
         g -= 20;
         b -= 20;
-    }
-    if (kind === 'grass' && y < 20) {
-        r += 10;
-        g += 16;
-        b += 2;
     }
     if (kind === 'leaves' && (x + y) % 11 < 2) {
         r += 16;
@@ -220,6 +224,12 @@ function buildPBRSet(THREE, makeTexture, kind) {
             }
         ctx.putImageData(img, 0, 0);
     });
+    if (kind === 'grass') {
+        for (const texture of [map, normalMap, ormMap]) {
+            texture.magFilter = THREE.LinearFilter;
+            texture.minFilter = THREE.LinearMipmapLinearFilter;
+        }
+    }
     return { map, normalMap, ormMap, normalScale: p.normalScale };
 }
 

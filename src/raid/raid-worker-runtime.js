@@ -1,6 +1,7 @@
 import { createRaidConnection } from './online-client.js';
 import { createRaidHeadlessWorld } from './raid-headless-world.js';
 import { writeRaidWorkerFrame } from './raid-worker-frame.js';
+import { neutralRaidInput } from './raid-input.js';
 import { validRaidCommand } from './simulation/participant.js';
 import { readRaidResultFacts } from './settlement.js';
 import { projectRaidWorkerHud } from './raid-worker-hud-state.js';
@@ -15,7 +16,7 @@ function handleControls(online, state, { generation, held, edge }) {
 
 function flushHeld(online, state) {
     const payload = state.pendingHeld;
-    if (!payload || !online.ready || state.hidden) return false;
+    if (!payload || !online.ready) return false;
     const held = (payload[0] << 8) | payload[1];
     if (held !== state.held && !online.submit(payload)) return false;
     state.held = held;
@@ -108,8 +109,13 @@ function bindCommands({ io, online, visibility, diagnostic, state, advance }) {
                     if (message.generation === state.generation) online.sendEmote(message.bytes);
                     break;
                 case 'visibility':
+                    if ((message.hidden === true) === visibility.hidden) break;
                     visibility.hidden = state.hidden = message.hidden === true;
-                    if (state.hidden) state.pendingHeld = state.held = null;
+                    // A background tab releases movement, not its raid seat.
+                    if (state.hidden) {
+                        state.pendingHeld = neutralRaidInput();
+                        flushHeld(online, state);
+                    }
                     visibility.dispatchEvent(new Event('visibilitychange'));
                     break;
                 case 'suspend':
@@ -245,8 +251,10 @@ export function createSimulationRuntime(io, init) {
     }
 
     function advance() {
-        if (!state.running || visibility.hidden || online.connection.ended) return;
-        online.advance(performance.now(), publish);
+        if (!state.running || online.connection.ended) return;
+        // Keep confirmed combat and settlement running, but skip unseen rendering work.
+        online.advance(performance.now(), visibility.hidden ? undefined : publish);
+        if (visibility.hidden) effects.length = 0;
         flushHeld(online, state);
         const { capture } = state;
         if (capture && online.confirmedTick >= capture.tick) {

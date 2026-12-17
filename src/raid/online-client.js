@@ -230,6 +230,11 @@ class RaidConnection {
     #handleClose(current, event, resume) {
         this.#lastClose = { code: event.code, reason: event.reason };
         if (this.#socket !== current || this.#closed) return;
+        // A sealed result must not be replaced by a connection recovery overlay.
+        if (this.#finished) {
+            this.#stop();
+            return;
+        }
         const outcome = classifyChannelClose(event.code);
         if (outcome === 'version-mismatch') {
             this.#fail(RAID_VERSION_MISMATCH);
@@ -325,7 +330,6 @@ class RaidConnection {
     }
     #visibilityChanged = () => {
         if (this.#closed) return;
-        if (this.#visibility?.hidden && this.#ready) this.#socket?.close(1000, 'Inactive');
         if (!this.#visibility?.hidden && this.#awaitingVisible) {
             this.#awaitingVisible = false;
             this.#retryTimer = setTimeout(() => this.#open(true), 400);
@@ -409,8 +413,7 @@ class RaidConnection {
         };
     }
     #advance(now, onApplied) {
-        if (!this.#connected || !this.#replica || this.#closed || this.#visibility?.hidden)
-            return 0;
+        if (!this.#connected || !this.#replica || this.#closed) return 0;
         let count;
         try {
             const before = this.#world.confirmedBoundary;
