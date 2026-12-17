@@ -1,11 +1,11 @@
 // Opt-in, isolated Preview only. No redirects to production or local multiplayer.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { startLocalRelay } from '../server/local.js';
 import { RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
 import { isolateMixedRendering } from './qa-multiplayer-paint.mjs';
+import { bundleAuthority } from './build-raid-worker.mjs';
 
 const { values: args } = parseArgs({
     options: {
@@ -29,29 +29,21 @@ assert.equal(receivedHealth.protocol, RAID_COMPATIBILITY.protocol);
 assert.equal(receivedHealth.version, RAID_COMPATIBILITY.version);
 console.log('isolated Preview build verified', receivedHealth);
 
-const assets = await startLocalRelay({ port: 0 });
+// Send the same self-contained runtime from the actual HTTP server. A route
+// interception at the page level cannot reliably supply worker module imports.
+const assets = await startLocalRelay({ port: 0, packagedRuntime: await bundleAuthority() });
 assets.setAvailable(false);
 const entries = [];
 let browser;
 
-const fingerprintJson = (value) => {
-    if (Array.isArray(value)) return '[' + value.map(fingerprintJson).join(',') + ']';
-    if (value && typeof value === 'object')
-        return (
-            '{' +
-            Object.keys(value)
-                .sort()
-                .map((key) => JSON.stringify(key) + ':' + fingerprintJson(value[key]))
-                .join(',') +
-            '}'
-        );
-    return JSON.stringify(value);
-};
-
 function observeAuthorityFrames(socket, trace) {
     const pending = new Map();
     const read = (payload) => {
-        if (typeof payload !== 'string' || !payload.startsWith('{')) return null;
+        if (
+            typeof payload !== 'string' ||
+            !/^\{"type":"raid-host-(?:commit|reply|authority)"/u.test(payload)
+        )
+            return null;
         try {
             return JSON.parse(payload);
         } catch {
@@ -115,6 +107,17 @@ async function openClient(number) {
         (url) => url.protocol !== 'wss:' || url.hostname !== new URL(PREVIEW).hostname,
         (socket) => socket.close({ code: 1008, reason: 'Isolated Preview only' }),
     );
+    if (args.scenario === 'server') {
+        await context.addInitScript(() => {
+            // Inject a complete direct-mesh outage without touching the control socket.
+            // Merely closing two players lets another surviving candidate warm instead.
+            globalThis.RTCPeerConnection = class UnavailableRtc {
+                constructor() {
+                    throw new Error('RTC unavailable in the server-recovery test');
+                }
+            };
+        });
+    }
     const page = await context.newPage();
     const errors = [];
     const previews = [];
@@ -141,6 +144,10 @@ async function openClient(number) {
     });
     const entry = Object.assign({ number, page, context, errors, previews, trace }, ready);
     painted();
+    assert(
+        ['shared', 'transfer'].includes(ready.mode),
+        'Expected the production-format simulation worker, not inline',
+    );
     entries.push(entry);
     console.log('joined page', number, 'authority', entry.mode, 'seat', entry.id);
     return entry;
@@ -169,6 +176,38 @@ async function waitReady(page) {
     });
 }
 
+async function captureDigestWindow(page, from) {
+    return page.evaluate(async (cursor) => {
+        const canonical = (value) => {
+            if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+            if (value && typeof value === 'object')
+                return (
+                    '{' +
+                    Object.keys(value)
+                        .sort()
+                        .map((key) => JSON.stringify(key) + ':' + canonical(value[key]))
+                        .join(',') +
+                    '}'
+                );
+            return JSON.stringify(value);
+        };
+        const encoder = new TextEncoder();
+        const states = await window.__soulmoriWorkerView.captureWindow(cursor, 12);
+        return Promise.all(
+            states.map(async (state) => ({
+                tick: state.simTick,
+                seats: state.players.map(({ id }) => id),
+                sha: Array.from(
+                    new Uint8Array(
+                        await crypto.subtle.digest('SHA-256', encoder.encode(canonical(state))),
+                    ),
+                    (byte) => byte.toString(16).padStart(2, '0'),
+                ).join(''),
+            })),
+        );
+    }, from);
+}
+
 async function compareConfirmed(label, roster) {
     const seats = roster.map(({ id }) => id);
     assert.equal(new Set(seats).size, seats.length);
@@ -181,30 +220,23 @@ async function compareConfirmed(label, roster) {
         ),
     );
     const from = Math.max(...heads) + 12;
-    const match = await Promise.all(
-        roster.map(({ page }) =>
-            page.evaluate((cursor) => window.__soulmoriWorkerView.captureWindow(cursor, 12), from),
-        ),
-    );
-    const maps = match.map((states) => new Map(states.map((state) => [state.simTick, state])));
+    const match = await Promise.all(roster.map(({ page }) => captureDigestWindow(page, from)));
+    const maps = match.map((records) => new Map(records.map((record) => [record.tick, record])));
     const common = [...maps[0].keys()].filter((tick) => maps.every((samples) => samples.has(tick)));
     assert(
         common.length >= 2,
         label +
             ': fewer than two retained common ticks, windows: ' +
-            JSON.stringify(match.map((states) => states.map(({ simTick }) => simTick))),
+            JSON.stringify(match.map((records) => records.map(({ tick }) => tick))),
     );
     for (const tick of common) {
         const states = maps.map((samples) => samples.get(tick));
-        assert(
-            states.every((state) =>
-                seats.every((id) => state.players.some((seat) => seat.id === id)),
-            ),
+        assert(states.every((state) => seats.every((id) => state.seats.includes(id))));
+        assert.equal(
+            new Set(states.map(({ sha }) => sha)).size,
+            1,
+            label + ': divergent confirmed world at ' + tick,
         );
-        const digests = states.map((state) =>
-            createHash('sha256').update(fingerprintJson(state)).digest('hex'),
-        );
-        assert.equal(new Set(digests).size, 1, label + ': divergent confirmed world at ' + tick);
     }
     console.log(JSON.stringify({ label, comparedConfirmedTicks: common, clients: roster.length }));
     return common.at(-1);
@@ -249,16 +281,21 @@ async function waitStableStar(roster) {
         const standby = roster.findIndex(({ id }) => id === current?.standbyId);
         const ready =
             standby >= 0 &&
-            states.every(
-                ({ ready, authority, rtcPeers }, i) =>
-                    ready &&
-                    authority?.standbyId === current.standbyId &&
-                    authority?.hostId === roster[0].id &&
-                    (i === standby ||
-                        i === 0 ||
-                        (rtcPeers.includes(roster[standby].id) &&
-                            states[standby].rtcPeers.includes(roster[i].id))),
-            );
+            states.every(({ ready, authority, rtcPeers }, i) => {
+                if (
+                    !ready ||
+                    authority?.standbyId !== current.standbyId ||
+                    authority.hostId !== roster[0].id
+                )
+                    return false;
+                if (args.scenario === 'server') return rtcPeers.length === 0;
+                return (
+                    i === standby ||
+                    i === 0 ||
+                    (rtcPeers.includes(roster[standby].id) &&
+                        states[standby].rtcPeers.includes(roster[i].id))
+                );
+            });
         if (!ready) {
             stableSince = 0;
         } else if (stableKey !== current.standbyId || !stableSince) {
@@ -270,7 +307,10 @@ async function waitStableStar(roster) {
         await new Promise((resolve) => setTimeout(resolve, 125));
     }
     const states = await Promise.all(roster.map(({ page }) => readState(page)));
-    throw Error('No sustained warm standby before forced outage: ' + JSON.stringify(states));
+    throw Error(
+        'Did not establish the requested RTC conditions before forced outage: ' +
+            JSON.stringify(states),
+    );
 }
 
 async function proveFailover(roster, beforeTick) {
@@ -384,6 +424,12 @@ try {
     console.log(
         'Passed stated Preview scenario only; rendering isolated, no boss completion or reward persistence exercised.',
     );
+} catch (error) {
+    console.error(
+        'authority traces near test failure',
+        JSON.stringify(entries.map(({ id, trace }) => ({ id, trace }))),
+    );
+    throw error;
 } finally {
     await browser?.close();
     await assets.close();
