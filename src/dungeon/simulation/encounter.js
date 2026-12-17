@@ -249,8 +249,17 @@ class DungeonEncounter {
         if (this.#trap?.advance()) this.#strikeTrap(living, hit, onTrapMob);
     }
 
+    visitFrame(onMob, onBolt) {
+        for (const mob of this.#enemies) if (mob.root.visible) onMob(mob, this.#clock);
+        for (const [index, bolt] of this.#bolts.entries()) onBolt(bolt, index);
+    }
+
+    trapFrame() {
+        return this.#trap?.frame() ?? null;
+    }
+
     paintFloor() {
-        this.#presentation?.drawTrap(this.#trap?.frame());
+        this.#presentation?.drawTrap(this.trapFrame());
     }
 
     #advanceEntry(m, dt) {
@@ -400,6 +409,9 @@ class DungeonEncounter {
     }
     get entry() {
         return this.#route.entry;
+    }
+    get frameRoster() {
+        return [...this.#lineup];
     }
     get roster() {
         return this.#enemies.map((m) => m.kind);

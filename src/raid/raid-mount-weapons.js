@@ -4,7 +4,7 @@ import { createBowVolley } from './bow-volley.js';
 import { createArrowPresentation } from './arrow-presentation.js';
 import { createRaidProjectiles } from './raid-arrow-projectiles.js';
 import { createBowTargeting, createBossSeeds, createDungeonHits } from './raid-weapon-actions.js';
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 
 export function prepareArrowPool({ weapons, visual, encounter }) {
     weapons.arrowPresentation = createArrowPresentation(THREE, visual.scene, visual.makeBox);

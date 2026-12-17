@@ -36,7 +36,7 @@ function activeRoomHint(dungeon) {
     return `남은 몹 ${dungeon.remaining}${dungeon.reserves ? ` · 대기 증원 ${dungeon.reserves}` : ''}`;
 }
 
-function createRoomNotice(roomNotice, dungeon, raid, fieldLoot) {
+export function createRoomNotice(roomNotice, dungeon, raid, fieldLoot) {
     let lastRoomHint = '';
     return function updateDungeonHint(simTick) {
         if (!roomNotice) return;

@@ -1,22 +1,19 @@
 import { resultDelay } from './death-presentation.js';
-import { createConfirmedRaidSettlement } from './settlement.js';
+import { createConfirmedRaidSettlement, readRaidResultFacts } from './settlement.js';
 import { time } from './simulation/rules.js';
 import { createRaidTerminalState } from './simulation/raid-authority-state.js';
 import { BOSS_DEPTH } from '../dungeon/simulation/route.js';
 
-function settlementFacts({ units, readPlayer, raid, boss, fieldLoot }) {
+function settlementFacts({ units, readPlayer, raid, boss, fieldLoot, dungeon }) {
     const player = readPlayer();
-    const souls = units().filter((u) => u.isUserSoul && u.ownerId === player.id);
-    return {
-        outcome: raid.status,
-        reason: raid.reason,
-        personalDamage: player.participant.damage,
-        damage: (1 - boss.hp / boss.maxHp) * 100,
-        souls: souls.length,
-        activeSouls: souls.filter((u) => u.hp > 0).length,
-        revives: player.participant.revivesRemaining,
+    return readRaidResultFacts({
+        units: units(),
+        player,
+        raid,
+        boss,
         loot: fieldLoot?.forPlayer(player.id),
-    };
+        depth: dungeon?.depth,
+    });
 }
 function presentRaidResult(
     {
@@ -28,7 +25,6 @@ function presentRaidResult(
         settingsToggle,
         resetInputs,
         exitRaid,
-        dungeon,
         dungeonTier,
         updateRaidHud,
     },
@@ -50,9 +46,10 @@ function presentRaidResult(
     exitRaid.hidden = true;
     document.getElementById('hud').inert = true;
     document.getElementById('raid-result').dataset.outcome = facts.outcome;
-    document.getElementById('raid-result-stage').textContent = dungeon
-        ? `${dungeonTier}단계 · ${dungeon.depth}/${BOSS_DEPTH}방`
-        : `천공섬 · ${dungeonTier}단계`;
+    document.getElementById('raid-result-stage').textContent =
+        facts.depth != null
+            ? `${dungeonTier}단계 · ${facts.depth}/${BOSS_DEPTH}방`
+            : `천공섬 · ${dungeonTier}단계`;
     document.getElementById('raid-result-title').textContent =
         facts.outcome === 'cleared'
             ? '던전 정복!'
@@ -219,12 +216,9 @@ function bindRaidExit(
         routeTo,
         raid,
         resetInputs,
-        readPlayer,
         readView,
         readOnline,
         completeProductRaid,
-        boss,
-        fieldLoot,
         onlineConfig,
         readConfirmedLoot,
         showStatus,
@@ -236,10 +230,11 @@ function bindRaidExit(
     if (rehearsal) document.body.classList.add('product-raid');
     exitRaid.onclick = async () => {
         if (rehearsal) return routeTo('/', true);
-        if (raid.status !== 'playing' || reward.isWriting()) return;
+        const facts = readFacts();
+        if (facts.outcome !== 'playing' || reward.isWriting()) return;
         resetInputs();
         const question =
-            readPlayer().participant.phase === 'eliminated'
+            facts.phase === 'eliminated'
                 ? '관전을 끝내고 나갈까요? 이미 주운 장비는 남아요.'
                 : '던전을 나갈까요? 이미 주운 장비는 남아요.';
         if (!confirm(question)) {
@@ -247,17 +242,17 @@ function bindRaidExit(
             return;
         }
         exitRaid.disabled = true;
-        if (!readOnline()) raid.status = 'abandoned';
+        if (raid && !readOnline()) raid.status = 'abandoned';
         try {
             await completeProductRaid('abandoned', {
-                damage: (1 - boss.hp / boss.maxHp) * 100,
-                souls: readFacts().souls,
-                ...(onlineConfig ? readConfirmedLoot() : fieldLoot?.forPlayer(readPlayer().id)),
+                damage: facts.damage,
+                souls: facts.souls,
+                ...(onlineConfig ? readConfirmedLoot() : facts.loot),
             });
             readOnline()?.close();
             routeTo('/', true);
         } catch (e) {
-            if (!readOnline()) raid.status = 'playing';
+            if (raid && !readOnline()) raid.status = 'playing';
             showStatus(e.message, true);
             exitRaid.disabled = false;
         }
@@ -266,19 +261,22 @@ function bindRaidExit(
 
 export function createRaidOutcome(options) {
     options.exitRaid = document.getElementById('raid-exit');
-    const readFacts = () => settlementFacts(options);
+    const readFacts = options.readResultFacts ?? (() => settlementFacts(options));
     const reward = createRaidRewards(options, () => settlement, readFacts);
     const settlement = createConfirmedRaidSettlement((facts) => {
         presentRaidResult(options, facts);
-        options.readOnline().finish();
+        options.readOnline()?.finish?.();
         if (options.activeRun) reward.persistRaidReward();
         setTimeout(reward.showRaidResult, resultDelay(facts.reason));
     });
-    const finishRaid = createFinishRaid(options, readFacts, reward.persistRaidReward);
+    const finishRaid = options.readResultFacts
+        ? undefined
+        : createFinishRaid(options, readFacts, reward.persistRaidReward);
     bindResultButtons(options, reward, settlement, readFacts);
     bindRaidExit(options, reward, readFacts);
     return {
         finishRaid,
+        acceptConfirmed: settlement.acceptConfirmed,
         settlement,
         settlementFacts: readFacts,
         showRaidResult: reward.showRaidResult,

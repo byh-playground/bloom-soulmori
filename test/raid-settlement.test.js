@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MultiplayerController } from '../src/vendor/gamekit/multiplayer.js';
 import { RAID_NETWORK_SETTINGS } from '../src/raid/network-settings.js';
-import { createConfirmedRaidSettlement } from '../src/raid/settlement.js';
+import { createConfirmedRaidSettlement, readRaidResultFacts } from '../src/raid/settlement.js';
 
 test('a predicted clear cannot close the raid or write loot; the confirmed clear commits once', () => {
     let now = 0;
@@ -73,4 +73,41 @@ test('a predicted clear cannot close the raid or write loot; the confirmed clear
         ],
     ]);
     assert(Object.isFrozen(terminal.result));
+});
+
+test('worker sends only end-screen facts and confirmed loot, and duplicate receipts cannot settle twice', () => {
+    const confirmedLoot = { receipts: [{ key: 'reward:1' }], firstRoom: true };
+    const facts = readRaidResultFacts({
+        units: [
+            { isUserSoul: true, ownerId: 4, hp: 3 },
+            { isUserSoul: true, ownerId: 4, hp: 0 },
+            { isUserSoul: true, ownerId: 6, hp: 3 },
+        ],
+        player: {
+            id: 4,
+            participant: { damage: 240, phase: 'eliminated', revivesRemaining: 0, private: 9 },
+        },
+        raid: { status: 'failed', reason: 'timeout' },
+        boss: { hp: 10, maxHp: 20 },
+        loot: confirmedLoot,
+        depth: 3,
+    });
+    assert.deepEqual(facts, {
+        outcome: 'failed',
+        reason: 'timeout',
+        personalDamage: 240,
+        damage: 50,
+        souls: 2,
+        activeSouls: 1,
+        revives: 0,
+        loot: confirmedLoot,
+        depth: 3,
+        phase: 'eliminated',
+    });
+    const committed = [];
+    const settlement = createConfirmedRaidSettlement((facts) => committed.push(facts));
+    assert.equal(settlement.acceptConfirmed({ ...facts, outcome: 'playing' }), false);
+    assert.equal(settlement.acceptConfirmed(structuredClone(facts)), true);
+    assert.equal(settlement.acceptConfirmed(facts), false);
+    assert.deepEqual(committed, [facts]);
 });

@@ -6,7 +6,11 @@ import { PreloadRegistry } from '../vendor/gamekit/three-kit.js';
 import { MAX_DUNGEON_ROSTER } from './simulation/route.js';
 import { DUNGEON_BOLT_CAPACITY } from './encounter-save.js';
 
-function registerDungeonEffects(THREE, scene, preload) {
+export function dungeonWarningGeometryIndex(kind, spec) {
+    return spec.rushSpeed || spec.boltSpeed ? 0 : kind === 'lantern' ? 1 : 2;
+}
+
+export function registerDungeonEffects(THREE, scene, preload) {
     let effects;
     preload.registerFactory(
         'dungeon-warnings-and-bolts',
@@ -96,7 +100,7 @@ function createDungeonPresentation(THREE, scene, makeBox, actors, preload) {
             art.rig.rotation.z = m.flight ? Math.sin(m.flight.age * 12) * 0.53 : 0;
         },
         createWarning(kind, spec) {
-            const kindIndex = spec.rushSpeed || spec.boltSpeed ? 0 : kind === 'lantern' ? 1 : 2;
+            const kindIndex = dungeonWarningGeometryIndex(kind, spec);
             const warn = warnings.pop();
             if (!warn) throw Error('던전 경고 표시 한도를 초과했습니다.');
             warn.geometry = geometries[kindIndex];

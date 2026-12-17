@@ -1,8 +1,8 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "version": "v0.67.79",
-    "sourceCommit": "97b87539058db7c73fa57a609cc950852f1ca63a",
-    "distCommit": "fe385f40549f91d4c94d7e37dd31c2ba3e0e3e5b",
+    "version": "v0.69.0",
+    "sourceCommit": "9bbb2f3a160f1ccb77a1aa669c5f6226e159441f",
+    "distCommit": "09c6117c295e6acb006ee5fd4eef0a85a92eda42",
     "modules": {
         "audio": {
             "file": "audio.js",
@@ -38,7 +38,7 @@
         },
         "multiplayer": {
             "file": "multiplayer.js",
-            "sha256": "9e90d85f731d13b5a77993a2d74a8efe0ff5f30a4a0d31792ae8fcfab3727d74"
+            "sha256": "5f603c881dc4f5ca4a39294605b3ec373ead3030a3d70dc8fd55494a775fa59b"
         },
         "game-server": {
             "file": "game-server.js",
@@ -59,12 +59,20 @@
         "debug-tools": {
             "file": "debug-tools.js",
             "sha256": "a0856426d7602ae54cbfd98923a26a03cab39009955311b9a168d27f31019373"
+        },
+        "simulation-host": {
+            "file": "simulation-host.js",
+            "sha256": "577f4bebebd85d0c9800f15c36c376bf2736f4fb6f150483d92aabceda43d9c7"
+        },
+        "simulation-host-worker": {
+            "file": "simulation-host-worker.js",
+            "sha256": "3c02962c933f83d21c74cb93a35757b6e3c1b9f2da65604569458e2ce60668d3"
         }
     },
     "tools": {
         "pwa-build": {
             "file": "pwa-build.mjs",
-            "sha256": "36422356cf48f7378eea98c52aacc373fd3618ee5a747bd103c7d7ebb0c84188"
+            "sha256": "c1f177f94526fcb854f021b2d2144dcd06e8b0511d0bd5a5db8e4291eef63d89"
         }
     }
 }

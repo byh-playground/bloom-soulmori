@@ -1,5 +1,5 @@
 import { DUNGEON, RUNTIME, time } from './simulation/rules.js';
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 
 export function updateDeathPose(u) {
     if (!u.deathOrigin || !u.root.visible) return;

@@ -1,10 +1,20 @@
 import { ActionState, createDOMInput } from '../vendor/gamekit/input.js';
-import { neutralRaidInput, createRaidInput } from './raid-input.js';
+import { neutralRaidInput, createRaidInput, createRaidWorkerInput } from './raid-input.js';
 import { RAID_EDGE } from './network-settings.js';
 function createCommandSink(
     actions,
     joy,
-    { active, canResonate, onMovementChange, sendOnline, onlineConfig, playing, preview },
+    {
+        active,
+        canResonate,
+        onMovementChange,
+        sendOnline,
+        onlineConfig,
+        playing,
+        preview,
+        sendWorkerInput,
+        resetInputs,
+    },
 ) {
     let pendingEdge = 0;
     let movingInput = false;
@@ -12,7 +22,7 @@ function createCommandSink(
     let heldInput = neutralInput;
     // Local fallback receives the same commands that the online link will submit.
     // The fixed-tick local session consumes a pending action only once per step.
-    const raidInput = createRaidInput({
+    const inputOptions = {
         actions,
         joystick: joy,
         isActive: () => active(),
@@ -22,17 +32,23 @@ function createCommandSink(
             movingInput = moving;
             onMovementChange();
         },
-        submit(payload) {
-            if (onlineConfig) return sendOnline(payload);
-            if (payload[2]) pendingEdge = pendingEdge === RAID_EDGE.roll ? pendingEdge : payload[2];
-            else heldInput = payload;
-            return true;
-        },
-        onRejected() {
-            if (!onlineConfig) throw Error('로컬 입력 제출 실패');
-        },
-    });
-    if (!onlineConfig) raidInput.flush();
+    };
+    const raidInput = sendWorkerInput
+        ? createRaidWorkerInput({ ...inputOptions, send: sendWorkerInput, resetInputs })
+        : createRaidInput({
+              ...inputOptions,
+              submit(payload) {
+                  if (onlineConfig) return sendOnline(payload);
+                  if (payload[2])
+                      pendingEdge = pendingEdge === RAID_EDGE.roll ? pendingEdge : payload[2];
+                  else heldInput = payload;
+                  return true;
+              },
+              onRejected() {
+                  if (!onlineConfig) throw Error('로컬 입력 제출 실패');
+              },
+          });
+    if (!onlineConfig && !sendWorkerInput) raidInput.flush();
     // Input submission is event-driven. Sampling only reads the local command sink.
     function sampleInput() {
         if (!playing() || preview) return neutralInput;
@@ -42,6 +58,7 @@ function createCommandSink(
     return {
         flush: raidInput.flush,
         dispose: raidInput.dispose,
+        setAdmission: raidInput.setAdmission,
         sampleInput,
         neutralInput,
         get moving() {
@@ -246,7 +263,10 @@ export function mountRaidControls(options, zoomLevel) {
             Space: 'dash',
         },
     });
-    const commands = createCommandSink(actions, joy, options);
+    const commands = createCommandSink(actions, joy, {
+        ...options,
+        resetInputs: () => resetInputs(),
+    });
     const resetInputs = bindRaidInputLifecycle({
         joy,
         thumb,
@@ -261,5 +281,5 @@ export function mountRaidControls(options, zoomLevel) {
     bindRaidStick(joy, thumb, commands.flush);
     bindRaidButtons(view, actions);
     const { resizeView, clearPinch } = bindRaidZoom(options, zoomLevel);
-    return { commands, resizeView, resetInputs };
+    return { commands, resizeView, resetInputs, setWorkerAdmission: commands.setAdmission };
 }

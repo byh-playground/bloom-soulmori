@@ -214,6 +214,7 @@ class RaidConnection {
             this.#tier,
             resume ? this.#credentials : null,
             this.#previousChannel,
+            this.#visibility !== globalThis.document,
         );
         this.#socket = current;
         current.binaryType = 'arraybuffer';

@@ -147,7 +147,7 @@ export class RaidParticipant {
     }
 }
 
-function validRaidCommand(payload) {
+export function validRaidCommand(payload) {
     return (
         payload instanceof Uint8Array &&
         payload.length === 3 &&

@@ -4,7 +4,7 @@ import { createRaidCombatStep } from './raid-combat-step.js';
 import { createRaidRoster } from './raid-roster.js';
 import { createArrowFlight } from './simulation/arrow-flight.js';
 import { createArcherSteering } from './simulation/archer-steering.js';
-import * as THREE from 'three';
+import * as THREE from '../vendor/three/three.module.js';
 import {
     createArcherRevive,
     createBowTick,
@@ -313,6 +313,34 @@ export function bindRaidCombatTick({
         attacks,
         outcome,
     });
+    bindRaidAuthorityTick({
+        attacks,
+        combat,
+        controls,
+        dungeon,
+        encounter,
+        foundation,
+        options,
+        outcome,
+        population,
+        visual,
+        weapons,
+    });
+}
+
+export function bindRaidAuthorityTick({
+    attacks,
+    combat,
+    controls,
+    dungeon,
+    encounter,
+    foundation,
+    options,
+    outcome,
+    population,
+    visual,
+    weapons,
+}) {
     wireWorldFlightAndTraversal({
         combat,
         controls,
@@ -371,6 +399,7 @@ function setupRaidCommandInput({ combat, controls, population, dungeon, options 
             clock: population.clock,
         }),
     );
+    if (!controls.commands) return;
     combat.localSession = createLocalRaidDriver({
         resetInputs: controls.resetInputs,
         neutralInput: controls.neutralInput,

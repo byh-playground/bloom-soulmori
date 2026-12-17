@@ -16,6 +16,7 @@
         "qa:multiplayer": "node scripts/qa-multiplayer.mjs"
     },
     "devDependencies": {
+        "esbuild": "0.28.2",
         "eslint": "10.13.0",
         "eslint-plugin-sonarjs": "4.2.1",
         "globals": "16.5.0",
