@@ -70,6 +70,7 @@ export function createRaidConnectionView({ controller, read, ...actions }) {
         get lastClose() {
             return read.lastClose();
         },
+        readCheckpointTick: () => read.world()?.rollbackBaseTick,
         ...actions,
     };
 }

@@ -15,6 +15,9 @@ class RaidHostWindow {
     #roomId;
     #localId;
     #assignment;
+    #rtcAssignment;
+    #onlinePlayers;
+    #lastLinkRetry = 0;
     #timer;
     #nextId = 0;
     #closed = false;
@@ -30,7 +33,7 @@ class RaidHostWindow {
         this.#links.delete(id);
         this.#byId.delete(link.id);
         link.bridge.close();
-        this.#post({ type: 'raid-host-link-this.#closed', remoteId: id, id: link.id });
+        this.#post({ type: 'raid-host-link-closed', remoteId: id, id: link.id });
     }
 
     #release() {
@@ -44,6 +47,11 @@ class RaidHostWindow {
 
     #refresh() {
         if (!this.#pool || this.#closed) return;
+        const stamp = performance.now();
+        if (stamp - this.#lastLinkRetry >= 1000) {
+            this.#lastLinkRetry = stamp;
+            this.#pool.reconcile(this.#rtcAssignment, this.#onlinePlayers);
+        }
         const ready = new Set(this.#pool.readyIds());
         for (const id of this.#links.keys()) {
             if (!ready.has(id) || this.#links.get(id).peer !== this.#pool.peer(id))
@@ -103,24 +111,22 @@ class RaidHostWindow {
             });
         }
         this.#assignment = state;
-        const players = state.members
-            ?.filter((entry) => entry.status === 'online')
-            .map((entry) => entry.playerId);
-        // An admitted player can be in the epoch's admission tail without
-        // being in the immutable initial index roster used by the sequencer.
-        const rtcAssignment = {
+        this.#onlinePlayers = state.members
+            ? state.members
+                  .filter((entry) => entry.status === 'online')
+                  .map((entry) => entry.playerId)
+            : state.group.players;
+        // RTC capacity is the live roster, not the growing command index roster.
+        // Include our own id for teardown even while it is not yet active.
+        this.#rtcAssignment = {
             ...state,
             group: {
                 ...state.group,
-                players: Array.from(
-                    new Set([
-                        ...state.group.players,
-                        ...(state.admissions ?? []).map(({ playerId }) => playerId),
-                    ]),
-                ),
+                players: Array.from(new Set([...this.#onlinePlayers, this.#localId])),
             },
         };
-        this.#pool.reconcile(rtcAssignment, players);
+        this.#lastLinkRetry = performance.now();
+        this.#pool.reconcile(this.#rtcAssignment, this.#onlinePlayers);
         this.#refresh();
         this.#timer ??= setInterval(() => this.#refresh(), 100);
     }

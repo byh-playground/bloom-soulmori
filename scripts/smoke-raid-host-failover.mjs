@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { startLocalRelay } from '../server/local.js';
-import { RAID_COMPATIBILITY, RAID_SNAPSHOT_INTERVAL_TICKS } from '../src/raid/network-settings.js';
+import { RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
 import { isolateMixedRendering } from './qa-multiplayer-paint.mjs';
 
 const { values: args } = parseArgs({
@@ -110,93 +110,45 @@ async function waitReady(page) {
     });
 }
 
-async function captureExact(page, tick) {
-    if (await page.evaluate(() => Boolean(window.__soulmoriWorkerView))) {
-        return page.evaluate((target) => window.__soulmoriWorkerView.capture(target), tick);
-    }
-    const scheduled = await page.evaluate((target) => {
-        const online = window.__soulmoriOnline;
-        if (online.tick >= target || online.confirmedTick >= target) return false;
-        online.captureAt(target);
-        return true;
-    }, tick);
-    if (!scheduled) return null;
-    await page.waitForFunction(
-        (target) => {
-            const online = window.__soulmoriOnline;
-            return online.capturedCheckpoint || online.confirmedTick > target;
-        },
-        tick,
-        { timeout: 12000, polling: 80 },
-    );
-    return page.evaluate(() => {
-        const state = window.__soulmoriOnline.capturedCheckpoint;
-        return state && { tick: state.simTick, state };
-    });
-}
-
 async function compareConfirmed(label, roster) {
-    const expectedSeats = roster.map(({ id }) => id);
-    assert.equal(new Set(expectedSeats).size, expectedSeats.length);
-    for (let attempt = 0; attempt < 3; attempt++) {
-        const heads = await Promise.all(
-            roster.map(({ page }) =>
-                page.evaluate(() => {
-                    const view = window.__soulmoriWorkerView ?? window.__soulmoriOnline;
-                    return Math.max(view.tick, view.confirmedTick);
-                }),
+    const seats = roster.map(({ id }) => id);
+    assert.equal(new Set(seats).size, seats.length);
+    const heads = await Promise.all(
+        roster.map(({ page }) =>
+            page.evaluate(() => {
+                const view = window.__soulmoriWorkerView;
+                return Math.max(view.tick, view.confirmedTick);
+            }),
+        ),
+    );
+    const from = Math.max(...heads) + 12;
+    const match = await Promise.all(
+        roster.map(({ page }) =>
+            page.evaluate((cursor) => window.__soulmoriWorkerView.captureWindow(cursor), from),
+        ),
+    );
+    const maps = match.map((states) => new Map(states.map((state) => [state.simTick, state])));
+    const common = [...maps[0].keys()].filter((tick) => maps.every((samples) => samples.has(tick)));
+    assert(
+        common.length >= 2,
+        label +
+            ': fewer than two retained common ticks, windows: ' +
+            JSON.stringify(match.map((states) => states.map(({ simTick }) => simTick))),
+    );
+    for (const tick of common) {
+        const states = maps.map((samples) => samples.get(tick));
+        assert(
+            states.every((state) =>
+                seats.every((id) => state.players.some((seat) => seat.id === id)),
             ),
         );
-        const cadence = RAID_SNAPSHOT_INTERVAL_TICKS;
-        const tick =
-            Math.ceil(Math.max(...heads) / cadence) * cadence + cadence * (8 + attempt * 6);
-        const proof = await Promise.all(roster.map(({ page }) => captureExact(page, tick)));
-        if (proof.some((sample) => !sample || sample.tick !== tick)) {
-            const clients = await Promise.all(
-                roster.map(async ({ page, id, errors }, index) => ({
-                    id,
-                    before: heads[index],
-                    actual: proof[index]?.tick ?? null,
-                    errors,
-                    after: await page.evaluate(() => {
-                        const view = window.__soulmoriWorkerView ?? window.__soulmoriOnline;
-                        return {
-                            ready: view?.ready,
-                            tick: view?.tick,
-                            confirmedTick: view?.confirmedTick,
-                            authority: view?.authority,
-                            status: view?.status,
-                        };
-                    }),
-                })),
-            );
-            console.error('checkpoint deadline', JSON.stringify({ label, tick, clients }));
-            continue;
-        }
-        const digests = proof.map(({ state }) =>
+        const digests = states.map((state) =>
             createHash('sha256').update(fingerprintJson(state)).digest('hex'),
         );
-        assert(
-            proof.every(({ state }) =>
-                expectedSeats.every((id) => state.players.some((seat) => seat.id === id)),
-            ),
-        );
-        assert.deepEqual(
-            [...new Set(digests)],
-            [digests[0]],
-            label + ': divergent confirmed world',
-        );
-        console.log(
-            JSON.stringify({
-                label,
-                confirmedTick: tick,
-                sha256: digests[0],
-                clients: roster.length,
-            }),
-        );
-        return tick;
+        assert.equal(new Set(digests).size, 1, label + ': divergent confirmed world at ' + tick);
     }
-    throw new Error(label + ': no exact common confirmed checkpoint (within three tries)');
+    console.log(JSON.stringify({ label, comparedConfirmedTicks: common, clients: roster.length }));
+    return common.at(-1);
 }
 
 async function reconnect(entry) {

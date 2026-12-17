@@ -1,10 +1,29 @@
-// QA asks for one exact checkpoint at a time, never streams checkpoint state.
+function checkpointRequests(post) {
+    let id = 0;
+    const pending = new Map();
+    return {
+        request(message, fallback, timeout) {
+            const requestId = ++id;
+            return new Promise((resolve) => {
+                const timer = setTimeout(() => pending.get(requestId)?.(fallback), timeout);
+                pending.set(requestId, (value) => {
+                    clearTimeout(timer);
+                    pending.delete(requestId);
+                    resolve(value ?? fallback);
+                });
+                if (!post({ ...message, id: requestId })) pending.get(requestId)?.(fallback);
+            });
+        },
+        receive: (requestId, value) => pending.get(requestId)?.(value),
+    };
+}
+
+// Checkpoints are produced only on explicit QA requests.
 export function createRaidWorkerDebug({ host, stage, state, enabled }) {
     if (!enabled) return () => {};
-    let nextId = 0;
     let authority;
     let status;
-    const pending = new Map();
+    const checkpoints = checkpointRequests((message) => host.send(message));
     window.__soulmoriMotion = () => ({ renderFrame: state.drawCount ?? 0 });
     window.__soulmoriWorkerView = {
         get status() {
@@ -41,20 +60,10 @@ export function createRaidWorkerDebug({ host, stage, state, enabled }) {
                 }
             );
         },
-        capture(tick) {
-            return new Promise((resolve) => {
-                const id = ++nextId;
-                const timer = setTimeout(() => {
-                    pending.delete(id);
-                    resolve(null);
-                }, 15000);
-                pending.set(id, (checkpoint) => {
-                    clearTimeout(timer);
-                    pending.delete(id);
-                    resolve(checkpoint ? { tick: checkpoint.simTick, state: checkpoint } : null);
-                });
-                if (!host.send({ type: 'checkpoint', id, tick })) pending.get(id)?.(null);
-            });
+        captureWindow: (from) => checkpoints.request({ type: 'checkpoint-window', from }, [], 6000),
+        async capture(tick) {
+            const point = await checkpoints.request({ type: 'checkpoint', tick }, null, 15000);
+            return point ? { tick: point.simTick, state: point } : null;
         },
     };
     return (event) => {
@@ -70,6 +79,7 @@ export function createRaidWorkerDebug({ host, stage, state, enabled }) {
                 nextTick,
             };
         }
-        if (event.type === 'checkpoint') pending.get(event.id)?.(event.state);
+        if (event.type === 'checkpoint-window') checkpoints.receive(event.id, event.samples);
+        if (event.type === 'checkpoint') checkpoints.receive(event.id, event.state);
     };
 }
