@@ -1,0 +1,180 @@
+name: Soulmori failover Cloudflare Preview
+
+on:
+    push:
+        branches: [codex/soulmori-region-failover-preview]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: soulmori-region-failover-preview
+    cancel-in-progress: false
+
+jobs:
+    preview:
+        if: github.repository == 'byh-playground/bloom-soulmori' && github.ref == 'refs/heads/codex/soulmori-region-failover-preview'
+        runs-on: ubuntu-latest
+        timeout-minutes: 110
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: '26'
+                  check-latest: true
+                  package-manager-cache: false
+            - name: Check out the exact GameKit candidate for Preview only
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  repository: byh-playground/bloom-gamekit
+                  ref: 1fd84ef18878370de95ea8dc81dd14141edc0547
+                  path: .gamekit-candidate
+                  persist-credentials: false
+            - name: Build the pinned SDK without touching the production lock
+              run: |
+                  set -euo pipefail
+                  (
+                      cd .gamekit-candidate
+                      test "$(git rev-parse HEAD)" = 1fd84ef18878370de95ea8dc81dd14141edc0547
+                      npm ci --ignore-scripts --no-audit --no-fund
+                      npm run build
+                      node project/verify-dist.mjs
+                  )
+                  cp -a .gamekit-candidate/dist/. src/vendor/gamekit/
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - run: npm run check
+            - name: Record the production relay without joining a room
+              run: |
+                  curl -fsS --retry 2 https://bloom-soulmori-gamekit.byh-playground.workers.dev/health |
+                      jq -ce '{available,protocol,version,commit}' > "$RUNNER_TEMP/production-relay.json"
+                  jq -e '.available and (.commit | type == "string")' "$RUNNER_TEMP/production-relay.json"
+            - name: Upload an isolated preview, never a production deployment
+              id: preview
+              env:
+                  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+                  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+                  NO_COLOR: '1'
+              run: |
+                  set -euo pipefail
+                  test -n "$CLOUDFLARE_ACCOUNT_ID" && test -n "$CLOUDFLARE_API_TOKEN"
+                  config="$(mktemp "$GITHUB_WORKSPACE/.tmp-preview-XXXXXX.toml")"
+                  trap 'rm -f "$config"' EXIT
+                  python3 - "$config" "$GITHUB_SHA" <<'PY'
+                  import pathlib, re, sys, tomllib
+                  source = pathlib.Path("wrangler.toml").read_text()
+                  config = tomllib.loads(source)
+                  expected = [{"name": "SOULMORI_ROOM", "class_name": "SoulmoriRoom"}]
+                  assert config["name"] == "bloom-soulmori-gamekit"
+                  preview = config["previews"]
+                  assert set(preview) == {"durable_objects", "vars"}
+                  assert preview["durable_objects"] == {"bindings": expected}
+                  assert preview["vars"]["SOULMORI_HOST_RECOVERY"] == "1"
+                  assert "SOULMORI_HOST_RECOVERY" not in config["vars"]
+                  assert re.fullmatch(r"[0-9a-f]{40}", sys.argv[2])
+                  assert source.count("[previews.vars]") == 1
+                  updated = source.replace("[previews.vars]", f'[previews.vars]\nBLOOM_RELAY_COMMIT = "{sys.argv[2]}"', 1)
+                  pathlib.Path(sys.argv[1]).write_text(updated)
+                  PY
+                  npx --yes wrangler@4.171.0 preview --config "$config" --name "gamekit-failover-${GITHUB_SHA:0:8}" --ignore-base-config --json > "$RUNNER_TEMP/relay-preview.json"
+                  url="$(jq -er '.preview.urls[0]' "$RUNNER_TEMP/relay-preview.json")"
+                  node --input-type=module -e '
+                    const u = new URL(process.argv[1]);
+                    if (u.protocol !== "https:" || u.hostname !== "gamekit-failover-" + process.env.GITHUB_SHA.slice(0, 8) + "-bloom-soulmori-gamekit.byh-playground.workers.dev" ||
+                      u.username || u.password || u.port || u.pathname !== "/" || u.search || u.hash) process.exit(1);
+                  ' "$url"
+                  printf 'health_url=%s/health\n' "${url%/}" >> "$GITHUB_OUTPUT"
+            - name: Verify isolated Preview admission
+              id: admission
+              env:
+                  RELAY_HEALTH_URL: ${{ steps.preview.outputs.health_url }}
+              run: |
+                  set -euo pipefail
+                  verified=0
+                  for attempt in $(seq 1 15); do
+                      if health="$(curl -fsS --max-time 6 "$RELAY_HEALTH_URL")"; then
+                          jq -c '{available,commit,protocol,version}' <<< "$health"
+                          if jq -e --arg sha "$GITHUB_SHA" '.available and .commit == $sha' <<< "$health" >/dev/null; then
+                              verified=1
+                              break
+                          fi
+                      fi
+                      sleep 3
+                  done
+                  test "$verified" = 1
+                  for attempt in 1 2 3 4 5 6; do
+                      if npm run smoke:relay; then exit 0; fi
+                      if [ "$attempt" != 6 ]; then sleep 12; fi
+                  done
+                  exit 1
+            - name: Install Chromium for isolated replay
+              id: chromium
+              run: npx playwright install --with-deps chromium
+            - name: Verify initial player authority and warm-standby recovery
+              run: node scripts/smoke-raid-host-failover.mjs --commit "$GITHUB_SHA" --scenario standby
+            - name: Verify same-Worker recovery independently
+              if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+              run: |
+                  # Don't let held tickets from the first browser session bias a separate case.
+                  sleep 35
+                  node scripts/smoke-raid-host-failover.mjs --commit "$GITHUB_SHA" --scenario server
+            - name: Repeat 5-player Preview recovery with clean and jittered paths
+              if: ${{ !cancelled() && steps.admission.outcome == 'success' && steps.chromium.outcome == 'success' && (contains(github.event.head_commit.message, '[preview-benchmark]') || contains(github.event.head_commit.message, '[preview-benchmark-full]')) }}
+              env:
+                  SAMPLES: ${{ contains(github.event.head_commit.message, '[preview-benchmark-full]') && '50' || '5' }}
+              run: |
+                  set -uo pipefail
+                  result=0
+                  for jitter in 0 30; do
+                      for scenario in standby server; do
+                          sleep 35
+                          node scripts/smoke-raid-host-failover.mjs --commit "$GITHUB_SHA" \
+                              --scenario "$scenario" --samples "$SAMPLES" --jitter-ms "$jitter" || result=1
+                      done
+                  done
+                  exit "$result"
+            - name: Benchmark a single 50-trial recovery profile
+              if: ${{ !cancelled() && steps.admission.outcome == 'success' && steps.chromium.outcome == 'success' && contains(github.event.head_commit.message, '[preview-profile-') }}
+              timeout-minutes: 30
+              env:
+                  STANDBY_CLEAN: ${{ contains(github.event.head_commit.message, '[preview-profile-standby-clean]') }}
+                  STANDBY_JITTER: ${{ contains(github.event.head_commit.message, '[preview-profile-standby-jitter]') }}
+                  SERVER_CLEAN: ${{ contains(github.event.head_commit.message, '[preview-profile-server-clean]') }}
+                  SERVER_JITTER: ${{ contains(github.event.head_commit.message, '[preview-profile-server-jitter]') }}
+              run: |
+                  set -euo pipefail
+                  case "${STANDBY_CLEAN}:${STANDBY_JITTER}:${SERVER_CLEAN}:${SERVER_JITTER}" in
+                    true:false:false:false) scenario=standby; jitter=0 ;;
+                    false:true:false:false) scenario=standby; jitter=30 ;;
+                    false:false:true:false) scenario=server; jitter=0 ;;
+                    false:false:false:true) scenario=server; jitter=30 ;;
+                    *) exit 1 ;;
+                  esac
+                  sleep 35
+                  node scripts/smoke-raid-host-failover.mjs --commit "$GITHUB_SHA" \
+                      --scenario "$scenario" --samples 50 --jitter-ms "$jitter"
+            - name: Verify browser boss reward after Worker handoff and reload
+              if: ${{ !cancelled() && steps.admission.outcome == 'success' && steps.chromium.outcome == 'success' && contains(github.event.head_commit.message, '[preview-game]') }}
+              run: |
+                  sleep 35
+                  node scripts/smoke-reward-browser.mjs --commit "$GITHUB_SHA"
+            - name: Verify packaged 30-player steady state
+              if: ${{ !cancelled() && steps.admission.outcome == 'success' && steps.chromium.outcome == 'success' && contains(github.event.head_commit.message, '[preview-game]') }}
+              run: |
+                  set -euo pipefail
+                  sleep 35
+                  manifest=.gamekit-candidate/dist/manifest.json
+                  output="$RUNNER_TEMP/raid-qa-site"
+                  fingerprint="$(node scripts/build-qa-raid-site.mjs "$output" "$manifest" "$GITHUB_SHA")"
+                  node scripts/smoke-raid-steady.mjs --commit "$GITHUB_SHA" --site "$output" \
+                      --qa-gamekit-manifest "$fingerprint" --health-via-curl --players 30 --window-ms 8000 --transport-only
+            - name: Confirm production relay was unchanged
+              if: always()
+              run: |
+                  set -euo pipefail
+                  if [ -f "$RUNNER_TEMP/production-relay.json" ]; then
+                      curl -fsS --retry 2 https://bloom-soulmori-gamekit.byh-playground.workers.dev/health |
+                          jq -ce '{available,protocol,version,commit}' > "$RUNNER_TEMP/production-relay-after.json"
+                      diff -u "$RUNNER_TEMP/production-relay.json" "$RUNNER_TEMP/production-relay-after.json"
+                  fi

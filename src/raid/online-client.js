@@ -4,6 +4,8 @@ import { classifyChannelClose, matchesMultiplayerVersion } from '../vendor/gamek
 import { RaidJoinError, RaidSessionInvalidError } from './entry.js';
 import * as wire from './online-wire.js';
 import { createRaidCheckpointCodec } from './checkpoint.js';
+import { RaidRecoveryJournal, canPrimeRaidReplica } from './online-recovery-journal.js';
+import { createRaidConnectionView, deliverRaidEmote } from './online-client-view.js';
 import {
     RAID_NETWORK_SETTINGS,
     RAID_SNAPSHOT_INTERVAL_TICKS,
@@ -14,6 +16,33 @@ import {
 
 class RaidConnection {
     #controller;
+    #io;
+    #journal = new RaidRecoveryJournal({
+        io: () => this.#io,
+        localId: () => this.#localId,
+        control: (packet) => this.#control(packet),
+        replica: () => this.#replica,
+        world: () => this.#world,
+        inbox: () => this.#inbox,
+        ready: () => this.#ready,
+        closed: () => this.#closed,
+        lastTickReceivedAt: () => this.#lastTickReceivedAt,
+        receiveTick: (now) => {
+            this.#noteSealReceipt(now);
+        },
+        beginHandoff: () => {
+            this.#reconnecting = true;
+            this.#ready = false;
+            this.#state('기존 채널 재연결 중…');
+        },
+        switchReplica: (assignment) => this.#switchReplica(assignment),
+        rebindInput: () => {
+            this.#input = this.#createInput();
+        },
+        schedule: (event) => this.#schedule(event),
+        applyReservation: (receipt) => this.#applyReservation(receipt),
+        requireCheckpoint: () => this.#socket?.close(1012, 'Raid checkpoint required'),
+    });
     #events = new Map();
     #socket;
     #replica;
@@ -59,9 +88,11 @@ class RaidConnection {
     #onMissedRound;
     #onEmote;
     #onTick;
+    #onSealReady;
     #onState;
     constructor({
         healthUrl,
+        io,
         visibility = globalThis.document,
         tier,
         meta,
@@ -77,10 +108,13 @@ class RaidConnection {
         onEmote,
         onCheckpoint,
         onTick,
+        onSealReady,
         onState,
     }) {
+        this.#io = io;
         this.#onState = onState;
         this.#onTick = onTick;
+        this.#onSealReady = onSealReady;
         this.#onEmote = onEmote;
         this.#onMissedRound = onMissedRound;
         this.#onConfirmedBoundary = onConfirmedBoundary;
@@ -132,6 +166,7 @@ class RaidConnection {
         clearTimeout(this.#retryTimer);
         this.#visibility?.removeEventListener('visibilitychange', this.#visibilityChanged);
         this.#input?.close();
+        this.#journal.transport?.close();
         this.#socket?.close();
     }
     #fail(message, invalidChannel) {
@@ -149,11 +184,12 @@ class RaidConnection {
     }
     #start(message, resume) {
         this.#input?.close();
+        this.#journal.reset();
         this.#finished = false;
         this.#listeners.clear();
         this.#events.clear();
         this.#ready = false;
-        this.#activation = Infinity;
+        this.#activation = message.activation ?? Infinity;
         this.#sequence = message.sequenceBase;
         this.#held = undefined;
         this.#retryHeld = false;
@@ -171,11 +207,28 @@ class RaidConnection {
             this.#joiningAt = this.#activation;
         (0, this.#onCredentials)(this.#credentials);
         (0, this.#onStart)(message);
+        if (message.recovery) {
+            if (!this.#io) throw Error('Raid recovery requires the simulation packet bridge');
+            this.#activation = message.activation ?? this.#activation;
+            this.#journal.bind(message.recovery);
+        }
         this.#input = this.#createInput();
         this.#connected = true;
         this.#lastTickReceivedAt = null;
         this.#state('동기화 중…');
     }
+    #switchReplica(handoff) {
+        this.#world.resetPrediction();
+        this.#input?.close();
+        this.#bootReplica({
+            group: handoff.group,
+            tick: handoff.nextTick,
+            admissions: handoff.admissions ?? [],
+        });
+        const floor = new Map(handoff.sequences ?? []).get(this.#localId) ?? -1;
+        this.#sequence = Math.max(this.#sequence, floor);
+    }
+
     #bootReplica(message) {
         this.#world = createOnlineReplica(this.#controller, message, this.#localId, {
             socket: this.#socket,
@@ -193,6 +246,7 @@ class RaidConnection {
         });
     }
     #createInput() {
+        if (this.#journal.transport) return { submit: this.#journal.transport.submit, close() {} };
         return createOnlineInput(this.#replica, this.#localId, {
             currentSocket: () => this.#socket,
             listeners: this.#listeners,
@@ -282,14 +336,24 @@ class RaidConnection {
         if (!this.#inbox?.receive(bytes)) {
             for (const listener of this.#listeners) listener(bytes);
         }
-        if (this.#replica?.sealedThrough !== before) this.#lastTickReceivedAt = performance.now();
+        if (this.#replica?.sealedThrough !== before) this.#noteSealReceipt(performance.now());
+    }
+    #noteSealReceipt(now) {
+        this.#lastTickReceivedAt = now;
+        (0, this.#onSealReady)?.(now);
     }
     #dispatch(message, resume) {
+        if (this.#journal.transport?.receive(message)) return;
         if (message.type === 'welcome') this.#welcome(message);
         else if (message.type === 'start') this.#start(message, resume);
         else if (message.type === 'membership') this.#schedule(message.event);
         else if (message.type === 'checkpoint-request') this.#sendCheckpoint(message.id);
-        else if (message.type === 'emote') this.#receiveEmote(message);
+        else if (message.type === 'emote')
+            deliverRaidEmote(message, {
+                ready: this.#ready,
+                onEmote: this.#onEmote,
+                localId: this.#localId,
+            });
         else if (message.type === 'pong') this.#rttMs = performance.now() - message.at;
     }
     #welcome(message) {
@@ -311,33 +375,11 @@ class RaidConnection {
         // 이미 보관한 확정본을 요청 시에만 전송 형식으로 변환한다.
         this.#control(wire.confirmedRaidReply(id, this.#world.saveConfirmed()));
     }
-    #receiveEmote({ senderId, packet }) {
-        if (
-            !this.#ready ||
-            !this.#onEmote ||
-            typeof senderId !== 'string' ||
-            senderId === this.#localId
-        )
-            return;
-        const bytes = wire.decodeRaidEmote(packet);
-        if (!bytes) return;
-        try {
-            (0, this.#onEmote)(senderId, bytes);
-        } catch {
-            // A failed HUD effect must not interrupt combat transport.
-        }
-    }
     #visibilityChanged = () => {
         if (this.#closed || this.#visibility?.hidden || !this.#awaitingVisible) return;
         this.#awaitingVisible = false;
         this.#retryTimer = setTimeout(() => this.#open(true), 400);
     };
-    #canPrime() {
-        return (
-            this.#replica.tick > this.#activation &&
-            this.#replica.sealedThrough - this.#replica.tick <= 1
-        );
-    }
     #submit(payload) {
         if (!this.#ready || !this.#input || !this.#world) return false;
         const next = ++this.#sequence;
@@ -375,57 +417,33 @@ class RaidConnection {
         }
         return false;
     }
-    statusView() {
-        const owner = this;
-        return {
-            get connected() {
-                return owner.#connected;
-            },
-            get ended() {
-                return owner.#closed;
-            },
-            get transitioning() {
-                return !owner.#ready;
-            },
-            get recovering() {
-                return owner.#reconnecting;
-            },
-            get confirmedBacklog() {
-                return owner.#replica ? owner.#replica.sealedThrough - owner.#replica.tick : 0;
-            },
-            get lastTickReceivedAt() {
-                return owner.#lastTickReceivedAt;
-            },
-            get epoch() {
-                return owner.#replica?.group.epoch;
-            },
-            badgeMetrics() {
-                return {
-                    epoch: owner.#replica?.group.epoch,
-                    receivedTick: owner.#replica?.sealedThrough,
-                    appliedTick: owner.#replica?.tick,
-                    rttMs: owner.#rttMs,
-                };
-            },
-        };
-    }
     #advance(now, onApplied) {
         if (!this.#connected || !this.#replica || this.#closed) return 0;
         let count;
         try {
+            this.#journal.transport?.pulse(now);
+            this.#journal.pump();
             const before = this.#world.confirmedBoundary;
             count = this.#controller.advanceFrame({
                 now,
                 replica: this.#world,
                 onApplied,
-                recovering: !this.#ready && !this.#canPrime(),
+                recovering:
+                    Boolean(this.#journal.handoff) ||
+                    (!this.#ready && !canPrimeRaidReplica(this.#replica, this.#activation)),
             });
             if (this.#world.confirmedBoundary > before && this.#confirmBoundary()) return count;
         } catch (error) {
             this.#fail('전투 동기화 오류: ' + error.message);
             return 0;
         }
-        if (!this.#ready && this.#joiningAt === null && this.#canPrime() && this.#world.primed) {
+        if (
+            !this.#ready &&
+            !this.#journal.handoff &&
+            this.#joiningAt === null &&
+            canPrimeRaidReplica(this.#replica, this.#activation) &&
+            this.#world.primed
+        ) {
             this.#ready = true;
             this.#reconnecting = false;
             this.#retryUsed = false;
@@ -450,54 +468,45 @@ class RaidConnection {
         return count;
     }
     publicView() {
-        const owner = this;
-        return {
-            controller: owner.#controller,
-            connection: this.statusView(),
-            get ready() {
-                return owner.#ready;
+        return createRaidConnectionView({
+            controller: this.#controller,
+            read: {
+                connected: () => this.#connected,
+                closed: () => this.#closed,
+                ready: () => this.#ready,
+                reconnecting: () => this.#reconnecting,
+                replica: () => this.#replica,
+                world: () => this.#world,
+                lastTickReceivedAt: () => this.#lastTickReceivedAt,
+                rttMs: () => this.#rttMs,
+                localId: () => this.#localId,
+                recovery: () => this.#journal.transport,
+                lastClose: () => this.#lastClose,
             },
-            get tick() {
-                return owner.#world?.tick ?? 0;
+            suspend: () => {
+                if (this.#ready) this.#socket?.close(1000, 'Inactive');
             },
-            get confirmedTick() {
-                return owner.#world?.confirmedBoundary ?? 0;
-            },
-            get playerId() {
-                return owner.#localId;
-            },
-            get lastClose() {
-                return owner.#lastClose;
-            },
-            suspend() {
-                if (owner.#ready) owner.#socket?.close(1000, 'Inactive');
-            },
-            connect() {
-                if (owner.#pending || owner.#socket) throw Error('Connection already started');
+            connect: () => {
+                if (this.#pending || this.#socket) throw Error('Connection already started');
                 return new Promise((resolve, reject) => {
-                    owner.#pending = { resolve, reject };
-                    owner.#open(Boolean(owner.#credentials));
+                    this.#pending = { resolve, reject };
+                    this.#open(Boolean(this.#credentials));
                 });
             },
-            submit: owner.#submit.bind(owner),
-            sendEmote(packet) {
-                return owner.#ready && wire.trySendRaidEmote(owner.#socket, packet);
+            submit: this.#submit.bind(this),
+            sendEmote: (packet) => this.#ready && wire.trySendRaidEmote(this.#socket, packet),
+            advance: this.#advance.bind(this),
+            saveConfirmed: () => this.#checkpointCodec.load(this.#world.saveConfirmed().bytes),
+            finish: () => {
+                this.#finished = true;
+                this.#control({ type: 'finished' });
             },
-            advance: owner.#advance.bind(owner),
-            saveConfirmed() {
-                const checkpoint = owner.#world.saveConfirmed();
-                return owner.#checkpointCodec.load(checkpoint.bytes);
+            close: () => {
+                if (this.#closed) return;
+                this.#control({ type: 'leave' });
+                this.#stop();
             },
-            finish() {
-                owner.#finished = true;
-                owner.#control({ type: 'finished' });
-            },
-            close() {
-                if (owner.#closed) return;
-                owner.#control({ type: 'leave' });
-                owner.#stop();
-            },
-        };
+        });
     }
 }
 export function createRaidConnection(options) {

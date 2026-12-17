@@ -1,0 +1,552 @@
+import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
+import {
+    RAID_CHANNELS,
+    RAID_COMPATIBILITY,
+    RAID_JOIN_LEAD_TICKS,
+    RAID_NETWORK_SETTINGS,
+} from '../src/raid/network-settings.js';
+import { RAID_RELAY_CLOCK } from './relay-clock.js';
+import { bindRaidSocket, sendRaidMessage } from './relay-wire.js';
+
+/**
+ * Preview transport coordinator for this room's admission owner. It never allocates
+ * seats or advances a raid world, and accepts participant identities only from the
+ * socket that claimed a seat. GameKit owns the authority transaction and fallback.
+ */
+class RaidHostRecovery {
+    #authority;
+    #options;
+    #signal;
+    #failover;
+    #context;
+    #state;
+    #chain = Promise.resolve();
+    #closed = false;
+    #pendingSeals = 0;
+    #countSeals = RAID_RELAY_CLOCK.createPulse({
+        forwardInputs() {},
+        sealTick: () => {
+            this.#pendingSeals = Math.min(this.#pendingSeals + 1, 128);
+        },
+    });
+    #pulsePending;
+
+    constructor(options, context) {
+        this.#context = context;
+        this.#options = options;
+        this.#signal = options.createSignalRouter?.({
+            readAssignment: () => this.state,
+            isOnline: context.isEligible,
+            forward: (id, envelope) => {
+                const peer = context.getPeer(id);
+                return peer ? sendRaidMessage(peer, { type: 'raid-host-signal', envelope }) : false;
+            },
+        });
+        this.#authority = options.createAuthority(context.raidId);
+        this.#failover = options.createFailoverRoom({
+            authority: this.#authority,
+            readRoutes: () => options.readRoutes(context.raidId),
+            isWarm: (playerId, group) =>
+                context.isEligible(playerId) &&
+                options.isWarm(
+                    playerId,
+                    group,
+                    (this.#state?.members ?? [])
+                        .filter(
+                            ({ playerId: id, status }) =>
+                                status === 'online' && context.isEligible(id),
+                        )
+                        .map(({ playerId: id }) => id),
+                ),
+            isEligible: context.isEligible,
+            // Only the admitted socket owned by this room can prove a close.
+            isDisconnected: (id) => !context.getPeer(id)?.socket,
+            clock: context.now,
+            candidatePolicy: options.candidatePolicy,
+            inputOptions: options.inputOptions,
+            onAuthority: (state) => this.#announce(state),
+            onStandby: (state) => this.#announce(state),
+            onCommitted: () => {},
+        });
+    }
+
+    get state() {
+        return this.#state;
+    }
+
+    #announce(state) {
+        if (this.#closed) return;
+        this.#state = state;
+        this.#context.broadcast({ type: 'raid-host-authority', state });
+    }
+
+    #run(operation) {
+        const result = this.#chain.then(() => (this.#closed ? undefined : operation()));
+        this.#chain = result.catch((error) => this.#context.onError(error));
+        return result;
+    }
+
+    #record(result) {
+        if (result.status === 'batch') {
+            const { packet, ...rest } = result;
+            return {
+                ...rest,
+                packet: {
+                    ...packet,
+                    commands: packet.commands.map((command) => ({
+                        ...command,
+                        payload: Array.from(command.payload),
+                    })),
+                },
+            };
+        }
+        if (result.status === 'checkpoint-required') {
+            return {
+                ...result,
+                checkpoint: { ...result.checkpoint, bytes: Array.from(result.checkpoint.bytes) },
+            };
+        }
+        return result;
+    }
+
+    async #publishFrom(fromTick) {
+        if (this.#closed) return;
+        const record = await this.#authority.readCatchUp(fromTick);
+        if (record.status !== 'batch') throw Error('Committed raid range not retained');
+        this.#publish(record);
+    }
+
+    #publish(record) {
+        this.#context.broadcast({ type: 'raid-host-committed', record: this.#record(record) });
+        if (record.controls?.length) this.#announce(this.#state);
+    }
+
+    get cursor() {
+        const room = this;
+        return {
+            get group() {
+                return room.state.group;
+            },
+            get nextTick() {
+                return room.state.nextTick;
+            },
+        };
+    }
+    async startFirst(peer, started, reset) {
+        const socket = peer.socket;
+        try {
+            const state = await this.open(peer.id);
+            if (!state || !this.#context.isCurrent()) return;
+            if (peer.socket !== socket || socket.readyState !== 1) return reset();
+            const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+            started(seed);
+            peer.admitted = true;
+            peer.activation = 0;
+            peer.streaming = sendRaidMessage(peer, {
+                type: 'start',
+                group: state.group,
+                recovery: state,
+                seed,
+                tick: 0,
+                activation: 0,
+                admissions: [],
+                events: [{ type: 'join', playerId: peer.id, tick: 0, meta: peer.meta }],
+                snapshot: null,
+                sequenceBase: peer.sequenceBase,
+            });
+            if (!peer.streaming) socket.close(1011, 'Raid start delivery failed');
+        } catch {
+            if (!this.#context.isCurrent()) return;
+            socket.close(1011, 'Raid authority unavailable');
+            reset();
+        }
+    }
+    acceptSnapshot(peer, message, seed) {
+        const recovery = this;
+        const socket = peer.socket;
+        const waiting = peer.waiting;
+        if (waiting.accepting) return;
+        waiting.accepting = true;
+        const stillWaiting = () =>
+            this.#context.isCurrent() && peer.socket === socket && peer.waiting === waiting;
+        const reconnect = peer.admitted;
+        recovery
+            .control(
+                reconnect ? 'online' : 'join',
+                peer,
+                RAID_JOIN_LEAD_TICKS,
+                (control, state) => {
+                    // The seat can disconnect while the scheduling transaction is in flight.
+                    // Compensate the committed membership without creating a second seat.
+                    peer.admitted = true;
+                    peer.activation = control.tick;
+                    if (!stillWaiting()) {
+                        recovery
+                            .control(reconnect ? 'offline' : 'leave', peer, 0, () => {})
+                            .catch(() => {});
+                        return;
+                    }
+                    this.#context.broadcast({ type: 'raid-host-authority', state });
+                    peer.waiting = null;
+                    peer.streaming = sendRaidMessage(peer, {
+                        type: 'start',
+                        group: state.group,
+                        recovery: state,
+                        seed: seed,
+                        tick: message.tick,
+                        activation: control.tick,
+                        admissions: state.admissions ?? [],
+                        events: [],
+                        snapshot: message.snapshot,
+                        sequenceBase: peer.sequenceBase,
+                    });
+                    if (!peer.streaming) socket.close(1011, 'Checkpoint delivery failed');
+                },
+                async (state) => {
+                    if (!stillWaiting()) return false;
+                    if (this.#context.joinClosed()) {
+                        this.#context.reject(peer);
+                        return false;
+                    }
+                    if (await this.#isUsableCheckpoint(message.tick, state)) return stillWaiting();
+                    // Old snapshots would start a new replica whose earlier journal tail it discards.
+                    if (stillWaiting()) this.#context.retryCheckpoint(peer, waiting);
+                    return false;
+                },
+            )
+            .catch(() => {
+                if (stillWaiting()) this.#context.reject(peer);
+            });
+    }
+
+    receive(peer, message) {
+        const recovery = this;
+        if (!recovery || !peer.streaming || !message.type?.startsWith?.('raid-host-')) return false;
+        if (message.type === 'raid-host-route') {
+            if (this.#context.isEligible(peer.id)) this.#signal?.receive(peer.id, message.envelope);
+            return true;
+        }
+        if (message.type === 'raid-host-link-quality') {
+            if (this.#context.isEligible(peer.id)) {
+                this.#options.submitLinkQuality?.(
+                    recovery.state.group.id,
+                    peer.id,
+                    message.report,
+                    recovery.state,
+                );
+            }
+            return true;
+        }
+        if (message.type === 'raid-host-liveness') {
+            const socket = peer.socket;
+            const group = this.#state?.group;
+            const now = this.#context.now();
+            if (
+                group?.hostKind === 'player' &&
+                group.hostId === peer.id &&
+                group.id === message.groupId &&
+                group.epoch === message.epoch &&
+                Number.isSafeInteger(message.sequence) &&
+                message.sequence > 0 &&
+                Number.isSafeInteger(message.observedTick) &&
+                message.observedTick >= 0 &&
+                now - (peer.lastLivenessAt ?? -Infinity) >= 75
+            ) {
+                peer.lastLivenessAt = now;
+                // A delayed queued pulse is not evidence the simulation is still live.
+                void this.#run(() => {
+                    if (
+                        peer.socket === socket &&
+                        this.#context.isEligible(peer.id) &&
+                        this.#context.now() - now <= 150
+                    ) {
+                        return this.#authority.renewLiveness(peer.id, message);
+                    }
+                }).catch(() => {});
+            }
+            return true;
+        }
+        if (!RaidRoomConnection.validRecoveryRequestId(message.id)) return true;
+        const socket = peer.socket;
+        const reply = (result) => {
+            if (peer.socket === socket && this.#context.isCurrent()) {
+                sendRaidMessage(peer, { type: 'raid-host-reply', id: message.id, result });
+            }
+        };
+        let request;
+        if (message.type === 'raid-host-commit') request = recovery.commit(peer.id, message.packet);
+        else if (message.type === 'raid-host-catch-up') request = recovery.catchUp(message.tick);
+        else if (message.type === 'raid-host-fallback-input')
+            request = recovery.fallbackInput(peer.id, message.packet);
+        else return true;
+        request.then(reply, () =>
+            reply({ status: message.type === 'raid-host-commit' ? 'retry' : 'invalid' }),
+        );
+        return true;
+    }
+
+    open(playerId) {
+        return this.#run(async () => {
+            this.#state = await this.#authority.open({
+                id: this.#context.raidId,
+                hostId: playerId,
+                players: [playerId],
+            });
+            return this.#state;
+        });
+    }
+
+    control(type, player, lead, committed, canSchedule) {
+        return this.#run(async () => {
+            const state = await this.#authority.state();
+            if (canSchedule && !(await canSchedule(state))) return;
+            const tick = Math.max(state.nextTick + lead, player.activation);
+            const result = await this.#authority.scheduleControl(state.group.epoch, {
+                type,
+                playerId: player.id,
+                tick,
+                ...(type === 'join' ? { payload: player.meta } : {}),
+                ...(type === 'join' || type === 'online'
+                    ? { sequenceFloor: player.sequenceBase + 1 }
+                    : {}),
+            });
+            if (result.status !== 'scheduled')
+                throw Error('Raid membership rejected: ' + result.status);
+            this.#state = await this.#authority.state();
+            committed(result.control, this.#state);
+        });
+    }
+
+    commit(peerId, packet) {
+        return this.#run(async () => {
+            if (!this.#context.isEligible(peerId)) return { status: 'fenced' };
+            if (!Array.isArray(packet?.commands) || packet.commands.length > 256)
+                return { status: 'invalid' };
+            const commands = [];
+            for (const command of packet.commands) {
+                if (
+                    !Array.isArray(command?.payload) ||
+                    command.payload.length > RAID_NETWORK_SETTINGS.inputLimits.maxPayloadBytes ||
+                    !command.payload.every(
+                        (byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255,
+                    )
+                ) {
+                    return { status: 'invalid' };
+                }
+                commands.push({ ...command, payload: Uint8Array.from(command.payload) });
+            }
+            const commit = this.#prepareCommit(peerId, { ...packet, commands });
+            if (!commit) return { status: 'invalid' };
+            const result = await commit;
+            if (result.record && !this.#closed) {
+                this.#state = await this.#authority.state();
+                this.#publish({ status: 'batch', ...result.record });
+            }
+            return {
+                status: result.status,
+                receipt: result.receipt,
+                nextTick: result.nextTick,
+                ...(result.canonicalPacket
+                    ? {
+                          canonicalPacket: this.#record({
+                              status: 'batch',
+                              packet: result.canonicalPacket,
+                          }).packet,
+                          suppressed: result.suppressed,
+                      }
+                    : {}),
+            };
+        });
+    }
+
+    #prepareCommit(peerId, packet) {
+        try {
+            // GameKit validates the packet synchronously before opening its storage transaction.
+            return this.#authority.commit(peerId, packet);
+        } catch (error) {
+            if (!(error instanceof TypeError)) throw error;
+            return null;
+        }
+    }
+
+    catchUp(tick) {
+        return this.#run(async () => this.#record(await this.#authority.readCatchUp(tick)));
+    }
+
+    async #isUsableCheckpoint(tick, state) {
+        if (!Number.isSafeInteger(tick) || tick < state.baseTick || tick > state.nextTick) {
+            return false;
+        }
+        const result = await this.#authority.readCatchUp(tick);
+        return (
+            result.status === 'caught-up' ||
+            (result.status === 'batch' &&
+                result.group.id === state.group.id &&
+                result.group.epoch === state.group.epoch)
+        );
+    }
+
+    pulse(due) {
+        this.#countSeals(due);
+        this.#pulsePending ??= this.#run(async () => {
+            const seals = this.#pendingSeals;
+            this.#pendingSeals = 0;
+            this.#state = await this.#failover.reconcile();
+            if (seals > 0 && this.#state?.group.hostKind === 'server') {
+                const packet = await this.#failover.sealDue(seals);
+                this.#state = await this.#authority.state();
+                if (packet) await this.#publishFrom(packet.fromTick);
+            }
+        }).finally(() => {
+            this.#pulsePending = undefined;
+        });
+        return this.#pulsePending;
+    }
+
+    fallbackInput(playerId, packet) {
+        return this.#run(() => {
+            if (this.#state?.group.hostKind !== 'server' || !this.#context.isEligible(playerId)) {
+                return { status: 'fenced' };
+            }
+            if (
+                !Array.isArray(packet?.payload) ||
+                packet.payload.length > 1024 ||
+                !packet.payload.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255)
+            ) {
+                throw Error('Invalid raid fallback input');
+            }
+            const accepted = this.#failover.receiveFallbackInput(playerId, {
+                ...packet,
+                payload: Uint8Array.from(packet.payload),
+            });
+            return {
+                status: accepted === false || accepted === null ? 'rejected' : 'handled',
+                accepted,
+            };
+        });
+    }
+
+    dispose() {
+        this.#closed = true;
+        this.#failover.dispose();
+    }
+}
+
+export function createRaidHostRecovery(options, context) {
+    return new RaidHostRecovery(options, context);
+}
+
+export class RaidRoomConnection {
+    #context;
+    #generation = 0;
+    constructor(context) {
+        this.#context = context;
+    }
+    connect(socket, admission) {
+        const context = this.#context;
+        const seats = context.getSeats();
+        const { ticket, resume = false } = admission ?? {};
+        const seat = resume ? seats.tryResume(ticket) : seats.claim(ticket);
+        if (seat?.status === 'already-connected') {
+            socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Seat still connected');
+            return;
+        }
+        if (!seat || seat.status === 'invalid-session') {
+            socket.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'Invalid seat');
+            return;
+        }
+        let peer = resume ? context.peers.get(ticket) : null;
+        if (resume && (!peer?.admitted || !context.isOpen() || context.joinClosed())) {
+            seats.disconnect(ticket, seat.connection, { hold: false });
+            socket.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'Session expired');
+            return;
+        }
+        if (!peer) {
+            peer = {
+                id: context.uuid(),
+                ticket,
+                admitted: false,
+                activation: 0,
+                meta: null,
+                emoteSent: 0,
+                nextEmoteAt: -Infinity,
+            };
+            context.peers.set(ticket, peer);
+        }
+        peer.socket = socket;
+        // New HUD instances may start at sequence 1. Keep the seat's outbound order
+        // and cooldown intact for players who stayed connected.
+        peer.emoteReceived = 0;
+        peer.connection = seat.connection;
+        peer.sequenceBase = ++this.#generation * 1000000000;
+        peer.streaming = false;
+        peer.expires = context.now() + RAID_CHANNELS.joinTimeoutMs;
+        bindRaidSocket(socket, peer, seat.connection, {
+            receive: (data) => context.receive(peer, data),
+            onDisconnect: () => context.remove(peer),
+            onDiagnostic: context.onDiagnostic,
+            nextTick: context.nextTick,
+        });
+        sendRaidMessage(peer, {
+            type: 'welcome',
+            ...RAID_COMPATIBILITY,
+            playerId: peer.id,
+            ticket,
+            channel: admission.channel,
+        });
+    }
+    findWaiting(donorId, messageId) {
+        return [...this.#context.peers.values()].find(
+            (peer) => peer.waiting?.id === messageId && peer.waiting.donor === donorId,
+        );
+    }
+
+    static validRecoveryRequestId(id) {
+        return (
+            (Number.isSafeInteger(id) && id > 0) ||
+            (typeof id === 'string' && id.length > 0 && id.length <= 128)
+        );
+    }
+
+    static isCheckpointFrame({ tick, snapshot }, nextTick) {
+        return (
+            Number.isSafeInteger(tick) &&
+            tick >= 0 &&
+            tick <= nextTick &&
+            typeof snapshot === 'string' &&
+            snapshot.length <= RAID_CHANNELS.snapshotBytes
+        );
+    }
+
+    isEligible(peerId) {
+        return [...this.#context.peers.values()].some(
+            (peer) =>
+                peer.id === peerId &&
+                peer.admitted &&
+                peer.streaming &&
+                peer.socket?.readyState === 1 &&
+                peer.activation <= this.#context.nextTick(),
+        );
+    }
+
+    expire() {
+        for (const peer of [...this.#context.peers.values()]) {
+            if (
+                peer.socket &&
+                !peer.streaming &&
+                (peer.waiting?.deadline ?? peer.expires) <= this.#context.now()
+            ) {
+                peer.socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Join timeout');
+            }
+            if (!peer.socket && peer.expires <= this.#context.now()) {
+                if (this.#context.isOpen() && peer.admitted)
+                    this.#context.membership(
+                        'leave',
+                        peer,
+                        Math.max(this.#context.nextTick(), peer.activation),
+                    );
+                this.#context.peers.delete(peer.ticket);
+            }
+        }
+    }
+}

@@ -24,12 +24,14 @@ function flushHeld(online, state) {
     return true;
 }
 
-function createAuthorityConnection({ io, connection, visibility, world, state }) {
+function createAuthorityConnection({ io, connection, visibility, world, state, onSealReady }) {
     let finished = false;
     const { encounter } = world;
     const online = createRaidConnection({
         ...connection,
+        io,
         visibility,
+        onSealReady,
         onWelcome(playerId) {
             world.welcome(playerId);
             io.emit({ type: 'seat', playerId });
@@ -86,9 +88,27 @@ function createAuthorityConnection({ io, connection, visibility, world, state })
     return online;
 }
 
+function setCaptureRequest(state, enabled, message) {
+    if (!enabled) return;
+    if (message.type === 'checkpoint') {
+        state.capture = { id: message.id, tick: message.tick };
+    } else {
+        state.captureWindow = {
+            id: message.id,
+            from: message.from,
+            until: performance.now() + 5000,
+            limit: Number.isSafeInteger(message.limit)
+                ? Math.max(1, Math.min(96, message.limit))
+                : 24,
+            samples: [],
+        };
+    }
+}
+
 function bindCommands({ io, online, visibility, diagnostic, state, advance }) {
     return {
         command(message) {
+            if (online.receiveWindow(message)) return;
             switch (message.type) {
                 case 'open':
                     if (state.running) return;
@@ -128,13 +148,14 @@ function bindCommands({ io, online, visibility, diagnostic, state, advance }) {
                             id: message.id,
                             tick: online.tick,
                             confirmedBacklog: online.connection.confirmedBacklog,
+                            sealDrain: state.sealDrain,
+                            authority: online.authority,
                             ...online.connection.badgeMetrics(),
                         });
                     break;
+                case 'checkpoint-window':
                 case 'checkpoint':
-                    // Explicit QA only, never part of the visual mailbox.
-                    if (diagnostic && online.ready)
-                        state.capture = { id: message.id, tick: message.tick };
+                    setCaptureRequest(state, online.ready && diagnostic, message);
                     break;
             }
         },
@@ -212,6 +233,22 @@ function publishProjection(world, io, state, epoch) {
     });
 }
 
+// A single advance can settle more than one tick. Compare retained confirmed
+// checkpoints rather than assuming the wall-clock pump visits every boundary.
+function captureConfirmedWindow(state, online, io, now) {
+    const window = state.captureWindow;
+    if (!window) return;
+    const tick = online.readCheckpointTick();
+    const last = window.samples.at(-1)?.simTick ?? -1;
+    if (tick >= window.from && tick > last && online.confirmedTick >= tick) {
+        const checkpoint = online.saveConfirmed();
+        if (checkpoint.simTick === tick) window.samples.push(checkpoint);
+    }
+    if (now < window.until && window.samples.length < window.limit) return;
+    io.emit({ type: 'checkpoint-window', id: window.id, samples: window.samples });
+    state.captureWindow = null;
+}
+
 export function createSimulationRuntime(io, init) {
     const visibility = new EventTarget();
     visibility.hidden = false;
@@ -228,6 +265,7 @@ export function createSimulationRuntime(io, init) {
         visibility,
         world,
         state,
+        onSealReady,
     });
     world.bindConnection(online);
 
@@ -250,12 +288,34 @@ export function createSimulationRuntime(io, init) {
         );
     }
 
+    // A confirmed batch need not sit in the worker until the periodic prediction
+    // timer. Coalesce one receive turn, outside transport/journal callbacks.
+    function onSealReady(receivedAt) {
+        if (!state.running || state.sealWake) return;
+        state.sealWake = true;
+        queueMicrotask(() => {
+            state.sealWake = false;
+            if (!state.running || online.connection.ended) return;
+            const queued = online.connection.confirmedBacklog;
+            if (queued <= 0) return; // An interval advance already handled it.
+            advance();
+            if (init.diagnostic) {
+                state.sealDrain = {
+                    queued,
+                    remaining: online.connection.confirmedBacklog,
+                    elapsedMs: performance.now() - receivedAt,
+                };
+            }
+        });
+    }
+
     function advance() {
         if (!state.running || online.connection.ended) return;
         // Keep confirmed combat and settlement running, but skip unseen rendering work.
         online.advance(performance.now(), visibility.hidden ? undefined : publish);
         if (visibility.hidden) effects.length = 0;
         flushHeld(online, state);
+        captureConfirmedWindow(state, online, io, performance.now());
         const { capture } = state;
         if (capture && online.confirmedTick >= capture.tick) {
             const checkpoint =

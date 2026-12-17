@@ -5,6 +5,7 @@ import { CHANNEL_JOIN_CLOSE_CODES } from '../../src/vendor/gamekit/transport.js'
 import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../../src/raid/network-settings.js';
 import { RAID_RELAY_CLOCK } from '../relay-clock.js';
 import { createRaidRelay } from '../relay-core.js';
+import { createRaidRecoveryOptions } from './raid-recovery-options.js';
 
 const enabled = (env) => env.SOULMORI_ENABLED !== '0';
 const count = (env) =>
@@ -26,8 +27,10 @@ const adapter = createCloudflareRelayAdapter({
     binding: 'SOULMORI_ROOM',
     ...RAID_RELAY_CLOCK,
     selectRoom: () => ({ name: 'health', locationHint: 'apac-ne' }),
-    createCore() {
-        const core = createRaidRelay();
+    createCore(env, ctx) {
+        const recovery =
+            env.SOULMORI_HOST_RECOVERY === '1' ? createRaidRecoveryOptions(ctx.storage) : undefined;
+        const core = createRaidRelay({ recovery });
         return {
             ...core,
             get size() {

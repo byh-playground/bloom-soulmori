@@ -14,3 +14,13 @@ class_name = "SoulmoriRoom"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["SoulmoriRoom"]
+
+# A branch Preview gets its own namespace for this same-Worker class.
+[previews.vars]
+SOULMORI_HOST_RECOVERY = "1"
+SOULMORI_ENABLED = "1"
+SOULMORI_CHANNELS = "2"
+
+[[previews.durable_objects.bindings]]
+name = "SOULMORI_ROOM"
+class_name = "SoulmoriRoom"

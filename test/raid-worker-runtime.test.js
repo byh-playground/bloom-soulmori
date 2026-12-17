@@ -68,12 +68,12 @@ function observedPeer(server, nickname) {
                 edge: null,
             });
         },
-        async capture(tick) {
-            const id = String(tick);
-            owner.command({ type: 'checkpoint', id, tick });
+        async captureWindow(from) {
+            const id = String(from);
+            owner.command({ type: 'checkpoint-window', id, from, limit: 8 });
             return (
-                await waitFor(() => events.findLast((e) => e.id === id), 'confirmed checkpoint')
-            ).state;
+                await waitFor(() => events.findLast((e) => e.id === id), 'confirmed checkpoints')
+            ).samples;
         },
     };
 }
@@ -90,11 +90,19 @@ test('headless raid session owns real relay, input, checkpoints and epoch-tagged
         a.input(readyA.generation, [255, 128, 0]);
         b.input(readyB.generation, [128, 1, 0]);
         const tick = Math.ceil(Math.max(a.tick(), b.tick()) / 2) * 2 + 20;
-        const [first, second] = await Promise.all([a.capture(tick), b.capture(tick)]);
-        assert.equal(first.simTick, tick);
-        assert.deepEqual(first, second);
-        assert.equal(first.players.find((p) => p.id === a.seat()).participant.x, 255);
-        assert.equal(first.players.find((p) => p.id === b.seat()).participant.y, 1);
+        const [aPoints, bPoints] = await Promise.all([
+            a.captureWindow(tick),
+            b.captureWindow(tick),
+        ]);
+        const bByTick = new Map(bPoints.map((point) => [point.simTick, point]));
+        const common = aPoints.filter((point) => bByTick.has(point.simTick));
+        assert.ok(common.length >= 2, 'both peers must expose common retained boundaries');
+        for (const first of common) {
+            assert.ok(first.simTick >= tick);
+            assert.deepEqual(first, bByTick.get(first.simTick));
+            assert.equal(first.players.find((p) => p.id === a.seat()).participant.x, 255);
+            assert.equal(first.players.find((p) => p.id === b.seat()).participant.y, 1);
+        }
         const scene = a.scene();
         assert.equal(visitRaidWorkerFrame(a.frame, scene.epoch + 1, assert.fail), null);
         let archerCount = 0;
@@ -106,6 +114,13 @@ test('headless raid session owns real relay, input, checkpoints and epoch-tagged
         assert.equal(view.roomKey, scene.roomKey);
         assert.ok(archerCount >= 2);
         assert.ok(!a.events.some((e) => e.type === 'join-error' || e.failed));
+        for (const { owner, events } of [a, b]) {
+            owner.command({ type: 'diagnostic', id: 'seal-drain' });
+            const { sealDrain } = events.findLast((event) => event.id === 'seal-drain');
+            assert.ok(sealDrain.queued > 0, 'socket confirmation must wake the real worker pump');
+            assert.equal(sealDrain.remaining, 0);
+            assert.ok(Number.isFinite(sealDrain.elapsedMs));
+        }
     } finally {
         a.owner.close();
         b.owner.close();

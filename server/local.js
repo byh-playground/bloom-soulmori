@@ -67,7 +67,7 @@ function makeLocalRoomPool(channelCount, onDiagnostic) {
     return { channels, admissions, runtime, directory };
 }
 
-function makeLocalHttpHandler(isAvailable) {
+function makeLocalHttpHandler(isAvailable, packagedRuntime) {
     return async (req, res) => {
         const url = new URL(req.url, 'http://localhost');
         if (url.pathname === '/health') {
@@ -86,13 +86,16 @@ function makeLocalHttpHandler(isAvailable) {
                 !/^\/(index\.html|src\/)/.test(url.pathname === '/' ? '/index.html' : url.pathname)
             )
                 throw Error('Not found');
-            const body = await readFile(path);
+            const body =
+                packagedRuntime && url.pathname === '/src/raid/raid-worker-runtime.js'
+                    ? packagedRuntime
+                    : await readFile(path);
             res.writeHead(200, {
                 'Content-Type': types[extname(path)] || 'application/octet-stream',
-                ...(extname(path) === '.html' && {
-                    'Cross-Origin-Opener-Policy': 'same-origin',
-                    'Cross-Origin-Embedder-Policy': 'require-corp',
-                }),
+                // A dedicated worker participating in the isolated page also
+                // needs its own COEP header; HTML-only isolation falls inline.
+                'Cross-Origin-Embedder-Policy': 'require-corp',
+                ...(extname(path) === '.html' && { 'Cross-Origin-Opener-Policy': 'same-origin' }),
             });
             res.end(body);
         } catch {
@@ -149,6 +152,7 @@ export async function startLocalRelay({
     port = 8081,
     channelCount = RAID_CHANNELS.maxChannels,
     onDiagnostic,
+    packagedRuntime,
 } = {}) {
     const { channels, admissions, runtime, directory } = makeLocalRoomPool(
         channelCount,
@@ -160,7 +164,7 @@ export async function startLocalRelay({
     });
     let available = true;
     const isAvailable = () => available;
-    const server = createServer(makeLocalHttpHandler(isAvailable));
+    const server = createServer(makeLocalHttpHandler(isAvailable, packagedRuntime));
     server.on(
         'upgrade',
         makeLocalUpgradeHandler({ isAvailable, directory, runtime, admissions, wss }),

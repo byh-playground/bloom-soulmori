@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { build } from 'esbuild';
 import { buildPwaRelease, buildPwaSimulationAssets } from './vendor/gamekit/pwa-build.mjs';
 
-async function bundleAuthority() {
+export async function bundleAuthority() {
     const { outputFiles, metafile } = await build({
         entryPoints: ['src/raid/raid-worker-runtime.js'],
         bundle: true,
