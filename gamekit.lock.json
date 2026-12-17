@@ -1,8 +1,8 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "version": "v0.69.1",
-    "sourceCommit": "0881b4462e44bee6465f2bd75e551554ba6bdf13",
-    "distCommit": "010ce989c97695b6f437f27267ae694b85a3b4f7",
+    "version": "v0.69.2",
+    "sourceCommit": "fd5bdeb047596137b1ab7bbdb28c989692d8dae7",
+    "distCommit": "b206fe96007aac3504301dc5e8d682f89a52bba0",
     "modules": {
         "audio": {
             "file": "audio.js",
@@ -38,7 +38,7 @@
         },
         "multiplayer": {
             "file": "multiplayer.js",
-            "sha256": "eb20f6abf68aae82fff4a2d8930c7ca705206a57c6c13c3fd6af63a38c4c4b9c"
+            "sha256": "071c53b04fa4c5e56f7692492d1f763b9f72633f3cba179747a3a967adc5af74"
         },
         "game-server": {
             "file": "game-server.js",
@@ -72,7 +72,7 @@
     "tools": {
         "pwa-build": {
             "file": "pwa-build.mjs",
-            "sha256": "edbc66eeae3b09266778dfae5f4852d6293f5537f09af76833fa24bcddc98530"
+            "sha256": "a3752317f6059c80502e069709e30bfef8a77b6954d6c44eb483cc931fa2975d"
         }
     }
 }

@@ -9,13 +9,14 @@ import { createRaidMarkers } from './raid-mount-markers.js';
 import { createLootMarkers } from '../dungeon/loot-markers.js';
 import { createLootIcons } from '../ui/loot-icons.js';
 import { createRaidPresentationStep } from './raid-combat-presentation.js';
-import { createArrowPresentation } from './arrow-presentation.js';
+import { createStuckArrowPresentation, createArrowPresentation } from './arrow-presentation.js';
 import { createRaidArrowPainter } from './raid-frame-painter.js';
 import { warmRaidGraphics } from './raid-graphics-warmup.js';
 import { createArcherRig } from './raid-archer-authority.js';
 import { disposeGroup } from './raid-scene-resources.js';
 import { createRaidWorkerHudView } from './raid-worker-hud-view.js';
 import { twinPose } from './boss-motion.js';
+import { paintFinaleFade } from './raid-world-presentation.js';
 import { createBossSweepPresentation } from './raid-sweep-presentation.js';
 import { DT, time, DUNGEON } from './simulation/rules.js';
 import { createOnlineNameLabels } from '../ui/online-raid-ui.js';
@@ -29,6 +30,28 @@ import {
 const vec = (value) => value && new THREE.Vector3(...value);
 const shots = (volley) =>
     volley?.map((shot) => ({ ...shot, start: vec(shot.start), point: vec(shot.point) }));
+
+function animateProjectedBoss(encounter, pose, endMs, triumph) {
+    const sample = { ...pose, flash: 0, seconds: pose.seconds + endMs / 1000 };
+    if (pose.dead) sample.deadAmount = Math.min(1, pose.deadAmount + endMs / 160);
+    if (triumph)
+        Object.assign(sample, {
+            kind: 'SLAM',
+            phase: 'WINDUP',
+            t: triumph,
+            down: false,
+            downAmount: 0,
+            triumph: true,
+        });
+    const { twin, creature, giant } = encounter;
+    if (creature) creature.animate(twin ? twinPose(sample, false) : sample);
+    else if (!triumph) giant.animate(sample);
+    if (twin && pose.twin) {
+        twin.root.position.copy(pose.twin);
+        twin.root.rotation.y = pose.twinYaw;
+        twin.animate(twinPose(sample, true));
+    }
+}
 
 function createBossView({ visual, foundation, encounter }) {
     const { scene, reducedMotion } = visual;
@@ -50,19 +73,15 @@ function createBossView({ visual, foundation, encounter }) {
     });
     const drawEncounter = createEncounterFx(THREE, scene, foundation);
     let current = null;
-    function draw() {
+    function draw(ending, endMs, triumph) {
         const { action, pose, telegraph } = current ?? {};
         sweep.submitSweepWind();
-        if (pose && encounter.boss.root.visible) {
-            const sample = { ...pose, flash: 0 };
-            const { twin, creature, giant } = encounter;
-            if (creature) creature.animate(twin ? twinPose(sample, false) : sample);
-            else giant.animate(sample);
-            if (twin && pose.twin) {
-                twin.root.position.copy(pose.twin);
-                twin.root.rotation.y = pose.twinYaw;
-                twin.animate(twinPose(sample, true));
-            }
+        if (pose && encounter.boss.root.visible)
+            animateProjectedBoss(encounter, pose, endMs, triumph);
+        if (ending) {
+            drawVolley(null, 0);
+            encounter.telegraph.visible = false;
+            return;
         }
         drawEncounter(action, action?.pattern, pose?.t ?? 0, encounter.boss.root.position);
         drawVolley(action, pose?.t ?? 0);
@@ -169,10 +188,11 @@ function createDropDisplay(scene, foundation) {
     return { drawLoot, drawLootIcons };
 }
 
-function bindProjectedScene(visual) {
+function bindProjectedScene(visual, stuckArrows) {
     const { scene } = visual;
     scene.onBeforeRender = (_renderer, _scene, drawCamera) => {
         visual.bossPresentation.render();
+        stuckArrows.submit();
         visual.effects.prepare(drawCamera);
     };
 }
@@ -235,6 +255,97 @@ function createProjectedOverlays({ markers, visual, actorView, hud }) {
     return { decorate, overlay, restore: roll.restore };
 }
 
+function renderProjectedFrame({
+    visual,
+    scene,
+    camera,
+    clock,
+    encounter,
+    hud,
+    overlays,
+    painter,
+    playerForPaint,
+    markers,
+    seat,
+    actorView,
+    foundation,
+}) {
+    const {
+        drawArrows,
+        drawLoot,
+        drawLootIcons,
+        loot,
+        updateCamera,
+        bossView,
+        stuckArrows,
+        actorFrame,
+    } = painter;
+    return function draw(now, dt) {
+        const player = playerForPaint();
+        if (!player) return;
+        updateCamera(dt);
+        visual.advanceEffects(dt);
+        stuckArrows.advance(dt);
+        const ending = encounter.finaleClock.started == null ? null : encounter.raid.reason;
+        const endMs = ending ? Math.max(0, now - encounter.finaleClock.started) : 0;
+        const reduced = visual.reducedMotion.matches;
+        const view = encounter.deathFx.frame(camera, player, clock.simTick, ending, endMs, reduced);
+        paintFinaleFade(ending, endMs, {
+            finale: encounter.finale,
+            onlineConfig: true,
+            hurtFlash: visual.screenEffects.hurtFlash,
+        });
+        bossView.draw(ending, endMs, encounter.deathFx.victoryPose(ending, endMs, reduced));
+        encounter.deathFx.begin(actorView.players, clock.simTick, ending, endMs, reduced);
+        drawArrows(view);
+        drawLoot(loot);
+        visual.artLandscape.update(now / 1000);
+        actorFrame.localRoot = player.root;
+        actorFrame.time = now;
+        const focus = (hud.target() ?? player).root.position
+            .clone()
+            .add(new THREE.Vector3(0, 1.2, 0));
+        overlays.decorate(player, now);
+        try {
+            if (view !== camera) visual.archerPresentation.render(actorFrame.units, view);
+            visual.artPost.render(
+                scene,
+                view,
+                focus,
+                false,
+                visual.artControls.enabled,
+                view === camera ? actorFrame : undefined,
+            );
+        } finally {
+            overlays.restore();
+            encounter.deathFx.restore();
+        }
+        markers.pointToPlayer(view, false, 0);
+        overlays.overlay(player, view, seat());
+        foundation.emotes?.draw(view);
+        drawLootIcons(loot, view, hud.isPlaying());
+    };
+}
+
+function createProjectedRoomEffects(visual, stuckArrows) {
+    return {
+        clearRoomEffects() {
+            stuckArrows.clear();
+            visual.hitEffects.clearGround();
+            visual.hitEffects.clearDebris();
+            visual.hitEffects.clearFlashes();
+        },
+        impactArrow(point, rotation, scatter, floor) {
+            stuckArrows.attach(
+                new THREE.Vector3(...point),
+                new THREE.Euler(...rotation),
+                scatter,
+                floor,
+            );
+        },
+    };
+}
+
 function createWorkerPainting({
     actorView,
     bossView,
@@ -246,7 +357,6 @@ function createWorkerPainting({
     clock,
 }) {
     const { scene, camera } = visual;
-    const playerForPaint = readPlayer;
     const loot = { revision: -1, drops: [] };
     const markers = makeProjectedMarkers({ scene, readPlayer, hud, clock });
     const actorFrame = {
@@ -260,15 +370,17 @@ function createWorkerPainting({
         ...visual,
         clock,
         isReplaying: () => false,
-        readPlayer: playerForPaint,
+        readPlayer,
         isDungeonActive: () => !encounter.boss.root.visible,
         playerRing: markers.playerRing,
         spectatorTarget: () => ({ target: hud.target() }),
     });
     const drawArrows = createWorkerArrowPainter({ visual, encounter, actorView, readPlayer });
-    bindProjectedScene(visual);
+    const stuckArrows = createStuckArrowPresentation(THREE, encounter.boss.torso, visual.makeBox);
+    bindProjectedScene(visual, stuckArrows);
     let localSeat = null;
     return {
+        ...createProjectedRoomEffects(visual, stuckArrows),
         setSeat(id) {
             localSeat = id;
         },
@@ -277,38 +389,30 @@ function createWorkerPainting({
             loot.drops = message.drops;
         },
         warm: () => warmWorkerStage({ visual, foundation, encounter, bossView, actorFrame }),
-        draw(now, dt) {
-            const player = playerForPaint();
-            if (!player) return;
-            updateCamera(dt);
-            visual.advanceEffects(dt);
-            bossView.draw();
-            drawArrows(camera);
-            drawLoot(loot);
-            visual.artLandscape.update(now / 1000);
-            actorFrame.localRoot = player.root;
-            actorFrame.time = now;
-            const focus = (hud.target() ?? player).root.position
-                .clone()
-                .add(new THREE.Vector3(0, 1.2, 0));
-            overlays.decorate(player, now);
-            try {
-                visual.artPost.render(
-                    scene,
-                    camera,
-                    focus,
-                    false,
-                    visual.artControls.enabled,
-                    actorFrame,
-                );
-            } finally {
-                overlays.restore();
-            }
-            markers.pointToPlayer(camera, false, 0);
-            overlays.overlay(player, camera, localSeat);
-            foundation.emotes?.draw(camera);
-            drawLootIcons(loot, camera, hud.isPlaying());
-        },
+        draw: renderProjectedFrame({
+            visual,
+            scene,
+            camera,
+            clock,
+            encounter,
+            hud,
+            overlays,
+            painter: {
+                drawArrows,
+                drawLoot,
+                drawLootIcons,
+                loot,
+                updateCamera,
+                bossView,
+                stuckArrows,
+                actorFrame,
+            },
+            playerForPaint: readPlayer,
+            markers,
+            seat: () => localSeat,
+            actorView,
+            foundation,
+        }),
     };
 }
 

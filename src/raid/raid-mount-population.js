@@ -39,7 +39,13 @@ function setupPopulationPorts({ combat, encounter, foundation, options, populati
                   archerPresentation: visual.archerPresentation,
                   actors: visual.actors,
               })
-            : createRaidArcherAuthorityFactory(archerOptions),
+            : createRaidArcherAuthorityFactory({
+                  ...archerOptions,
+                  onCreate(unit) {
+                      unit.body.userData.workerVisual = ['archer', unit.id, 'body'];
+                      unit.head.userData.workerVisual = ['archer', unit.id, 'head'];
+                  },
+              }),
     );
     const roster = createRaidPopulation({
         clock: population.clock,

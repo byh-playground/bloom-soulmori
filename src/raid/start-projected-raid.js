@@ -18,6 +18,7 @@ import { normalizeLook } from '../progression/looks.js';
 import { time } from './simulation/rules.js';
 import { createRaidWorkerDebug } from './raid-worker-debug.js';
 import { createRaidEmoteLifecycle } from './raid-population-ports.js';
+import { createWorkerRaidBadge } from './raid-worker-network-badge.js';
 
 function wireProjectedOutcome({
     options,
@@ -67,7 +68,7 @@ function receiveFx(event, visual, foundation) {
     }
 }
 
-function installWorkerPainting(host, stage, state) {
+function installWorkerPainting(host, stage, state, badge, emitFeedback) {
     const { actorView, bossView, painting, clock } = stage;
     const paint = new FramePacer({ minHz: 60 });
     let id;
@@ -86,10 +87,20 @@ function installWorkerPainting(host, stage, state) {
                 clock.simTimeMs = time.tickToMs(sample.tick);
             }
         });
-        actorView.interpolate(now);
+        const presentationFrame = actorView.interpolate(now);
+        for (let i = 0; i < state.pendingFeedback.length;) {
+            const effect = state.pendingFeedback[i];
+            if (state.epoch === effect.epoch && effect.tick > clock.simTick) {
+                i++;
+                continue;
+            }
+            state.pendingFeedback.splice(i, 1);
+            if (state.epoch === effect.epoch) emitFeedback(effect);
+        }
         if (paint.accept(now)) {
             state.drawCount = (state.drawCount ?? 0) + 1;
             painting.draw(now, prev == null ? 0 : Math.min(0.05, (now - prev) / 1000));
+            badge.draw(now, presentationFrame, clock.simTick, (message) => host.send(message));
             prev = now;
         }
         id = requestAnimationFrame(frame);
@@ -98,7 +109,42 @@ function installWorkerPainting(host, stage, state) {
     return () => cancelAnimationFrame(id);
 }
 
-function applySceneEvent(event, { hud, actorView, painting, bossView, visual, state, foundation }) {
+function receiveProjectedFeedback(event, stage, foundation) {
+    const { kind, data } = event;
+    const { encounter, actorView, painting, visual } = stage;
+    switch (kind) {
+        case 'stuck-arrow':
+            painting.impactArrow(...data);
+            break;
+        case 'flash': {
+            const [source, id, part, duration] = data;
+            const bossPart = part === 'chestMain' ? encounter.chestMain : encounter.boss.coreMesh;
+            const node = source === 'boss' ? bossPart : actorView.archer(id)?.[part];
+            if (node) visual.flashMesh(node, duration);
+            break;
+        }
+        case 'fall': {
+            const unit = actorView.archer(data[0]);
+            if (unit)
+                encounter.deathFx.fall(
+                    unit,
+                    new THREE.Vector3(...data[1]),
+                    visual.actors.units,
+                    actorView.wisps,
+                );
+            break;
+        }
+        case 'rescue': {
+            const unit = actorView.archer(data[0]);
+            if (unit) encounter.deathFx.rescue(unit, data[1]);
+            break;
+        }
+        default:
+            receiveFx(event, visual, foundation);
+    }
+}
+
+function applySceneEvent(event, { stage, hud, actorView, painting, bossView, state, foundation }) {
     if (state.epoch !== event.epoch) return;
     if (event.type === 'hud') {
         actorView.setLocalActor(event.state.player.id);
@@ -108,15 +154,22 @@ function applySceneEvent(event, { hud, actorView, painting, bossView, visual, st
         painting.setDrops(event);
     } else if (event.type === 'trap') actorView.drawTrap(event.frame);
     else if (event.type === 'boss-view') bossView.receive(event);
-    else if (event.type === 'fx') receiveFx(event, visual, foundation);
+    else if (event.type === 'fx') {
+        if (event.kind === 'fall' || event.kind === 'rescue') state.pendingFeedback.push(event);
+        else receiveProjectedFeedback(event, stage, foundation);
+    }
 }
 
-function applyAdmission(event, { state, foundation, controls, hud, emotes, connected, leave }) {
+function applyAdmission(
+    event,
+    { state, foundation, controls, hud, emotes, connected, leave, badge },
+) {
     state.generation = event.generation;
     state.ready = event.ready;
     foundation.onlineReady = event.ready;
     controls.setWorkerAdmission({ generation: event.generation, ready: event.ready });
     hud.setReady(event.ready);
+    badge.setReady(event.ready);
     document.getElementById('raid-mode').textContent = event.status;
     foundation.loading.hidden = event.ready;
     if (event.ready) {
@@ -125,6 +178,17 @@ function applyAdmission(event, { state, foundation, controls, hud, emotes, conne
     } else {
         foundation.emotes?.setConnected(false);
         showRaidRecovery(foundation.loading, event.status, event.failed, leave);
+    }
+}
+
+function changeScene(event, { actorView, state, bossView, painting }) {
+    if (actorView.setScene(event)) {
+        if (state.roomKey !== event.roomKey) {
+            bossView.reset();
+            painting.clearRoomEffects();
+        }
+        state.epoch = event.epoch;
+        state.roomKey = event.roomKey;
     }
 }
 
@@ -138,8 +202,9 @@ function createEventConsumer({
     connected,
     fail,
     emotes,
+    badge,
 }) {
-    const { hud, actorView, painting, bossView, visual } = stage;
+    const { hud, actorView, painting, bossView } = stage;
     const healthUrl = options.onlineConfig.healthUrl;
     const leave = () => options.routeTo('/', true);
     return function onEvent(event) {
@@ -153,6 +218,7 @@ function createEventConsumer({
                     emotes,
                     connected,
                     leave,
+                    badge,
                 });
                 break;
             case 'join-error':
@@ -174,6 +240,9 @@ function createEventConsumer({
                 removeRaidSession(options.activeRun.id);
                 location.reload();
                 break;
+            case 'diagnostic':
+                badge.receive(event);
+                break;
             case 'emote':
                 foundation.emotes?.receive(event.playerId, event.bytes);
                 break;
@@ -182,15 +251,12 @@ function createEventConsumer({
                 options.saveFieldLoot?.(event.data);
                 break;
             case 'terminal':
+                stage.encounter.raid.reason = event.facts.reason;
                 hud.setResult(event.facts.outcome);
                 result.acceptConfirmed(event.facts);
                 break;
             case 'scene':
-                if (actorView.setScene(event)) {
-                    if (state.roomKey !== event.roomKey) bossView.reset();
-                    state.epoch = event.epoch;
-                    state.roomKey = event.roomKey;
-                }
+                changeScene(event, { actorView, state, bossView, painting });
                 break;
             default:
                 applySceneEvent(event, {
@@ -198,7 +264,7 @@ function createEventConsumer({
                     actorView,
                     painting,
                     bossView,
-                    visual,
+                    stage,
                     state,
                     foundation,
                 });
@@ -285,39 +351,19 @@ function makeWorkerEmotes({ stage, foundation, state, send }) {
     });
 }
 
-// The same launcher works with shared, transferable and inline SimulationHost.
-// No main-thread combat graph is mounted on this route.
-export async function startProjectedRaid(options, createSimulationHost, workerUrls) {
-    const foundation = prepareRaidFoundation(options);
-    let controls, host, stopPaint;
-    const stage = await createRaidWorkerStage(options, foundation, () => controls);
-    const state = { closed: false, epoch: -1, confirmedLoot: { receipts: [], firstRoom: false } };
-    const send = (message) => host?.send(message) ?? false;
-    const emotes = makeWorkerEmotes({ stage, foundation, state, send });
-    function visibility() {
-        send({ type: 'visibility', hidden: document.hidden });
-    }
-    function close() {
-        if (state.closed) return;
-        state.closed = true;
-        document.removeEventListener('visibilitychange', visibility);
-        controls.setWorkerAdmission({ generation: state.generation ?? 0, ready: false });
-        stopPaint?.();
-        emotes.destroyEmotes();
-        void host?.close();
-    }
-    controls = bindProjectedControls({ ...stage, options, foundation, send, emotes });
-    const result = wireProjectedOutcome({
-        ...stage,
-        options,
-        foundation,
-        controls,
-        close,
-        emotes,
-        readConfirmedLoot: () => state.confirmedLoot,
-    });
-    await stage.painting.warm();
-    await prepareRaidOverlay(foundation.loading);
+async function wireHost({
+    stage,
+    state,
+    options,
+    foundation,
+    controls,
+    result,
+    emotes,
+    badge,
+    close,
+    workerUrls,
+    createSimulationHost,
+}) {
     const admitted = deferredAdmission();
     const diagnostic = visualDebugAllowed(stage.visual.paramsArt);
     let onDebug;
@@ -331,8 +377,9 @@ export async function startProjectedRaid(options, createSimulationHost, workerUr
         connected: admitted.resolve,
         fail: admitted.reject,
         emotes,
+        badge,
     });
-    host = await createSimulationHost({
+    const host = await createSimulationHost({
         ...workerUrls,
         frameBytes: RAID_FRAME_BYTES,
         init: { ...workerInit(options), diagnostic },
@@ -353,12 +400,71 @@ export async function startProjectedRaid(options, createSimulationHost, workerUr
         },
     });
     onDebug = createRaidWorkerDebug({ host, stage, state, enabled: diagnostic });
+    return { host, admitted: admitted.promise };
+}
+
+// The same launcher works with shared, transferable and inline SimulationHost.
+// No main-thread combat graph is mounted on this route.
+export async function startProjectedRaid(options, createSimulationHost, workerUrls) {
+    const foundation = prepareRaidFoundation(options);
+    let controls, host, stopPaint, badge;
+    const stage = await createRaidWorkerStage(options, foundation, () => controls);
+    const state = {
+        closed: false,
+        epoch: -1,
+        pendingFeedback: [],
+        confirmedLoot: { receipts: [], firstRoom: false },
+    };
+    const send = (message) => host?.send(message) ?? false;
+    const emotes = makeWorkerEmotes({ stage, foundation, state, send });
+    function visibility() {
+        send({ type: 'visibility', hidden: document.hidden });
+    }
+    function close() {
+        if (state.closed) return;
+        state.closed = true;
+        document.removeEventListener('visibilitychange', visibility);
+        controls.setWorkerAdmission({ generation: state.generation ?? 0, ready: false });
+        stopPaint?.();
+        emotes.destroyEmotes();
+        badge?.close();
+        void host?.close();
+    }
+    controls = bindProjectedControls({ ...stage, options, foundation, send, emotes });
+    badge = createWorkerRaidBadge(controls.view);
+    const result = wireProjectedOutcome({
+        ...stage,
+        options,
+        foundation,
+        controls,
+        close,
+        emotes,
+        readConfirmedLoot: () => state.confirmedLoot,
+    });
+    await stage.painting.warm();
+    await prepareRaidOverlay(foundation.loading);
+    const opened = await wireHost({
+        stage,
+        state,
+        options,
+        foundation,
+        controls,
+        result,
+        emotes,
+        badge,
+        close,
+        workerUrls,
+        createSimulationHost,
+    });
+    host = opened.host;
     document.addEventListener('visibilitychange', visibility);
-    stopPaint = installWorkerPainting(host, stage, state);
+    stopPaint = installWorkerPainting(host, stage, state, badge, (event) =>
+        receiveProjectedFeedback(event, stage, foundation),
+    );
     visibility();
     send({ type: 'open' });
     try {
-        await admitted.promise;
+        await opened.admitted;
     } catch (error) {
         close();
         throw error;

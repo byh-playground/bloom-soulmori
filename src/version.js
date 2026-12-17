@@ -1,2 +1,2 @@
-export const VERSION = '0.27.0';
-export const GAMEKIT_VERSION = 'v0.69.1';
+export const VERSION = '0.27.1';
+export const GAMEKIT_VERSION = 'v0.69.2';

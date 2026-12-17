@@ -30,3 +30,12 @@
 Before connecting to the relay, prepare the live boss-call node in its real HUD tree under the loading cover. Its dungeon-hidden parent must participate in layout during warm-up. Use the same renderer for normal and danger variants, then restore the original state before play. The WebGL fence does not verify DOM paint. Validate the first boss warning with one GPU-rendered game and four unrendered clients; report frame gaps and post-step tick backlog separately.
 
 Prepaint the existing result dialog under the same loading cover. Keep it inert, then restore its hidden state without calling settlement, save or focus. Check the first result frame separately from combat frames because gameplay drawing has already stopped. The fixed boss-loot browser smoke also checks that the result dialog had layout under the loader and never took focus during preparation.
+
+## 온라인 실행 경계
+
+실제 온라인 던전의 기본 경로는 `start-projected-raid.js`다. `raid-worker-runtime.js`가 중계 소켓과 `raid-headless-world.js`의 전투·멤버십·루팅·체크포인트를 돌린다. 기능 스위치 대신 GameKit의 실행 환경 선택을 쓴다. 인라인 폴백도 같은 런타임과 동일한 명령을 사용한다.
+
+- 입력은 유지 방향과 눌림 엣지를 순서 있는 한 메시지로 넘긴다. 큐에 들어갔다는 반환값은 입력 수락을 뜻하지 않는다. 실제 중계 수락은 워커가 판단하고, 재접속 세대의 이전 입력은 폐기한다.
+- `raid-worker-frame.js`의 고정 크기 바이너리 메일박스에는 포즈·표시 수치만 있다. 방 또는 액터 세대 변경은 순서가 보장되는 경계 메시지로 전달되며, 서로 다른 세대의 프레임은 화면에 적용하지 않는다. 아바타의 내 예측 포즈는 즉시, 다른 액터는 GameKit의 표시 시계로 보간한다.
+- 피격·충돌 효과와 표시 정보는 스냅샷을 통해 복사하지 않는다. 시스템 시계와 렌더 FPS는 시뮬레이션 틱을 변경하지 않는다. 전체 체크포인트는 릴레이 재접속·롤백의 기존 경로에서만 쓰며, 로컬 검수 URL은 지정된 확정틱 한 건만 명시적으로 요청할 수 있다.
+- 보상 메시지는 확정 경계 뒤에만 보내고 메인의 기존 저장·결과 UI가 한 번만 반영한다. 씬 전환과 네트워크 재접속은 독립된 세대로 처리한다.

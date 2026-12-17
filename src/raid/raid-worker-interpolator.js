@@ -79,6 +79,7 @@ export function createWorkerPoseInterpolation(stepMs) {
                 const pose = frame.modelFor(track.source);
                 if (pose) RaidRenderPose.apply(track.node, pose);
             }
+            return frame;
         },
         reset() {
             timeline = create();

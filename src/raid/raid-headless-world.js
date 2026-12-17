@@ -42,11 +42,14 @@ function createHeadlessVisual(emit) {
             emit('comic', [[point.x, point.y, point.z], message, color, size, variant]),
         spawnBossImpact: (point, ...args) =>
             emit('boss-impact', [[point.x, point.y, point.z], ...args]),
-        flashMesh: noop,
+        flashMesh(node, duration) {
+            const identity = node?.userData?.workerVisual;
+            if (identity) emit('flash', [...identity, duration]);
+        },
     };
 }
 
-function assembleDungeon({ options, encounter, foundation, population, onLoot }) {
+function assembleDungeon({ options, encounter, foundation, population, onLoot, emit }) {
     const { dungeonTier, launchSeed } = options;
     const dungeon = createDungeonAuthority(THREE, launchSeed);
     const fieldLoot = createFieldLoot(launchSeed, dungeonTier);
@@ -58,7 +61,18 @@ function assembleDungeon({ options, encounter, foundation, population, onLoot })
         dungeon,
         fieldLoot,
         syncDungeonBoss,
-        stuckArrows: { clear: noop, attach: noop, advance: noop },
+        stuckArrows: {
+            clear: noop,
+            attach(point, rotation, scatter, floor) {
+                emit('stuck-arrow', [
+                    [point.x, point.y, point.z],
+                    [rotation.x, rotation.y, rotation.z],
+                    scatter,
+                    floor,
+                ]);
+            },
+            advance: noop,
+        },
         ...createRaidBossTargets({
             boss: encounter.boss,
             twins: foundation.twins,
@@ -100,18 +114,25 @@ function wireAuthority(context) {
     bindRaidAuthorityTick(context);
 }
 
-function createHeadlessEncounter({ dungeonTier, launchSeed, form, twins }) {
+function createHeadlessEncounter({ dungeonTier, launchSeed, form, twins, emit }) {
     const encounter = Object.assign(
         createRaidEncounterState(THREE, { dungeonTier, launchSeed, form }),
         {
             telegraph: group(),
             sweepWind: group(),
             twin: twins ? { root: group() } : null,
-            deathFx: { fall: noop, rescue: noop },
+            creature: form !== 'storm' ? {} : null,
+            deathFx: {
+                fall: (unit, direction) =>
+                    emit('fall', [unit.id, [direction.x, direction.y, direction.z]]),
+                rescue: (unit, tick) => emit('rescue', [unit.id, tick]),
+            },
             WIND_SEGMENTS: 0,
         },
     );
     if (twins) encounter.boss.root.position.z = -10;
+    encounter.chestMain.userData.workerVisual = ['boss', 0, 'chestMain'];
+    encounter.boss.coreMesh.userData.workerVisual = ['boss', 0, 'coreMesh'];
     return encounter;
 }
 
@@ -130,8 +151,8 @@ export function createRaidHeadlessWorld(init, { onFx = noop, onLoot = noop } = {
     }
     foundation.cue = (event) => emit('audio', [event]);
     const visual = createHeadlessVisual(emit);
-    const encounter = createHeadlessEncounter({ dungeonTier, launchSeed, form, twins });
-    const dungeon = assembleDungeon({ options, encounter, foundation, population, onLoot });
+    const encounter = createHeadlessEncounter({ dungeonTier, launchSeed, form, twins, emit });
+    const dungeon = assembleDungeon({ options, encounter, foundation, population, onLoot, emit });
     const { raid, clamp, planarDistance } = encounter;
     const outcome = {
         finishRaid: createRaidTerminalState({

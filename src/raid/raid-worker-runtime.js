@@ -121,6 +121,7 @@ function bindCommands({ io, online, visibility, diagnostic, state, advance }) {
                             type: 'diagnostic',
                             id: message.id,
                             tick: online.tick,
+                            confirmedBacklog: online.connection.confirmedBacklog,
                             ...online.connection.badgeMetrics(),
                         });
                     break;
@@ -231,7 +232,8 @@ export function createSimulationRuntime(io, init) {
             (io.emitFrameBoundary ?? io.emit)(scene.snapshot(++epoch));
         }
         publishProjection(world, io, state, epoch);
-        for (const effect of effects) io.emit({ type: 'fx', epoch, ...effect });
+        for (const effect of effects)
+            io.emit({ type: 'fx', epoch, tick: world.clock.simTick, ...effect });
         effects.length = 0;
         return io.publish((bytes) =>
             writeRaidWorkerFrame(bytes, world, {
