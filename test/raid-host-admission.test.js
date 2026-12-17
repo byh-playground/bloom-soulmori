@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRaidHostWorkerTransport } from '../src/raid/raid-host-worker-transport.js';
+import { createRaidHostRecovery } from '../server/raid-host-recovery.js';
 
 test('a late roster update cannot crash a healthy host with a seal already in flight', async () => {
     const sent = [];
@@ -38,4 +39,65 @@ test('a late roster update cannot crash a healthy host with a seal already in fl
     } finally {
         transport.close();
     }
+});
+
+test('late admission retries a former epoch checkpoint before committing a seat', async () => {
+    const group = { id: 'raid', epoch: 1, hostId: 'relay', hostKind: 'server' };
+    const state = { group, baseTick: 0, nextTick: 205, admissions: [] };
+    const sent = [];
+    const controls = [];
+    const stale = { id: 'old-request', deadline: 5000 };
+    const peer = {
+        id: 'new-player',
+        activation: 0,
+        sequenceBase: 4,
+        socket: { readyState: 1, send: (text) => sent.push(JSON.parse(text)) },
+        waiting: stale,
+    };
+    const recovery = createRaidHostRecovery(
+        {
+            createAuthority: () => ({
+                state: async () => state,
+                readCatchUp: async (tick) => ({
+                    status: 'batch',
+                    group: { ...group, epoch: tick < 200 ? 0 : 1 },
+                }),
+                async scheduleControl(epoch, control) {
+                    assert.equal(epoch, 1);
+                    controls.push(control);
+                    return { status: 'scheduled', control };
+                },
+            }),
+            createFailoverRoom: () => ({}),
+        },
+        {
+            isCurrent: () => true,
+            joinClosed: () => false,
+            isEligible: () => true,
+            broadcast() {},
+            reject: assert.fail,
+            onError: assert.fail,
+            retryCheckpoint(target, pending) {
+                assert.equal(target, peer);
+                assert.equal(pending, stale);
+                assert.deepEqual(controls, []);
+                assert.deepEqual(sent, []);
+                peer.waiting = { id: 'new-request', deadline: pending.deadline };
+            },
+        },
+    );
+    recovery.acceptSnapshot(peer, { tick: 199, snapshot: 'old' }, 18);
+    await new Promise(setImmediate);
+    assert.equal(peer.waiting.id, 'new-request');
+    assert.equal(peer.admitted, undefined);
+    recovery.acceptSnapshot(peer, { tick: 203, snapshot: 'fresh' }, 18);
+    await new Promise(setImmediate);
+    assert.equal(controls.length, 1);
+    assert.equal(controls[0].type, 'join');
+    assert.equal(controls[0].playerId, 'new-player');
+    assert.equal(peer.admitted, true);
+    assert.equal(peer.waiting, null);
+    assert.equal(sent[0].type, 'start');
+    assert.equal(sent[0].group.epoch, 1);
+    assert.equal(sent[0].tick, 203);
 });

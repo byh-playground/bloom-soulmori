@@ -284,6 +284,12 @@ class RaidRelayRoom {
             isCurrent: () => this.#recovery === recovery,
             joinClosed: () => this.#joinClosed(),
             reject: (peer) => this.#rejectPending(peer),
+            retryCheckpoint: (peer, waiting) => {
+                setTimeout(() => {
+                    if (this.#recovery === recovery && peer.waiting === waiting)
+                        this.#requestSnapshot(peer, waiting.deadline);
+                }, 150);
+            },
             onError: (error) =>
                 this.#onDiagnostic({ type: 'recovery-error', message: error.message }),
         });
@@ -303,7 +309,8 @@ class RaidRelayRoom {
             });
     }
 
-    #requestSnapshot(peer) {
+    #requestSnapshot(peer, deadline = this.#now() + RAID_CHANNELS.joinTimeoutMs) {
+        if (!peer.socket || this.#now() >= deadline) return this.#rejectPending(peer);
         const donor = [...this.#peers.values()].find(
             (p) => p !== peer && p.streaming && p.socket?.readyState === 1 && p.admitted,
         );
@@ -314,7 +321,7 @@ class RaidRelayRoom {
         peer.waiting = {
             id: this.#uuid(),
             donor: donor.id,
-            deadline: this.#now() + RAID_CHANNELS.joinTimeoutMs,
+            deadline,
         };
         sendRaidMessage(donor, { type: 'checkpoint-request', id: peer.waiting.id });
     }

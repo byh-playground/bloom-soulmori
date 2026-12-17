@@ -168,45 +168,51 @@ class RaidHostRecovery {
         waiting.accepting = true;
         const stillWaiting = () =>
             this.#context.isCurrent() && peer.socket === socket && peer.waiting === waiting;
+        const reconnect = peer.admitted;
         recovery
-            .snapshotTick(message.tick)
-            .then((verified) => {
-                if (!stillWaiting()) return;
-                if (!verified || this.#context.joinClosed()) return this.#context.reject(peer);
-                const reconnect = peer.admitted;
-                return recovery.control(
-                    reconnect ? 'online' : 'join',
-                    peer,
-                    RAID_JOIN_LEAD_TICKS,
-                    (control, state) => {
-                        // The seat can disconnect while the scheduling transaction is in flight.
-                        // Compensate the committed membership without creating a second seat.
-                        peer.admitted = true;
-                        peer.activation = control.tick;
-                        if (!stillWaiting()) {
-                            recovery
-                                .control(reconnect ? 'offline' : 'leave', peer, 0, () => {})
-                                .catch(() => {});
-                            return;
-                        }
-                        this.#context.broadcast({ type: 'raid-host-authority', state });
-                        peer.waiting = null;
-                        peer.streaming = sendRaidMessage(peer, {
-                            type: 'start',
-                            group: state.group,
-                            recovery: state,
-                            seed: seed,
-                            tick: message.tick,
-                            activation: control.tick,
-                            admissions: state.admissions ?? [],
-                            events: [],
-                            snapshot: message.snapshot,
-                            sequenceBase: peer.sequenceBase,
-                        });
-                        if (!peer.streaming) socket.close(1011, 'Checkpoint delivery failed');
-                    },
-                );
-            })
+            .control(
+                reconnect ? 'online' : 'join',
+                peer,
+                RAID_JOIN_LEAD_TICKS,
+                (control, state) => {
+                    // The seat can disconnect while the scheduling transaction is in flight.
+                    // Compensate the committed membership without creating a second seat.
+                    peer.admitted = true;
+                    peer.activation = control.tick;
+                    if (!stillWaiting()) {
+                        recovery
+                            .control(reconnect ? 'offline' : 'leave', peer, 0, () => {})
+                            .catch(() => {});
+                        return;
+                    }
+                    this.#context.broadcast({ type: 'raid-host-authority', state });
+                    peer.waiting = null;
+                    peer.streaming = sendRaidMessage(peer, {
+                        type: 'start',
+                        group: state.group,
+                        recovery: state,
+                        seed: seed,
+                        tick: message.tick,
+                        activation: control.tick,
+                        admissions: state.admissions ?? [],
+                        events: [],
+                        snapshot: message.snapshot,
+                        sequenceBase: peer.sequenceBase,
+                    });
+                    if (!peer.streaming) socket.close(1011, 'Checkpoint delivery failed');
+                },
+                async (state) => {
+                    if (!stillWaiting()) return false;
+                    if (this.#context.joinClosed()) {
+                        this.#context.reject(peer);
+                        return false;
+                    }
+                    if (await this.#isUsableCheckpoint(message.tick, state)) return stillWaiting();
+                    // Old snapshots would start a new replica whose earlier journal tail it discards.
+                    if (stillWaiting()) this.#context.retryCheckpoint(peer, waiting);
+                    return false;
+                },
+            )
             .catch(() => {
                 if (stillWaiting()) this.#context.reject(peer);
             });
@@ -287,9 +293,10 @@ class RaidHostRecovery {
         });
     }
 
-    control(type, player, lead, committed) {
+    control(type, player, lead, committed, canSchedule) {
         return this.#run(async () => {
             const state = await this.#authority.state();
+            if (canSchedule && !(await canSchedule(state))) return;
             const tick = Math.max(state.nextTick + lead, player.activation);
             const result = await this.#authority.scheduleControl(state.group.epoch, {
                 type,
@@ -351,15 +358,17 @@ class RaidHostRecovery {
         return this.#run(async () => this.#record(await this.#authority.readCatchUp(tick)));
     }
 
-    snapshotTick(tick) {
-        return this.#run(async () => {
-            const state = await this.#authority.state();
-            if (!Number.isSafeInteger(tick) || tick < state.baseTick || tick > state.nextTick) {
-                return false;
-            }
-            const result = await this.#authority.readCatchUp(tick);
-            return result.status === 'batch' || result.status === 'caught-up';
-        });
+    async #isUsableCheckpoint(tick, state) {
+        if (!Number.isSafeInteger(tick) || tick < state.baseTick || tick > state.nextTick) {
+            return false;
+        }
+        const result = await this.#authority.readCatchUp(tick);
+        return (
+            result.status === 'caught-up' ||
+            (result.status === 'batch' &&
+                result.group.id === state.group.id &&
+                result.group.epoch === state.group.epoch)
+        );
     }
 
     pulse(due) {
