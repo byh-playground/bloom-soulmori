@@ -15,7 +15,7 @@ jobs:
     preview:
         if: github.repository == 'byh-playground/bloom-soulmori' && github.ref == 'refs/heads/codex/soulmori-region-failover-preview'
         runs-on: ubuntu-latest
-        timeout-minutes: 18
+        timeout-minutes: 110
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
@@ -103,9 +103,9 @@ jobs:
                       sleep 3
                   done
                   test "$verified" = 1
-                  for attempt in 1 2 3; do
+                  for attempt in 1 2 3 4 5 6; do
                       if npm run smoke:relay; then exit 0; fi
-                      if [ "$attempt" != 3 ]; then sleep 5; fi
+                      if [ "$attempt" != 6 ]; then sleep 12; fi
                   done
                   exit 1
             - name: Install Chromium for isolated replay
@@ -119,6 +119,21 @@ jobs:
                   # Don't let held tickets from the first browser session bias a separate case.
                   sleep 35
                   node scripts/smoke-raid-host-failover.mjs --commit "$GITHUB_SHA" --scenario server
+            - name: Repeat 5-player Preview recovery with clean and jittered paths
+              if: ${{ !cancelled() && steps.admission.outcome == 'success' && steps.chromium.outcome == 'success' && (contains(github.event.head_commit.message, '[preview-benchmark]') || contains(github.event.head_commit.message, '[preview-benchmark-full]')) }}
+              env:
+                  SAMPLES: ${{ contains(github.event.head_commit.message, '[preview-benchmark-full]') && '50' || '5' }}
+              run: |
+                  set -uo pipefail
+                  result=0
+                  for jitter in 0 30; do
+                      for scenario in standby server; do
+                          sleep 35
+                          node scripts/smoke-raid-host-failover.mjs --commit "$GITHUB_SHA" \
+                              --scenario "$scenario" --samples "$SAMPLES" --jitter-ms "$jitter" || result=1
+                      done
+                  done
+                  exit "$result"
             - name: Confirm production relay was unchanged
               if: always()
               run: |

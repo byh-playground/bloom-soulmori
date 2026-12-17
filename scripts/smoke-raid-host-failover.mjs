@@ -6,17 +6,25 @@ import { startLocalRelay } from '../server/local.js';
 import { RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
 import { isolateMixedRendering } from './qa-multiplayer-paint.mjs';
 import { bundleAuthority } from './build-raid-worker.mjs';
+import { startPreviewLatency } from './qa-preview-latency.mjs';
 
 const { values: args } = parseArgs({
     options: {
         commit: { type: 'string' },
         scenario: { type: 'string', default: 'baseline' },
         'browser-executable': { type: 'string' },
+        samples: { type: 'string', default: '1' },
+        'jitter-ms': { type: 'string', default: '0' },
     },
 });
 assert.match(args.commit ?? '', /^[\da-f]{40}$/);
 const PREVIEW = `https://gamekit-failover-${args.commit.slice(0, 8)}-bloom-soulmori-gamekit.byh-playground.workers.dev`;
 assert(['baseline', 'standby', 'server'].includes(args.scenario));
+const samples = Number(args.samples);
+const jitterMs = Number(args['jitter-ms']);
+assert(Number.isInteger(samples) && samples >= 1 && samples <= 50);
+assert(Number.isInteger(jitterMs) && jitterMs >= 0 && jitterMs <= 40);
+assert(args.scenario !== 'baseline' || (samples === 1 && jitterMs === 0));
 const health = await fetch(PREVIEW + '/health', {
     redirect: 'error',
     signal: AbortSignal.timeout(12000),
@@ -35,6 +43,8 @@ const assets = await startLocalRelay({ port: 0, packagedRuntime: await bundleAut
 assets.setAvailable(false);
 const entries = [];
 let browser;
+let latency;
+let relayOrigin = PREVIEW;
 
 function observeAuthorityFrames(socket, trace) {
     const pending = new Map();
@@ -100,11 +110,15 @@ async function openClient(number) {
     await context.route(
         (url) =>
             ['http:', 'https:'].includes(url.protocol) &&
-            ![assets.url, PREVIEW].includes(url.origin),
+            ![assets.url, relayOrigin].includes(url.origin),
         (route) => route.abort('blockedbyclient'),
     );
     await context.routeWebSocket(
-        (url) => url.protocol !== 'wss:' || url.hostname !== new URL(PREVIEW).hostname,
+        (url) => {
+            const upstream = new URL(relayOrigin);
+            const protocol = upstream.protocol === 'https:' ? 'wss:' : 'ws:';
+            return url.protocol !== protocol || url.host !== upstream.host;
+        },
         (socket) => socket.close({ code: 1008, reason: 'Isolated Preview only' }),
     );
     if (args.scenario === 'server') {
@@ -133,7 +147,7 @@ async function openClient(number) {
         debug: '1',
         preview: '0',
         qaGraphics: '1',
-        relay: PREVIEW + '/health',
+        relay: relayOrigin + '/health',
     };
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
     await page.goto(url.href, { waitUntil: 'domcontentloaded' });
@@ -331,6 +345,25 @@ async function proveFailover(roster, beforeTick) {
         JSON.stringify(toClose.map(({ trace }) => trace.slice(-10))),
     );
     console.log('forcing authority exit', args.scenario, current);
+    await Promise.all(
+        survivors.map(({ page }) =>
+            page.evaluate((epoch) => {
+                const view = window.__soulmoriWorkerView;
+                const proof = { tick: view.confirmedTick, oldAt: null };
+                window.__failoverProof = proof;
+                proof.timer = setInterval(() => {
+                    if (view.authority?.epoch !== epoch || view.confirmedTick <= proof.tick) return;
+                    proof.tick = view.confirmedTick;
+                    proof.oldAt = Date.now();
+                }, 10);
+            }, current.epoch),
+        ),
+    );
+    await Promise.all(
+        survivors.map(({ page }) =>
+            page.waitForFunction(() => window.__failoverProof.oldAt, null, { timeout: 3000 }),
+        ),
+    );
     const killedAt = Date.now();
     await Promise.all(toClose.map(({ page }) => page.close({ runBeforeUnload: false })));
     const next = await Promise.all(
@@ -346,7 +379,10 @@ async function proveFailover(roster, beforeTick) {
                         const hasExpectedHost = expectedHost
                             ? authority.hostKind === 'player' && authority.hostId === expectedHost
                             : authority.hostKind === 'server';
-                        return hasExpectedHost ? Date.now() : false;
+                        if (!hasExpectedHost) return false;
+                        const proof = window.__failoverProof;
+                        clearInterval(proof.timer);
+                        return { resumedAt: Date.now(), oldAt: proof.oldAt };
                     },
                     {
                         epoch: current.epoch,
@@ -362,13 +398,19 @@ async function proveFailover(roster, beforeTick) {
             const state = await waitReady(page);
             assert.equal(state.id, id, 'Surviving client was reseated');
             const assignment = await getAuthority(page);
-            const resumedAt = await recoveredAt.jsonValue();
-            return { ...assignment, recoveryMs: resumedAt - killedAt };
+            const { resumedAt, oldAt } = await recoveredAt.jsonValue();
+            assert(Number.isFinite(oldAt) && oldAt <= resumedAt);
+            return { ...assignment, recoveryMs: resumedAt - killedAt, outageMs: resumedAt - oldAt };
         }),
     );
     console.log(
         'observed per-client recovery ms',
         next.map(({ recoveryMs }) => recoveryMs),
+    );
+    const worst = Math.max(...next.map(({ outageMs }) => outageMs));
+    console.log(
+        'observed per-client confirmed-stream gaps ms',
+        next.map(({ outageMs }) => outageMs),
     );
     assert.equal(
         new Set(next.map(({ roomId, epoch, hostId }) => JSON.stringify([roomId, epoch, hostId])))
@@ -389,19 +431,17 @@ async function proveFailover(roster, beforeTick) {
     assert(
         (await compareConfirmed('same room after forced authority exit', survivors)) > beforeTick,
     );
-    return survivors;
+    return { survivors, worst };
 }
 
-try {
-    browser = await chromium.launch({
-        executablePath: args['browser-executable'] ?? process.env.CHROMIUM_EXECUTABLE_PATH,
-        args: [
-            '--disable-background-timer-throttling',
-            '--disable-renderer-backgrounding',
-            '--disable-backgrounding-occluded-windows',
-            '--enable-unsafe-swiftshader',
-        ],
-    });
+function assertClientIsolation() {
+    for (const entry of entries) {
+        assert.deepEqual(entry.errors, []);
+        assert(entry.previews.every((url) => new URL(url).host === new URL(relayOrigin).host));
+    }
+}
+
+async function runScenario() {
     const roster = [];
     const initialCount = args.scenario === 'baseline' ? 4 : 5;
     for (let i = 0; i < initialCount; i++) roster.push(await openClient(i + 1));
@@ -417,8 +457,14 @@ try {
         'healthy admissions must not replace the starting host',
     );
 
-    const survivors =
-        args.scenario === 'baseline' ? roster : await proveFailover(roster, firstTick);
+    const { survivors, worst } =
+        args.scenario === 'baseline'
+            ? { survivors: roster, worst: null }
+            : await proveFailover(roster, firstTick);
+    if (samples > 1) {
+        assertClientIsolation();
+        return worst;
+    }
     survivors.push(await openClient(initialCount + 1));
     const joinedTick = await compareConfirmed('late join shares confirmed state', survivors);
     await reconnect(survivors.at(-1));
@@ -428,13 +474,48 @@ try {
             survivors,
         )) > joinedTick,
     );
-    for (const entry of entries) {
-        assert.deepEqual(entry.errors, []);
-        assert(entry.previews.every((url) => new URL(url).hostname === new URL(PREVIEW).hostname));
-    }
+    assertClientIsolation();
     console.log(
         'Passed stated Preview scenario only; rendering isolated, no boss completion or reward persistence exercised.',
     );
+    return worst;
+}
+
+try {
+    if (jitterMs) {
+        latency = await startPreviewLatency(PREVIEW, receivedHealth, jitterMs);
+        relayOrigin = latency.url;
+    }
+    browser = await chromium.launch({
+        executablePath: args['browser-executable'] ?? process.env.CHROMIUM_EXECUTABLE_PATH,
+        args: [
+            '--disable-background-timer-throttling',
+            '--disable-renderer-backgrounding',
+            '--disable-backgrounding-occluded-windows',
+            '--enable-unsafe-swiftshader',
+        ],
+    });
+    const gaps = [];
+    for (let sample = 1; sample <= samples; sample++) {
+        console.log('isolated recovery sample', sample, 'of', samples, 'added jitter ms', jitterMs);
+        gaps.push(await runScenario());
+        await Promise.all(entries.splice(0).map((entry) => entry.context.close()));
+        if (sample < samples) await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+    if (latency) {
+        console.log('verified loopback proxy profile', latency.profile);
+        assert(latency.profile.frames > 100 && latency.profile.maxAddedDelayMs === jitterMs);
+    }
+    if (samples > 1) {
+        const sorted = gaps.toSorted((a, b) => a - b);
+        const p95 = sorted[Math.ceil(sorted.length * 0.95) - 1];
+        const max = sorted.at(-1);
+        const limit = args.scenario === 'standby' ? 1000 : 2000;
+        console.log(
+            JSON.stringify({ scenario: args.scenario, samples, jitterMs, p95, max, limit }),
+        );
+        assert(p95 <= limit, 'p95 confirmed-stream gap exceeds ' + limit + ' ms');
+    }
 } catch (error) {
     console.error(
         'authority traces near test failure',
@@ -443,5 +524,6 @@ try {
     throw error;
 } finally {
     await browser?.close();
+    await latency?.close();
     await assets.close();
 }
