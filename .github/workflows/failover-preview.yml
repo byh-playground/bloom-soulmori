@@ -134,6 +134,21 @@ jobs:
                       done
                   done
                   exit "$result"
+            - name: Verify browser boss reward after Worker handoff and reload
+              if: ${{ !cancelled() && steps.admission.outcome == 'success' && steps.chromium.outcome == 'success' && contains(github.event.head_commit.message, '[preview-game]') }}
+              run: |
+                  sleep 35
+                  node scripts/smoke-reward-browser.mjs --commit "$GITHUB_SHA"
+            - name: Verify packaged 30-player steady state
+              if: ${{ !cancelled() && steps.admission.outcome == 'success' && steps.chromium.outcome == 'success' && contains(github.event.head_commit.message, '[preview-game]') }}
+              run: |
+                  set -euo pipefail
+                  sleep 35
+                  manifest=.gamekit-candidate/dist/manifest.json
+                  output="$RUNNER_TEMP/raid-qa-site"
+                  fingerprint="$(node scripts/build-qa-raid-site.mjs "$output" "$manifest" "$GITHUB_SHA")"
+                  node scripts/smoke-raid-steady.mjs --commit "$GITHUB_SHA" --site "$output" \
+                      --qa-gamekit-manifest "$fingerprint" --health-via-curl --players 30 --window-ms 8000
             - name: Confirm production relay was unchanged
               if: always()
               run: |
