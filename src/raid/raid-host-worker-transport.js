@@ -43,70 +43,74 @@ function encodePacket(packet) {
     };
 }
 
-export function createRaidHostWorkerTransport({
-    io,
-    playerId,
-    send,
-    getReplica,
-    onCommitted,
-    onAuthority,
-    onEarly,
-    onReceipt,
-    onFault,
-}) {
-    const links = new Map();
-    const byRemote = new Map();
-    const requests = new Map();
-    const early = [];
-    let state;
-    let host;
-    let hostWire;
-    let closed = false;
-    let nextRequest = 0;
-    let nextSealAt = null;
-    let nextRelayAt = null;
-    let dueTick = 0;
+class RaidHostWorkerTransport {
+    #io;
+    #playerId;
+    #callbacks;
+    #links = new Map();
+    #byRemote = new Map();
+    #requests = new Map();
+    #early = [];
+    #state;
+    #host;
+    #hostWire;
+    #closed = false;
+    #nextRequest = 0;
+    #nextSealAt = null;
+    #nextRelayAt = null;
+    #dueTick = 0;
 
-    function request(type, fields) {
+    constructor({ io, playerId, ...callbacks }) {
+        this.#io = io;
+        this.#playerId = playerId;
+        this.#callbacks = callbacks;
+    }
+
+    get assignment() {
+        return this.#state;
+    }
+
+    #request(type, fields) {
         return new Promise((resolve, reject) => {
-            const id = ++nextRequest;
+            const id = ++this.#nextRequest;
             const timeout = setTimeout(() => {
-                requests.delete(id);
+                this.#requests.delete(id);
                 reject(new Error('Raid authority response timed out'));
             }, RESPONSE_MS);
-            requests.set(id, { resolve, reject, timeout });
-            if (!send({ type, id, ...fields })) {
+            this.#requests.set(id, { resolve, reject, timeout });
+            if (!(0, this.#callbacks.send)({ type, id, ...fields })) {
                 clearTimeout(timeout);
-                requests.delete(id);
+                this.#requests.delete(id);
                 reject(new Error('Raid authority control connection is closed'));
             }
         });
     }
 
-    function membership(state) {
-        if (!host) return;
-        for (const { playerId, tick } of state.admissions ?? []) {
-            if (host.playerIndex(playerId) === undefined) host.authorizePlayerAt(playerId, tick);
+    #membership(current) {
+        if (!this.#host) return;
+        for (const { playerId: entrantId, tick } of current.admissions ?? []) {
+            if (this.#host.playerIndex(entrantId) === undefined)
+                this.#host.authorizePlayerAt(entrantId, tick);
         }
     }
 
-    function change(next) {
-        if (closed || next.group.epoch < (state?.group.epoch ?? 0)) return;
-        const old = state;
+    assign(next) {
+        if (this.#closed || next.group.epoch < (this.#state?.group.epoch ?? 0)) return;
+        const old = this.#state;
         const changed = old?.group.epoch !== next.group.epoch;
-        state = next;
+        this.#state = next;
         if (changed) {
-            host?.dispose();
-            host = hostWire = undefined;
-            early.length = 0;
-            nextSealAt = nextRelayAt = null;
-            dueTick = next.nextTick;
-            if (next.group.hostKind !== 'server' && next.group.hostId === playerId) {
-                host = createRecoverableRegionInputHost({
+            this.#host?.dispose();
+            this.#host = this.#hostWire = undefined;
+            this.#early.length = 0;
+            this.#nextSealAt = this.#nextRelayAt = null;
+            this.#dueTick = next.nextTick;
+            if (next.group.hostKind !== 'server' && next.group.hostId === this.#playerId) {
+                this.#host = createRecoverableRegionInputHost({
                     authority: next,
                     options: RAID_NETWORK_SETTINGS.inputLimits,
-                    async commit(_sender, packet) {
-                        const result = await request('raid-host-commit', {
+                    commit: async (_sender, packet) => {
+                        const result = await this.#request('raid-host-commit', {
                             packet: encodePacket(packet),
                         });
                         if (result.canonicalPacket)
@@ -114,175 +118,198 @@ export function createRaidHostWorkerTransport({
                         return result;
                     },
                 });
-                hostWire = createRegionInputWire(host);
+                this.#hostWire = createRegionInputWire(this.#host);
             }
-            onAuthority(next, old);
+            (0, this.#callbacks.onAuthority)(next, old);
         }
-        membership(next);
-        io.emit({ type: 'raid-host-window-state', state: next, playerId });
+        this.#membership(next);
+        this.#io.emit({ type: 'raid-host-window-state', state: next, playerId: this.#playerId });
     }
 
-    function remoteInput(remoteId, peer, bytes) {
-        if (!state) return;
-        if (!host) {
-            if (remoteId !== state.group.hostId) return;
-            if (onEarly(bytes)) return;
-            const replica = getReplica();
+    #remoteInput(remoteId, peer, bytes) {
+        if (!this.#state) return;
+        if (!this.#host) {
+            if (remoteId !== this.#state.group.hostId) return;
+            if ((0, this.#callbacks.onEarly)(bytes)) return;
+            const replica = (0, this.#callbacks.getReplica)();
             if (replica) {
                 const receipt = createRegionInputWire(replica).readServer(bytes)?.receipt;
-                if (receipt) onReceipt(receipt);
+                if (receipt) (0, this.#callbacks.onReceipt)(receipt);
             }
             return;
         }
-        const input = hostWire.readInput(bytes);
+        const input = this.#hostWire.readInput(bytes);
         if (!input || !Number.isSafeInteger(input.executeTick)) return;
-        const status = host.receiveReservation(remoteId, input, (command) => early.push(command));
+        const status = this.#host.receiveReservation(remoteId, input, (command) =>
+            this.#early.push(command),
+        );
         if (status !== null)
-            peer.send(hostWire.reservation(input.sequence, input.executeTick, status));
+            peer.send(this.#hostWire.reservation(input.sequence, input.executeTick, status));
     }
 
-    function dropLink(id) {
-        const link = links.get(id);
+    #dropLink(id) {
+        const link = this.#links.get(id);
         if (!link) return;
-        links.delete(id);
-        if (byRemote.get(link.remoteId) === id) byRemote.delete(link.remoteId);
+        this.#links.delete(id);
+        if (this.#byRemote.get(link.remoteId) === id) this.#byRemote.delete(link.remoteId);
         link.peer.close();
     }
 
+    receive(message) {
+        if (this.#closed) return false;
+        if (message.type === 'raid-host-authority') {
+            this.assign(message.state);
+            return true;
+        }
+        if (message.type === 'raid-host-committed') {
+            (0, this.#callbacks.onCommitted)({
+                ...message.record,
+                packet: decodePacket(message.record.packet),
+            });
+            return true;
+        }
+        if (message.type === 'raid-host-signal') {
+            this.#io.emit({ type: 'raid-host-window-signal', envelope: message.envelope });
+            return true;
+        }
+        if (message.type === 'raid-host-reply') {
+            const pending = this.#requests.get(message.id);
+            if (pending) {
+                this.#requests.delete(message.id);
+                clearTimeout(pending.timeout);
+                pending.resolve(message.result);
+            }
+            return true;
+        }
+        return false;
+    }
+    receiveWindow(message) {
+        if (this.#closed) return false;
+        if (message.type === FRAME)
+            return this.#links.get(message.id)?.peer.receive(message) ?? false;
+        if (message.type === 'raid-host-route' || message.type === 'raid-host-link-quality') {
+            (0, this.#callbacks.send)(message);
+            return true;
+        }
+        if (message.type === 'raid-host-link-open') {
+            this.#dropLink(this.#byRemote.get(message.remoteId));
+            const peer = createSimulationPacketTransport({ id: message.id, post: this.#io.emit });
+            this.#links.set(message.id, { peer, remoteId: message.remoteId });
+            this.#byRemote.set(message.remoteId, message.id);
+            peer.subscribe((bytes) => {
+                try {
+                    this.#remoteInput(message.remoteId, peer, bytes);
+                } catch (error) {
+                    (0, this.#callbacks.onFault)(error);
+                }
+            });
+            return true;
+        }
+        if (message.type === 'raid-host-link-closed') {
+            this.#dropLink(message.id);
+            return true;
+        }
+        return false;
+    }
+    async read(tick) {
+        const record = await this.#request('raid-host-catch-up', { tick });
+        return record.status === 'batch'
+            ? { ...record, packet: decodePacket(record.packet) }
+            : record;
+    }
+    submit(sequence, payload, executeTick) {
+        if (!this.#state || this.#closed) return false;
+        const { group } = this.#state;
+        const input = {
+            version: REGION_SYNC_VERSION,
+            groupId: group.id,
+            epoch: group.epoch,
+            sequence,
+            executeTick,
+            payload,
+        };
+        if (this.#host) {
+            const status = this.#host.receiveReservation(this.#playerId, input, (command) =>
+                this.#early.push(command),
+            );
+            if (status !== null)
+                (0, this.#callbacks.onReceipt)({ sequence, tick: executeTick, status });
+            return status !== null;
+        }
+        if (group.hostKind === 'server') {
+            const pending = this.#request('raid-host-fallback-input', {
+                packet: { ...input, payload: Array.from(payload) },
+            });
+            void pending.then((result) => {
+                if (typeof result.accepted === 'string')
+                    (0, this.#callbacks.onReceipt)({
+                        sequence,
+                        tick: executeTick,
+                        status: result.accepted,
+                    });
+            }, this.#callbacks.onFault);
+            return true;
+        }
+        const peer = this.#links.get(this.#byRemote.get(group.hostId))?.peer;
+        const replica = (0, this.#callbacks.getReplica)();
+        return (
+            !!replica &&
+            !!peer &&
+            peer.send(createRegionInputWire(replica).input(sequence, payload, executeTick))
+        );
+    }
+    pulse(now) {
+        if (!this.#host || this.#closed) return;
+        const tickMs = 1000 / CLOCK.sealHz;
+        const relayMs = 1000 / CLOCK.inputRelayHz;
+        this.#nextRelayAt ??= now + relayMs;
+        if (now >= this.#nextRelayAt) {
+            this.#nextRelayAt = now + relayMs;
+            if (this.#early.length) {
+                const bytes = encodeRegionCommands(this.#state.group.epoch, this.#early.splice(0));
+                (0, this.#callbacks.onEarly)(bytes);
+                for (const link of this.#links.values()) link.peer.send(bytes);
+            }
+        }
+        this.#nextSealAt ??= now + tickMs;
+        if (now >= this.#nextSealAt) {
+            const due = 1 + Math.floor((now - this.#nextSealAt) / tickMs);
+            this.#nextSealAt += due * tickMs;
+            this.#dueTick += due;
+        }
+        if (this.#dueTick > this.#host.nextTick) {
+            const target = Math.min(
+                this.#dueTick,
+                this.#host.nextTick + this.#host.limits.maxBatchTicks,
+            );
+            void this.#host.flush(target).catch(this.#callbacks.onFault);
+        }
+    }
+    close() {
+        this.#closed = true;
+        this.#host?.dispose();
+        for (const id of this.#links.keys()) this.#dropLink(id);
+        for (const { reject, timeout } of this.#requests.values()) {
+            clearTimeout(timeout);
+            reject(new Error('Raid authority transport closed'));
+        }
+        this.#requests.clear();
+        this.#early.length = 0;
+    }
+}
+
+export function createRaidHostWorkerTransport(options) {
+    const transport = new RaidHostWorkerTransport(options);
     return Object.freeze({
         get assignment() {
-            return state;
+            return transport.assignment;
         },
-        assign: change,
-        receive(message) {
-            if (closed) return false;
-            if (message.type === 'raid-host-authority') {
-                change(message.state);
-                return true;
-            }
-            if (message.type === 'raid-host-committed') {
-                onCommitted({ ...message.record, packet: decodePacket(message.record.packet) });
-                return true;
-            }
-            if (message.type === 'raid-host-signal') {
-                io.emit({ type: 'raid-host-window-signal', envelope: message.envelope });
-                return true;
-            }
-            if (message.type === 'raid-host-reply') {
-                const pending = requests.get(message.id);
-                if (pending) {
-                    requests.delete(message.id);
-                    clearTimeout(pending.timeout);
-                    pending.resolve(message.result);
-                }
-                return true;
-            }
-            return false;
-        },
-        receiveWindow(message) {
-            if (closed) return false;
-            if (message.type === FRAME)
-                return links.get(message.id)?.peer.receive(message) ?? false;
-            if (message.type === 'raid-host-route' || message.type === 'raid-host-link-quality') {
-                send(message);
-                return true;
-            }
-            if (message.type === 'raid-host-link-open') {
-                dropLink(byRemote.get(message.remoteId));
-                const peer = createSimulationPacketTransport({ id: message.id, post: io.emit });
-                links.set(message.id, { peer, remoteId: message.remoteId });
-                byRemote.set(message.remoteId, message.id);
-                peer.subscribe((bytes) => {
-                    try {
-                        remoteInput(message.remoteId, peer, bytes);
-                    } catch (error) {
-                        onFault(error);
-                    }
-                });
-                return true;
-            }
-            if (message.type === 'raid-host-link-closed') {
-                dropLink(message.id);
-                return true;
-            }
-            return false;
-        },
-        async read(tick) {
-            const record = await request('raid-host-catch-up', { tick });
-            return record.status === 'batch'
-                ? { ...record, packet: decodePacket(record.packet) }
-                : record;
-        },
-        submit(sequence, payload, executeTick) {
-            if (!state || closed) return false;
-            const { group } = state;
-            const input = {
-                version: REGION_SYNC_VERSION,
-                groupId: group.id,
-                epoch: group.epoch,
-                sequence,
-                executeTick,
-                payload,
-            };
-            if (host) {
-                const status = host.receiveReservation(playerId, input, (command) =>
-                    early.push(command),
-                );
-                if (status !== null) onReceipt({ sequence, tick: executeTick, status });
-                return status !== null;
-            }
-            if (group.hostKind === 'server') {
-                const pending = request('raid-host-fallback-input', {
-                    packet: { ...input, payload: Array.from(payload) },
-                });
-                void pending.then((result) => {
-                    if (typeof result.accepted === 'string')
-                        onReceipt({ sequence, tick: executeTick, status: result.accepted });
-                }, onFault);
-                return true;
-            }
-            const peer = links.get(byRemote.get(group.hostId))?.peer;
-            const replica = getReplica();
-            return (
-                !!replica &&
-                !!peer &&
-                peer.send(createRegionInputWire(replica).input(sequence, payload, executeTick))
-            );
-        },
-        pulse(now) {
-            if (!host || closed) return;
-            const tickMs = 1000 / CLOCK.sealHz;
-            const relayMs = 1000 / CLOCK.inputRelayHz;
-            nextRelayAt ??= now + relayMs;
-            if (now >= nextRelayAt) {
-                nextRelayAt = now + relayMs;
-                if (early.length) {
-                    const bytes = encodeRegionCommands(state.group.epoch, early.splice(0));
-                    onEarly(bytes);
-                    for (const link of links.values()) link.peer.send(bytes);
-                }
-            }
-            nextSealAt ??= now + tickMs;
-            if (now >= nextSealAt) {
-                const due = 1 + Math.floor((now - nextSealAt) / tickMs);
-                nextSealAt += due * tickMs;
-                dueTick += due;
-            }
-            if (dueTick > host.nextTick) {
-                const target = Math.min(dueTick, host.nextTick + host.limits.maxBatchTicks);
-                void host.flush(target).catch(onFault);
-            }
-        },
-        close() {
-            closed = true;
-            host?.dispose();
-            for (const id of links.keys()) dropLink(id);
-            for (const { reject, timeout } of requests.values()) {
-                clearTimeout(timeout);
-                reject(new Error('Raid authority transport closed'));
-            }
-            requests.clear();
-            early.length = 0;
-        },
+        assign: (state) => transport.assign(state),
+        receive: (message) => transport.receive(message),
+        receiveWindow: (message) => transport.receiveWindow(message),
+        read: (tick) => transport.read(tick),
+        submit: (...args) => transport.submit(...args),
+        pulse: (now) => transport.pulse(now),
+        close: () => transport.close(),
     });
 }

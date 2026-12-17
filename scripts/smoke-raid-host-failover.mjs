@@ -7,7 +7,6 @@ import { startLocalRelay } from '../server/local.js';
 import { RAID_COMPATIBILITY, RAID_SNAPSHOT_INTERVAL_TICKS } from '../src/raid/network-settings.js';
 import { isolateMixedRendering } from './qa-multiplayer-paint.mjs';
 
-const PREVIEW = 'https://gamekit-failover-bloom-soulmori-gamekit.byh-playground.workers.dev';
 const { values: args } = parseArgs({
     options: {
         commit: { type: 'string' },
@@ -16,6 +15,7 @@ const { values: args } = parseArgs({
     },
 });
 assert.match(args.commit ?? '', /^[\da-f]{40}$/);
+const PREVIEW = `https://gamekit-failover-${args.commit.slice(0, 8)}-bloom-soulmori-gamekit.byh-playground.workers.dev`;
 assert(['baseline', 'standby', 'server'].includes(args.scenario));
 const health = await fetch(PREVIEW + '/health', {
     redirect: 'error',
