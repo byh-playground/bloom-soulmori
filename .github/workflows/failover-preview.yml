@@ -1,0 +1,84 @@
+name: Soulmori failover Cloudflare Preview
+
+on:
+  push:
+    branches: [codex/soulmori-region-failover-preview]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: soulmori-region-failover-preview
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: github.repository == 'byh-playground/bloom-soulmori' && github.ref == 'refs/heads/codex/soulmori-region-failover-preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          check-latest: true
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check
+      - name: Record the production relay without joining a room
+        run: |
+          curl -fsS --retry 2 https://bloom-soulmori-gamekit.byh-playground.workers.dev/health |
+              jq -ce '{available,protocol,version,commit}' > "$RUNNER_TEMP/production-relay.json"
+          jq -e '.available and (.commit | type == "string")' "$RUNNER_TEMP/production-relay.json"
+      - name: Upload an isolated preview, never a production deployment
+        id: preview
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          NO_COLOR: "1"
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_ACCOUNT_ID" && test -n "$CLOUDFLARE_API_TOKEN"
+          config="$(mktemp "$GITHUB_WORKSPACE/.tmp-preview-XXXXXX.toml")"
+          trap 'rm -f "$config"' EXIT
+          python3 - "$config" "$GITHUB_SHA" <<'PY'
+          import pathlib, re, sys, tomllib
+          source = pathlib.Path("wrangler.toml").read_text()
+          config = tomllib.loads(source)
+          expected = [{"name": "SOULMORI_ROOM", "class_name": "SoulmoriRoom"}]
+          assert config["name"] == "bloom-soulmori-gamekit"
+          preview = config["previews"]
+          assert set(preview) == {"durable_objects", "vars"}
+          assert preview["durable_objects"] == {"bindings": expected}
+          assert re.fullmatch(r"[0-9a-f]{40}", sys.argv[2])
+          assert source.count("[previews.vars]") == 1
+          updated = source.replace("[previews.vars]", f'[previews.vars]\nBLOOM_RELAY_COMMIT = "{sys.argv[2]}"', 1)
+          pathlib.Path(sys.argv[1]).write_text(updated)
+          PY
+          npx --yes wrangler@4.171.0 preview --config "$config" --name gamekit-failover --ignore-base-config --json > "$RUNNER_TEMP/relay-preview.json"
+          url="$(jq -er '.preview.urls[0]' "$RUNNER_TEMP/relay-preview.json")"
+          node --input-type=module -e '
+            const u = new URL(process.argv[1]);
+            if (u.protocol !== "https:" || !/^[a-z0-9-]+-bloom-soulmori-gamekit\.byh-playground\.workers\.dev$/.test(u.hostname) ||
+              u.username || u.password || u.port || u.pathname !== "/" || u.search || u.hash) process.exit(1);
+          ' "$url"
+          printf 'health_url=%s/health\n' "${url%/}" >> "$GITHUB_OUTPUT"
+      - name: Verify the isolated baseline relay
+        env:
+          RELAY_HEALTH_URL: ${{ steps.preview.outputs.health_url }}
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 2 "$RELAY_HEALTH_URL" |
+              jq -e --arg sha "$GITHUB_SHA" '.available and .commit == $sha'
+          npm run smoke:relay
+      - name: Confirm production relay was unchanged
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ -f "$RUNNER_TEMP/production-relay.json" ]; then
+              curl -fsS --retry 2 https://bloom-soulmori-gamekit.byh-playground.workers.dev/health |
+                  jq -ce '{available,protocol,version,commit}' > "$RUNNER_TEMP/production-relay-after.json"
+              diff -u "$RUNNER_TEMP/production-relay.json" "$RUNNER_TEMP/production-relay-after.json"
+          fi
