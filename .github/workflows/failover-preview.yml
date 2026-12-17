@@ -134,6 +134,26 @@ jobs:
                       done
                   done
                   exit "$result"
+            - name: Benchmark a single 50-trial recovery profile
+              if: ${{ !cancelled() && steps.admission.outcome == 'success' && steps.chromium.outcome == 'success' && contains(github.event.head_commit.message, '[preview-profile-') }}
+              timeout-minutes: 30
+              env:
+                  STANDBY_CLEAN: ${{ contains(github.event.head_commit.message, '[preview-profile-standby-clean]') }}
+                  STANDBY_JITTER: ${{ contains(github.event.head_commit.message, '[preview-profile-standby-jitter]') }}
+                  SERVER_CLEAN: ${{ contains(github.event.head_commit.message, '[preview-profile-server-clean]') }}
+                  SERVER_JITTER: ${{ contains(github.event.head_commit.message, '[preview-profile-server-jitter]') }}
+              run: |
+                  set -euo pipefail
+                  case "${STANDBY_CLEAN}:${STANDBY_JITTER}:${SERVER_CLEAN}:${SERVER_JITTER}" in
+                    true:false:false:false) scenario=standby; jitter=0 ;;
+                    false:true:false:false) scenario=standby; jitter=30 ;;
+                    false:false:true:false) scenario=server; jitter=0 ;;
+                    false:false:false:true) scenario=server; jitter=30 ;;
+                    *) exit 1 ;;
+                  esac
+                  sleep 35
+                  node scripts/smoke-raid-host-failover.mjs --commit "$GITHUB_SHA" \
+                      --scenario "$scenario" --samples 50 --jitter-ms "$jitter"
             - name: Verify browser boss reward after Worker handoff and reload
               if: ${{ !cancelled() && steps.admission.outcome == 'success' && steps.chromium.outcome == 'success' && contains(github.event.head_commit.message, '[preview-game]') }}
               run: |
