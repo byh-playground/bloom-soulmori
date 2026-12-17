@@ -238,6 +238,10 @@ test('native WebSocket without a document: late admission, confirmed commands, r
         assert(a.savedTicks.every((s) => s.tick % interval === 0));
         assert(a.savedTicks.every((s) => !s.replay || (!s.predicted && s.repairs === 1)));
         assert(a.conn.saveConfirmed().ticks <= a.conn.confirmedTick);
+        a.conn.finish();
+        a.conn.suspend();
+        await until(() => a.conn.connection.ended, 'sealed result connection cleanup');
+        assert.equal(a.status, '온라인');
         if (!workerEndpoint) {
             server.setAvailable(false);
             assert.equal(
