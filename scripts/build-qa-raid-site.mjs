@@ -48,7 +48,14 @@ await writeFile(
     debug.replace(
         "        if (event.type === 'status')",
         `        if (event.type === 'diagnostic' && Number.isFinite(event.confirmedBacklog)) {
-            (window.__qaBacklog ??= []).push({ at: Date.now(), ticks: event.confirmedBacklog });
+            (window.__qaBacklog ??= []).push({
+                at: Date.now(),
+                ticks: event.confirmedBacklog,
+                received: event.receivedTick,
+                applied: event.appliedTick,
+                predicted: event.tick,
+                rttMs: event.rttMs,
+            });
             if (window.__qaBacklog.length > 256) window.__qaBacklog.shift();
         }
         if (event.type === 'status')`,

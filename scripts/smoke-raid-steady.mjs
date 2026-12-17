@@ -588,6 +588,11 @@ try {
             lagP95Ticks: percentile(gaps, 0.95),
             lagMaxTicks: gaps.length ? Math.max(...gaps) : null,
             lagObservableSamples: gaps.length,
+            // Compare outstanding work across replicas at the same confirmed boundary.
+            // These are wall-clock receipt stamps, not precision worker CPU timings.
+            backlogEvents: backlog
+                .filter(({ ticks }) => ticks > 0)
+                .map(({ at, ...event }) => ({ offsetMs: at - startAt, ...event })),
             observedMs: last.elapsedMs - first.elapsedMs,
         };
     });
