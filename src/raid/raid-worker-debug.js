@@ -54,7 +54,16 @@ export function createRaidWorkerDebug({ host, stage, state, enabled }) {
         },
     };
     return (event) => {
-        if (event.authority) authority = event.authority;
+        if (event.type === 'raid-host-window-state') {
+            const { group, standbyId } = event.state;
+            authority = {
+                roomId: group.id,
+                epoch: group.epoch,
+                hostId: group.hostId,
+                hostKind: group.hostKind,
+                standbyId,
+            };
+        }
         if (event.type === 'checkpoint') pending.get(event.id)?.(event.state);
     };
 }

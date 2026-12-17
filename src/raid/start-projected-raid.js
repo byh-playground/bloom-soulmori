@@ -397,9 +397,9 @@ async function wireHost({
             );
         },
         onEvent(event) {
+            onDebug?.(event);
             if (bridge?.receive(event)) return;
             onEvent(event);
-            onDebug?.(event);
         },
     });
     bridge = createRaidHostWindow({ post: (message) => host.send(message) });
