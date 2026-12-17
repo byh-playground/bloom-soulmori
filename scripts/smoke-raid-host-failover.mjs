@@ -151,7 +151,27 @@ async function compareConfirmed(label, roster) {
         const tick =
             Math.ceil(Math.max(...heads) / cadence) * cadence + cadence * (8 + attempt * 6);
         const proof = await Promise.all(roster.map(({ page }) => captureExact(page, tick)));
-        if (proof.some((sample) => !sample || sample.tick !== tick)) continue;
+        if (proof.some((sample) => !sample || sample.tick !== tick)) {
+            const clients = await Promise.all(
+                roster.map(async ({ page, id, errors }, index) => ({
+                    id,
+                    before: heads[index],
+                    actual: proof[index]?.tick ?? null,
+                    errors,
+                    after: await page.evaluate(() => {
+                        const view = window.__soulmoriWorkerView ?? window.__soulmoriOnline;
+                        return {
+                            ready: view?.ready,
+                            tick: view?.tick,
+                            confirmedTick: view?.confirmedTick,
+                            authority: view?.authority,
+                        };
+                    }),
+                })),
+            );
+            console.error('checkpoint deadline', JSON.stringify({ label, tick, clients }));
+            continue;
+        }
         const digests = proof.map(({ state }) =>
             createHash('sha256').update(fingerprintJson(state)).digest('hex'),
         );
@@ -206,19 +226,22 @@ async function proveFailover(roster, beforeTick) {
     const toClose = args.scenario === 'server' ? [primary, standby] : [primary];
     const survivors = roster.filter((entry) => !toClose.includes(entry));
     console.log('forcing authority exit', args.scenario, current);
+    const killedAt = Date.now();
     await Promise.all(toClose.map(({ page }) => page.close({ runBeforeUnload: false })));
     const next = await Promise.all(
         survivors.map(async ({ page, id }) => {
-            await page
+            const recoveredAt = await page
                 .waitForFunction(
                     ({ epoch, roomId, expectedHost }) => {
                         const view = window.__soulmoriWorkerView ?? window.__soulmoriOnline;
                         const authority = view?.authority;
                         if (authority?.roomId !== roomId || authority.epoch <= epoch || !view.ready)
                             return false;
-                        return expectedHost
+                        if (view.confirmedTick <= authority.nextTick) return false;
+                        const hasExpectedHost = expectedHost
                             ? authority.hostKind === 'player' && authority.hostId === expectedHost
                             : authority.hostKind === 'server';
+                        return hasExpectedHost ? Date.now() : false;
                     },
                     {
                         epoch: current.epoch,
@@ -242,8 +265,14 @@ async function proveFailover(roster, beforeTick) {
                 });
             const state = await waitReady(page);
             assert.equal(state.id, id, 'Surviving client was reseated');
-            return getAuthority(page);
+            const assignment = await getAuthority(page);
+            const resumedAt = await recoveredAt.jsonValue();
+            return { ...assignment, recoveryMs: resumedAt - killedAt };
         }),
+    );
+    console.log(
+        'observed per-client recovery ms',
+        next.map(({ recoveryMs }) => recoveryMs),
     );
     assert.equal(
         new Set(next.map(({ roomId, epoch, hostId }) => JSON.stringify([roomId, epoch, hostId])))
