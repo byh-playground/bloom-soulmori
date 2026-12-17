@@ -248,7 +248,13 @@ async function openPlayer(browser, index) {
         const stats = await page.evaluate((suppressDraw) => {
             window.__qaSuppressWebGlDraw = suppressDraw;
             const view = window.__soulmoriWorkerView;
-            return { id: view.playerId, mode: view.mode, isolated: crossOriginIsolated };
+            return {
+                id: view.playerId,
+                mode: view.mode,
+                isolated: crossOriginIsolated,
+                authority: view.authority,
+                peers: view.rtcPeers,
+            };
         }, index !== renderedClientIndex);
         assert.equal(
             stats.mode,
@@ -261,7 +267,7 @@ async function openPlayer(browser, index) {
             'Missing immutable worker URL',
         );
         console.log('admitted packaged shared worker', index + 1, 'of', count);
-        return { page, context, id: stats.id, errors, wss };
+        return { page, context, id: stats.id, admitted: stats.authority, errors, wss };
     } catch (error) {
         console.error(
             'admission diagnostics',
@@ -425,7 +431,35 @@ try {
             '--enable-unsafe-swiftshader',
         ],
     });
-    for (let i = 0; i < count; i++) roster.push(await openPlayer(browser, i));
+    for (let i = 0; i < count; i++) {
+        const player = await openPlayer(browser, i);
+        roster.push(player);
+        if (i === 0 && values['transport-only']) {
+            assert(
+                values['qa-gamekit-manifest'],
+                'Render isolation requires the QA presentation build',
+            );
+            await player.page.evaluate(() => {
+                window.__qaSuppressWebGlDraw = true;
+            });
+        }
+        const { roomId, epoch, hostId, hostKind, nextTick } = player.admitted;
+        const baseline = roster[0].admitted;
+        console.log('admission identity', {
+            client: i + 1,
+            roomId,
+            epoch,
+            hostId,
+            hostKind,
+            nextTick,
+        });
+        if (roomId !== baseline.roomId || epoch !== baseline.epoch || hostId !== baseline.hostId) {
+            throw Error(
+                'Admission changed room or authority before full roster: ' +
+                    JSON.stringify({ anchor: baseline, newClient: player.admitted }),
+            );
+        }
+    }
     assert.equal(new Set(roster.map(({ id }) => id)).size, count);
     const readAuthority = (page) => page.evaluate(() => window.__soulmoriWorkerView.authority);
     const current = await readAuthority(roster[0].page);
@@ -450,34 +484,26 @@ try {
     } catch (error) {
         console.error(
             'RTC membership at timeout',
-            await Promise.all(
-                roster.map(async ({ id, page }) => ({
-                    id,
-                    state: await page
-                        .evaluate(() => {
-                            const view = window.__soulmoriWorkerView;
-                            return {
-                                authority: view?.authority,
-                                ready: view?.ready,
-                                peers: view?.rtcPeers,
-                                status: view?.status,
-                            };
-                        })
-                        .catch(() => null),
-                })),
+            JSON.stringify(
+                await Promise.all(
+                    roster.map(async ({ id, page }) => ({
+                        id,
+                        state: await page
+                            .evaluate(() => {
+                                const view = window.__soulmoriWorkerView;
+                                return {
+                                    authority: view?.authority,
+                                    ready: view?.ready,
+                                    peers: view?.rtcPeers,
+                                    status: view?.status,
+                                };
+                            })
+                            .catch(() => null),
+                    })),
+                ),
             ),
         );
         throw error;
-    }
-    if (values['transport-only']) {
-        assert(
-            values['qa-gamekit-manifest'],
-            'Render isolation requires the QA presentation build',
-        );
-        await host.page.evaluate(() => {
-            window.__qaSuppressWebGlDraw = true;
-        });
-        await delay(500);
     }
     const cdp = await host.context.newCDPSession(host.page);
     await cdp.send('Performance.enable');
@@ -620,7 +646,7 @@ try {
             backlogDefinition:
                 'The application worker reports sealedThrough minus appliedTick via its existing diagnostic path (~250ms samples); sub-sample spikes are not covered.',
             rendering: values['transport-only']
-                ? 'Anchor rendered during admission; all draws suppressed during measured window; packed simulation and real transports retained'
+                ? 'Anchor rendered first admission; all draws suppressed during the full roster window; packed simulation and real transports retained'
                 : 'Anchor renders; other tabs suppress presentation to retain real UI controls, packaged workers, simulation, and WSS/RTC without shader warmup',
             clientConfirmedTps: {
                 min: Math.min(...rows.map(({ confirmedTps }) => confirmedTps)),
