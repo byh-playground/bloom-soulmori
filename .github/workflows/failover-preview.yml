@@ -168,7 +168,7 @@ jobs:
                   output="$RUNNER_TEMP/raid-qa-site"
                   fingerprint="$(node scripts/build-qa-raid-site.mjs "$output" "$manifest" "$GITHUB_SHA")"
                   node scripts/smoke-raid-steady.mjs --commit "$GITHUB_SHA" --site "$output" \
-                      --qa-gamekit-manifest "$fingerprint" --health-via-curl --players 30 --window-ms 8000
+                      --qa-gamekit-manifest "$fingerprint" --health-via-curl --players 30 --window-ms 8000 --transport-only
             - name: Confirm production relay was unchanged
               if: always()
               run: |

@@ -14,7 +14,7 @@ const warmPaths = new Set([
     '/src/raid/mount-raid.js',
 ]);
 
-export function isolateQaSource(pathname, original, enabled = 'true') {
+export function isolateQaSource(pathname, original, enabled = 'true', keepDiagnostics = false) {
     let source = original;
     let isolated = false;
     if (rafPaths.has(pathname) && source.includes(paintGuard)) {
@@ -29,12 +29,15 @@ export function isolateQaSource(pathname, original, enabled = 'true') {
         pathname === '/src/raid/start-projected-raid.js' &&
         source.includes('if (paint.accept(now))')
     ) {
-        source = source
-            .replace('if (paint.accept(now))', `if (!(${enabled}) && paint.accept(now))`)
-            .replace(
-                'await stage.painting.warm();',
-                `await ((${enabled}) ? undefined : stage.painting.warm());`,
-            );
+        const draw = 'painting.draw(now, prev == null ? 0 : Math.min(0.05, (now - prev) / 1000));';
+        if (keepDiagnostics && !source.includes(draw)) throw Error('Missing isolated draw seam');
+        const paintSource = keepDiagnostics
+            ? source.replace(draw, `if (!(${enabled})) ${draw}`)
+            : source.replace('if (paint.accept(now))', `if (!(${enabled}) && paint.accept(now))`);
+        source = paintSource.replace(
+            'await stage.painting.warm();',
+            `await ((${enabled}) ? undefined : stage.painting.warm());`,
+        );
         isolated = true;
     }
     if (warmPaths.has(pathname)) {

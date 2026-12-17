@@ -32,6 +32,7 @@ for (const pathname of qaPresentationPaths) {
         pathname,
         original,
         'window.__qaSuppressWebGlDraw',
+        true,
     );
     if (isolated) isolatedViews++;
     if (source !== original) await writeFile(file, source);

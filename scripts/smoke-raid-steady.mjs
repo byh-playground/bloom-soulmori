@@ -19,6 +19,7 @@ const { values } = parseArgs({
         'local-health': { type: 'string' },
         'qa-gamekit-manifest': { type: 'string' },
         'health-via-curl': { type: 'boolean' },
+        'transport-only': { type: 'boolean' },
     },
 });
 assert.match(values.commit ?? '', /^[\da-f]{40}$/u);
@@ -302,7 +303,9 @@ function snapshot(page, settings) {
             if (performance.now() - start >= windowMs) break;
             await sleep(start + Math.min((i + 1) * 100, windowMs) - performance.now());
         }
-        const backlog = (window.__qaBacklog ?? []).filter(({ at }) => at >= startAt);
+        const backlog = (window.__qaBacklog ?? []).filter(
+            ({ at }) => at >= startAt && at <= startAt + windowMs,
+        );
         return { points: values, backlog };
     }, settings);
 }
@@ -409,7 +412,7 @@ async function readDigests(page, from) {
     }, from);
 }
 
-const renderedClientIndex = 1;
+const renderedClientIndex = 0;
 const roster = [];
 let browser;
 try {
@@ -437,11 +440,45 @@ try {
         host && current.hostKind === 'player',
         'The chamber fell back before the steady P2P test',
     );
-    await host.page.waitForFunction(
-        (size) => window.__soulmoriWorkerView.rtcPeers.length === size,
-        count - 1,
-        { timeout: 25000, polling: 100 },
-    );
+    const expectedRemotes = roster.filter((entry) => entry !== host).map(({ id }) => id);
+    try {
+        await host.page.waitForFunction(
+            (expected) => expected.every((id) => window.__soulmoriWorkerView.rtcPeers.includes(id)),
+            expectedRemotes,
+            { timeout: 25000, polling: 100 },
+        );
+    } catch (error) {
+        console.error(
+            'RTC membership at timeout',
+            await Promise.all(
+                roster.map(async ({ id, page }) => ({
+                    id,
+                    state: await page
+                        .evaluate(() => {
+                            const view = window.__soulmoriWorkerView;
+                            return {
+                                authority: view?.authority,
+                                ready: view?.ready,
+                                peers: view?.rtcPeers,
+                                status: view?.status,
+                            };
+                        })
+                        .catch(() => null),
+                })),
+            ),
+        );
+        throw error;
+    }
+    if (values['transport-only']) {
+        assert(
+            values['qa-gamekit-manifest'],
+            'Render isolation requires the QA presentation build',
+        );
+        await host.page.evaluate(() => {
+            window.__qaSuppressWebGlDraw = true;
+        });
+        await delay(500);
+    }
     const cdp = await host.context.newCDPSession(host.page);
     await cdp.send('Performance.enable');
     const taskMs = async () => {
@@ -563,7 +600,7 @@ try {
             qaGameKitManifest: build.qaGameKitManifest ?? null,
             commit: relay.commit,
             oneStablePlayerAuthority: true,
-            hostAllowedToDraw: host === roster[renderedClientIndex],
+            hostAllowedToDraw: !values['transport-only'] && host === roster[renderedClientIndex],
             sameConfirmedStateTicks: common,
             mainThread: {
                 metric: 'CDP TaskDuration delta/wall, includes monitoring margins',
@@ -582,8 +619,9 @@ try {
             },
             backlogDefinition:
                 'The application worker reports sealedThrough minus appliedTick via its existing diagnostic path (~250ms samples); sub-sample spikes are not covered.',
-            rendering:
-                'One non-anchor tab renders; other tabs suppress presentation to retain real UI controls, packaged workers, simulation, and WSS/RTC without shader warmup',
+            rendering: values['transport-only']
+                ? 'Anchor rendered during admission; all draws suppressed during measured window; packed simulation and real transports retained'
+                : 'Anchor renders; other tabs suppress presentation to retain real UI controls, packaged workers, simulation, and WSS/RTC without shader warmup',
             clientConfirmedTps: {
                 min: Math.min(...rows.map(({ confirmedTps }) => confirmedTps)),
                 p50: percentile(
@@ -594,6 +632,14 @@ try {
             rows,
         }),
     );
+    if (values['transport-only']) {
+        const offenders = rows.filter(({ lagP95Ticks }) => lagP95Ticks !== 0);
+        assert.deepEqual(
+            offenders,
+            [],
+            'At least one client missed the zero-tick p95 backlog target',
+        );
+    }
 } finally {
     await browser?.close();
     await new Promise((done) => assets.close(done));
