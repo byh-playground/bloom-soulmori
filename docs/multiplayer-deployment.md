@@ -15,6 +15,8 @@ v0.18.0은 협동 던전을 기본 전투 경로에 연결한다. 기존 Worker 
 
 브랜치 검수에는 같은 `bloom-soulmori-gamekit` Worker의 [Cloudflare Worker Previews](https://developers.cloudflare.com/workers/previews/)를 쓴다. 별도 Worker나 Version URL로 대신하지 않는다. `env.SOULMORI_ROOM`을 쓰므로 `[previews.vars]`와 `[[previews.durable_objects.bindings]]`에 기존 이름을 명시한다. `SoulmoriRoom`의 같은 Worker 내 클래스와 기존 `v1` SQLite 마이그레이션을 사용하고, `script_name`은 추가하지 않는다. 이 조건에서 Cloudflare가 [Preview마다 독립 DO 네임스페이스와 저장소](https://developers.cloudflare.com/workers/previews/resources/#durable-objects)를 만든다. 같은 이름의 Preview에 재배포하면 그 Preview의 상태를 이어 쓰므로 빈 저장소가 필요하면 다른 검수 이름을 쓴다.
 
+검수 브랜치 `codex/soulmori-region-failover-preview`의 push는 [격리 Preview 워크플로](../.github/workflows/failover-preview.yml)를 실행한다. 이 워크플로는 운영 Worker의 상태만 확인하며, 시험 소켓은 격리 주소에서만 여닫는다. 일반 PR에는 배포 자격증명을 열지 않는다.
+
 PR에서는 기존 `npm run check:worker`(`deploy --dry-run`)까지만 실행한다. 아래 명령은 승인된 검수에서만 실행하고, 반환된 Preview URL을 사용한다. `--ignore-base-config`로 대시보드의 공통 Preview 설정을 합치지 않는다. Preview URL은 기본이 공개이므로 비공개 자료는 올리지 않고, 접근 제한이 필요하면 배포 전에 Cloudflare Access를 구성한다.
 
 ```bash
