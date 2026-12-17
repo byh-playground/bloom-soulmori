@@ -230,6 +230,35 @@ class RaidHostRecovery {
             }
             return true;
         }
+        if (message.type === 'raid-host-liveness') {
+            const socket = peer.socket;
+            const group = this.#state?.group;
+            const now = this.#context.now();
+            if (
+                group?.hostKind === 'player' &&
+                group.hostId === peer.id &&
+                group.id === message.groupId &&
+                group.epoch === message.epoch &&
+                Number.isSafeInteger(message.sequence) &&
+                message.sequence > 0 &&
+                Number.isSafeInteger(message.observedTick) &&
+                message.observedTick >= 0 &&
+                now - (peer.lastLivenessAt ?? -Infinity) >= 75
+            ) {
+                peer.lastLivenessAt = now;
+                // A delayed queued pulse is not evidence the simulation is still live.
+                void this.#run(() => {
+                    if (
+                        peer.socket === socket &&
+                        this.#context.isEligible(peer.id) &&
+                        this.#context.now() - now <= 150
+                    ) {
+                        return this.#authority.renewLiveness(peer.id, message);
+                    }
+                }).catch(() => {});
+            }
+            return true;
+        }
         if (!RaidRoomConnection.validRecoveryRequestId(message.id)) return true;
         const socket = peer.socket;
         const reply = (result) => {

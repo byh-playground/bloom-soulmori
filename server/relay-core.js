@@ -208,7 +208,8 @@ class RaidRelayRoom {
         }
         if (this.#joinClosed()) return;
         for (const p of this.#peers.values()) {
-            if (p.waiting?.donor === peer.id) this.#requestSnapshot(p);
+            // A received snapshot no longer needs its donor while the room commits admission.
+            if (p.waiting?.donor === peer.id && !p.waiting.accepting) this.#requestSnapshot(p);
         }
     }
     #attach(peer) {

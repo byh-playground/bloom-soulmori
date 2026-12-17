@@ -327,3 +327,48 @@ test('a pickup confirmed after host loss persists once when the same raid seat r
         room.close();
     }
 });
+
+test('a submitted join snapshot stays valid when its donor disconnects during commit', async () => {
+    const room = createFixture();
+    try {
+        const host = room.join();
+        const first = await host.next('start');
+        const survivor = await room.heldSeat(host, { tick: 0 });
+        const lastRequest = host.latest('checkpoint-request').id;
+        const seal = await host.rpc('raid-host-commit', {
+            packet: {
+                version: REGION_SYNC_VERSION,
+                groupId: first.group.id,
+                epoch: 0,
+                fromTick: 0,
+                toTick: 8,
+                commands: [],
+            },
+        });
+        assert.equal(seal.status, 'committed');
+        const newcomer = room.join();
+        const { id } = await host.next(
+            'checkpoint-request',
+            (message) => message.id !== lastRequest,
+        );
+        host.receive({
+            type: 'checkpoint',
+            id,
+            tick: 8,
+            snapshot: JSON.stringify({ tick: 8 }),
+        });
+        host.close(1001, 'fixture host disconnected with admission in flight');
+        assert.equal(survivor.latest('checkpoint-request'), undefined);
+        const start = await newcomer.next('start');
+        assert.equal(start.group.id, first.group.id);
+        assert.equal(start.tick, 8);
+        assert.equal(
+            start.admissions.filter(
+                ({ playerId }) => playerId === newcomer.latest('welcome').playerId,
+            ).length,
+            1,
+        );
+    } finally {
+        room.close();
+    }
+});

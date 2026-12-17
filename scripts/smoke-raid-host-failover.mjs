@@ -113,6 +113,19 @@ async function openClient(number) {
             ![assets.url, relayOrigin].includes(url.origin),
         (route) => route.abort('blockedbyclient'),
     );
+    // Pin each test tab to the exact online build whose real health was
+    // verified above. A repeated browser health probe must not silently turn
+    // this transport benchmark into single-player fallback (paint is isolated).
+    await context.route(relayOrigin + '/health', (route) =>
+        route.fulfill({
+            status: 200,
+            json: receivedHealth,
+            headers: {
+                'access-control-allow-origin': '*',
+                'cross-origin-resource-policy': 'cross-origin',
+            },
+        }),
+    );
     await context.routeWebSocket(
         (url) => {
             const upstream = new URL(relayOrigin);
@@ -135,6 +148,23 @@ async function openClient(number) {
     const page = await context.newPage();
     const errors = [];
     const previews = [];
+    const network = [];
+    const recordHttp = (value) => {
+        network.push(value);
+        if (network.length > 16) network.shift();
+    };
+    page.on('requestfailed', (request) => {
+        const target = new URL(request.url());
+        if (target.origin === relayOrigin || target.origin === assets.url) {
+            recordHttp({ path: target.pathname, failed: request.failure()?.errorText });
+        }
+    });
+    page.on('response', (response) => {
+        const target = new URL(response.url());
+        if (target.origin === relayOrigin && target.pathname === '/health') {
+            recordHttp({ path: target.pathname, status: response.status() });
+        }
+    });
     page.on('pageerror', (error) => errors.push(error.message));
     const trace = [];
     page.on('websocket', (socket) => {
@@ -153,7 +183,18 @@ async function openClient(number) {
     await page.goto(url.href, { waitUntil: 'domcontentloaded' });
     await page.locator('.main-play').click({ timeout: 45000 });
     const ready = await waitReady(page).catch(async (error) => {
-        console.error('admission timeout', number, errors, trace, await readState(page));
+        const screen = await page.evaluate(() => ({
+            loader: document.getElementById('loading')?.innerText?.slice(0, 240),
+            raidGuide: document.getElementById('raid-guide')?.innerText?.slice(0, 240),
+            workers: Boolean(window.__soulmoriWorkerView),
+        }));
+        console.error('admission timeout', number, {
+            errors,
+            trace,
+            network,
+            screen,
+            state: await readState(page),
+        });
         throw error;
     });
     const entry = Object.assign({ number, page, context, errors, previews, trace }, ready);
@@ -360,9 +401,24 @@ async function proveFailover(roster, beforeTick) {
         ),
     );
     await Promise.all(
-        survivors.map(({ page }) =>
-            page.waitForFunction(() => window.__failoverProof.oldAt, null, { timeout: 3000 }),
-        ),
+        survivors.map(async ({ page }) => {
+            try {
+                await page.waitForFunction(() => window.__failoverProof.oldAt, null, {
+                    timeout: 3000,
+                });
+            } catch (error) {
+                const observed = await readState(page);
+                if (observed.authority?.epoch !== current.epoch) {
+                    throw Error(
+                        'Healthy host changed before the forced exit: ' + JSON.stringify(observed),
+                        {
+                            cause: error,
+                        },
+                    );
+                }
+                throw error;
+            }
+        }),
     );
     const killedAt = Date.now();
     await Promise.all(toClose.map(({ page }) => page.close({ runBeforeUnload: false })));

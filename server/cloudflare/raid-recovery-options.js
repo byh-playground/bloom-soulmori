@@ -4,6 +4,7 @@ import { createRegionHostSignalingRouter } from '../../src/vendor/gamekit/transp
 import { RAID_NETWORK_SETTINGS } from '../../src/raid/network-settings.js';
 
 const LEASE_MS = 550;
+const PROGRESS_TIMEOUT_MS = 1200;
 const RESERVE_GRACE_MS = 200;
 const ROUTE_MAX_AGE_MS = 2500;
 
@@ -18,6 +19,7 @@ export function createRaidRecoveryOptions(storage) {
             return createCloudflareRegionHostAuthority(storage, {
                 storageNamespace: raidId,
                 leaseMs: LEASE_MS,
+                progressTimeoutMs: PROGRESS_TIMEOUT_MS,
                 reserveGraceMs: RESERVE_GRACE_MS,
                 fallbackHostId: 'relay',
                 maxPlayers: RAID_NETWORK_SETTINGS.inputLimits.maxPlayers,

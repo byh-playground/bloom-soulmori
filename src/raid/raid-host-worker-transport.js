@@ -12,6 +12,7 @@ const CLOCK = createStarRelayClock({ tickRate: RAID_COMBAT_TPS });
 
 const FRAME = 'gamekit-simulation-packet-v1';
 const RESPONSE_MS = 650;
+const LIVENESS_MS = 150;
 
 function commandBytes(serialized) {
     if (
@@ -59,6 +60,8 @@ class RaidHostWorkerTransport {
     #nextSealAt = null;
     #nextRelayAt = null;
     #dueTick = 0;
+    #nextLivenessAt = null;
+    #livenessSequence = 0;
 
     constructor({ io, playerId, ...callbacks }) {
         this.#io = io;
@@ -97,6 +100,8 @@ class RaidHostWorkerTransport {
             this.#early.length = 0;
             this.#nextSealAt = this.#nextRelayAt = null;
             this.#dueTick = next.nextTick;
+            this.#nextLivenessAt = null;
+            this.#livenessSequence = 0;
             if (next.group.hostKind !== 'server' && next.group.hostId === this.#playerId) {
                 this.#host = createRecoverableRegionInputHost({
                     authority: next,
@@ -252,6 +257,17 @@ class RaidHostWorkerTransport {
     }
     pulse(now) {
         if (!this.#host || this.#closed) return;
+        if (!this.#host.fenced && (this.#nextLivenessAt === null || now >= this.#nextLivenessAt)) {
+            this.#nextLivenessAt = now + LIVENESS_MS;
+            const { id: groupId, epoch } = this.#state.group;
+            (0, this.#callbacks.send)({
+                type: 'raid-host-liveness',
+                groupId,
+                epoch,
+                sequence: ++this.#livenessSequence,
+                observedTick: this.#host.confirmedNextTick,
+            });
+        }
         const tickMs = 1000 / CLOCK.sealHz;
         const relayMs = 1000 / CLOCK.inputRelayHz;
         this.#nextRelayAt ??= now + relayMs;
