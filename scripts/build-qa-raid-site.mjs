@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { isolateQaSource, qaPresentationPaths } from './qa-multiplayer-paint.mjs';
 import { packageRaidWorker } from './build-raid-worker.mjs';
 import { RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
 
@@ -21,6 +22,21 @@ await mkdir(out);
 for (const file of ['index.html', 'src', 'manifest.webmanifest', 'sw.js', 'pwa']) {
     await cp(file, out + '/' + file, { recursive: true });
 }
+// Transform only the QA copy, before hashes are generated. The host keeps the
+// real renderer; load peers skip shader warmup and draws. Worker bytes are kept exact.
+let isolatedViews = 0;
+for (const pathname of qaPresentationPaths) {
+    const file = out + pathname;
+    const original = await readFile(file, 'utf8');
+    const { source, isolated } = isolateQaSource(
+        pathname,
+        original,
+        'window.__qaSuppressWebGlDraw',
+    );
+    if (isolated) isolatedViews++;
+    if (source !== original) await writeFile(file, source);
+}
+assert.equal(isolatedViews, 2, 'QA presentation transforms did not match expected paint phases');
 await packageRaidWorker(out, { modules });
 await writeFile(out + '/qa-gamekit-manifest.json', manifest);
 await writeFile(

@@ -14,6 +14,40 @@ const warmPaths = new Set([
     '/src/raid/mount-raid.js',
 ]);
 
+export function isolateQaSource(pathname, original, enabled = 'true') {
+    let source = original;
+    let isolated = false;
+    if (rafPaths.has(pathname) && source.includes(paintGuard)) {
+        source = source.replace(paintGuard, paintGuard.replace('if (', `if (!(${enabled}) && `));
+        isolated = true;
+    }
+    if (pathname === '/src/raid/mount-raid.js' && source.includes(inlineGuard)) {
+        source = source.replace(inlineGuard, inlineGuard.replace('if (', `if ((${enabled}) || `));
+        isolated = true;
+    }
+    if (
+        pathname === '/src/raid/start-projected-raid.js' &&
+        source.includes('if (paint.accept(now))')
+    ) {
+        source = source
+            .replace('if (paint.accept(now))', `if (!(${enabled}) && paint.accept(now))`)
+            .replace(
+                'await stage.painting.warm();',
+                `await ((${enabled}) ? undefined : stage.painting.warm());`,
+            );
+        isolated = true;
+    }
+    if (warmPaths.has(pathname)) {
+        source = source.replace(
+            /await ((?:prepareRaidOverlay|waitForGpu|prepareRaidGraphics)\([^;\n]*\));/gu,
+            (_, call) => `await ((${enabled}) ? undefined : ${call});`,
+        );
+    }
+    return { source, isolated };
+}
+
+export const qaPresentationPaths = [...new Set([...rafPaths, ...warmPaths])];
+
 export async function isolateMixedRendering(page, origin) {
     let paintIsolated = false;
     const localOrigin = new URL(origin).origin;
@@ -28,32 +62,8 @@ export async function isolateMixedRendering(page, origin) {
                 return;
             }
             const { pathname } = new URL(route.request().url());
-            let source = await response.text();
-            if (rafPaths.has(pathname) && source.includes(paintGuard)) {
-                source = source.replace(paintGuard, 'if (false)');
-                paintIsolated = true;
-            }
-            if (pathname === '/src/raid/mount-raid.js' && source.includes(inlineGuard)) {
-                source = source.replace(inlineGuard, 'if (true)');
-                paintIsolated = true;
-            }
-            if (
-                pathname === '/src/raid/start-projected-raid.js' &&
-                source.includes('if (paint.accept(now))')
-            ) {
-                source = source
-                    .replace('if (paint.accept(now))', 'if (false)')
-                    .replace('await stage.painting.warm();', 'await Promise.resolve();');
-                paintIsolated = true;
-            }
-            // Keep the real UI, socket, commands, and fixed-tick simulation; avoid GPU
-            // pipeline warm-up and painting in the two-client deterministic comparison.
-            if (warmPaths.has(pathname)) {
-                source = source.replace(
-                    /await (?:prepareRaidOverlay|waitForGpu|prepareRaidGraphics)\([^;\n]*\);/gu,
-                    'await Promise.resolve();',
-                );
-            }
+            const { source, isolated } = isolateQaSource(pathname, await response.text());
+            paintIsolated ||= isolated;
             await route.fulfill({ response, body: source });
         },
     );

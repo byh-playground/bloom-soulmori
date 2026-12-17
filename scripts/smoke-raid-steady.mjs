@@ -8,7 +8,6 @@ import { extname, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs, promisify } from 'node:util';
 import { chromium } from 'playwright';
-import { isolateMixedRendering } from './qa-multiplayer-paint.mjs';
 
 const { values } = parseArgs({
     options: {
@@ -224,7 +223,6 @@ async function openPlayer(browser, index) {
         }
     }, index !== 0);
     const page = await context.newPage();
-    const painting = index === 0 ? undefined : await isolateMixedRendering(page, origin);
     const errors = [];
     const wss = observeWss(page);
     page.on('pageerror', (error) => errors.push(error.message));
@@ -261,7 +259,6 @@ async function openPlayer(browser, index) {
             page.workers().some((worker) => /\/pwa\/raid-worker\//u.test(worker.url())),
             'Missing immutable worker URL',
         );
-        painting?.();
         console.log('admitted packaged shared worker', index + 1, 'of', count);
         return { page, context, id: stats.id, errors, wss };
     } catch (error) {
