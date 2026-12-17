@@ -24,13 +24,14 @@ function flushHeld(online, state) {
     return true;
 }
 
-function createAuthorityConnection({ io, connection, visibility, world, state }) {
+function createAuthorityConnection({ io, connection, visibility, world, state, onSealReady }) {
     let finished = false;
     const { encounter } = world;
     const online = createRaidConnection({
         ...connection,
         io,
         visibility,
+        onSealReady,
         onWelcome(playerId) {
             world.welcome(playerId);
             io.emit({ type: 'seat', playerId });
@@ -147,6 +148,7 @@ function bindCommands({ io, online, visibility, diagnostic, state, advance }) {
                             id: message.id,
                             tick: online.tick,
                             confirmedBacklog: online.connection.confirmedBacklog,
+                            sealDrain: state.sealDrain,
                             authority: online.authority,
                             ...online.connection.badgeMetrics(),
                         });
@@ -263,6 +265,7 @@ export function createSimulationRuntime(io, init) {
         visibility,
         world,
         state,
+        onSealReady,
     });
     world.bindConnection(online);
 
@@ -283,6 +286,27 @@ export function createSimulationRuntime(io, init) {
                 confirmedTick: online.confirmedTick,
             }),
         );
+    }
+
+    // A confirmed batch need not sit in the worker until the periodic prediction
+    // timer. Coalesce one receive turn, outside transport/journal callbacks.
+    function onSealReady(receivedAt) {
+        if (!state.running || state.sealWake) return;
+        state.sealWake = true;
+        queueMicrotask(() => {
+            state.sealWake = false;
+            if (!state.running || online.connection.ended) return;
+            const queued = online.connection.confirmedBacklog;
+            if (queued <= 0) return; // An interval advance already handled it.
+            advance();
+            if (init.diagnostic) {
+                state.sealDrain = {
+                    queued,
+                    remaining: online.connection.confirmedBacklog,
+                    elapsedMs: performance.now() - receivedAt,
+                };
+            }
+        });
     }
 
     function advance() {

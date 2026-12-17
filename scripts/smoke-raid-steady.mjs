@@ -588,6 +588,17 @@ try {
             lagP95Ticks: percentile(gaps, 0.95),
             lagMaxTicks: gaps.length ? Math.max(...gaps) : null,
             lagObservableSamples: gaps.length,
+            sealDrain: backlog
+                .map(({ sealDrain }) => sealDrain)
+                .filter(Boolean)
+                .reduce(
+                    (summary, drain) => ({
+                        maxBurst: Math.max(summary.maxBurst, drain.queued),
+                        maxRemaining: Math.max(summary.maxRemaining, drain.remaining),
+                        maxObservedMs: Math.max(summary.maxObservedMs, drain.elapsedMs),
+                    }),
+                    { maxBurst: 0, maxRemaining: 0, maxObservedMs: 0 },
+                ),
             // Compare outstanding work across replicas at the same confirmed boundary.
             // These are wall-clock receipt stamps, not precision worker CPU timings.
             backlogEvents: backlog

@@ -55,6 +55,7 @@ await writeFile(
                 applied: event.appliedTick,
                 predicted: event.tick,
                 rttMs: event.rttMs,
+                sealDrain: event.sealDrain,
             });
             if (window.__qaBacklog.length > 256) window.__qaBacklog.shift();
         }

@@ -28,7 +28,7 @@ class RaidConnection {
         closed: () => this.#closed,
         lastTickReceivedAt: () => this.#lastTickReceivedAt,
         receiveTick: (now) => {
-            this.#lastTickReceivedAt = now;
+            this.#noteSealReceipt(now);
         },
         beginHandoff: () => {
             this.#reconnecting = true;
@@ -88,6 +88,7 @@ class RaidConnection {
     #onMissedRound;
     #onEmote;
     #onTick;
+    #onSealReady;
     #onState;
     constructor({
         healthUrl,
@@ -107,11 +108,13 @@ class RaidConnection {
         onEmote,
         onCheckpoint,
         onTick,
+        onSealReady,
         onState,
     }) {
         this.#io = io;
         this.#onState = onState;
         this.#onTick = onTick;
+        this.#onSealReady = onSealReady;
         this.#onEmote = onEmote;
         this.#onMissedRound = onMissedRound;
         this.#onConfirmedBoundary = onConfirmedBoundary;
@@ -333,7 +336,11 @@ class RaidConnection {
         if (!this.#inbox?.receive(bytes)) {
             for (const listener of this.#listeners) listener(bytes);
         }
-        if (this.#replica?.sealedThrough !== before) this.#lastTickReceivedAt = performance.now();
+        if (this.#replica?.sealedThrough !== before) this.#noteSealReceipt(performance.now());
+    }
+    #noteSealReceipt(now) {
+        this.#lastTickReceivedAt = now;
+        (0, this.#onSealReady)?.(now);
     }
     #dispatch(message, resume) {
         if (this.#journal.transport?.receive(message)) return;

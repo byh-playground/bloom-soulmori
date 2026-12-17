@@ -114,6 +114,13 @@ test('headless raid session owns real relay, input, checkpoints and epoch-tagged
         assert.equal(view.roomKey, scene.roomKey);
         assert.ok(archerCount >= 2);
         assert.ok(!a.events.some((e) => e.type === 'join-error' || e.failed));
+        for (const { owner, events } of [a, b]) {
+            owner.command({ type: 'diagnostic', id: 'seal-drain' });
+            const { sealDrain } = events.findLast((event) => event.id === 'seal-drain');
+            assert.ok(sealDrain.queued > 0, 'socket confirmation must wake the real worker pump');
+            assert.equal(sealDrain.remaining, 0);
+            assert.ok(Number.isFinite(sealDrain.elapsedMs));
+        }
     } finally {
         a.owner.close();
         b.owner.close();
