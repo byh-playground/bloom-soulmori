@@ -225,11 +225,15 @@ class RaidConnection {
             RAID_CHANNELS.joinTimeoutMs,
         );
         current.addEventListener('message', (event) => this.#receive(current, event.data, resume));
-        current.addEventListener('close', (event) => this.#handleClose(current, event, resume));
+        current.addEventListener('close', (event) => {
+            if (this.#socket !== current || this.#closed) return;
+            this.#lastClose = { code: event.code, reason: event.reason };
+            // A sealed result must not be replaced by a connection recovery overlay.
+            if (this.#finished) this.#stop();
+            else this.#handleClose(event, resume);
+        });
     }
-    #handleClose(current, event, resume) {
-        this.#lastClose = { code: event.code, reason: event.reason };
-        if (this.#socket !== current || this.#closed) return;
+    #handleClose(event, resume) {
         const outcome = classifyChannelClose(event.code);
         if (outcome === 'version-mismatch') {
             this.#fail(RAID_VERSION_MISMATCH);
@@ -324,12 +328,9 @@ class RaidConnection {
         }
     }
     #visibilityChanged = () => {
-        if (this.#closed) return;
-        if (this.#visibility?.hidden && this.#ready) this.#socket?.close(1000, 'Inactive');
-        if (!this.#visibility?.hidden && this.#awaitingVisible) {
-            this.#awaitingVisible = false;
-            this.#retryTimer = setTimeout(() => this.#open(true), 400);
-        }
+        if (this.#closed || this.#visibility?.hidden || !this.#awaitingVisible) return;
+        this.#awaitingVisible = false;
+        this.#retryTimer = setTimeout(() => this.#open(true), 400);
     };
     #canPrime() {
         return (
@@ -409,8 +410,7 @@ class RaidConnection {
         };
     }
     #advance(now, onApplied) {
-        if (!this.#connected || !this.#replica || this.#closed || this.#visibility?.hidden)
-            return 0;
+        if (!this.#connected || !this.#replica || this.#closed) return 0;
         let count;
         try {
             const before = this.#world.confirmedBoundary;

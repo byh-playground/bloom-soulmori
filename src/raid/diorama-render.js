@@ -56,38 +56,27 @@ function addGround(THREE, root, data, createMaterial) {
     root.add(land);
 }
 
-// Grass geometry contains five angular 3D blades per clump. Local root at y=0.
+// Four broad tapered blades per clump. Local root at y=0.
 function grassBlades(THREE) {
     const pos = [],
         uv = [];
-    function tri(a, b, c) {
-        pos.push(...a, ...b, ...c);
-        uv.push(0, 0, 1, 0, 0.5, 1);
-    }
     for (let i = 0; i < 4; i++) {
         const a = i * 2.399963,
             h = [1, 0.75, 0.92, 0.65][i],
             r = i === 0 ? 0 : 0.27,
             cx = Math.cos(a) * r,
             cz = Math.sin(a) * r,
-            w = 0.19;
+            w = 0.24;
         const dx = Math.cos(a) * w,
             dz = Math.sin(a) * w,
             tx = cx + Math.sin(a) * 0.19,
             tz = cz - Math.cos(a) * 0.19;
         const b = [cx - dx, 0, cz - dz],
             c = [cx + dx, 0, cz + dz],
-            m = [cx, h * 0.55, cz],
-            top = [tx, h, tz],
-            tl = [tx - dx * 0.38, h, tz - dz * 0.38],
-            tr = [tx + dx * 0.38, h, tz + dz * 0.38];
-        tri(b, c, m);
-        tri(b, m, tl);
-        tri(m, c, tr);
-        tri(m, tr, tl);
-        const q = [cx + Math.sin(a) * 0.13, h * 0.35, cz - Math.cos(a) * 0.13];
-        tri(b, q, top);
-        tri(q, c, top);
+            tl = [tx - dx * 0.54, h, tz - dz * 0.54],
+            tr = [tx + dx * 0.54, h, tz + dz * 0.54];
+        pos.push(...b, ...c, ...tl, ...c, ...tr, ...tl);
+        uv.push(0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1);
     }
     let geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -106,8 +95,8 @@ function wind(mat, isGrass, clock) {
       #ifdef USE_INSTANCING
       vec3 artRoot=instanceMatrix[3].xyz;
       float sway=sin(artTime*${(ART.vegetation.windHz * 6.283185).toFixed(5)}+artRoot.x*.45+artRoot.z*.31)+.25*sin(artTime*1.7+artRoot.z*.65);
-      transformed.x+=sway*${isGrass ? '.15*pow(max(position.y,0.0),2.0)' : '.035'};
-      transformed.z+=sway*${isGrass ? '.10*pow(max(position.y,0.0),2.0)' : '.02'};
+      transformed.x+=sway*${isGrass ? '.08*pow(max(position.y,0.0),2.0)' : '.035'};
+      transformed.z+=sway*${isGrass ? '.05*pow(max(position.y,0.0),2.0)' : '.02'};
       #endif`,
         );
     };
