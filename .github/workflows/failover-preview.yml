@@ -15,7 +15,7 @@ jobs:
     preview:
         if: github.repository == 'byh-playground/bloom-soulmori' && github.ref == 'refs/heads/codex/soulmori-region-failover-preview'
         runs-on: ubuntu-latest
-        timeout-minutes: 10
+        timeout-minutes: 18
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
@@ -25,6 +25,24 @@ jobs:
                   node-version: '26'
                   check-latest: true
                   package-manager-cache: false
+            - name: Check out the exact GameKit candidate for Preview only
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  repository: byh-playground/bloom-gamekit
+                  ref: 4823254889e7c34e22fa7e27174358a5496ec3fd
+                  path: .gamekit-candidate
+                  persist-credentials: false
+            - name: Build the pinned SDK without touching the production lock
+              run: |
+                  set -euo pipefail
+                  (
+                      cd .gamekit-candidate
+                      test "$(git rev-parse HEAD)" = 4823254889e7c34e22fa7e27174358a5496ec3fd
+                      npm ci --ignore-scripts --no-audit --no-fund
+                      npm run build
+                      node project/verify-dist.mjs
+                  )
+                  cp -a .gamekit-candidate/dist/. src/vendor/gamekit/
             - run: npm ci --ignore-scripts --no-audit --no-fund
             - run: npm run check
             - name: Record the production relay without joining a room
@@ -52,6 +70,8 @@ jobs:
                   preview = config["previews"]
                   assert set(preview) == {"durable_objects", "vars"}
                   assert preview["durable_objects"] == {"bindings": expected}
+                  assert preview["vars"]["SOULMORI_HOST_RECOVERY"] == "1"
+                  assert "SOULMORI_HOST_RECOVERY" not in config["vars"]
                   assert re.fullmatch(r"[0-9a-f]{40}", sys.argv[2])
                   assert source.count("[previews.vars]") == 1
                   updated = source.replace("[previews.vars]", f'[previews.vars]\nBLOOM_RELAY_COMMIT = "{sys.argv[2]}"', 1)
@@ -65,7 +85,7 @@ jobs:
                       u.username || u.password || u.port || u.pathname !== "/" || u.search || u.hash) process.exit(1);
                   ' "$url"
                   printf 'health_url=%s/health\n' "${url%/}" >> "$GITHUB_OUTPUT"
-            - name: Verify the isolated baseline relay
+            - name: Verify isolated Preview admission
               env:
                   RELAY_HEALTH_URL: ${{ steps.preview.outputs.health_url }}
               run: |
@@ -73,6 +93,12 @@ jobs:
                   curl -fsS --retry 5 --retry-all-errors --retry-delay 2 "$RELAY_HEALTH_URL" |
                       jq -e --arg sha "$GITHUB_SHA" '.available and .commit == $sha'
                   npm run smoke:relay
+            - name: Verify initial player authority and both recovery paths
+              run: |
+                  set -euo pipefail
+                  npx playwright install --with-deps chromium
+                  node scripts/smoke-raid-host-failover.mjs --commit "$GITHUB_SHA" --scenario standby
+                  node scripts/smoke-raid-host-failover.mjs --commit "$GITHUB_SHA" --scenario server
             - name: Confirm production relay was unchanged
               if: always()
               run: |

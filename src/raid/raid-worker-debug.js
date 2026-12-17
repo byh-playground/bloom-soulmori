@@ -2,9 +2,13 @@
 export function createRaidWorkerDebug({ host, stage, state, enabled }) {
     if (!enabled) return () => {};
     let nextId = 0;
+    let authority;
     const pending = new Map();
     window.__soulmoriMotion = () => ({ renderFrame: state.drawCount ?? 0 });
     window.__soulmoriWorkerView = {
+        get authority() {
+            return authority;
+        },
         get mode() {
             return host.mode;
         },
@@ -50,6 +54,7 @@ export function createRaidWorkerDebug({ host, stage, state, enabled }) {
         },
     };
     return (event) => {
+        if (event.authority) authority = event.authority;
         if (event.type === 'checkpoint') pending.get(event.id)?.(event.state);
     };
 }

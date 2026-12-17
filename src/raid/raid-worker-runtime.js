@@ -29,6 +29,7 @@ function createAuthorityConnection({ io, connection, visibility, world, state })
     const { encounter } = world;
     const online = createRaidConnection({
         ...connection,
+        io,
         visibility,
         onWelcome(playerId) {
             world.welcome(playerId);
@@ -89,6 +90,7 @@ function createAuthorityConnection({ io, connection, visibility, world, state })
 function bindCommands({ io, online, visibility, diagnostic, state, advance }) {
     return {
         command(message) {
+            if (online.receiveWindow(message)) return;
             switch (message.type) {
                 case 'open':
                     if (state.running) return;
@@ -128,6 +130,7 @@ function bindCommands({ io, online, visibility, diagnostic, state, advance }) {
                             id: message.id,
                             tick: online.tick,
                             confirmedBacklog: online.connection.confirmedBacklog,
+                            authority: online.authority,
                             ...online.connection.badgeMetrics(),
                         });
                     break;
