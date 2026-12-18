@@ -61,7 +61,12 @@ test('browser-owned room uses the production client and seals even without input
             openSocket() {
                 const [owner, client] = OrderedChannel.pair();
                 const socket = new RtcRelaySocket(client);
-                queueMicrotask(() => relay.connect(owner, { ...relay.reserve(), channel: 'test' }));
+                queueMicrotask(() => {
+                    const request = { type: 'raid-star-seat', epoch: 1, id: 1, kind: 'reserve' };
+                    assert.equal(relay.seatRequest({ ...request, epoch: 0 }), null);
+                    const admission = relay.seatRequest(request);
+                    relay.connect(owner, { ...admission.value, channel: 'test' });
+                });
                 return socket;
             },
             onWelcome() {},

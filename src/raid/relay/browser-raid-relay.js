@@ -42,6 +42,20 @@ export function createBrowserRaidRelay({
     }
     return {
         connectSocket,
+        seatRequest(packet) {
+            if (packet?.type !== 'raid-star-seat' || packet.epoch !== epoch || !allowed())
+                return null;
+            if (!Number.isSafeInteger(packet.id) || packet.id < 1) return null;
+            let value;
+            if (packet.kind === 'occupancy') value = room.occupancy();
+            else if (packet.kind === 'reserve')
+                value = room.reserve({
+                    emptyBattle: packet.options?.emptyBattle === true,
+                    playingOnly: packet.options?.playingOnly === true,
+                });
+            else return null;
+            return { type: 'raid-star-seat-reply', epoch, id: packet.id, value };
+        },
         occupancy: room.occupancy,
         reserve(options) {
             return allowed() ? room.reserve(options) : null;
