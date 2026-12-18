@@ -10,6 +10,7 @@ assert.ok([4, 8].includes(COUNT));
 const SEED = 271828;
 const SUSTAIN = process.env.MESH_LIVE_SUSTAIN === '1';
 const COMBAT_GATE = process.env.MESH_LIVE_LOCK_COMBAT === '1';
+const FIXED_FOREGROUND = process.env.MESH_LIVE_FIXED_FOREGROUND === '1';
 const DRAW_HOST = process.env.MESH_LIVE_RENDER === 'host';
 const NATIVE_GPU = process.env.MESH_LIVE_NATIVE_GPU === '1';
 const LEG_MS = Number(process.env.MESH_LIVE_LEG_MS ?? 0);
@@ -25,7 +26,9 @@ const browser = await chromium.launch({
         '--disable-background-timer-throttling',
         '--disable-backgrounding-occluded-windows',
         '--allow-loopback-in-peer-connection',
-        '--disable-features=WebRtcHideLocalIpsWithMdns',
+        FIXED_FOREGROUND
+            ? '--disable-features=WebRtcHideLocalIpsWithMdns,CalculateNativeWinOcclusion'
+            : '--disable-features=WebRtcHideLocalIpsWithMdns',
     ],
 });
 const time = 'performance.timeOrigin + performance.now()';
@@ -71,6 +74,20 @@ async function prepare(context, mesh) {
     await context.addInitScript((legMs) => {
         const send = RTCDataChannel.prototype.send;
         const tracked = new WeakSet();
+        window.addEventListener(
+            'keydown',
+            (event) => {
+                if (
+                    !globalThis.__qaTrusted ||
+                    !event.isTrusted ||
+                    !['w', 'a', 's', 'd', ' '].includes(event.key)
+                )
+                    return;
+                globalThis.__qaTrusted.keys++;
+                if (document.hidden) globalThis.__qaTrusted.hidden++;
+            },
+            true,
+        );
         RTCDataChannel.prototype.send = function (frame) {
             const stats = globalThis.__qaLiveOutgoing;
             const bytes = ArrayBuffer.isView(frame)
@@ -115,9 +132,9 @@ async function prepare(context, mesh) {
             if (performance.now() >= (globalThis.__qaCombatAt ?? 0)) {
                 globalThis.__qaCombatAt = performance.now() + 250;
                 console.debug('MESHQA ' + JSON.stringify({ kind: 'live-combat',
-                    at: ${time}, room: world.dungeon.roomKey, depth: world.dungeon.depth, trap: world.dungeon.trap,
-                    live: world.dungeon.activeMobs, remaining: world.dungeon.remaining,
-                    boss: !world.dungeon.active, mode: world.encounter.raid.status }));
+                    at: ${time}, room: world.dungeon.dungeon.roomKey, depth: world.dungeon.dungeon.depth, trap: world.dungeon.dungeon.trap,
+                    live: world.dungeon.dungeon.activeMobs, remaining: world.dungeon.dungeon.remaining,
+                    boss: !world.dungeon.dungeon.active, mode: world.encounter.raid.status }));
             }
             if (visibility.hidden) effects.length = 0;
         `,
@@ -422,6 +439,74 @@ async function enterSameCombat(peers) {
             JSON.stringify(state()),
     );
 }
+async function preserveForeground(peers) {
+    const dimensions = await peers[0].page.evaluate(() => ({
+        w: screen.availWidth,
+        h: screen.availHeight,
+    }));
+    const windows = new Set();
+    for (const [i, peer] of peers.entries()) {
+        const cdp = await peer.context.newCDPSession(peer.page);
+        peer.keyboardCdp = cdp;
+        await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+        if (NATIVE_GPU) {
+            const { windowId } = await cdp.send('Browser.getWindowForTarget');
+            if (windows.has(windowId))
+                throw Error('Fixed-foreground input needs independently visible browser windows');
+            windows.add(windowId);
+            const width = Math.max(450, Math.floor(dimensions.w / 2));
+            const height = Math.max(460, Math.floor(dimensions.h / 2));
+            await cdp.send('Browser.setWindowBounds', {
+                windowId,
+                bounds: { windowState: 'normal' },
+            });
+            await cdp.send('Browser.setWindowBounds', {
+                windowId,
+                bounds: {
+                    left: Math.min((i % 2) * width, Math.max(0, dimensions.w - width)),
+                    top: Math.min(Math.floor(i / 2) * height, Math.max(0, dimensions.h - height)),
+                    width,
+                    height,
+                },
+            });
+        }
+        await peer.page.locator('#canvas-container canvas').focus();
+    }
+    await peers[0].page.bringToFront();
+    await delay(200);
+    const visible = await Promise.all(
+        peers.map(({ page }) =>
+            page.evaluate(() => ({
+                visibility: document.visibilityState,
+                focus: document.hasFocus(),
+            })),
+        ),
+    );
+    if (visible.some(({ visibility, focus }) => visibility !== 'visible' || !focus))
+        throw Error(
+            'Independent actual page keyboard focus/visibility failed: ' + JSON.stringify(visible),
+        );
+}
+
+async function testKey(peer, kind, actual) {
+    if (!FIXED_FOREGROUND) {
+        if (kind === 'down') return peer.page.keyboard.down(actual);
+        return peer.page.keyboard.up(actual);
+    }
+    const space = actual === 'Space';
+    const key = space ? ' ' : actual.toLowerCase();
+    const code = space ? 'Space' : 'Key' + key.toUpperCase();
+    const windowsVirtualKeyCode = space ? 32 : key.toUpperCase().charCodeAt(0);
+    await peer.keyboardCdp.send('Input.dispatchKeyEvent', {
+        type: kind === 'down' ? 'rawKeyDown' : 'keyUp',
+        key,
+        code,
+        windowsVirtualKeyCode,
+        nativeVirtualKeyCode: windowsVirtualKeyCode,
+        modifiers: 0,
+    });
+}
+
 async function runLive(mesh) {
     const peers = [];
     try {
@@ -444,9 +529,11 @@ async function runLive(mesh) {
                 'Combat had already cleared during the warm gate',
             );
         }
+        if (FIXED_FOREGROUND) await preserveForeground(peers);
         await Promise.all(
             peers.map(({ page }) =>
                 page.evaluate(() => {
+                    globalThis.__qaTrusted = { keys: 0, hidden: 0 };
                     globalThis.__qaLiveOutgoing = {};
                     globalThis.__qaLivePackets = {};
                     globalThis.__qaChannelClose = 0;
@@ -479,13 +566,16 @@ async function runLive(mesh) {
             for (let index = 0; index < peers.length; index++) {
                 const { page } = peers[index];
                 const key = keys[(index + pass) % keys.length];
-                await page.bringToFront();
-                await page.locator('#canvas-container canvas').focus();
-                await page.keyboard.down(key);
+                if (!FIXED_FOREGROUND) {
+                    await page.bringToFront();
+                    await page.locator('#canvas-container canvas').focus();
+                }
+                await testKey(peers[index], 'down', key);
                 await delay(65);
-                await page.keyboard.press('Space');
+                await testKey(peers[index], 'down', 'Space');
+                await testKey(peers[index], 'up', 'Space');
                 await delay(170);
-                await page.keyboard.up(key);
+                await testKey(peers[index], 'up', key);
                 await delay(SUSTAIN ? 320 : 90);
             }
             if (SUSTAIN && pass % 8 === 0)
@@ -549,6 +639,8 @@ async function runLive(mesh) {
                     bytes: globalThis.__qaLiveOutgoing,
                     packets: globalThis.__qaLivePackets,
                     closes: globalThis.__qaChannelClose,
+                    trusted: globalThis.__qaTrusted,
+                    visible: document.visibilityState,
                 })),
             ),
         );
@@ -709,7 +801,28 @@ async function runLive(mesh) {
                   }),
               }
             : null;
+        const trustedPerSeat = networkCounts.map(({ trusted, visible }) => ({
+            ...trusted,
+            visible,
+        }));
+        if (FIXED_FOREGROUND) {
+            assert.ok(
+                trustedPerSeat.every(
+                    ({ keys, hidden, visible }) =>
+                        keys >= (SUSTAIN ? 84 : 4) && hidden === 0 && visible === 'visible',
+                ),
+                'Some clients did not receive actual visible trusted keyboard input: ' +
+                    JSON.stringify(trustedPerSeat),
+            );
+            assert.ok(
+                roster.every((id) => accepted.some((row) => row.playerId === id)),
+                'Missing accepted authority input from one or more trusted target-specific CDP guests',
+            );
+        }
         const analysis = {
+            fixedForeground: FIXED_FOREGROUND
+                ? { renderedForeground: 'host', trustedPerSeat }
+                : null,
             steady,
             arm: mesh ? 'clock-adapted-mesh' : 'qa-clock-adapted-star',
             scheduledRtcLegMs: LEG_MS,
@@ -742,7 +855,8 @@ async function runLive(mesh) {
                     (row) => row.playerId === playerId && row.payload[2] !== 0,
                 ).length;
                 const count = (kind) =>
-                    trace.filter((x) => x.kind === kind && x.at >= begin).length;
+                    trace.filter((x) => x.kind === kind && x.at >= begin && x.at <= metricEnd)
+                        .length;
                 return {
                     label,
                     dispatched: sent.length,
