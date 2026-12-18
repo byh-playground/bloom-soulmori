@@ -46,7 +46,7 @@ jobs:
                   root="$RUNNER_TEMP/soul-rtc-worker"
                   mkdir -p "$root/db"
                   cp scripts/qa-rtc-loopback.capnp "$root/workerd.capnp"
-                  npx --no-install esbuild server/cloudflare/worker.js --bundle --format=esm --platform=browser --outfile="$root/worker.js"
+                  npx --no-install esbuild server/cloudflare/worker.js --bundle --format=esm --platform=browser --external:cloudflare:workers --outfile="$root/worker.js"
                   npm install --prefix "$root" --no-fund --no-audit --no-save workerd
                   (cd "$root" && exec ./node_modules/.bin/workerd serve workerd.capnp) > "$root/workerd.log" 2>&1 &
                   server=$!
