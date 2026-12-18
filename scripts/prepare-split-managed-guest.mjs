@@ -26,7 +26,99 @@ await change('src/main.js', (s) =>
         `const healthUrl = ${scope} ? new URL('../health', location.href).href : localRelay || healthMeta?.content.trim();`,
     ),
 );
+const headlessGuest = `
+import { ActionState, createDOMInput } from '../vendor/gamekit/input.js';
+import { createRaidWorkerInput } from './raid-input.js';
+import { createWindowRaidSocketBridge } from './relay/worker-raid-socket.js';
+import { RAID_FRAME_BYTES } from './raid-worker-frame.js';
+
+export async function startQaHeadlessGuest(options, createSimulationHost, workerUrls, init) {
+    let host, bridge, ready=false, generation=0, phase=null;
+    const pending=new Map();
+    let nextRequest=0;
+    const surface=document.createElement('div');
+    surface.tabIndex=0;
+    surface.setAttribute('role','application');
+    surface.id='split-qa-control';
+    surface.textContent='네트워크 검수 · WASD 이동 · Space 대시';
+    Object.assign(surface.style,{position:'fixed',bottom:'1rem',left:'1rem',zIndex:2000000000,padding:'0.75rem'});
+    document.body.append(surface);
+    const loading=document.getElementById('loading');
+    const actions=new ActionState();
+    const controls=createDOMInput({target:surface,state:actions,touchAction:'none',keys:{
+        KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',KeyA:'left',ArrowLeft:'left',
+        KeyD:'right',ArrowRight:'right',Space:'dash',
+    }});
+    function resetInputs(){controls.releaseAll();actions.consume();}
+    const input=createRaidWorkerInput({actions,joystick:{x:0,y:0},isActive:()=>ready&&phase!=='eliminated',
+        resetInputs,resonanceReady:()=>false,send:(packet)=>host?.send(packet)??false});
+    let succeed,fail;
+    const admitted=new Promise((ok,no)=>{succeed=ok;fail=no;});
+    host=await createSimulationHost({...workerUrls, frameBytes:RAID_FRAME_BYTES, init:{...init, diagnostic:true,
+        connection:{...init.connection,resumeCredentials:null,previousChannel:undefined}},
+        onError:fail,
+        onEvent(event){
+            if(bridge?.receive(event))return;
+            if(event.type==='status'){
+                ready=event.ready;
+                generation=event.generation;
+                input.setAdmission({ready,generation});
+                if(ready){loading.hidden=true;succeed();}
+                if(event.failed)fail(Error(event.status));
+            }
+            if(event.type==='join-error')fail(Error(event.error));
+            if(event.type==='split-qa-log')dispatchEvent(new CustomEvent('split-qa-log',{detail:event.event}));
+            if(event.type==='checkpoint')pending.get(event.id)?.(event.state);
+            if(event.type==='hud'&&event.player?.participant?.phase)phase=event.player.participant.phase;
+        },
+    });
+    if(typeof options.onlineConfig.openBrowserRaidSocket!=='function')throw Error('Native browser RTC carrier unavailable');
+    bridge=createWindowRaidSocketBridge(options.onlineConfig.openBrowserRaidSocket,(packet)=>host.send(packet));
+    window.__soulmoriWorkerView={
+        get ready(){return ready;},
+        capture(tick){
+            return new Promise((resolve)=>{
+                const id=++nextRequest;
+                const timer=setTimeout(()=>{pending.delete(id);resolve(null);},12000);
+                pending.set(id,(state)=>{
+                    clearTimeout(timer);pending.delete(id);
+                    resolve(state ? {tick:state.simTick,state} : null);
+                });
+                if(!host.send({type:'checkpoint',id,tick}))pending.get(id)?.(null);
+            });
+        },
+    };
+    const visibility=()=>host.send({type:'visibility',hidden:document.hidden});
+    const read=setInterval(()=>host.readFrame(()=>{}),50);
+    function close() {
+        clearInterval(read);
+        document.removeEventListener('visibilitychange',visibility);
+        window.removeEventListener('blur',resetInputs);
+        input.dispose();
+        controls.dispose?.();
+        bridge?.close();
+        void host.close();
+    }
+    document.addEventListener('visibilitychange',visibility);
+    window.addEventListener('blur',resetInputs);
+    window.addEventListener('pagehide',close,{once:true});
+    visibility();
+    host.send({type:'open'});
+    try{await admitted;}catch(error){close();throw error;}
+    surface.focus({preventScroll:true});
+}
+`;
+await writeFile(resolve(root, 'src/raid/qa-headless-guest.js'), headlessGuest);
 await change('src/raid/start-projected-raid.js', (s) => {
+    s = once(
+        s,
+        'export async function startProjectedRaid(options, createSimulationHost, workerUrls) {',
+        `export async function startProjectedRaid(options, createSimulationHost, workerUrls) {
+            if (${scope}) {
+                const {startQaHeadlessGuest}=await import('./qa-headless-guest.js');
+                return startQaHeadlessGuest(options,createSimulationHost,workerUrls,workerInit(options));
+            }`,
+    );
     let next = once(
         s,
         "return params.get('debug') === '1' && ['127.0.0.1', 'localhost'].includes(location.hostname);",
