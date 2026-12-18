@@ -206,7 +206,7 @@ try {
     const defaultRoutes = [];
     defaultPage.on('websocket', (ws) => {
         if (!ws.url().includes('/multiplayer')) return;
-        assert.equal(new URL(ws.url()).searchParams.has('browserStar'), false);
+        assert.equal(new URL(ws.url()).searchParams.get('browserStar'), 'wss');
         ws.on('framereceived', ({ payload }) => {
             if (typeof payload !== 'string') return;
             try {
