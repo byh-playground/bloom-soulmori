@@ -46,6 +46,7 @@ async function prepare(context, mesh) {
     );
     await context.addInitScript((legMs) => {
         const send = RTCDataChannel.prototype.send;
+        const tracked = new WeakSet();
         RTCDataChannel.prototype.send = function (frame) {
             const stats = globalThis.__qaLiveOutgoing;
             const bytes = ArrayBuffer.isView(frame)
@@ -54,6 +55,12 @@ async function prepare(context, mesh) {
                   ? new Uint8Array(frame)
                   : null;
             if (stats && bytes) {
+                if (!tracked.has(this)) {
+                    tracked.add(this);
+                    this.addEventListener('close', () => {
+                        globalThis.__qaChannelClose = (globalThis.__qaChannelClose ?? 0) + 1;
+                    });
+                }
                 const labels = {
                     250: 'directInput',
                     251: 'compactSeal',
@@ -64,6 +71,8 @@ async function prepare(context, mesh) {
                 const lane =
                     (bytes[0] & 127) === 2 ? (labels[bytes[5]] ?? 'binaryPayload') : 'textControl';
                 stats[lane] = (stats[lane] ?? 0) + bytes.length;
+                const packets = (globalThis.__qaLivePackets ??= {});
+                packets[lane] = (packets[lane] ?? 0) + 1;
             }
             if (!legMs) return send.call(this, frame);
             const frozen = bytes ? bytes.slice() : frame;
@@ -333,6 +342,8 @@ async function runLive(mesh) {
             peers.map(({ page }) =>
                 page.evaluate(() => {
                     globalThis.__qaLiveOutgoing = {};
+                    globalThis.__qaLivePackets = {};
+                    globalThis.__qaChannelClose = 0;
                     globalThis.__qaSteadyFrames = [];
                 }),
             ),
@@ -376,10 +387,17 @@ async function runLive(mesh) {
               )
             : [];
         if (SUSTAIN) assert.ok(frameLog.length > 100, 'No actual scene rendering observed');
-        const stop = await commonCheckpoint(peers);
-        const outgoing = await Promise.all(
-            peers.map(({ page }) => page.evaluate(() => globalThis.__qaLiveOutgoing)),
+        const networkCounts = await Promise.all(
+            peers.map(({ page }) =>
+                page.evaluate(() => ({
+                    bytes: globalThis.__qaLiveOutgoing,
+                    packets: globalThis.__qaLivePackets,
+                    closes: globalThis.__qaChannelClose,
+                })),
+            ),
         );
+        const outgoing = networkCounts.map((row) => row.bytes);
+        const stop = await commonCheckpoint(peers);
         const sum = (row) => Object.values(row).reduce((total, value) => total + value, 0);
         const authority = await peers[0].page.evaluate(
             () => globalThis.__qaLiveMeshAuthority ?? [],
@@ -515,6 +533,11 @@ async function runLive(mesh) {
             steady,
             arm: mesh ? 'clock-adapted-mesh' : 'qa-clock-adapted-star',
             scheduledRtcLegMs: LEG_MS,
+            network: networkCounts.map(({ bytes, packets, closes }) => ({
+                packetsPerSec: sum(packets) / durationSec,
+                bytesPerSec: sum(bytes) / durationSec,
+                nativeChannelCloses: closes,
+            })),
             dispatchToHostReservation: Object.fromEntries(
                 ['host', 'guest'].map((role) => [
                     role,
