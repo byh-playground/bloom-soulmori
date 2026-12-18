@@ -8,20 +8,33 @@ const meta = {
     loadout: getLoadout(defaultProfile(42)),
 };
 const endpoints = process.argv.slice(2);
-if (endpoints.length !== 2) throw Error('Expected isolated sqlite and memory Preview URLs');
+if (![2, 4].includes(endpoints.length)) throw Error('Expected isolated Preview URLs');
+const OLD = [
+    'gamekit-failover-f1de3710-bloom-soulmori-gamekit.byh-playground.workers.dev',
+    'gamekit-failover-c6b3b9d5-bloom-soulmori-gamekit.byh-playground.workers.dev',
+];
+const MODES = ['sqlite', 'memory', 'old-f1', 'old-c6'];
 const agent = new Agent({ proxyEnv: process.env });
 await Promise.all(
     endpoints.map(
         (endpoint, index) =>
             new Promise((resolve) => {
-                const mode = index === 0 ? 'sqlite' : 'memory';
+                const mode = MODES[index];
                 const target = new URL(endpoint);
                 if (
                     target.protocol !== 'https:' ||
-                    !target.hostname.startsWith('gamekit-diag-' + mode + '-') ||
-                    !target.hostname.endsWith(
-                        '-bloom-soulmori-gamekit.byh-playground.workers.dev',
-                    ) ||
+                    target.username ||
+                    target.password ||
+                    target.port ||
+                    target.search ||
+                    target.hash ||
+                    (index < 2
+                        ? !new RegExp(
+                              '^gamekit-diag-' +
+                                  mode +
+                                  '-[a-f0-9]{8}-bloom-soulmori-gamekit[.]byh-playground[.]workers[.]dev$',
+                          ).test(target.hostname)
+                        : target.hostname !== OLD[index - 2]) ||
                     target.pathname !== '/'
                 )
                     throw Error('Refusing a non-diagnostic endpoint');
