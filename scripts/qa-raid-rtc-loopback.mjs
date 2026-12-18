@@ -150,25 +150,6 @@ async function openClient(number) {
         },
         (socket) => socket.close({ code: 1008, reason: 'Isolated Preview only' }),
     );
-    if (dualRtc && number === 1) {
-        await context.routeWebSocket(
-            (url) => url.host === new URL(relayOrigin).host && url.pathname === '/multiplayer',
-            (socket) => {
-                const upstream = socket.connectToServer();
-                socket.onMessage((payload) => {
-                    if (
-                        mirrorCut.active &&
-                        typeof payload === 'string' &&
-                        payload.startsWith('{"type":"raid-host-rtc-mirror"')
-                    ) {
-                        mirrorCut.dropped++;
-                        return;
-                    }
-                    upstream.send(payload);
-                });
-            },
-        );
-    }
     if (args.scenario === 'server') {
         await context.addInitScript(() => {
             // Inject a complete direct-mesh outage without touching the control socket.
@@ -361,18 +342,24 @@ async function waitStableStar(roster) {
     const start = Date.now();
     let stableSince = 0;
     let stableKey;
+    let voterCount = 0;
     while (Date.now() - start < 7500) {
         const states = await Promise.all(roster.map(({ page }) => readState(page)));
         const current = states[0].authority;
+        for (const event of roster[0].trace) {
+            if (event.kind === 'authority')
+                voterCount = Math.max(voterCount, event.rtcVoters?.length ?? 0);
+        }
         assert(
             states.every(({ authority }) => authority?.epoch === 0),
             'Healthy host changed before the forced exit: ' + JSON.stringify(states),
         );
         const mirrorReady =
+            (!dualRtc || current?.standbyId) &&
             roster[0].trace.filter(
                 ({ kind, status }) => kind === 'rtc-mirror-ack' && status === 'committed',
             ).length >= 2;
-        if (args.scenario !== 'server' && !mirrorReady) {
+        if (args.scenario !== 'server' && (!mirrorReady || (dualRtc && voterCount < 4))) {
             await new Promise((resolve) => setTimeout(resolve, 125));
             continue;
         }
@@ -610,8 +597,20 @@ async function runScenario() {
 }
 
 try {
-    if (jitterMs) {
-        latency = await startPreviewLatency(PREVIEW, receivedHealth, jitterMs);
+    if (jitterMs || dualRtc) {
+        latency = await startPreviewLatency(PREVIEW, receivedHealth, jitterMs, {
+            dropUpstream: (data, binary) => {
+                if (
+                    !mirrorCut.active ||
+                    binary ||
+                    !data.toString().startsWith('{"type":"raid-host-rtc-mirror"')
+                ) {
+                    return false;
+                }
+                mirrorCut.dropped++;
+                return true;
+            },
+        });
         relayOrigin = latency.url;
     }
     browser = await chromium.launch({

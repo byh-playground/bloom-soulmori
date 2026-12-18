@@ -81,3 +81,50 @@ test('raid RTC confirms two input ranges while Worker mirror requests remain unr
         host.close();
     }
 });
+
+test('an authenticated old-room freeze pauses RTC before a new assignment', async () => {
+    const players = ['host', 'warm', 'guest'];
+    const authority = createMemoryRegionHostAuthority({
+        fallbackHostId: 'worker',
+        clock: () => 100,
+        leaseMs: 500,
+        reserveGraceMs: 150,
+    });
+    await authority.open({ id: 'raid', hostId: 'host', players, tick: 8 });
+    const grant = await authority.grantRtcControlWindow('host', 0, 18, players);
+    const reported = [];
+    const local = new RaidRtcConfirmation({
+        playerId: 'host',
+        request: assert.fail,
+        peerIds: () => players.slice(1),
+        sendPeer() {},
+        send: (packet) => reported.push(packet),
+        publish: assert.fail,
+    });
+    local.assign(grant);
+    const packet = { version: 1, groupId: 'raid', epoch: 0, fromTick: 8, toTick: 9, commands: [] };
+    const pending = local.commit(packet);
+    const message = {
+        roomId: 'raid',
+        epoch: 0,
+        nonce: 'test',
+        anchorTick: 8,
+        throughTick: 18,
+        voters: players,
+    };
+    assert.equal(local.freeze({ ...message, epoch: 1 }), false);
+    assert.equal(local.freeze(message), true);
+    assert.equal(local.freeze(message), false);
+    assert.equal(local.target(8, 10), 8);
+    assert.deepEqual(await pending, { status: 'fenced' });
+    assert.deepEqual(reported, [
+        {
+            type: 'raid-host-rtc-report',
+            roomId: 'raid',
+            epoch: 0,
+            nonce: 'test',
+            observedNextTick: 8,
+            ranges: [],
+        },
+    ]);
+});

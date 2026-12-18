@@ -186,7 +186,7 @@ class RaidHostWorkerTransport {
             return true;
         }
         if (message.type === 'raid-host-rtc-freeze') {
-            this.#rtc?.freeze(message);
+            if (this.#rtc?.freeze(message)) (0, this.#callbacks.onFreeze)?.();
             return true;
         }
         if (message.type === 'raid-host-committed') {

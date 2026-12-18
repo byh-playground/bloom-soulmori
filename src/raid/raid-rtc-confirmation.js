@@ -50,8 +50,12 @@ export class RaidRtcConfirmation {
     }
 
     freeze(message) {
-        if (message.roomId !== this.#state?.group.id || message.epoch !== this.#state.group.epoch)
-            return;
+        if (
+            this.#freeze ||
+            message.roomId !== this.#state?.group.id ||
+            message.epoch !== this.#state.group.epoch
+        )
+            return false;
         this.close();
         const report = this.#confirmation.freeze(message);
         if (report) {
@@ -64,6 +68,7 @@ export class RaidRtcConfirmation {
                 })),
             });
         }
+        return true;
     }
 
     close() {

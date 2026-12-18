@@ -3,6 +3,7 @@ import { createRaidHostWorkerTransport } from './raid-host-worker-transport.js';
 export class RaidRecoveryJournal {
     #transport;
     #handoff;
+    #frozen = false;
     #ranges = new Map();
     #reading = false;
     #context;
@@ -18,10 +19,15 @@ export class RaidRecoveryJournal {
         return this.#handoff;
     }
 
+    get recovering() {
+        return this.#frozen || !!this.#handoff;
+    }
+
     reset() {
         this.#transport?.close();
         this.#transport = undefined;
         this.#reading = false;
+        this.#frozen = false;
         this.#handoff = undefined;
         this.#ranges.clear();
     }
@@ -33,6 +39,10 @@ export class RaidRecoveryJournal {
             send: (packet) => this.#context.control(packet),
             getReplica: () => this.#context.replica(),
             onCommitted: (record) => this.#queueRange(record),
+            onFreeze: () => {
+                this.#frozen = true;
+                this.#context.beginHandoff();
+            },
             onAuthority: (next) => {
                 if (next.group.epoch !== this.#context.replica().group.epoch) {
                     this.#handoff = next;
@@ -99,6 +109,7 @@ export class RaidRecoveryJournal {
             this.#context.replica().tick === handoff.nextTick
         ) {
             this.#context.switchReplica(handoff);
+            this.#frozen = false;
             this.#handoff = undefined;
             this.#context.rebindInput();
             this.#drainRanges();

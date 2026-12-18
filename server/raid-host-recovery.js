@@ -322,7 +322,9 @@ class RaidHostRecovery {
                 reply({ status: 'fenced' });
                 return true;
             }
-            const voters = this.#state.rtcVoters ?? this.#options.selectRtcVoters(this.#state);
+            const current = this.#state.rtcVoters;
+            const candidates = this.#options.selectRtcVoters(this.#state);
+            const voters = candidates?.length > (current?.length ?? 0) ? candidates : current;
             if (!voters) {
                 reply({ status: 'waiting' });
                 return true;

@@ -429,7 +429,7 @@ class RaidConnection {
                 replica: this.#world,
                 onApplied,
                 recovering:
-                    Boolean(this.#journal.handoff) ||
+                    this.#journal.recovering ||
                     (!this.#ready && !canPrimeRaidReplica(this.#replica, this.#activation)),
             });
             if (this.#world.confirmedBoundary > before && this.#confirmBoundary()) return count;
@@ -439,7 +439,7 @@ class RaidConnection {
         }
         if (
             !this.#ready &&
-            !this.#journal.handoff &&
+            !this.#journal.recovering &&
             this.#joiningAt === null &&
             canPrimeRaidReplica(this.#replica, this.#activation) &&
             this.#world.primed

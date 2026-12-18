@@ -2,10 +2,11 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 
-function forward(source, destination, opened, jitterMs, profile, seed) {
+function forward(source, destination, opened, jitterMs, profile, seed, drop) {
     let tail = opened;
     let sequence = seed;
     source.on('message', (data, binary) => {
+        if (drop?.(data, binary)) return;
         const delay = (++sequence * 137) % (jitterMs + 1);
         const deadline = performance.now() + delay;
         profile.frames++;
@@ -20,8 +21,8 @@ function forward(source, destination, opened, jitterMs, profile, seed) {
     });
 }
 
-export async function startPreviewLatency(origin, exactHealth, jitterMs) {
-    if (!Number.isSafeInteger(jitterMs) || jitterMs < 1 || jitterMs > 40) {
+export async function startPreviewLatency(origin, exactHealth, jitterMs, { dropUpstream } = {}) {
+    if (!Number.isSafeInteger(jitterMs) || jitterMs < 0 || jitterMs > 40) {
         throw new RangeError('Invalid Preview jitter');
     }
     const wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 });
@@ -52,7 +53,7 @@ export async function startPreviewLatency(origin, exactHealth, jitterMs) {
             const relay = new WebSocket(upstream, { followRedirects: false });
             sockets.add(relay);
             const opened = once(relay, 'open').catch(() => {});
-            forward(client, relay, opened, jitterMs, profile, ++sequence);
+            forward(client, relay, opened, jitterMs, profile, ++sequence, dropUpstream);
             forward(relay, client, Promise.resolve(), jitterMs, profile, sequence * 43);
             client.on('close', () => {
                 sockets.delete(relay);
