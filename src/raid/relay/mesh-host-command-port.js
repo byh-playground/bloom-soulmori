@@ -45,6 +45,15 @@ class MeshHostCommandPort {
             socket.close(1012, 'Mesh stream unavailable');
     }
 
+    acceptProvisional(command, epoch) {
+        this.localAccepted(command, epoch);
+        return true;
+    }
+
+    checkpointProvisional() {
+        return []; // Cold entry uses canonical history only; exact repair handles missing bytes.
+    }
+
     localAccepted(command, epoch) {
         if (!this.#local?.socket) return;
         sendRaidMessage(this.#local, {
