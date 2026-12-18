@@ -372,7 +372,8 @@ try {
         if (CLOCK) {
             assert.equal(welcome?.channel, original.channel);
             assert.equal(welcome?.ticket, original.ticket);
-            assert.equal(resumed.epoch, proof.epoch + 1);
+            // Ownership is fenced separately; input batches retain their canonical group epoch.
+            assert.equal(resumed.epoch, proof.epoch);
             await guest.page.waitForFunction(() => {
                 const view = window.__soulmoriWorkerView;
                 view?.requestAuthorityClock();
