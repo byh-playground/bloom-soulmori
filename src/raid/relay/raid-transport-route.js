@@ -27,8 +27,9 @@ export function raidRoomId(channel) {
 // Existing credentials always outrank preference. Never spend a ticket in another namespace.
 export function requestedRaidTransport({ channel, ticket, requested }) {
     if (channel && ticket) return raidTransportKind(channel);
-    if (requested === 'mesh-preview') return 'mesh';
-    return ['prefer', 'preview'].includes(requested) ? 'star' : 'wss';
+    if (requested === 'wss') return 'wss';
+    if (['star', 'prefer', 'preview'].includes(requested)) return 'star';
+    return 'mesh';
 }
 
 export function wantsBrowserRaid(options) {
