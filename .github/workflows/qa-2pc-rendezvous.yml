@@ -15,16 +15,43 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
               with:
                   persist-credentials: false
-                  fetch-depth: 5
+                  fetch-depth: 0
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
               with:
                   node-version: '26'
                   package-manager-cache: false
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  repository: byh-playground/bloom-gamekit
+                  ref: 6d61b9b75dac5d00060801b8877baf79ccbf8a6d
+                  path: gamekit-clock-source
+                  persist-credentials: false
+            - name: Prepare isolated cloud guest browser client
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  npm --prefix gamekit-clock-source ci
+                  npm --prefix gamekit-clock-source run build
+                  tmp="$RUNNER_TEMP/soul-client"
+                  mkdir "$tmp"
+                  cp -R index.html src pwa manifest.webmanifest "$tmp/"
+                  node --input-type=module <<'JS'
+                  import assert from 'node:assert/strict';
+                  import { createHash } from 'node:crypto';
+                  import { readFile, writeFile } from 'node:fs/promises';
+                  const base = 'gamekit-clock-source/dist/';
+                  const bytes = await readFile(base + 'multiplayer.js');
+                  const manifest = JSON.parse(await readFile(base + 'manifest.json', 'utf8'));
+                  assert.equal(createHash('sha256').update(bytes).digest('hex'), manifest.modules.find(({file})=>file==='multiplayer.js').sha256);
+                  await writeFile(process.env.RUNNER_TEMP + '/soul-client/src/vendor/gamekit/multiplayer.js', bytes);
+                  JS
+                  node scripts/prepare-split-managed-guest.mjs "$tmp" --ephemeral-copy
             - name: Hold isolated test signaling for two real computers
               shell: bash
               run: |
                   set -euo pipefail
                   export WRANGLER_SEND_METRICS=false
+                  export QA_STATIC_DIR="$RUNNER_TEMP/soul-client"
                   export QA_PREFIX="$(openssl rand -hex 24)"
                   git diff --quiet d09935906ec83ce44f48bc70e7e73c529243a62c -- server src wrangler.toml
                   curl -fsSLo "$RUNNER_TEMP/cloudflared" https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64
