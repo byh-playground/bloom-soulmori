@@ -1,0 +1,59 @@
+name: Native mesh confirmation lab
+on:
+    pull_request:
+        branches: [main]
+        paths:
+            - .github/workflows/mesh-confirmation-lab.yml
+            - scripts/qa-mesh-native.mjs
+            - scripts/fixtures/mesh-*.mjs
+            - test/mesh-seal.test.js
+    workflow_dispatch:
+permissions:
+    contents: read
+jobs:
+    native:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - peers: 4
+                      leg: 0
+                      faults: 0
+                      trials: 2
+                    - peers: 4
+                      leg: 14
+                      faults: 0
+                      trials: 2
+                    - peers: 8
+                      leg: 14
+                      faults: 0
+                      trials: 2
+                    - peers: 4
+                      leg: 14
+                      faults: 1
+                      trials: 1
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.1
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - run: npm ci
+            - run: node --test test/mesh-seal.test.js
+            - run: npx playwright install --with-deps chromium
+            - run: node scripts/qa-mesh-native.mjs
+              env:
+                  MESH_LAB_PEERS: ${{ matrix.peers }}
+                  MESH_LAB_LEG_MS: ${{ matrix.leg }}
+                  MESH_LAB_FAULTS: ${{ matrix.faults }}
+                  MESH_LAB_TRIALS: ${{ matrix.trials }}
+                  MESH_LAB_TRACE: mesh-ab.json
+            - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+              with:
+                  name: mesh-trace-${{ matrix.peers }}-${{ matrix.leg }}-${{ matrix.faults }}
+                  path: mesh-ab.json
+                  retention-days: 7
