@@ -267,6 +267,7 @@ export class RaidBrowserPreview {
                     epoch: message.epoch,
                     host: seat.id,
                     guest: guest.id,
+                    channel: guest.admission.channel,
                 });
             }
             return true;
