@@ -10,14 +10,16 @@ assert.ok([4, 8].includes(COUNT));
 const SEED = 271828;
 const SUSTAIN = process.env.MESH_LIVE_SUSTAIN === '1';
 const DRAW_HOST = process.env.MESH_LIVE_RENDER === 'host';
+const NATIVE_GPU = process.env.MESH_LIVE_NATIVE_GPU === '1';
 const LEG_MS = Number(process.env.MESH_LIVE_LEG_MS ?? 0);
 assert.ok(Number.isFinite(LEG_MS) && LEG_MS >= 0 && LEG_MS <= 30);
 const RELAY = process.env.MESH_LIVE_RELAY ?? 'http://127.0.0.1:8791';
 const SITE = await startLocalRelay({ port: 0 });
 const browser = await chromium.launch({
+    executablePath: process.env.CHROME_EXECUTABLE_PATH,
+    headless: !NATIVE_GPU,
     args: [
-        '--use-angle=swiftshader',
-        '--enable-unsafe-swiftshader',
+        ...(NATIVE_GPU ? [] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
         '--disable-renderer-backgrounding',
         '--disable-background-timer-throttling',
         '--disable-backgrounding-occluded-windows',
@@ -26,6 +28,25 @@ const browser = await chromium.launch({
     ],
 });
 const time = 'performance.timeOrigin + performance.now()';
+let gpu;
+if (NATIVE_GPU) {
+    assert.ok(DRAW_HOST && SUSTAIN, 'Native GPU is for the sustained rendered-host run');
+    const session = await browser.newBrowserCDPSession();
+    gpu = (await session.send('SystemInfo.getInfo')).gpu;
+    const renderer = gpu.auxAttributes?.glRenderer ?? '';
+    assert.ok(
+        renderer && !/swiftshader|software|llvmpipe/i.test(renderer),
+        'Native run did not confirm hardware WebGL: ' + renderer,
+    );
+    console.log(
+        JSON.stringify({
+            kind: 'native-gpu',
+            renderer,
+            webgl: gpu.featureStatus?.webgl,
+            browser: browser.version(),
+        }),
+    );
+}
 
 function once(source, before, after, file) {
     assert.ok(source.includes(before), 'Missing trusted fixture marker in ' + file);
@@ -295,7 +316,7 @@ async function join(label, mesh) {
         origin: SITE.url,
         relay: RELAY,
         networkOnly: !renderSeat,
-        fullRender: false,
+        fullRender: renderSeat && NATIVE_GPU,
         meshPreview: mesh,
         meshClock: mesh,
     });
@@ -508,9 +529,10 @@ async function runLive(mesh) {
                           totalDeaths: world.players.reduce((n, p) => n + p.participant.deaths, 0),
                       };
                   }),
-                  framesSoftwareRenderer: DRAW_HOST
+                  sceneDrawFrames: DRAW_HOST
                       ? {
                             renderSeat: 'host',
+                            graphics: NATIVE_GPU ? 'verified-hardware' : 'software-ci',
                             ...describe(drawIntervals),
                             p99: drawIntervals.toSorted((a, b) => a - b)[
                                 Math.ceil(drawIntervals.length * 0.99) - 1
