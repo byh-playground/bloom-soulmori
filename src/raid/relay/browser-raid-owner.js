@@ -1,3 +1,4 @@
+import { createLocalRaidSocketPair } from './local-raid-socket.js';
 import { createBrowserRaidRelay } from './browser-raid-relay.js';
 
 /** Receives room-owner control only from the authenticated admission socket. */
@@ -97,6 +98,19 @@ export class BrowserRaidOwner {
         if (!this.#opened || packet.type !== 'raid-star-seat') return false;
         const reply = this.#relay.seatRequest(packet);
         return reply ? this.#send(reply) : false;
+    }
+
+    openLocalSeat({ channel, credentials } = {}) {
+        if (!this.#opened || !this.#permit()) return null;
+        const admission = credentials?.ticket
+            ? { ticket: credentials.ticket, resume: true }
+            : this.#relay.reserve();
+        if (!admission) return null;
+        const { client, owner } = createLocalRaidSocketPair();
+        return {
+            socket: client,
+            start: () => this.#relay.connectSocket(owner, { ...admission, channel }),
+        };
     }
 
     close() {

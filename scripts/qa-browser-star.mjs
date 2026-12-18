@@ -110,20 +110,25 @@ try {
             peers.push(...arms);
             return arms;
         }
-        async function join() {
+        async function remoteRoute() {
             const [owner, channel] = await pair();
             const admission = await coordinator.request('reserve', {});
+            return () => ({
+                socket: channel.socket,
+                start: () => relay.connectSocket(owner.socket, { ...admission, channel: 'qa' }),
+            });
+        }
+        async function join(local = false) {
+            const route = local
+                ? () => browserOwner.openLocalSeat({ channel: 'qa' })
+                : await remoteRoute();
             const inputs = new Map();
             let group, checkpointBytes;
             const worker = createWorkerRaidSocketFactory((packet) =>
                 queueMicrotask(() => window.receive(packet)),
             );
-            const window = createWindowRaidSocketBridge(
-                () => ({
-                    socket: channel.socket,
-                    start: () => relay.connectSocket(owner.socket, { ...admission, channel: 'qa' }),
-                }),
-                (packet) => queueMicrotask(() => worker.receive(packet)),
+            const window = createWindowRaidSocketBridge(route, (packet) =>
+                queueMicrotask(() => worker.receive(packet)),
             );
             bridges.push(window);
             const connection = createRaidConnection({
@@ -152,7 +157,7 @@ try {
             if (!coordinator.offer(hostSocket, 'authenticated-star'))
                 throw new Error('Owner offer rejected');
             await until(() => relay, 'Browser did not obtain admission grant');
-            const first = await join();
+            const first = await join(true);
             const before = first.connection.confirmedTick;
             await until(() => first.connection.confirmedTick >= before + 3, 'Empty seal stopped');
             const guests = [];
