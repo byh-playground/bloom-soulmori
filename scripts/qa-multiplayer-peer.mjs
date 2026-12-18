@@ -12,11 +12,12 @@ const movementKeys = [
     { key: 's', axis: 'y', sign: 1 },
 ];
 
-function playUrl(origin, relay, fullRender) {
+function playUrl(origin, relay, fullRender, browserStarPreview) {
     const url = new URL('/', origin);
     assert.equal(url.hostname, '127.0.0.1');
     url.searchParams.set('debug', '1');
     url.searchParams.set('preview', '0');
+    if (browserStarPreview) url.searchParams.set('browserStar', 'preview');
     if (!fullRender) url.searchParams.set('qaGraphics', '1');
     const health = new URL('/health', relay);
     assert.equal(health.hostname, '127.0.0.1');
@@ -117,13 +118,23 @@ async function captureExact(page, target) {
     return state ? { tick: state.simTick, state } : null;
 }
 
-export function soulmoriPeer({ page, label, origin, relay, fullRender, networkOnly = false }) {
+export function soulmoriPeer({
+    page,
+    label,
+    origin,
+    relay,
+    fullRender,
+    networkOnly = false,
+    browserStarPreview = false,
+}) {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     return {
         async open() {
             const checkPaint = networkOnly ? await isolateMixedRendering(page, origin) : null;
-            await page.goto(playUrl(origin, relay, fullRender), { waitUntil: 'domcontentloaded' });
+            await page.goto(playUrl(origin, relay, fullRender, browserStarPreview), {
+                waitUntil: 'domcontentloaded',
+            });
             await page.locator('.main-play').click({ timeout: readyTimeout });
             await waitReady(page, label);
             checkPaint?.();

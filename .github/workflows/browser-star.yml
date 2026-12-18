@@ -4,7 +4,9 @@ on:
         branches: [main]
         paths:
             - .github/workflows/browser-star.yml
-            - scripts/qa-browser-star.mjs
+            - scripts/qa-browser-star*.mjs
+            - scripts/qa-multiplayer-peer.mjs
+            - server/cloudflare/**
             - server/raid-browser-*.js
             - server/raid-owner-fence.js
             - server/raid-star-signal.js
@@ -30,3 +32,16 @@ jobs:
             - run: node scripts/qa-browser-star.mjs
               env:
                   SOULMORI_NATIVE_RTC_PEERS: '5'
+            - name: Play the browser star preview through Workerd
+              env:
+                  WRANGLER_SEND_METRICS: 'false'
+              run: |
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_STAR_PREVIEW:1 >"$RUNNER_TEMP/soulmori-browser-preview.log" 2>&1 &
+                  worker=$!
+                  trap 'kill "$worker" || true; tail -80 "$RUNNER_TEMP/soulmori-browser-preview.log"' EXIT
+                  for attempt in $(seq 1 90); do
+                      if curl --fail --silent http://127.0.0.1:8791/health; then break; fi
+                      sleep 1
+                  done
+                  curl --fail --silent http://127.0.0.1:8791/health
+                  node scripts/qa-browser-star-preview.mjs

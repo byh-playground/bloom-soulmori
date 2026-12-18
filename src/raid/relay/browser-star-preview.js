@@ -82,6 +82,9 @@ export function openBrowserStarPreview({ healthUrl, tier, previousChannel, crede
             epoch: packet.epoch,
             remoteId: role === 'host' ? packet.guest : packet.host,
             initiator: role !== 'host',
+            rtcConfig: ['127.0.0.1', 'localhost'].includes(url.hostname)
+                ? { iceServers: [] }
+                : undefined,
             send,
             subscribe,
             signal: abortSignal,
