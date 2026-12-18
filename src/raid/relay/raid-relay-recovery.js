@@ -65,7 +65,7 @@ export async function prepareRaidCutover({
         sha256: sha256Seats,
         options: seatOptions,
     });
-    const peers = recoverPeers(capsule, seatSource, world, host);
+    const peers = recoverPeers(capsule, seatSource, world, host, boundary.through);
     return {
         host,
         seats,
@@ -90,9 +90,7 @@ function recoverPeers(capsule, seatSource, world, host) {
             world.players.find((player) => player.id === peer.id) ??
             capsule.events.find(
                 (event) =>
-                    event.type === 'join' &&
-                    event.playerId === peer.id &&
-                    event.tick >= boundary.through,
+                    event.type === 'join' && event.playerId === peer.id && event.tick >= through,
             );
         if (!admission) throw Error('Cutover seat missing from world checkpoint');
         peers.set(peer.ticket, {

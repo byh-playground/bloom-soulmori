@@ -168,7 +168,7 @@ async function checkSingleChest(guest) {
     }
     assert.equal(saved?.items.length, 1, JSON.stringify(saved));
     assert.ok(saved.receipt === saved.items[0] || saved.last.includes(saved.items[0]));
-    await guest.page.reload({ waitUntil: 'domcontentloaded' });
+    await guest.peer.reconnect();
     await delay(1500);
     assert.deepEqual((await storedLoot(guest.page))?.items, saved.items);
     console.log(
