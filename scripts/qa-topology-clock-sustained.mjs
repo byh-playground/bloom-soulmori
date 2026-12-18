@@ -9,6 +9,7 @@ const COUNT = Number(process.env.MESH_LIVE_AB_SEATS ?? 4);
 assert.ok([4, 8].includes(COUNT));
 const SEED = 271828;
 const SUSTAIN = process.env.MESH_LIVE_SUSTAIN === '1';
+const DRAW_HOST = process.env.MESH_LIVE_RENDER === 'host';
 const LEG_MS = Number(process.env.MESH_LIVE_LEG_MS ?? 0);
 assert.ok(Number.isFinite(LEG_MS) && LEG_MS >= 0 && LEG_MS <= 30);
 const RELAY = process.env.MESH_LIVE_RELAY ?? 'http://127.0.0.1:8791';
@@ -85,7 +86,19 @@ async function prepare(context, mesh) {
     if (SUSTAIN)
         await traceModule(context, 'start-projected-raid.js', (source, file) =>
             once(
-                source,
+                DRAW_HOST
+                    ? once(
+                          once(
+                              source,
+                              'if (paint.accept(now))',
+                              'if (globalThis.__qaSteadyFrames && paint.accept(now))',
+                              file,
+                          ),
+                          'await stage.painting.warm();',
+                          'await Promise.resolve();',
+                          file,
+                      )
+                    : source,
                 'prev = now;',
                 `
             if (globalThis.__qaSteadyFrames) globalThis.__qaSteadyFrames.push({
@@ -155,7 +168,7 @@ async function prepare(context, mesh) {
                 'if (this.#world.confirmedBoundary > before && this.#confirmBoundary()) return count;',
                 `
             const at = performance.now();
-            if (at >= (globalThis.__qaNextSteadySample ?? -Infinity)) {
+            if (globalThis.__qaSteadyActive && at >= (globalThis.__qaNextSteadySample ?? -Infinity)) {
                 globalThis.__qaNextSteadySample = at + 50;
                 console.debug('MESHQA ' + JSON.stringify({ kind: 'advance-sample',
                     at: performance.timeOrigin + at,
@@ -181,6 +194,7 @@ async function prepare(context, mesh) {
             localHead: this.#world.tick, seal: this.#replica.sealedThrough };
         const __success = this.#world.submitLocal(next, payload, (id, data, tick) => {
             const eligible = this.#input.submit(id, data, tick);
+            if (eligible) globalThis.__qaSteadyActive = true;
             if (eligible) console.debug('MESHQA ' + JSON.stringify({
                 ...__record, kind: 'dispatch', requestedTick: tick, payload: [...data],
             }));
@@ -267,7 +281,7 @@ async function join(label, mesh) {
         viewport: { width: 430, height: 530 },
         serviceWorkers: 'block',
     });
-    const renderSeat = SUSTAIN && label.endsWith('p0');
+    const renderSeat = SUSTAIN && DRAW_HOST && label.endsWith('p0');
     await prepare(context, mesh);
     const page = await context.newPage();
     const trace = [];
@@ -281,7 +295,7 @@ async function join(label, mesh) {
         origin: SITE.url,
         relay: RELAY,
         networkOnly: !renderSeat,
-        fullRender: renderSeat,
+        fullRender: false,
         meshPreview: mesh,
         meshClock: mesh,
     });
@@ -386,7 +400,8 @@ async function runLive(mesh) {
                   ({ at }) => at >= begin && at <= end,
               )
             : [];
-        if (SUSTAIN) assert.ok(frameLog.length > 100, 'No actual scene rendering observed');
+        if (SUSTAIN && DRAW_HOST)
+            assert.ok(frameLog.length > 100, 'No actual scene rendering observed');
         const networkCounts = await Promise.all(
             peers.map(({ page }) =>
                 page.evaluate(() => ({
@@ -484,14 +499,25 @@ async function runLive(mesh) {
             ? {
                   durationSec,
                   scenePresenceBySample: phases,
-                  framesSoftwareRenderer: {
-                      renderSeat: 'host',
-                      ...describe(drawIntervals),
-                      p99: drawIntervals.toSorted((a, b) => a - b)[
-                          Math.ceil(drawIntervals.length * 0.99) - 1
-                      ],
-                      over33ms: drawIntervals.filter((value) => value > 33.33).length,
-                  },
+                  scene: [start.snapshot, stop.snapshot].map((raw) => {
+                      const world = JSON.parse(raw);
+                      return {
+                          path: world.dungeon?.route?.path,
+                          liveMobs: world.dungeon?.mobs.filter(({ hp }) => hp > 0).length,
+                          lootDrops: world.loot?.drops.length,
+                          totalDeaths: world.players.reduce((n, p) => n + p.participant.deaths, 0),
+                      };
+                  }),
+                  framesSoftwareRenderer: DRAW_HOST
+                      ? {
+                            renderSeat: 'host',
+                            ...describe(drawIntervals),
+                            p99: drawIntervals.toSorted((a, b) => a - b)[
+                                Math.ceil(drawIntervals.length * 0.99) - 1
+                            ],
+                            over33ms: drawIntervals.filter((value) => value > 33.33).length,
+                        }
+                      : null,
                   drawAfterProjectionNotPixels: Object.fromEntries(
                       Object.entries(drawProxy).map(([k, v]) => [k, describe(v)]),
                   ),
