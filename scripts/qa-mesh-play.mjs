@@ -259,18 +259,39 @@ try {
     );
     let clockProof = null;
     if (CLOCK_PROOF) {
-        await Promise.all(
-            peers.map(({ page }) =>
-                page.waitForFunction(
-                    () => {
-                        const proof = window.__soulmoriWorkerView?.authorityClock;
-                        return proof?.usable && typeof proof.lastOffer?.requestedTick === 'number';
-                    },
-                    null,
-                    { timeout: 7000 },
+        try {
+            await Promise.all(
+                peers.map(({ page }) =>
+                    page.waitForFunction(
+                        () => {
+                            const view = window.__soulmoriWorkerView;
+                            view?.requestAuthorityClock();
+                            const proof = view?.authorityClock;
+                            return (
+                                proof?.usable && typeof proof.lastOffer?.requestedTick === 'number'
+                            );
+                        },
+                        null,
+                        { polling: 120, timeout: 7000 },
+                    ),
                 ),
-            ),
-        );
+            );
+        } catch (error) {
+            const observed = await Promise.all(
+                peers.map(({ page }) =>
+                    page.evaluate(() => ({
+                        ready: window.__soulmoriWorkerView?.ready,
+                        supportsProbe:
+                            typeof window.__soulmoriWorkerView?.requestAuthorityClock ===
+                            'function',
+                        clock: window.__soulmoriWorkerView?.authorityClock,
+                    })),
+                ),
+            );
+            throw new Error('Actual clock proof remained incomplete: ' + JSON.stringify(observed), {
+                cause: error,
+            });
+        }
         clockProof = await Promise.all(
             peers.map(({ page }) =>
                 page.evaluate(() => window.__soulmoriWorkerView.authorityClock),

@@ -85,6 +85,8 @@ export async function runNativeMesh({
     memory = false,
     mode = 'fixture',
     hostPreview = '40hz',
+    senderRotation = 0,
+    advanceRotation = 0,
 }) {
     if (!['star', 'mesh'].includes(arm) || ![4, 8].includes(count))
         throw new Error('Invalid lab case');
@@ -471,7 +473,12 @@ export async function runNativeMesh({
             if (tick % 5 === 0) continue;
             // Spaced within the same tick; provides deterministic arrival order even at eight peers.
             for (let seat = 0; seat < count; seat++) {
-                schedule(() => dispatch(seat, tick), (tick - 7) * TICK_MS + seat * spacingMs);
+                schedule(
+                    () => dispatch(seat, tick),
+                    (tick - 7) * TICK_MS +
+                        (seat === 0 ? 0 : 1 + ((seat - 1 + senderRotation) % (count - 1))) *
+                            spacingMs,
+                );
             }
         }
         const lastBoundary = ids.map(() => -1);
@@ -484,7 +491,8 @@ export async function runNativeMesh({
                 pulse(duePulse - previousPulse);
                 previousPulse = duePulse;
             }
-            for (let seat = 0; seat < count; seat++) {
+            for (let i = 0; i < count; i++) {
+                const seat = (i + advanceRotation) % count;
                 const began = performance.now();
                 controller.advanceFrame({ now: began, replica: replicas[seat] });
                 const sampledRollback = rollbackSamples[seat];
@@ -544,6 +552,8 @@ export async function runNativeMesh({
                     legMs,
                     faults,
                     spacingMs,
+                    senderRotation,
+                    advanceRotation,
                     carrier: memory ? 'diagnostic-memory' : 'native-rtc',
                 },
                 firstTick: 0,

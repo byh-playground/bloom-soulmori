@@ -6,6 +6,9 @@ export function createRaidWorkerDebug({ host, stage, state, enabled }) {
     const pending = new Map();
     window.__soulmoriMotion = () => ({ renderFrame: state.drawCount ?? 0 });
     window.__soulmoriWorkerView = {
+        requestAuthorityClock() {
+            return host.send({ type: 'diagnostic' });
+        },
         get authorityClock() {
             return authorityClock;
         },
