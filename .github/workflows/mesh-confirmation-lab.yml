@@ -109,3 +109,36 @@ jobs:
             - run: npm ci
             - run: npx playwright install --with-deps chromium
             - run: node scripts/qa-mesh-host-phase.mjs
+
+    actual-mesh-cutover:
+        runs-on: ubuntu-latest
+        timeout-minutes: 8
+        strategy:
+            fail-fast: false
+            matrix:
+                case: [restore, missing-capsule]
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - run: npm ci
+            - run: npx playwright install --with-deps chromium
+            - name: Verify real opt-in mesh exit/restore or fail closed
+              env:
+                  WRANGLER_SEND_METRICS: 'false'
+                  SOULMORI_QA_MESH_CUTOFF: '1'
+                  SOULMORI_CUTOFF_CASE: ${{ matrix.case }}
+              run: |
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_MESH_PREVIEW:1 >"$RUNNER_TEMP/soulmori-mesh-cutoff.log" 2>&1 &
+                  worker=$!
+                  trap 'kill "$worker" || true; tail -80 "$RUNNER_TEMP/soulmori-mesh-cutoff.log"' EXIT
+                  for attempt in $(seq 1 90); do
+                      if curl --fail --silent http://127.0.0.1:8791/health; then break; fi
+                      sleep 1
+                  done
+                  curl --fail --silent http://127.0.0.1:8791/health
+                  node scripts/qa-browser-star-cutoff.mjs

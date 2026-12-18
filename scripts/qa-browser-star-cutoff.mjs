@@ -1,3 +1,4 @@
+const MESH = process.env.SOULMORI_QA_MESH_CUTOFF === '1';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -90,12 +91,30 @@ async function join(label) {
         },
         { dropCapsule: NEGATIVE, seedChest: REWARD },
     );
+    if (MESH)
+        await context.route('**/src/raid/relay/mesh-preview-socket.js', async (route) => {
+            const response = await route.fetch();
+            const source = await response.text();
+            const marker = 'if (frame[0] === MESH_CANONICAL_TAG) {';
+            assert.ok(source.includes(marker));
+            await route.fulfill({
+                response,
+                body: source.replace(
+                    marker,
+                    marker + 'globalThis.__qaMeshSeals = (globalThis.__qaMeshSeals ?? 0) + 1;',
+                ),
+            });
+        });
     const page = await context.newPage();
     const control = [];
     const urls = [];
     const play = [];
     page.on('websocket', (socket) => {
-        if (!socket.url().includes('browserStar=prefer')) return;
+        if (
+            new URL(socket.url()).searchParams.get('browserStar') !==
+            (MESH ? 'mesh-preview' : 'prefer')
+        )
+            return;
         urls.push(new URL(socket.url()));
         socket.on('framereceived', ({ payload }) => {
             if (typeof payload !== 'string') return;
@@ -122,6 +141,7 @@ async function join(label) {
         origin: SITE.url,
         relay: 'http://127.0.0.1:8791',
         networkOnly: true,
+        meshPreview: MESH,
     });
     await peer.open();
     return { peer, page, control, urls, play };
@@ -187,6 +207,10 @@ try {
     assert.ok(host.control.some(({ type }) => type === 'raid-star-start-granted'));
     assert.ok(guest.control.some(({ type }) => type === 'raid-star-edge-open'));
     assert.ok((await guest.peer.move()) > 0);
+    if (MESH)
+        await guest.page.waitForFunction(() => globalThis.__qaMeshSeals >= 3, null, {
+            timeout: 6000,
+        });
     const before = await guest.peer.currentTick();
     await guest.page.evaluate(() => globalThis.__qaCutoff());
     await delay(650);
@@ -229,6 +253,8 @@ try {
         const welcome = guest.play.find(({ type }) => type === 'welcome');
         const resumed = guest.play.find(({ type }) => type === 'start');
         assert.equal(welcome?.player, guestSeat);
+        if (MESH)
+            assert.ok(welcome.channel.startsWith('mesh-'), 'Wrong namespace after WSS restore');
         assert.equal(await guest.peer.seat(), guestSeat);
         assert.equal(resumed?.tick, proof.through);
         assert.equal(
@@ -247,6 +273,7 @@ try {
     assert.ok(guest.urls.some((url) => url.searchParams.has('ticket')));
     console.log(
         JSON.stringify({
+            transportBeforeCutover: MESH ? 'mesh' : 'star',
             finalSealProof: proof.through,
             snapshotHash: outcome.snapshotHash,
             sameTicketRetried: true,

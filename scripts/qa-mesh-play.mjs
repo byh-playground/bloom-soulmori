@@ -49,7 +49,7 @@ const browser = await chromium.launch({
     ],
 });
 
-async function join(label, meshPreview = true) {
+async function join(label, meshPreview = true, repairVictim = false) {
     const context = await browser.newContext({
         viewport: { width: 430, height: 530 },
         serviceWorkers: 'block',
@@ -58,6 +58,62 @@ async function join(label, meshPreview = true) {
         (url) => ['http:', 'https:'].includes(url.protocol) && url.hostname !== '127.0.0.1',
         (route) => route.abort('blockedbyclient'),
     );
+    if (repairVictim) {
+        await context.route('**/src/raid/relay/mesh-preview-socket.js', async (route) => {
+            const response = await route.fetch();
+            const text = await response.text();
+            const direct = 'if (direct) {';
+            const exact = 'this.#meshControl(JSON.parse(data));';
+            assert.ok(text.includes(direct) && text.includes(exact));
+            await route.fulfill({
+                response,
+                body: text
+                    .replace(
+                        direct,
+                        direct +
+                            `
+                if (globalThis.__qaLoseOneMeshDirect) {
+                    globalThis.__qaLoseOneMeshDirect = false;
+                    globalThis.__qaMeshDirectDropped = (globalThis.__qaMeshDirectDropped ?? 0) + 1;
+                    return;
+                }
+            `,
+                    )
+                    .replace(
+                        exact,
+                        `
+                const packet = JSON.parse(data);
+                if (packet.type === 'raid-mesh-exact' && globalThis.__qaMeshDirectDropped && !globalThis.__qaMeshExactBuffered) {
+                    globalThis.__qaMeshExactBuffered = true;
+                    setTimeout(() => {
+                        this.#meshControl(packet);
+                        globalThis.__qaMeshExactDelivered = true;
+                    }, 420);
+                } else this.#meshControl(packet);
+            `,
+                    ),
+            });
+        });
+        await context.route('**/src/raid/relay/mesh-preview-fleet.js', async (route) => {
+            const response = await route.fetch();
+            const source = await response.text();
+            const direct = 'if (payload) this.#receiveDirect(vertex.binding, payload);';
+            assert.ok(source.includes(direct));
+            await route.fulfill({
+                response,
+                body: source.replace(
+                    direct,
+                    `
+                if (payload && globalThis.__qaLoseOneMeshDirect) {
+                    globalThis.__qaLoseOneMeshDirect = false;
+                    globalThis.__qaMeshDirectDropped = (globalThis.__qaMeshDirectDropped ?? 0) + 1;
+                    return;
+                }
+                ` + direct,
+                ),
+            });
+        });
+    }
     await context.addInitScript(() => {
         const counts = { direct: 0, manifest: 0 };
         globalThis.__meshQAChannels = counts;
@@ -120,7 +176,7 @@ async function join(label, meshPreview = true) {
 try {
     const host = await join('Mesh normal Play host');
     const a = await join('Mesh normal Play guest A');
-    const b = await join('Mesh normal Play guest B');
+    const b = await join('Mesh normal Play guest B', true, true);
     const peers = [host, a, b];
     const seats = await Promise.all(peers.map(({ peer }) => peer.seat()));
     assert.equal(new Set(seats).size, 3);
@@ -151,6 +207,32 @@ try {
         }
     }
     assert.ok(advanced, 'Guest B received no direct-input frame from guest A');
+    await b.page.evaluate(() => {
+        globalThis.__qaLoseOneMeshDirect = true;
+    });
+    const driveAfterLoss = a.peer.move();
+    await b.page.waitForFunction(() => globalThis.__qaMeshExactBuffered, null, { timeout: 6000 });
+    const frozen = await b.page.evaluate(() => window.__soulmoriWorkerView.confirmedTick);
+    const healthyBefore = await a.page.evaluate(() => window.__soulmoriWorkerView.confirmedTick);
+    await a.page.waitForFunction(
+        (tick) => window.__soulmoriWorkerView.confirmedTick >= tick + 2,
+        healthyBefore,
+        { timeout: 1400 },
+    );
+    assert.equal(
+        await b.page.evaluate(() => window.__soulmoriWorkerView.confirmedTick),
+        frozen,
+        'Impaired guest must await its own exact proof while healthy client advances',
+    );
+    await b.page.waitForFunction(
+        (tick) =>
+            globalThis.__qaMeshExactDelivered &&
+            window.__soulmoriWorkerView.confirmedTick >= tick + 2,
+        frozen,
+        { timeout: 5000 },
+    );
+    assert.equal(await b.page.evaluate(() => globalThis.__qaMeshDirectDropped), 1);
+    assert.ok(await driveAfterLoss);
     const agreed = await commonHash(peers);
     assert.equal(
         new Set(
@@ -179,6 +261,8 @@ try {
             independentDefaultStar: true,
             directGuestToGuest: true,
             compactHostSeals: true,
+            isolatedGuestExactRepair: true,
+            healthyAdvancedWhileVictimWaited: true,
             sameRoomAndState: agreed,
             peers: 3,
             rendererMeasurement: false,
