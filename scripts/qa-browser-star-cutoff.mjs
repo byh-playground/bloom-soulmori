@@ -1,6 +1,7 @@
 const MESH = process.env.SOULMORI_QA_MESH_CUTOFF === '1';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { startLocalRelay } from '../server/local.js';
@@ -11,6 +12,7 @@ const RELAY = process.env.SOULMORI_QA_CUTOFF_RELAY ?? 'http://127.0.0.1:8791';
 assert.ok(!CLOCK || MESH, 'Authority clock cutoff must exercise Mesh');
 const NEGATIVE = process.env.SOULMORI_CUTOFF_CASE === 'missing-capsule';
 const REWARD = process.env.SOULMORI_CUTOFF_CASE === 'reward';
+const OWNER_WITNESS = process.env.SOULMORI_QA_OWNER_CLOSE_LOG;
 const SITE = await startLocalRelay({ port: 0 });
 const BROWSER = await chromium.launch({
     args: [
@@ -44,17 +46,6 @@ async function join(label) {
                     }
                 }
                 send(data) {
-                    if (typeof data === 'string' && data.startsWith('{"type":"raid-star-ready"')) {
-                        // Observe the exact WSS that accepted authority, not any preview socket.
-                        let closeCode = null;
-                        this.addEventListener('close', ({ code }) => (closeCode = code), {
-                            once: true,
-                        });
-                        globalThis.__qaOwnerControlStatus = () => ({
-                            state: this.readyState,
-                            closeCode,
-                        });
-                    }
                     if ((dropCapsule || seedChest) && typeof data === 'string') {
                         const packet = JSON.parse(data);
                         if (dropCapsule && packet.type === 'raid-star-cutoff-closed') {
@@ -353,26 +344,20 @@ try {
                 .some((type) => type === 'raid-star-mirror' || type === 'raid-star-started'),
             'Old owner published authority after cutoff',
         );
-        ownerControl = await host.page
-            .waitForFunction(
-                () => {
-                    const observed = globalThis.__qaOwnerControlStatus?.();
-                    return observed?.state === WebSocket.CLOSED && observed;
-                },
-                null,
-                { timeout: 3500 },
-            )
-            .then((handle) => handle.jsonValue())
-            .catch(async (cause) => {
-                const observed = await host.page.evaluate(() =>
-                    globalThis.__qaOwnerControlStatus?.(),
-                );
-                throw new Error(
-                    'Original owner control did not close: ' + JSON.stringify(observed ?? null),
-                    { cause },
-                );
-            });
-        assert.equal(ownerControl.state, 3);
+        assert.ok(OWNER_WITNESS, 'Clock cutoff must use an independent server close witness');
+        for (let attempt = 0; attempt < 35 && !ownerControl; attempt++) {
+            const log = await readFile(OWNER_WITNESS, 'utf8');
+            ownerControl = log
+                .split('\n')
+                .flatMap((line) => {
+                    const match = line.match(/RAID_QA_ORIGINAL_OWNER_CLOSED (\{[^}]+\})/u);
+                    return match ? [JSON.parse(match[1])] : [];
+                })
+                .find((event) => event.epoch === proof.epoch && event.through === proof.through);
+            if (!ownerControl) await delay(100);
+        }
+        assert.ok(ownerControl, 'Original owner did not complete its server-side WebSocket close');
+        assert.ok(Number.isSafeInteger(ownerControl.code));
         if (NEGATIVE) assert.equal(outcome.snapshotHash, undefined);
         else assert.match(proof.snapshotHash, /^[0-9a-f]{64}$/);
     }
