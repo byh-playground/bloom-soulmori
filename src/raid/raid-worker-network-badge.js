@@ -7,6 +7,7 @@ export function createWorkerRaidBadge(view) {
     let lastProbe = -Infinity;
     let metrics = null;
     let ready = false;
+    const clockNotice = document.getElementById('raid-clock-notice');
     const connection = {
         get connected() {
             return ready;
@@ -33,6 +34,7 @@ export function createWorkerRaidBadge(view) {
         },
         receive(value) {
             metrics = value;
+            if (clockNotice) clockNotice.hidden = value?.authorityClock?.usable !== false;
         },
         draw(now, frame, tick, send) {
             controller.updateBadge({ now, connection, visible: true, locale: 'ko' });
@@ -49,6 +51,9 @@ export function createWorkerRaidBadge(view) {
                     connection,
                 });
         },
-        close: () => controller.disposeBadge(),
+        close() {
+            if (clockNotice) clockNotice.hidden = true;
+            controller.disposeBadge();
+        },
     };
 }

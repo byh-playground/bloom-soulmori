@@ -87,3 +87,20 @@ export function deliverOnlineRaidEmote({ senderId, packet }, localId, onEmote) {
         // A failed HUD effect must not interrupt combat transport.
     }
 }
+
+export function deliverRaidBinary(data, inbox, listeners) {
+    const bytes = new Uint8Array(data);
+    if (!inbox?.receive(bytes)) for (const listener of listeners) listener(bytes);
+}
+
+export function observeRaidPong(message, timing, now = performance.now()) {
+    timing?.observe(message, now);
+    return now - message.at;
+}
+
+export function createRaidStatusView({ badgeMetrics, ...state }) {
+    const view = { badgeMetrics };
+    for (const [key, get] of Object.entries(state))
+        Object.defineProperty(view, key, { get, enumerable: true });
+    return view;
+}

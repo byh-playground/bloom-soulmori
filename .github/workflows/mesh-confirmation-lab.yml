@@ -1,7 +1,7 @@
 name: Native mesh confirmation lab
 on:
     pull_request:
-        branches: [main]
+        branches: [main, dot/soulmori-mesh-confirmation-lab]
         paths:
             - .github/workflows/mesh-confirmation-lab.yml
             - scripts/qa-mesh-native.mjs
@@ -10,6 +10,9 @@ on:
             - test/mesh-seal.test.js
             - scripts/qa-mesh-play.mjs
             - scripts/qa-mesh-host-phase.mjs
+            - scripts/qa-mesh-live-ab.mjs
+            - scripts/qa-browser-star-cutoff.mjs
+            - src/raid/raid-authority-edge.js
             - src/raid/relay/mesh-*.js
             - server/raid-mesh-identity.js
     workflow_dispatch:
@@ -142,3 +145,108 @@ jobs:
                   done
                   curl --fail --silent http://127.0.0.1:8791/health
                   node scripts/qa-browser-star-cutoff.mjs
+
+    actual-mesh-authority-clock:
+        runs-on: ubuntu-latest
+        timeout-minutes: 12
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - run: npm ci && npm run check && npm run lint:bloom
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  repository: byh-playground/bloom-gamekit
+                  ref: 6d61b9b75dac5d00060801b8877baf79ccbf8a6d
+                  path: gamekit-clock-source
+                  persist-credentials: false
+            - name: Build pinned source into an isolated unreleased preview
+              run: |
+                  test "$(git -C gamekit-clock-source rev-parse HEAD)" = "6d61b9b75dac5d00060801b8877baf79ccbf8a6d"
+                  npm --prefix gamekit-clock-source ci
+                  npm --prefix gamekit-clock-source run build
+                  mkdir -p "$RUNNER_TEMP/mesh-clock-soul"
+                  git archive HEAD | tar -C "$RUNNER_TEMP/mesh-clock-soul" -xf -
+                  ln -s "$PWD/node_modules" "$RUNNER_TEMP/mesh-clock-soul/node_modules"
+                  node --input-type=module <<'CLOCK'
+                  import assert from 'node:assert/strict';
+                  import { createHash } from 'node:crypto';
+                  import { readFile, writeFile } from 'node:fs/promises';
+                  const output = 'gamekit-clock-source/dist';
+                  const bytes = await readFile(output + '/multiplayer.js');
+                  const manifest = JSON.parse(await readFile(output + '/manifest.json', 'utf8'));
+                  assert.equal(createHash('sha256').update(bytes).digest('hex'),
+                      manifest.modules.find(({ file }) => file === 'multiplayer.js').sha256);
+                  await writeFile(process.env.RUNNER_TEMP + '/mesh-clock-soul/src/vendor/gamekit/multiplayer.js', bytes);
+                  CLOCK
+            - run: npx playwright install --with-deps chromium
+            - name: Verify authenticated phase and no routine relay
+              env:
+                  WRANGLER_SEND_METRICS: 'false'
+                  SOULMORI_QA_MESH_CLOCK: '1'
+              run: |
+                  cd "$RUNNER_TEMP/mesh-clock-soul"
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_MESH_PREVIEW:1 >"$RUNNER_TEMP/soulmori-mesh-clock.log" 2>&1 &
+                  worker=$!
+                  trap 'kill "$worker" || true; tail -80 "$RUNNER_TEMP/soulmori-mesh-clock.log"' EXIT
+                  for attempt in $(seq 1 90); do
+                      if curl --fail --silent http://127.0.0.1:8791/health; then break; fi
+                      sleep 1
+                  done
+                  curl --fail --silent http://127.0.0.1:8791/health
+                  node scripts/qa-mesh-play.mjs
+                  SOULMORI_QA_MESH_ASYMMETRIC=1 node scripts/qa-mesh-play.mjs
+
+            - name: Verify authority-clock Mesh to same-ticket WSS or fail closed
+              env:
+                  WRANGLER_SEND_METRICS: 'false'
+                  SOULMORI_QA_MESH_CUTOFF: '1'
+                  SOULMORI_QA_MESH_CLOCK: '1'
+              run: |
+                  cd "$RUNNER_TEMP/mesh-clock-soul"
+                  for case in restore missing-capsule; do
+                      (
+                          port=8793
+                          if [[ "$case" == missing-capsule ]]; then port=8794; fi
+                          export SOULMORI_QA_CUTOFF_RELAY="http://127.0.0.1:$port"
+                          export SOULMORI_CUTOFF_CASE="$case"
+                          logfile="$RUNNER_TEMP/soulmori-clock-cutoff-$case.log"
+                          npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port "$port" --persist-to "$RUNNER_TEMP/mesh-clock-cutoff-$case" --var SOULMORI_BROWSER_MESH_PREVIEW:1 >"$logfile" 2>&1 &
+                          worker=$!
+                          trap 'kill "$worker" || true; tail -100 "$logfile"' EXIT
+                          for attempt in $(seq 1 90); do
+                              if curl --fail --silent "$SOULMORI_QA_CUTOFF_RELAY/health"; then break; fi
+                              sleep 1
+                          done
+                          kill -0 "$worker"
+                          curl --fail --silent "$SOULMORI_QA_CUTOFF_RELAY/health"
+                          node scripts/qa-browser-star-cutoff.mjs
+                      )
+                  done
+
+            - name: Measure four-seat native Play on an independent local relay
+              env:
+                  WRANGLER_SEND_METRICS: 'false'
+                  MESH_LIVE_AB_SEATS: '4'
+                  MESH_LIVE_RELAY: http://127.0.0.1:8792
+              run: |
+                  cd "$RUNNER_TEMP/mesh-clock-soul"
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8792 --persist-to "$RUNNER_TEMP/mesh-live-relay-state" --var SOULMORI_BROWSER_MESH_PREVIEW:1 >"$RUNNER_TEMP/soulmori-mesh-live-ab.log" 2>&1 &
+                  worker=$!
+                  trap 'kill "$worker" || true; tail -100 "$RUNNER_TEMP/soulmori-mesh-live-ab.log"' EXIT
+                  for attempt in $(seq 1 90); do
+                      if curl --fail --silent "$MESH_LIVE_RELAY/health"; then break; fi
+                      sleep 1
+                  done
+                  kill -0 "$worker"
+                  curl --fail --silent "$MESH_LIVE_RELAY/health"
+                  MESH_LIVE_AB_TAPE="$RUNNER_TEMP/mesh-clock-live-tape.json" node scripts/qa-mesh-live-ab.mjs
+            - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+              with:
+                  name: mesh-clock-live-tape
+                  path: ${{ runner.temp }}/mesh-clock-live-tape.json
+                  retention-days: 7

@@ -1,6 +1,6 @@
-import { encodeRegionCommands } from '../../vendor/gamekit/multiplayer.js';
+import { encodeRegionCommands, encodeRegionCommandSeal } from '../../vendor/gamekit/multiplayer.js';
 import { encodeMeshCommandManifest } from './mesh-command-wire.js';
-import { RAID_NETWORK_SETTINGS } from '../network-settings.js';
+import { sendRaidMessage } from './relay-wire.js';
 
 const MAX_REPAIR_HISTORY = 24;
 const MAX_OUTGOING = 24;
@@ -21,24 +21,55 @@ class MeshHostCommandPort {
     #serial = Promise.resolve();
     #generation = 0;
     #onSeat;
+    #local;
 
     constructor({ onSeat = () => {} } = {}) {
         this.#onSeat = onSeat;
     }
 
-    activate(socket, boundary, epoch) {
-        if (
-            !socket ||
-            !Number.isSafeInteger(boundary) ||
-            boundary < 0 ||
-            !Number.isSafeInteger(epoch) ||
-            epoch < 0 ||
-            this.#sessions.has(socket)
-        )
-            return false;
-        this.#sessions.set(socket, { boundary, epoch, lastRepair: boundary - 1, queued: 0 });
-        return true;
+    startLocal(peer) {
+        this.#local = peer;
     }
+
+    startGuest(peer, group, boundary, send) {
+        const socket = peer.socket;
+        if (!socket || !Number.isSafeInteger(boundary) || this.#sessions.has(socket)) return;
+        this.#sessions.set(socket, {
+            boundary,
+            epoch: group.epoch,
+            lastRepair: boundary - 1,
+            queued: 0,
+        });
+        // Initial checkpoint/tail precedes this marker on the same reliable channel.
+        if (!send({ type: 'raid-mesh-stream', groupId: group.id, epoch: group.epoch, boundary }))
+            socket.close(1012, 'Mesh stream unavailable');
+    }
+
+    localAccepted(command, epoch) {
+        if (!this.#local?.socket) return;
+        sendRaidMessage(this.#local, {
+            type: 'raid-mesh-local-provisional',
+            epoch,
+            ...command,
+            payload: [...command.payload],
+        });
+    }
+
+    pong(at, host) {
+        return {
+            type: 'pong',
+            at,
+            ...(host
+                ? {
+                      authority: {
+                          epoch: host.group.epoch,
+                          tick: host.nextTick,
+                      },
+                  }
+                : {}),
+        };
+    }
+
     seatActivated(peer, info) {
         this.#onSeat(peer.socket, {
             ...info,
@@ -47,17 +78,7 @@ class MeshHostCommandPort {
             connection: peer.sequenceBase / 1000000000,
         });
     }
-    open({ group, canonical }) {
-        return ({ socket }, send) => {
-            const stream = this.#sessions.get(socket);
-            if (stream?.epoch !== group.epoch) return false;
-            const normal = canonical.filter((row) => row.tick < stream.boundary);
-            if (normal.length) send(encodeRegionCommands(group.epoch, normal));
-            return true;
-        };
-    }
     seal({ group, canonical: packet, playerIndex }) {
-        if (this.#sessions.size === 0) return () => false;
         const { epoch } = group;
         const tick = packet.fromTick;
         const rows = packet.commands.map(({ playerId, sequence, payload }) => ({
@@ -88,7 +109,15 @@ class MeshHostCommandPort {
                     if (this.#sessions.get(socket) === stream)
                         socket.close(1012, 'Mesh manifest invalid');
             });
-        return ({ socket }, send) => {
+        return (peer, send) => {
+            if (peer === this.#local) {
+                // Same-tab Worker canonical handoff only, not a player-to-player relay.
+                const exact = rows.map((row, order) => ({ tick, ...row, order }));
+                if (!exact.length || send(encodeRegionCommands(epoch, exact)))
+                    send(encodeRegionCommandSeal(epoch, tick, tick + 1, exact.length));
+                return true;
+            }
+            const { socket } = peer;
             const stream = this.#sessions.get(socket);
             if (stream?.epoch !== epoch || tick < stream.boundary) return false;
             if (stream.queued >= MAX_OUTGOING) socket.close(1012, 'Mesh transport backlog');
@@ -99,31 +128,7 @@ class MeshHostCommandPort {
             return true;
         };
     }
-    receive(peer, request, send, context) {
-        if (request?.type === 'raid-mesh-stream-ready') {
-            const { boundary, group } = context ?? {};
-            if (
-                !peer.socket ||
-                !peer.streaming ||
-                !peer.admitted ||
-                group?.epoch !== request.epoch ||
-                !Number.isSafeInteger(boundary) ||
-                this.#sessions.has(peer.socket)
-            )
-                return true;
-            // Any open unconfirmed rows already sent on the old path finish before this edge's
-            // first compact seal. Future rows are filtered per recipient at this agreed boundary.
-            const start = boundary + RAID_NETWORK_SETTINGS.inputLimits.reservationWindowTicks;
-            this.#sessions.set(peer.socket, {
-                boundary: start,
-                epoch: group.epoch,
-                lastRepair: start - 1,
-                queued: 0,
-            });
-            if (!send({ type: 'raid-mesh-stream', epoch: group.epoch, boundary: start }))
-                peer.socket.close(1012, 'Mesh transition unavailable');
-            return true;
-        }
+    receive(peer, request, send) {
         if (request?.type !== 'raid-mesh-repair') return false;
         const stream = this.#sessions.get(peer.socket);
         const stored = this.#journal.get(request.tick);
@@ -147,9 +152,11 @@ class MeshHostCommandPort {
     }
     detach(socket) {
         this.#sessions.delete(socket);
+        if (this.#local?.socket === socket) this.#local = null;
     }
     reset() {
         this.#generation++;
+        this.#local = null;
         this.#sessions.clear();
         this.#journal.clear();
         this.#serial = Promise.resolve();

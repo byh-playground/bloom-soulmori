@@ -1,3 +1,4 @@
+import { RAID_MESH_CLOCK } from './relay-clock.js';
 import { createRaidSealMirror } from './raid-seal-mirror.js';
 import { createLocalRaidSocketPair } from './local-raid-socket.js';
 import { createBrowserRaidRelay } from './browser-raid-relay.js';
@@ -90,6 +91,7 @@ export class BrowserRaidOwner {
                 epoch: this.#offer.epoch,
                 permit: this.#permit,
                 commandPort: this.#commandPort,
+                clock: this.#commandPort ? RAID_MESH_CLOCK : undefined,
                 onSeal: this.#mirror.append,
             });
             // The WSS owner marks the epoch live before the first SIM client sees start.

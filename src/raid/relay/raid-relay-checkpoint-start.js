@@ -64,6 +64,9 @@ export function startRaidCheckpoint(peer, message, room) {
     )
         return;
     peer.streaming = true;
+    room.commandPort?.startGuest(peer, room.host.group, room.host.nextTick, (packet) =>
+        sendRaidMessage(peer, packet),
+    );
 }
 
 export function expireRaidPeers(room) {
@@ -119,4 +122,18 @@ export function requestRaidSnapshot(peer, peers, now, uuid, reject) {
 
 export function canServeRaidCheckpoint(checkpoint, host, journal) {
     return checkpoint && (checkpoint.tick === host.nextTick || journal.readFrom(checkpoint.tick));
+}
+
+export function detachRaidSeat(peer, hold, { commandPort, seats, host, now, membership, peers }) {
+    peer.detach?.();
+    peer.detach = null;
+    peer.streaming = false;
+    peer.waiting = null;
+    commandPort?.detach?.(peer.socket);
+    peer.socket = null;
+    seats.disconnect(peer.ticket, peer.connection, { hold });
+    if (host && peer.admitted)
+        membership(hold ? 'offline' : 'leave', peer, Math.max(host.nextTick, peer.activation));
+    peer.expires = hold ? now() + RAID_CHANNELS.reconnectMs : 0;
+    if (!hold) peers.delete(peer.ticket);
 }

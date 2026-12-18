@@ -37,6 +37,12 @@ function summary({ events }) {
         over100msCount: late.length,
         over100msBehindHead: late.filter(missed).length,
         over100msResimulated: late.filter(({ resimulating }) => resimulating).length,
+        lateByGuest: Object.fromEntries(
+            [...new Set([...source.values()].map(({ peer }) => peer))].map((peer) => [
+                peer,
+                late.filter(({ commandId }) => source.get(commandId).peer === peer).length,
+            ]),
+        ),
     };
 }
 
@@ -68,12 +74,14 @@ try {
     await page.goto(site.url + '/phase-lab');
     let matched = 0;
     const attemptCount = Number(process.env.MESH_PHASE_TRIALS ?? 2);
+    const senderRotation = Number(process.env.MESH_PHASE_SENDER_ROTATE ?? 0);
+    const advanceRotation = Number(process.env.MESH_PHASE_ADVANCE_ROTATE ?? 0);
     for (let index = 0; index < attemptCount; index++) {
         const cases = index % 2 ? ['20hz', 'accept', '40hz'] : ['40hz', 'accept', '20hz'];
         const results = {};
         for (const phase of cases)
             results[phase] = await page.evaluate(
-                async ({ hostPreview, memory }) => {
+                async ({ hostPreview, memory, senderRotation, advanceRotation }) => {
                     const { runNativeMesh } = await import('/scripts/fixtures/mesh-native.mjs');
                     return runNativeMesh({
                         arm: 'star',
@@ -83,9 +91,16 @@ try {
                         mode: 'raid',
                         hostPreview,
                         memory,
+                        senderRotation,
+                        advanceRotation,
                     });
                 },
-                { hostPreview: phase, memory: process.env.MESH_LAB_INTERNAL_MEMORY === '1' },
+                {
+                    hostPreview: phase,
+                    memory: process.env.MESH_LAB_INTERNAL_MEMORY === '1',
+                    senderRotation,
+                    advanceRotation,
+                },
             );
         const reference = results['40hz'];
         const parity = Object.values(results).every(
@@ -98,6 +113,8 @@ try {
             JSON.stringify({
                 index,
                 parity,
+                senderRotation,
+                advanceRotation,
                 carrier: reference.config.impairment.carrier,
                 protocol: '20 TPS authority and 40 Hz remote Star forward unchanged',
                 ...(parity

@@ -1,4 +1,4 @@
-import { createRaidRelayFacade, setupRaidCommandJournal } from './relay-facade.js';
+import { createRaidRelayFacade, raidSeatOptions, setupRaidCommandJournal } from './relay-facade.js';
 import {
     MultiplayerController,
     encodeRegionCommands,
@@ -23,6 +23,7 @@ import {
 import { RAID_RELAY_CLOCK } from './relay-clock.js';
 import {
     afterRaidPeerRemoval,
+    detachRaidSeat,
     canServeRaidCheckpoint,
     expireRaidPeers,
     requestRaidSnapshot,
@@ -54,6 +55,7 @@ class RaidRelayRoom {
     #createGroup;
     #onSeal;
     #commandPort;
+    #clock;
     #network = new MultiplayerController(RAID_NETWORK_SETTINGS);
     #seats;
     #peers = new Map();
@@ -78,6 +80,7 @@ class RaidRelayRoom {
         onDiagnostic = () => {},
         onSeal,
         commandPort = null,
+        clock = RAID_RELAY_CLOCK,
         createGroup = (playerId) => ({
             id: uuid(),
             epoch: 0,
@@ -92,6 +95,7 @@ class RaidRelayRoom {
         this.#createGroup = createGroup;
         this.#onSeal = onSeal;
         this.#commandPort = commandPort;
+        this.#clock = clock;
         this.#seats = this.#makeSeats();
     }
 
@@ -99,31 +103,18 @@ class RaidRelayRoom {
         return gameServer.createChannelSeats(this.#seatOptions());
     }
     #seatOptions() {
-        return {
-            capacity: this.#network.settings.capacity,
-            reconnectMs: RAID_CHANNELS.reconnectMs,
-            reservationMs: RAID_CHANNELS.reservationMs,
-            now: this.#now,
-            token: this.#uuid,
-        };
+        return raidSeatOptions(this.#network.settings.capacity, this.#now, this.#uuid);
     }
     #broadcast(message) {
         const send = message instanceof Uint8Array ? sendRaidStream : sendRaidMessage;
         for (const peer of this.#peers.values()) if (peer.streaming) send(peer, message);
     }
-    #broadcastCommands(kind, original, canonical) {
+    #flushCommands() {
+        if (!this.#commandsToSend.length) return;
         broadcastRaidCommands(
             this.#peers,
             this.#host,
             this.#commandPort,
-            kind,
-            original,
-            canonical,
-        );
-    }
-    #flushCommands() {
-        if (!this.#commandsToSend.length) return;
-        this.#broadcastCommands(
             'open',
             encodeRegionCommands(this.#host.group.epoch, this.#commandsToSend),
             this.#commandsToSend,
@@ -136,7 +127,10 @@ class RaidRelayRoom {
             broadcast: false,
         });
         this.#journal.append(packet, bytes);
-        this.#broadcastCommands(
+        broadcastRaidCommands(
+            this.#peers,
+            this.#host,
+            this.#commandPort,
             'seal',
             encodeRegionCommandSeal(
                 packet.epoch,
@@ -197,22 +191,14 @@ class RaidRelayRoom {
     }
     #remove(peer, hold) {
         if (!peer.socket || this.#cutoff !== null) return;
-        peer.detach?.();
-        peer.detach = null;
-        peer.streaming = false;
-        peer.waiting = null;
-        this.#commandPort?.detach?.(peer.socket);
-        peer.socket = null;
-        this.#seats.disconnect(peer.ticket, peer.connection, { hold });
-        if (this.#host && peer.admitted) {
-            this.#membership(
-                hold ? 'offline' : 'leave',
-                peer,
-                Math.max(this.#host.nextTick, peer.activation),
-            );
-        }
-        peer.expires = hold ? this.#now() + RAID_CHANNELS.reconnectMs : 0;
-        if (!hold) this.#peers.delete(peer.ticket);
+        detachRaidSeat(peer, hold, {
+            peers: this.#peers,
+            seats: this.#seats,
+            host: this.#host,
+            now: this.#now,
+            commandPort: this.#commandPort,
+            membership: (...args) => this.#membership(...args),
+        });
         afterRaidPeerRemoval(peer, {
             peers: this.#peers,
             host: this.#host,
@@ -240,12 +226,16 @@ class RaidRelayRoom {
         });
     }
     #installInputRelay() {
-        this.#streamPulse = RAID_RELAY_CLOCK.createPulse({
+        this.#streamPulse = this.#clock.createPulse({
             forwardInputs: () => this.#flushCommands(),
             sealTick: () => this.#seal(),
         });
         const { relay, journal } = setupRaidCommandJournal(this.#host, {
-            onReservedCommand: (command) => this.#commandsToSend.push(command),
+            onReservedCommand: (command) => {
+                if (this.#commandPort)
+                    this.#commandPort.localAccepted(command, this.#host.group.epoch);
+                else this.#commandsToSend.push(command);
+            },
             onPeerError: (_error, id) =>
                 [...this.#peers.values()]
                     .find((peer) => peer.id === id)
@@ -274,6 +264,7 @@ class RaidRelayRoom {
             sequenceBase: peer.sequenceBase,
         });
         peer.streaming = true;
+        this.#commandPort?.startLocal(peer);
         this.#attach(peer);
     }
     #requestSnapshot(peer) {
@@ -297,7 +288,8 @@ class RaidRelayRoom {
             admissions: this.#admissions,
             events: this.#events,
             seed: this.#seed,
-            sentOpenCommands: this.#sentOpenCommands,
+            sentOpenCommands: this.#commandPort ? [] : this.#sentOpenCommands,
+            commandPort: this.#commandPort,
             maxPlayers: this.#network.settings.inputLimits.maxPlayers,
             joinClosed: () => this.#joinClosed(),
             rejectPending: (item) => this.#rejectPending(item),
@@ -345,7 +337,13 @@ class RaidRelayRoom {
                 if (peer.streaming) this.#drain();
                 break;
             case 'ping':
-                sendRaidMessage(peer, { type: 'pong', at: message.at });
+                sendRaidMessage(
+                    peer,
+                    this.#commandPort?.pong(message.at, this.#host) ?? {
+                        type: 'pong',
+                        at: message.at,
+                    },
+                );
                 break;
         }
     }

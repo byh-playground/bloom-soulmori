@@ -32,3 +32,13 @@ export function setupRaidCommandJournal(host, callbacks) {
     });
     return { relay, journal };
 }
+
+export function raidSeatOptions(capacity, now, token) {
+    return {
+        capacity,
+        reconnectMs: RAID_CHANNELS.reconnectMs,
+        reservationMs: RAID_CHANNELS.reservationMs,
+        now,
+        token,
+    };
+}
