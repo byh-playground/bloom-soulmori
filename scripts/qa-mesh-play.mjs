@@ -38,6 +38,7 @@ async function commonHash(peers) {
 const relay = 'http://127.0.0.1:8791';
 const site = await startLocalRelay({ port: 0 });
 const CLOCK_PROOF = process.env.SOULMORI_QA_MESH_CLOCK === '1';
+const ASYMMETRIC_CLOCK = process.env.SOULMORI_QA_MESH_ASYMMETRIC === '1';
 const browser = await chromium.launch({
     args: [
         '--use-angle=swiftshader',
@@ -59,6 +60,59 @@ async function join(label, meshPreview = true, repairVictim = false) {
         (url) => ['http:', 'https:'].includes(url.protocol) && url.hostname !== '127.0.0.1',
         (route) => route.abort('blockedbyclient'),
     );
+    if (CLOCK_PROOF && ASYMMETRIC_CLOCK && meshPreview) {
+        const profile = label.endsWith('guest A')
+            ? { offset: 7000, scale: 1.004, up: 7, down: 23 }
+            : label.endsWith('guest B')
+              ? { offset: 13000, scale: 0.996, up: 23, down: 7 }
+              : { offset: 1000, scale: 1.001, up: 0, down: 0 };
+        // Real, distinct browser Worker contexts with deliberately different local monotonic origins/rates.
+        await context.route('**/src/raid/raid-worker-runtime.js', async (route) => {
+            const response = await route.fetch();
+            const body = await response.text();
+            await route.fulfill({
+                response,
+                body:
+                    `
+                const qaNativeNow = performance.now.bind(performance);
+                Object.defineProperty(performance, 'now', {
+                    value: () => ${profile.offset} + qaNativeNow() * ${profile.scale},
+                    configurable: true,
+                });
+                ` + body,
+            });
+        });
+        if (profile.up || profile.down)
+            await context.route('**/src/raid/relay/mesh-preview-socket.js', async (route) => {
+                const response = await route.fetch();
+                const source = await response.text();
+                const sendFrame = 'return this.#socket.send(data);';
+                const receiveFrame =
+                    "socket.addEventListener('message', ({ data }) => this.#receive(data));";
+                const writeControl = 'this.#socket.send(JSON.stringify(packet));';
+                assert.ok(
+                    source.includes(sendFrame) &&
+                        source.includes(receiveFrame) &&
+                        source.includes(writeControl),
+                );
+                await route.fulfill({
+                    response,
+                    body: source
+                        .replace(
+                            sendFrame,
+                            `return setTimeout(() => {
+                    if (this.#socket.readyState === 1) this.#socket.send(data);
+                }, ${profile.up});`,
+                        )
+                        .replace(
+                            receiveFrame,
+                            `socket.addEventListener('message', ({ data }) =>
+                    setTimeout(() => this.#receive(data), ${profile.down}));`,
+                        )
+                        .replace(writeControl, 'this.send(JSON.stringify(packet));'),
+                });
+            });
+    }
     if (repairVictim) {
         await context.route('**/src/raid/relay/mesh-preview-socket.js', async (route) => {
             const response = await route.fetch();
@@ -329,6 +383,7 @@ try {
             healthyAdvancedWhileVictimWaited: !CLOCK_PROOF,
             normalHostProvisionalFrames: provisionalFrames,
             nativeAuthorityClock: CLOCK_PROOF,
+            independentClockOffsetsAndSkew: CLOCK_PROOF && ASYMMETRIC_CLOCK,
             clockProof,
             sameRoomAndState: agreed,
             peers: 3,

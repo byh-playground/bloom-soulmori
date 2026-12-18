@@ -71,3 +71,33 @@ test('unsent one-shot edge retries once on recovery, preserves TTL, and never re
     assert.equal(retryAuthorityEdge(session, state, 281), false);
     assert.equal(attempts.length, 1);
 });
+
+test('a valid slow authenticated probe is not replaced prematurely by the periodic cadence', () => {
+    let now = 0;
+    let sample;
+    const probes = [];
+    const timing = createMeshAuthorityTiming({
+        socket: { meshClock: true },
+        group: { epoch: 4 },
+        send: (message) => probes.push(message),
+        now: () => now,
+        makeClock: () => ({
+            observe: (value) => {
+                sample = value;
+                return true;
+            },
+        }),
+    });
+    timing.advance();
+    now = 300;
+    timing.advance();
+    assert.deepEqual(probes, [{ type: 'ping', at: 0 }]);
+    assert.equal(timing.observe({ at: 0, authority: { epoch: 4, tick: 7 } }), true);
+    assert.deepEqual(sample, { epoch: 4, tick: 7, sentAtMs: 0, receivedAtMs: 300 });
+    timing.advance();
+    assert.deepEqual(probes, [
+        { type: 'ping', at: 0 },
+        { type: 'ping', at: 300 },
+    ]);
+    assert.equal(timing.observe({ at: 0, authority: { epoch: 4, tick: 7 } }), false);
+});

@@ -3,6 +3,7 @@ import { RAID_NETWORK_SETTINGS } from '../network-settings.js';
 
 const PROBE_PERIOD_MS = 240;
 const MAX_SAMPLE_AGE_MS = 800;
+const MAX_PROBE_RTT_MS = 600;
 
 export function createMeshAuthorityTiming({
     socket,
@@ -19,6 +20,7 @@ export function createMeshAuthorityTiming({
         tickRate: RAID_NETWORK_SETTINGS.tickRate,
         reservationWindowTicks: RAID_NETWORK_SETTINGS.inputLimits.reservationWindowTicks,
         maxSampleAgeMs: MAX_SAMPLE_AGE_MS,
+        maxRttMs: MAX_PROBE_RTT_MS,
     });
     let outstanding = null;
     let previousProbe = -Infinity;
@@ -31,6 +33,7 @@ export function createMeshAuthorityTiming({
     return {
         advance(at = now()) {
             if (at - previousProbe < PROBE_PERIOD_MS) return;
+            if (outstanding !== null && at - outstanding <= MAX_PROBE_RTT_MS) return;
             // This is phase metadata, not input relay/ACK and never gates a seal.
             previousProbe = outstanding = at;
             send({ type: 'ping', at });
