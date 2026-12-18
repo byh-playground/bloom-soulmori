@@ -78,7 +78,7 @@ export function createOnlineInput(
         submit(sequence, payload, tick) {
             const accepted = client.submit(sequence, payload, tick);
             const socket = currentSocket();
-            if (accepted && socket?.meshEnabled)
+            if (accepted && socket?.supportsProvisional)
                 socket.publishProvisional({ sequence, payload, tick });
             return accepted;
         },
