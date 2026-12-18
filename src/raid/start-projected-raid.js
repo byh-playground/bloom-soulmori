@@ -29,6 +29,7 @@ function wireProjectedOutcome({
     hud,
     close,
     readConfirmedLoot,
+    beforeVoluntaryLeave,
     emotes,
 }) {
     return createRaidOutcome({
@@ -37,6 +38,7 @@ function wireProjectedOutcome({
         settingsToggle: foundation.settingsToggle,
         readOnline: () => ({ close }),
         readConfirmedLoot,
+        beforeVoluntaryLeave,
         readResultFacts: () => ({
             outcome: 'playing',
             phase: hud.readPlayer()?.participant.phase,
@@ -450,6 +452,7 @@ export async function startProjectedRaid(options, createSimulationHost, workerUr
         close,
         emotes,
         readConfirmedLoot: () => state.confirmedLoot,
+        beforeVoluntaryLeave: () => bridge?.beforeVoluntaryLeave(),
     });
     await stage.painting.warm();
     await prepareRaidOverlay(foundation.loading);

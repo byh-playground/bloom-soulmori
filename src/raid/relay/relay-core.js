@@ -461,11 +461,12 @@ class RaidRelayRoom {
         this.#installInputRelay();
         return state.worldHash;
     }
-    pauseForCutover() {
+    pauseForCutover({ leave = false } = {}) {
         if (this.#cutoff !== null) return null;
         const capture = captureRaidCutover({
             host: this.#host,
             seats: this.#seats,
+            leave,
             drain: this.#drainDeadline,
             peers: this.#peers,
             seed: this.#seed,
@@ -497,7 +498,7 @@ export function createRaidRelay(options) {
         reserve: (options) => room.reserve(options),
         connect: (socket, admission) => room.connect(socket, admission),
         pulse: (due) => room.pulse(due),
-        pauseForCutover: () => room.pauseForCutover(),
+        pauseForCutover: (options) => room.pauseForCutover(options),
         close: () => room.close(),
         stageRecovery: (boundary, epoch, capsule, snapshotHash) =>
             room.stageRecovery(boundary, epoch, capsule, snapshotHash),

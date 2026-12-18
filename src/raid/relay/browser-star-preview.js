@@ -38,6 +38,7 @@ class BrowserStarPreview {
     #stopped = false;
     #waiters = new Set();
     #guests = new Map();
+    #leave = null;
 
     constructor(url, signal) {
         this.#url = url;
@@ -91,6 +92,7 @@ class BrowserStarPreview {
     #stop(error) {
         if (this.#stopped) return;
         this.#stopped = true;
+        this.#finishLeave();
         clearTimeout(this.#timeout);
         this.#owner.close();
         for (const controller of this.#guests.values()) controller.abort();
@@ -106,7 +108,25 @@ class BrowserStarPreview {
         const seat = this.#owner.openLocalSeat({ channel: this.#offered.channel });
         if (!seat) return this.#stop(new Error('Browser owner seat unavailable'));
         this.#room = room;
-        this.#finish(seat);
+        this.#finish({ ...seat, beforeVoluntaryLeave: () => this.#retireOwner() });
+    }
+
+    #finishLeave() {
+        if (!this.#leave) return;
+        clearTimeout(this.#leave.timer);
+        const { resolve } = this.#leave;
+        this.#leave = null;
+        resolve();
+    }
+
+    #retireOwner() {
+        if (!this.#offered?.gracefulLeave || this.#stopped || this.#leave) return;
+        return new Promise((resolve) => {
+            const timer = setTimeout(() => this.#finishLeave(), 2200);
+            this.#leave = { timer, resolve };
+            if (!this.#send({ type: 'raid-star-owner-leaving', epoch: this.#offered.epoch }))
+                this.#finishLeave();
+        });
     }
 
     #dial(role, packet, signal) {
@@ -173,6 +193,10 @@ class BrowserStarPreview {
         const packet = JSON.parse(data);
         if (OWNER_MESSAGES.has(packet.type)) return this.#receiveOwner(packet);
         switch (packet.type) {
+            case 'raid-star-owner-leave-skipped':
+            case 'raid-star-cutoff-outcome':
+                this.#finishLeave();
+                break;
             case 'raid-star-signal':
                 for (const receive of this.#waiters) receive(packet);
                 break;

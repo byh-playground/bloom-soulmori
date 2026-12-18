@@ -65,7 +65,7 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   repository: byh-playground/bloom-gamekit
-                  ref: 0e998e3d7d5c76af7c75319da8973a614b510f91
+                  ref: 1711de6cbcca65a3c4f2e4d78ebc995f98731ed3
                   path: _qa-gamekit
                   persist-credentials: false
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -87,7 +87,7 @@ jobs:
               run: |
                   cp _qa-gamekit/dist/game-server.js _qa-gamekit/dist/multiplayer.js src/vendor/gamekit/
                   rm -rf _qa-gamekit
-                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_STAR_PREVIEW:1 --var SOULMORI_BROWSER_STAR_CUTOFF_QA:1 >"$RUNNER_TEMP/soulmori-cutoff.log" 2>&1 &
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_STAR_PREVIEW:1 --var SOULMORI_BROWSER_STAR_HANDOFF:1 >"$RUNNER_TEMP/soulmori-cutoff.log" 2>&1 &
                   worker=$!
                   trap 'kill "$worker" || true; tail -80 "$RUNNER_TEMP/soulmori-cutoff.log"' EXIT
                   for attempt in $(seq 1 90); do

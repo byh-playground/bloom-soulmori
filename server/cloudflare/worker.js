@@ -55,7 +55,10 @@ export class SoulmoriRoom extends adapter.Room {
                 occupancy: () => this.runtime.inspect().occupancy(),
                 connect: (socket) => this.runtime.connect(socket),
             },
-            { cutoffQA: this.env.SOULMORI_BROWSER_STAR_CUTOFF_QA === '1' },
+            {
+                cutoffQA: this.env.SOULMORI_BROWSER_STAR_CUTOFF_QA === '1',
+                handoff: this.env.SOULMORI_BROWSER_STAR_HANDOFF === '1',
+            },
         );
         return this.previewGateway;
     }

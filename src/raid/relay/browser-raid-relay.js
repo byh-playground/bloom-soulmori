@@ -65,9 +65,9 @@ export function createBrowserRaidRelay({
             if (channel.readyState !== 'open') throw new Error('Raid relay channel must be open');
             connectSocket(new RtcRelaySocket(channel), admission);
         },
-        pauseForCutover() {
+        pauseForCutover(options) {
             if (!allowed()) return null;
-            const cutoff = room.pauseForCutover();
+            const cutoff = room.pauseForCutover(options);
             if (!cutoff) return null;
             paused = true;
             deadline.stop();

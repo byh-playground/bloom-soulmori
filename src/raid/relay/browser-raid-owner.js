@@ -109,7 +109,7 @@ export class BrowserRaidOwner {
     #closeAtCutover(packet) {
         if (packet.groupId !== this.#offer.groupId || typeof packet.nonce !== 'string')
             return false;
-        const cutoff = this.#relay.pauseForCutover();
+        const cutoff = this.#relay.pauseForCutover({ leave: packet.leave === true });
         if (!cutoff) return false;
         const lastSeal = this.#mirror.flushTerminal();
         if (!lastSeal) return false;

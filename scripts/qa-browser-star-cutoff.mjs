@@ -33,7 +33,7 @@ async function join(label) {
                     super(...args);
                     if (String(args[0]).includes('browserStar=preview')) {
                         globalThis.__qaCutoff = () =>
-                            this.send(JSON.stringify({ type: 'raid-star-cutoff-test-request' }));
+                            this.send(JSON.stringify({ type: 'raid-star-owner-leaving' }));
                     }
                 }
                 send(data) {
@@ -199,7 +199,8 @@ try {
         host.control.some(({ type }) => type === 'raid-star-cutoff-request'),
         false,
     );
-    await host.page.evaluate(() => globalThis.__qaCutoff());
+    host.page.once('dialog', (dialog) => dialog.accept());
+    await host.page.locator('#raid-exit').click();
     for (
         let n = 0;
         n < 50 && !guest.control.some(({ type }) => type === 'raid-star-cutoff-outcome');
@@ -211,6 +212,11 @@ try {
     const outcome = guest.control.find(({ type }) => type === 'raid-star-cutoff-outcome');
     assert.ok(proof && proof.through > before, 'Stopped owner did not prove final prefix');
     assert.equal(proof.through, proof.mirroredThrough);
+    assert.ok(
+        host.control.some(
+            ({ type, leave }) => type === 'raid-star-cutoff-request' && leave === true,
+        ),
+    );
     assert.equal(outcome?.through, proof.through);
     assert.equal(outcome?.result, NEGATIVE ? 'failed-closed' : 'resumed', JSON.stringify(outcome));
     if (!NEGATIVE) {
@@ -226,6 +232,10 @@ try {
         assert.equal(welcome?.player, guestSeat);
         assert.equal(await guest.peer.seat(), guestSeat);
         assert.equal(resumed?.tick, proof.through);
+        assert.equal(
+            resumed?.group,
+            host.control.find(({ type }) => type === 'raid-star-offer')?.groupId,
+        );
         assert.equal(resumed?.hash, proof.snapshotHash);
         if (REWARD) await checkSingleChest(guest);
         else
@@ -241,6 +251,7 @@ try {
             finalSealProof: proof.through,
             snapshotHash: outcome.snapshotHash,
             sameTicketRetried: true,
+            voluntaryLeave: true,
             successor: outcome.result,
         }),
     );

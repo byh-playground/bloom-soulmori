@@ -109,10 +109,14 @@ class WindowRaidSocketBridge {
         this.#current = state;
         try {
             // The admission owner must not send welcome until start(); all listeners are armed first.
-            const { socket, start } = await this.#openSocket(packet, state.abort.signal);
+            const { socket, start, beforeVoluntaryLeave } = await this.#openSocket(
+                packet,
+                state.abort.signal,
+            );
             if (this.#closed || this.#current !== state)
                 return socket.close(1000, 'Stale connection');
             state.socket = socket;
+            state.beforeVoluntaryLeave = beforeVoluntaryLeave;
             if (socket.readyState !== 1)
                 throw new Error('Raid carrier must be established before admission');
             socket.binaryType = 'arraybuffer';
@@ -164,6 +168,10 @@ class WindowRaidSocketBridge {
             }
         }
         return true;
+    }
+
+    beforeVoluntaryLeave() {
+        return this.#current?.beforeVoluntaryLeave?.();
     }
 
     close() {

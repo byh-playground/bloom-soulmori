@@ -108,6 +108,7 @@ function recoverPeers(capsule, seatSource, world, host, through) {
 export function captureRaidCutover({
     host,
     seats,
+    leave,
     drain,
     peers,
     seed,
@@ -132,6 +133,7 @@ export function captureRaidCutover({
     const group = host.group;
     const through = host.nextTick;
     if (!through) return null;
+    if (leave && !seats.disconnect(donor.ticket, donor.connection, { hold: false })) return null;
     const seatState = seats.captureRecovery({ roomId: group.id, epoch: group.epoch });
     const inputState = host.captureRecovery();
     const metadata = {
@@ -140,9 +142,12 @@ export function captureRaidCutover({
         seed,
         generation,
         admissions,
-        events: events.filter((event) => event.tick >= through),
+        events: [
+            ...events.filter((event) => event.tick >= through),
+            ...(leave ? [{ type: 'leave', playerId: donor.id, tick: through }] : []),
+        ],
         peers: [...peers.values()]
-            .filter((peer) => peer.admitted)
+            .filter((peer) => peer.admitted && (!leave || peer !== donor))
             .map((peer) => ({
                 id: peer.id,
                 ticket: peer.ticket,

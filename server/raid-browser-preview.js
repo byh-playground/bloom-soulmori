@@ -27,8 +27,13 @@ export class RaidBrowserPreview {
     #mirror;
     #cutover;
     #replacement;
+    #leaving = false;
+    #handoff;
+    #cutoffQA;
 
-    constructor(core, { cutoffQA = false } = {}) {
+    constructor(core, { cutoffQA = false, handoff = false } = {}) {
+        this.#handoff = handoff;
+        this.#cutoffQA = cutoffQA;
         this.#core = core;
         this.#control = new RaidBrowserStarControl({
             clock: () => performance.now(),
@@ -38,7 +43,13 @@ export class RaidBrowserPreview {
             socketForSeat: (id) =>
                 [...this.#sockets.values()].find((seat) => seat.id === id)?.socket,
             send: (socket, packet) =>
-                send(socket, { ...packet, channel: this.#sockets.get(socket)?.admission.channel }),
+                send(socket, {
+                    ...packet,
+                    channel: this.#sockets.get(socket)?.admission.channel,
+                    ...(packet.type === 'raid-star-offer' && this.#handoff && this.#cutover
+                        ? { gracefulLeave: true }
+                        : {}),
+                }),
             onAssignment: (assignment) => {
                 this.#active = assignment.host !== null;
                 if (!this.#active) this.#owner = null;
@@ -50,7 +61,7 @@ export class RaidBrowserPreview {
             },
         });
         const Recovery = Reflect.get(gameServer, 'ExactRoomCutover');
-        if (cutoffQA && typeof Recovery === 'function')
+        if ((cutoffQA || handoff) && typeof Recovery === 'function')
             this.#cutover = new Recovery({
                 now: () => performance.now(),
                 nonce: () => crypto.randomUUID(),
@@ -67,6 +78,7 @@ export class RaidBrowserPreview {
                     groupId: challenge.roomId,
                     epoch: challenge.epoch,
                     nonce: challenge.nonce,
+                    leave: this.#leaving,
                 }),
             proveTerminal: (_owner, closure) =>
                 this.#mirror?.matchesTerminal(closure) && {
@@ -109,8 +121,12 @@ export class RaidBrowserPreview {
 
     #receiveCutover(seat, message) {
         if (!this.#cutover) return false;
+        if (message.type === 'raid-star-owner-leaving') {
+            if (seat === this.#owner) this.#ownerLeaving(seat);
+            return true;
+        }
         if (message.type === 'raid-star-cutoff-test-request') {
-            if (seat === this.#owner && this.#cutover.request())
+            if (this.#cutoffQA && seat === this.#owner && this.#cutover.request())
                 setTimeout(() => this.#cutover.expire(), 1000);
             return true;
         }
@@ -118,6 +134,22 @@ export class RaidBrowserPreview {
         const terminal = this.#cutover.accept(seat.socket, { ...message, roomId: message.groupId });
         if (terminal) this.#finishCutover(seat, terminal, message.snapshotHash);
         return true;
+    }
+
+    #ownerLeaving(seat) {
+        if (
+            !this.#handoff ||
+            !seat.started ||
+            ![...this.#sockets.values()].some(
+                (entry) => entry !== seat && entry.edgeOpen && entry.socket.readyState === 1,
+            )
+        ) {
+            send(seat.socket, { type: 'raid-star-owner-leave-skipped' });
+            return;
+        }
+        this.#leaving = true;
+        if (this.#cutover.request()) setTimeout(() => this.#cutover.expire(), 1000);
+        else send(seat.socket, { type: 'raid-star-owner-leave-skipped' });
     }
 
     #finishCutover(seat, terminal, snapshotHash) {
@@ -184,7 +216,8 @@ export class RaidBrowserPreview {
             seat.epoch === message.epoch
         ) {
             const guest = [...this.#sockets.values()].find((entry) => entry.id === message.guest);
-            if (guest && guest !== seat)
+            if (guest && guest !== seat) {
+                if (message.type === 'raid-star-edge-open') guest.edgeOpen = true;
                 send(guest.socket, {
                     type:
                         message.type === 'raid-star-edge-open'
@@ -194,6 +227,7 @@ export class RaidBrowserPreview {
                     host: seat.id,
                     guest: guest.id,
                 });
+            }
             return true;
         }
         return false;

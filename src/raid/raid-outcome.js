@@ -221,6 +221,7 @@ function bindRaidExit(
         completeProductRaid,
         onlineConfig,
         readConfirmedLoot,
+        beforeVoluntaryLeave,
         showStatus,
     },
     reward,
@@ -249,6 +250,7 @@ function bindRaidExit(
                 souls: facts.souls,
                 ...(onlineConfig ? readConfirmedLoot() : facts.loot),
             });
+            await beforeVoluntaryLeave?.();
             readOnline()?.close();
             routeTo('/', true);
         } catch (e) {
