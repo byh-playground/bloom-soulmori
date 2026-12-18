@@ -44,6 +44,17 @@ async function join(label) {
                     }
                 }
                 send(data) {
+                    if (typeof data === 'string' && data.startsWith('{"type":"raid-star-ready"')) {
+                        // Observe the exact WSS that accepted authority, not any preview socket.
+                        let closeCode = null;
+                        this.addEventListener('close', ({ code }) => (closeCode = code), {
+                            once: true,
+                        });
+                        globalThis.__qaOwnerControlStatus = () => ({
+                            state: this.readyState,
+                            closeCode,
+                        });
+                    }
                     if ((dropCapsule || seedChest) && typeof data === 'string') {
                         const packet = JSON.parse(data);
                         if (dropCapsule && packet.type === 'raid-star-cutoff-closed') {
@@ -136,7 +147,6 @@ async function join(label) {
     const urls = [];
     const play = [];
     const outgoing = [];
-    const closes = [];
     page.on('websocket', (socket) => {
         if (
             new URL(socket.url()).searchParams.get('browserStar') !==
@@ -145,7 +155,6 @@ async function join(label) {
             return;
         urls.push(new URL(socket.url()));
         if (CLOCK) {
-            socket.on('close', () => closes.push(new URL(socket.url())));
             socket.on('framesent', ({ payload }) => {
                 if (typeof payload !== 'string') return;
                 try {
@@ -191,7 +200,7 @@ async function join(label) {
         meshClock: CLOCK,
     });
     await peer.open();
-    return { peer, page, control, urls, play, outgoing, closes };
+    return { peer, page, control, urls, play, outgoing };
 }
 
 async function storedLoot(page) {
@@ -317,14 +326,13 @@ try {
     assert.equal(outcome?.through, proof.through);
     assert.equal(outcome?.result, NEGATIVE ? 'failed-closed' : 'resumed', JSON.stringify(outcome));
     let original;
+    let ownerControl;
     if (CLOCK) {
         original = host.control.find(({ type }) => type === 'raid-star-participant')?.admission;
         assert.ok(original?.ticket && original.channel.startsWith('mesh-'));
         for (
             let n = 0;
-            n < 35 &&
-            (!host.closes.length ||
-                !guest.urls.some((url) => url.searchParams.get('ticket') === original.ticket));
+            n < 35 && !guest.urls.some((url) => url.searchParams.get('ticket') === original.ticket);
             n++
         ) {
             await delay(100);
@@ -345,7 +353,26 @@ try {
                 .some((type) => type === 'raid-star-mirror' || type === 'raid-star-started'),
             'Old owner published authority after cutoff',
         );
-        assert.ok(host.closes.length > 0, 'Old owner control connection did not close');
+        ownerControl = await host.page
+            .waitForFunction(
+                () => {
+                    const observed = globalThis.__qaOwnerControlStatus?.();
+                    return observed?.state === WebSocket.CLOSED && observed;
+                },
+                null,
+                { timeout: 3500 },
+            )
+            .then((handle) => handle.jsonValue())
+            .catch(async (cause) => {
+                const observed = await host.page.evaluate(() =>
+                    globalThis.__qaOwnerControlStatus?.(),
+                );
+                throw new Error(
+                    'Original owner control did not close: ' + JSON.stringify(observed ?? null),
+                    { cause },
+                );
+            });
+        assert.equal(ownerControl.state, 3);
         if (NEGATIVE) assert.equal(outcome.snapshotHash, undefined);
         else assert.match(proof.snapshotHash, /^[0-9a-f]{64}$/);
     }
@@ -399,6 +426,7 @@ try {
             previousAuthorityClockOffers: clockOffers,
             normalHostProvisionalFrames: CLOCK ? 0 : null,
             oldControlFenced: CLOCK ? true : null,
+            oldControlNativeClose: ownerControl ?? null,
             finalSealProof: proof.through,
             snapshotHash: outcome.snapshotHash,
             sameTicketRetried: true,
