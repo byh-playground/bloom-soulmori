@@ -41,7 +41,8 @@ export function createBrowserMeshCarrier({ send, localhost, broadcastToGuests, q
         trackSeat: (socket, identity) => seats.set(socket, identity),
         decorate(socket) {
             decorated = new MeshPreviewSocket(socket, (input) => fleet.publish(input), {
-                authorityClock: query.get('meshClock') === '1',
+                authorityClock:
+                    query.get('browserStar') !== 'mesh-preview' || query.get('meshClock') === '1',
             });
             if (roster) decorated.bindRoster(roster);
             return decorated;
