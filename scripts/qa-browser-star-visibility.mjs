@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { execFile, spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -17,11 +17,6 @@ const ARGS = [
     '--enable-unsafe-swiftshader',
     '--allow-loopback-in-peer-connection',
     '--disable-features=WebRtcHideLocalIpsWithMdns',
-];
-const IGNORED = [
-    '--disable-background-timer-throttling',
-    '--disable-backgrounding-occluded-windows',
-    '--disable-renderer-backgrounding',
 ];
 
 function observeRtc(sealFrame) {
@@ -71,15 +66,43 @@ function gaps(values) {
 
 async function participant(origin, label) {
     const profile = await mkdtemp(join(tmpdir(), 'soulmori-visibility-'));
-    let context;
+    const child = spawn(
+        chromium.executablePath(),
+        [
+            ...ARGS,
+            '--no-sandbox',
+            '--no-first-run',
+            '--no-default-browser-check',
+            '--remote-debugging-port=0',
+            '--user-data-dir=' + profile,
+            '--window-size=560,670',
+            label === 'visibility host' ? '--window-position=0,0' : '--window-position=620,0',
+            'about:blank',
+        ],
+        { stdio: 'ignore' },
+    );
+    let browser;
+    async function close() {
+        await browser?.close().catch(() => null);
+        if (child.exitCode === null && child.signalCode === null) {
+            const exited = new Promise((resolve) => child.once('exit', resolve));
+            child.kill();
+            await Promise.race([exited, delay(2000)]);
+        }
+        await rm(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+    }
     try {
-        context = await chromium.launchPersistentContext(profile, {
-            headless: false,
-            args: ARGS,
-            ignoreDefaultArgs: IGNORED,
-            viewport: { width: 430, height: 530 },
-            serviceWorkers: 'block',
-        });
+        let port;
+        for (let i = 0; i < 100 && !port; i++) {
+            const endpoint = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(
+                () => '',
+            );
+            port = Number(endpoint.split('\n')[0]);
+            if (!port) await delay(100);
+        }
+        if (!port) throw new Error('Chrome did not start its local debugging endpoint');
+        browser = await chromium.connectOverCDP('http://127.0.0.1:' + port, { noDefaults: true });
+        const [context] = browser.contexts();
         await context.addInitScript(observeRtc, REGION_SEAL_FRAME);
         await context.route(
             (url) => ['http:', 'https:'].includes(url.protocol) && url.hostname !== '127.0.0.1',
@@ -115,24 +138,10 @@ async function participant(origin, label) {
         await peer.open();
         const cover = await context.newPage();
         await cover.goto('data:text/html,<title>Visibility cover</title>');
-        for (const tab of [page, cover]) {
-            const devtools = await context.newCDPSession(tab);
-            await devtools.send('Emulation.setFocusEmulationEnabled', { enabled: false });
-        }
         await page.bringToFront();
-        return {
-            page,
-            cover,
-            peer,
-            signals,
-            async close() {
-                await context.close();
-                await rm(profile, { recursive: true, force: true });
-            },
-        };
+        return { page, cover, peer, signals, close };
     } catch (error) {
-        await context?.close();
-        await rm(profile, { recursive: true, force: true });
+        await close();
         throw error;
     }
 }
