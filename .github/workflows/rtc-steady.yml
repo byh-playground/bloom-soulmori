@@ -1,0 +1,84 @@
+name: Soulmori matched RTC steady QA
+
+on:
+    push:
+        branches: [codex/soulmori-rtc-memory-qa]
+        paths:
+            - .github/workflows/rtc-steady.yml
+
+permissions:
+    contents: read
+
+jobs:
+    steady:
+        if: github.repository == 'byh-playground/bloom-soulmori' && github.ref == 'refs/heads/codex/soulmori-rtc-memory-qa'
+        runs-on: ubuntu-latest
+        timeout-minutes: 18
+        strategy:
+            fail-fast: false
+            matrix:
+                clients: [5, 30]
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  repository: byh-playground/bloom-gamekit
+                  ref: c9f3242aa7b85e40cfbbdcbdbcd96dfae274f0bd
+                  path: .gamekit-candidate
+                  persist-credentials: false
+            - name: Build identical browser client for both arms
+              run: |
+                  set -euo pipefail
+                  (cd .gamekit-candidate && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+                  cp -a .gamekit-candidate/dist/. src/vendor/gamekit/
+                  npm ci --ignore-scripts --no-audit --no-fund
+                  npm run check
+            - run: npx playwright install --with-deps chromium
+            - name: Compare loopback-only reference WSS finalization and candidate RTC finalization
+              env:
+                  CLIENTS: ${{ matrix.clients }}
+              run: |
+                  set -euo pipefail
+                  root="$RUNNER_TEMP/soul-rtc-steady"
+                  mkdir -p "$root"
+                  npm install --prefix "$root" --no-fund --no-audit --no-save workerd
+                  source=server/cloudflare/raid-recovery-options.js
+                  cp "$source" "$root/original.js"
+                  pid=
+                  trap 'cp "$root/original.js" "$source"; if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi' EXIT
+                  for arm in direct-control candidate; do
+                      target="$root/$arm"
+                      mkdir -p "$target/db"
+                      cp scripts/qa-rtc-loopback.capnp "$target/workerd.capnp"
+                      cp "$root/original.js" "$source"
+                      if [[ "$arm" == direct-control ]]; then
+                          # Keep RTC links, early input and all assets; only omit the RTC-confirm grant.
+                          python3 - "$source" <<'PY'
+                  from pathlib import Path
+                  import sys
+                  path = Path(sys.argv[1])
+                  source = path.read_text()
+                  anchor = "        selectRtcVoters({ group, standbyId, members }) {"
+                  assert source.count(anchor) == 1
+                  path.write_text(source.replace(anchor, anchor + "\n            return null; // Isolated reference arm only."))
+                  PY
+                      fi
+                      npx --no-install esbuild server/cloudflare/worker.js --bundle --format=esm --platform=browser --external:cloudflare:workers --outfile="$target/worker.js"
+                      cp "$root/original.js" "$source"
+                      (cd "$target" && exec "$root/node_modules/.bin/workerd" serve workerd.capnp) > "$target/workerd.log" 2>&1 &
+                      pid=$!
+                      curl --retry 15 --retry-connrefused --retry-delay 1 --fail --max-time 2 http://127.0.0.1:18801/health
+                      status=0
+                      timeout 270 node scripts/qa-raid-rtc-loopback.mjs --commit 1212121212121212121212121212121212121212 --scenario steady --compare "$arm" --players "$CLIENTS" --one-way-ms 100 --jitter-ms 20 || status=$?
+                      kill "$pid" 2>/dev/null || true
+                      wait "$pid" 2>/dev/null || true
+                      pid=
+                      cat "$target/workerd.log"
+                      if [[ "$status" != 0 ]]; then exit "$status"; fi
+                  done

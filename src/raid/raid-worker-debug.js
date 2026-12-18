@@ -63,6 +63,7 @@ export function createRaidWorkerDebug({ host, stage, state, enabled, readyPeers 
                 }
             );
         },
+        networkSample: () => checkpoints.request({ type: 'diagnostic' }, null, 800),
         captureWindow: (from, limit) =>
             checkpoints.request({ type: 'checkpoint-window', from, limit }, [], 6000),
         async capture(tick) {
@@ -83,6 +84,7 @@ export function createRaidWorkerDebug({ host, stage, state, enabled, readyPeers 
                 nextTick,
             };
         }
+        if (event.type === 'diagnostic' && event.id) checkpoints.receive(event.id, event);
         if (event.type === 'checkpoint-window') checkpoints.receive(event.id, event.samples);
         if (event.type === 'checkpoint') checkpoints.receive(event.id, event.state);
     };

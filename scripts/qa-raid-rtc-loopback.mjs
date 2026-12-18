@@ -15,14 +15,22 @@ const { values: args } = parseArgs({
         'browser-executable': { type: 'string' },
         samples: { type: 'string', default: '1' },
         'jitter-ms': { type: 'string', default: '0' },
+        'one-way-ms': { type: 'string', default: '0' },
+        players: { type: 'string', default: '5' },
+        compare: { type: 'string', default: 'candidate' },
     },
 });
 assert.match(args.commit ?? '', /^[\da-f]{40}$/);
 const PREVIEW = 'http://127.0.0.1:18801';
-assert(['baseline', 'standby', 'server', 'dual-rtc'].includes(args.scenario));
+assert(['baseline', 'standby', 'server', 'dual-rtc', 'steady'].includes(args.scenario));
 const dualRtc = args.scenario === 'dual-rtc';
 const workerRecovery = dualRtc || args.scenario === 'server';
 const mirrorCut = { active: false, dropped: 0 };
+const oneWayMs = Number(args['one-way-ms']);
+const clients = Number(args.players);
+assert(Number.isInteger(oneWayMs) && oneWayMs >= 0 && oneWayMs <= 150);
+assert(Number.isInteger(clients) && clients >= 2 && clients <= 30);
+assert(['candidate', 'direct-control'].includes(args.compare));
 const samples = Number(args.samples);
 const jitterMs = Number(args['jitter-ms']);
 assert(Number.isInteger(samples) && samples >= 1 && samples <= 50);
@@ -359,7 +367,11 @@ async function waitStableStar(roster) {
             roster[0].trace.filter(
                 ({ kind, status }) => kind === 'rtc-mirror-ack' && status === 'committed',
             ).length >= 2;
-        if (args.scenario !== 'server' && (!mirrorReady || (dualRtc && voterCount < 4))) {
+        if (
+            args.scenario !== 'server' &&
+            args.compare === 'candidate' &&
+            (!mirrorReady || (dualRtc && voterCount < 4))
+        ) {
             await new Promise((resolve) => setTimeout(resolve, 125));
             continue;
         }
@@ -554,11 +566,114 @@ function assertClientIsolation() {
     }
 }
 
+function numbers(values) {
+    if (!values.length) return null;
+    const sorted = values.toSorted((a, b) => a - b);
+    return {
+        n: sorted.length,
+        p50: sorted[Math.ceil(sorted.length * 0.5) - 1],
+        p95: sorted[Math.ceil(sorted.length * 0.95) - 1],
+        max: sorted.at(-1),
+    };
+}
+
+async function sampleSteady(roster) {
+    const page = roster[0].page;
+    await page.bringToFront();
+    await page.locator('#canvas-container canvas').focus();
+    const before = latency && { ...latency.profile };
+    const results = roster.map(({ page }) =>
+        page.evaluate(async () => {
+            const view = window.__soulmoriWorkerView;
+            const start = performance.now();
+            const firstTick = view.confirmedTick;
+            let tick = firstTick;
+            let last = start;
+            const gaps = [];
+            const backlog = [];
+            const workerRtt = [];
+            let invalid = false;
+            const epoch = view.authority.epoch;
+            const sample = setInterval(() => {
+                if (view.authority.epoch !== epoch) invalid = true;
+                const value = view.confirmedTick;
+                if (value <= tick) return;
+                const now = performance.now();
+                gaps.push(now - last);
+                tick = value;
+                last = now;
+            }, 8);
+            try {
+                for (let i = 0; i < 28; i++) {
+                    const metrics = await view.networkSample();
+                    if (Number.isFinite(metrics?.confirmedBacklog))
+                        backlog.push(metrics.confirmedBacklog);
+                    if (Number.isFinite(metrics?.rttMs)) workerRtt.push(metrics.rttMs);
+                    await new Promise((resolve) => setTimeout(resolve, 225));
+                }
+            } finally {
+                clearInterval(sample);
+            }
+            return {
+                gaps,
+                backlog,
+                workerRtt,
+                invalid,
+                confirmedTps: ((tick - firstTick) * 1000) / (performance.now() - start),
+            };
+        }),
+    );
+    const inputs = (async () => {
+        for (const key of ['d', 'w', 'a', 's', 'd', 'w', 'a', 's']) {
+            await page.keyboard.down(key);
+            try {
+                await new Promise((resolve) => setTimeout(resolve, 480));
+            } finally {
+                await page.keyboard.up(key);
+            }
+            await new Promise((resolve) => setTimeout(resolve, 240));
+        }
+    })();
+    const [all] = await Promise.all([Promise.all(results), inputs]);
+    assert(
+        all.every((entry) => !entry.invalid),
+        'A steady run changed authority',
+    );
+    assert(
+        all.every(({ backlog }) => backlog.length >= 20),
+        'Insufficient backlog samples',
+    );
+    assert(
+        all.every(({ gaps }) => gaps.length >= 15),
+        'Insufficient applied confirmation samples',
+    );
+    const after = latency?.profile;
+    console.log(
+        'MATCHED_STEADY ' +
+            JSON.stringify({
+                arm: args.compare,
+                clients: roster.length,
+                oneWayMs,
+                jitterMs,
+                appliedGapMs: numbers(all.flatMap(({ gaps }) => gaps)),
+                backlogTicks: numbers(all.flatMap(({ backlog }) => backlog)),
+                observedWssRttMs: numbers(all.flatMap(({ workerRtt }) => workerRtt)),
+                tpsByClient: all.map(({ confirmedTps }) => confirmedTps),
+                relayPayloadBytes: before
+                    ? {
+                          fromAllClients: after.upstreamBytes - before.upstreamBytes,
+                          toAllClients: after.downstreamBytes - before.downstreamBytes,
+                      }
+                    : null,
+            }),
+    );
+}
+
 async function runScenario() {
     mirrorCut.active = false;
     mirrorCut.dropped = 0;
     const roster = [];
-    const initialCount = args.scenario === 'baseline' ? 4 : 5;
+    const initialCount = args.scenario === 'baseline' ? 4 : clients;
     for (let i = 0; i < initialCount; i++) roster.push(await openClient(i + 1));
     const firstTick = await compareConfirmed('starting roster confirmed', roster);
     const assignments = await Promise.all(roster.map(({ page }) => getAuthority(page)));
@@ -572,6 +687,12 @@ async function runScenario() {
         'healthy admissions must not replace the starting host',
     );
 
+    if (args.scenario === 'steady') {
+        await waitStableStar(roster);
+        await sampleSteady(roster);
+        assertClientIsolation();
+        return null;
+    }
     const { survivors, worst } =
         args.scenario === 'baseline'
             ? { survivors: roster, worst: null }
@@ -597,8 +718,9 @@ async function runScenario() {
 }
 
 try {
-    if (jitterMs || dualRtc) {
+    if (jitterMs || dualRtc || oneWayMs) {
         latency = await startPreviewLatency(PREVIEW, receivedHealth, jitterMs, {
+            baseMs: oneWayMs,
             dropUpstream: (data, binary) => {
                 if (
                     !mirrorCut.active ||
@@ -633,7 +755,9 @@ try {
     }
     if (latency) {
         console.log('verified loopback proxy profile', latency.profile);
-        assert(latency.profile.frames > 100 && latency.profile.maxAddedDelayMs === jitterMs);
+        assert(
+            latency.profile.frames > 100 && latency.profile.maxAddedDelayMs === jitterMs + oneWayMs,
+        );
     }
     if (samples > 1) {
         const sorted = gaps.toSorted((a, b) => a - b);
