@@ -21,3 +21,18 @@ With `MESH_LIVE_NATIVE_GPU=1 MESH_LIVE_RENDER=host MESH_LIVE_SUSTAIN=1`, the ins
 | Sampled confirmed backlog all-seat p95 / max | 0 / 0 | 0 / 0 |
 
 The model may advance different ticks and interact with the Warden differently; these are independent live observations, not matched command-id deltas. The separate fixed canonical tape confirms exact same-state outcomes. Normal keyboard is isometric, not aligned to the dungeon square: world X is input X+Y and Z is input Y−X. The later waypoint fix uses d+s to move east, d+w to align north, and a+s to align south; an actual confirmed entrance check still rejects a different route.
+
+## Hardware confirmation (one A/B pair)
+
+The authorized native Windows run at source `d09935906ec83ce44f48bc70e7e73c529243a62c` used a GTX 1660 Ti, Chrome 159/ANGLE D3D11, four visible independent browsers with target-specific trusted keys, and one rendered foreground host. It retained native prewarming, corrected keyboard world axes, and both models entered and confirmed the same room `[1]`/187. Its active measured windows were 17.26 s Star and 21.11 s Mesh (about 96 s wall each). Each arm's four final canonical state hashes agreed internally.
+
+| Hardware metric | Adapted Star | Adapted Mesh |
+| --- | ---: | ---: |
+| Scene draw interval p95 | 17.69 ms | 17.77 ms |
+| Scene draw interval p99 | 18.39 ms | 18.35 ms |
+| Frame intervals >33 ms | 0 | 1 |
+| Confirmed queue p95 / max | 0 / 0 | 0 / 0 |
+| Guest→guest first executed simulation p50 / p95 | 49.46 / 294.98 ms | 39.18 / 279.59 ms |
+| Guest input → host drawn projection p50 / p95 | 52.29 / 293.64 ms | 43.98 / 301.46 ms |
+
+This is one actual Windows hardware A/B pair, not measured monitor scan-out and not two 96-second combat intervals. The isolated CI run 50260790371's long no-render arm detected 2 terminal checkpoint hashes; the short trusted-input check passed. Exact debugging remains separate, and no new public rollout is implied by these readings.
