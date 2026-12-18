@@ -77,6 +77,13 @@ class RaidSessionActions {
         }
     }
 
+    async abandonDisconnectedRaid() {
+        const ctx = this.#ctx;
+        if (ctx.activeRun?.mode !== 'online') return;
+        await this.completeProductRaid('abandoned', {});
+        ctx.routeTo('/', true);
+    }
+
     saveFieldLoot(details) {
         const ctx = this.#ctx;
         if (!ctx.activeRun) return;
@@ -120,6 +127,7 @@ export function createRaidSessionActions(ctx) {
     return {
         startAttempt: (tier) => session.startAttempt(tier),
         replaceActiveOnlineRun: (channel) => session.replaceActiveOnlineRun(channel),
+        abandonDisconnectedRaid: () => session.abandonDisconnectedRaid(),
         saveFieldLoot: (details) => session.saveFieldLoot(details),
         completeProductRaid: (status, details) => session.completeProductRaid(status, details),
     };

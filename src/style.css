@@ -1743,6 +1743,9 @@ body.product-raid #loading {
     background: #2a3c52;
     min-height: 44px;
 }
+#loading .raid-load-recovery [hidden] {
+    display: none;
+}
 #loading .load-back:focus-visible {
     outline: 2px solid #ffdd91;
     outline-offset: 3px;

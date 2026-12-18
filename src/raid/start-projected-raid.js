@@ -165,7 +165,7 @@ function applySceneEvent(event, { stage, hud, actorView, painting, bossView, sta
 
 function applyAdmission(
     event,
-    { state, foundation, controls, hud, emotes, connected, leave, badge },
+    { state, foundation, controls, hud, emotes, connected, options, badge },
 ) {
     state.generation = event.generation;
     state.ready = event.ready;
@@ -180,7 +180,13 @@ function applyAdmission(
         connected();
     } else {
         foundation.emotes?.setConnected(false);
-        showRaidRecovery(foundation.loading, event.status, event.failed, leave);
+        showRaidRecovery(
+            foundation.loading,
+            event.status,
+            event.failed,
+            () => options.routeTo('/', true),
+            options.abandonDisconnectedRaid,
+        );
     }
 }
 
@@ -209,7 +215,6 @@ function createEventConsumer({
 }) {
     const { hud, actorView, painting, bossView } = stage;
     const healthUrl = options.onlineConfig.healthUrl;
-    const leave = () => options.routeTo('/', true);
     return function onEvent(event) {
         switch (event.type) {
             case 'status':
@@ -220,7 +225,7 @@ function createEventConsumer({
                     hud,
                     emotes,
                     connected,
-                    leave,
+                    options,
                     badge,
                 });
                 break;
@@ -396,6 +401,7 @@ async function wireHost({
                 '레이드 연결이 중단됐어요. 다시 입장해 주세요.',
                 true,
                 () => options.routeTo('/', true),
+                options.abandonDisconnectedRaid,
             );
         },
         onEvent(event) {

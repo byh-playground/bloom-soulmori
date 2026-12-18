@@ -9,6 +9,7 @@ import { rewardTileFor, hasFusionMaterials } from './ui/menu-gear-views.js';
 import { preparePwaIsolationReload, registerPwa } from './vendor/gamekit/pwa.js';
 import { createGuestProfile, formatGuestDisplayTag } from './vendor/gamekit/transport.js';
 import { RaidJoinError, RaidSessionInvalidError } from './raid/entry.js';
+import { showRaidRecovery } from './ui/online-raid-ui.js';
 import { raidEntryHome, setEntryFeedback } from './ui/raid-entry-screen.js';
 import { VERSION } from './version.js';
 import { RAID_COMPATIBILITY } from './raid/network-settings.js';
@@ -288,41 +289,46 @@ function renderMenu() {
             renderResultMenu(shellContent, p, blocked, resultRaidAction, rewardTile);
     }
 }
-const { startAttempt, replaceActiveOnlineRun, saveFieldLoot, completeProductRaid } =
-    createRaidSessionActions({
-        healthUrl,
-        routeNow,
-        routeTo,
-        loadingEl,
-        shellContent,
-        shellStatus,
-        showStatus,
-        syncDemo,
-        mutate,
-        current,
-        get appMode() {
-            return appMode;
-        },
-        get activeRun() {
-            return activeRun;
-        },
-        get hasDemo() {
-            return menuShowcase.hasFrame;
-        },
-        get pendingEntry() {
-            return pendingEntry;
-        },
-        set pendingEntry(value) {
-            pendingEntry = value;
-        },
-        get changedElsewhere() {
-            return changedElsewhere;
-        },
-        updateSave: (change) => save.update(change),
-        noteConflict() {
-            changedElsewhere = true;
-        },
-    });
+const {
+    startAttempt,
+    replaceActiveOnlineRun,
+    abandonDisconnectedRaid,
+    saveFieldLoot,
+    completeProductRaid,
+} = createRaidSessionActions({
+    healthUrl,
+    routeNow,
+    routeTo,
+    loadingEl,
+    shellContent,
+    shellStatus,
+    showStatus,
+    syncDemo,
+    mutate,
+    current,
+    get appMode() {
+        return appMode;
+    },
+    get activeRun() {
+        return activeRun;
+    },
+    get hasDemo() {
+        return menuShowcase.hasFrame;
+    },
+    get pendingEntry() {
+        return pendingEntry;
+    },
+    set pendingEntry(value) {
+        pendingEntry = value;
+    },
+    get changedElsewhere() {
+        return changedElsewhere;
+    },
+    updateSave: (change) => save.update(change),
+    noteConflict() {
+        changedElsewhere = true;
+    },
+});
 
 const gearDialog = document.getElementById('gear-details');
 const menuActions = {
@@ -439,6 +445,7 @@ async function launchRaid() {
             appMode,
             routeTo,
             completeProductRaid,
+            abandonDisconnectedRaid,
             saveFieldLoot,
             retryProductRaid,
             resultRaidAction,
@@ -466,18 +473,14 @@ try {
         if (parent !== window) parent.postMessage({ type: 'soulmori-demo-failed' }, '*');
     } else {
         loadingEl.hidden = false;
-        const recovery = document.createElement('div');
-        recovery.className = 'raid-load-recovery';
-        const message = document.createElement('div');
-        message.setAttribute('role', 'status');
-        message.textContent =
-            error instanceof RaidJoinError ? error.message : '게임 실행 오류: ' + error.message;
-        const back = document.createElement('button');
-        back.type = 'button';
-        back.className = 'load-back';
-        back.textContent = '메인으로 돌아가기';
-        back.onclick = () => routeTo('/');
-        recovery.append(message, back);
-        loadingEl.replaceChildren(recovery);
+        showRaidRecovery(
+            loadingEl,
+            error instanceof RaidJoinError ? error.message : '게임 실행 오류: ' + error.message,
+            true,
+            () => routeTo('/'),
+            activeRun?.mode === 'online' && error instanceof RaidJoinError
+                ? abandonDisconnectedRaid
+                : undefined,
+        );
     }
 }
