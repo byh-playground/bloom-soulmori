@@ -184,6 +184,7 @@ async function checkSingleChest(guest) {
 try {
     const host = await join('Graceful cutoff owner');
     const guest = await join('Graceful cutoff guest');
+    const guestSeat = await guest.peer.seat();
     assert.ok(host.control.some(({ type }) => type === 'raid-star-start-granted'));
     assert.ok(guest.control.some(({ type }) => type === 'raid-star-edge-open'));
     assert.ok((await guest.peer.move()) > 0);

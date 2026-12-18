@@ -93,14 +93,15 @@ async function participant(origin, label) {
     }
     try {
         let port;
-        for (let i = 0; i < 100 && !port; i++) {
+        for (let i = 0; i < 250 && !port && child.exitCode === null; i++) {
             const endpoint = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(
                 () => '',
             );
             port = Number(endpoint.split('\n')[0]);
             if (!port) await delay(100);
         }
-        if (!port) throw new Error('Chrome did not start its local debugging endpoint');
+        if (!port)
+            throw new Error('Chrome did not start local CDP; process exit=' + child.exitCode);
         browser = await chromium.connectOverCDP('http://127.0.0.1:' + port, { noDefaults: true });
         const [context] = browser.contexts();
         await context.addInitScript(observeRtc, REGION_SEAL_FRAME);
