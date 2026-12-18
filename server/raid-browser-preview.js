@@ -71,18 +71,7 @@ export class RaidBrowserPreview {
         this.#core.connect(seat.socket, seat.admission);
     }
 
-    #receive(seat, data) {
-        if (
-            this.#sockets.get(seat.socket) !== seat ||
-            typeof data !== 'string' ||
-            data.length > 70_000
-        )
-            return;
-        const message = JSON.parse(data);
-        if (message.type === 'raid-star-fallback' && seat === this.#first && !this.#active) {
-            this.#fallback(seat);
-            return;
-        }
+    #forwardEdge(seat, message) {
         if (
             ['raid-star-edge-ready', 'raid-star-edge-open'].includes(message.type) &&
             seat === this.#owner &&
@@ -100,8 +89,24 @@ export class RaidBrowserPreview {
                     host: seat.id,
                     guest: guest.id,
                 });
+            return true;
+        }
+        return false;
+    }
+
+    #receive(seat, data) {
+        if (
+            this.#sockets.get(seat.socket) !== seat ||
+            typeof data !== 'string' ||
+            data.length > 70_000
+        )
+            return;
+        const message = JSON.parse(data);
+        if (message.type === 'raid-star-fallback' && seat === this.#first && !this.#active) {
+            this.#fallback(seat);
             return;
         }
+        if (this.#forwardEdge(seat, message)) return;
         if (this.#control.receive(seat.socket, message)) {
             if (message.type === 'raid-star-ready') this.#owner = seat;
             if (message.type === 'raid-star-started') {
@@ -109,6 +114,21 @@ export class RaidBrowserPreview {
                 seat.epoch = message.epoch;
             }
         }
+    }
+
+    #closeSeat(seat) {
+        const { socket } = seat;
+        this.#sockets.delete(socket);
+        this.#control.disconnect(socket);
+        if (this.#first !== seat) {
+            if (this.#owner)
+                send(this.#owner.socket, { type: 'raid-star-guest-closed', guest: seat.id });
+            return;
+        }
+        if (this.#active) this.#control.fallbackBeforeStart();
+        this.#first = null;
+        this.#owner = null;
+        for (const guest of this.#sockets.values()) guest.socket.close(1012, 'Browser owner ended');
     }
 
     connect(socket, admission) {
@@ -151,20 +171,7 @@ export class RaidBrowserPreview {
                 socket.close(1008, 'Invalid browser signaling');
             }
         });
-        socket.addEventListener('close', () => {
-            this.#sockets.delete(socket);
-            this.#control.disconnect(socket);
-            if (this.#first !== seat) {
-                if (this.#owner)
-                    send(this.#owner.socket, { type: 'raid-star-guest-closed', guest: seat.id });
-                return;
-            }
-            if (this.#active) this.#control.fallbackBeforeStart();
-            this.#first = null;
-            this.#owner = null;
-            for (const guest of this.#sockets.values())
-                guest.socket.close(1012, 'Browser owner ended');
-        });
+        socket.addEventListener('close', () => this.#closeSeat(seat));
         if (this.#active) {
             if (
                 !send(this.#owner.socket, {
