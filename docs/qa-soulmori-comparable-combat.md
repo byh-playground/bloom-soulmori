@@ -36,3 +36,7 @@ The authorized native Windows run at source `d09935906ec83ce44f48bc70e7e73c52924
 | Guest input → host drawn projection p50 / p95 | 52.29 / 293.64 ms | 43.98 / 301.46 ms |
 
 This is one actual Windows hardware A/B pair, not measured monitor scan-out and not two 96-second combat intervals. The isolated CI run 50260790371's long no-render arm detected 2 terminal checkpoint hashes; the short trusted-input check passed. Exact debugging remains separate, and no new public rollout is implied by these readings.
+
+### Checkpoint mismatch follow-up
+
+Two isolated exact-route long reruns, [155020583672](https://github.com/byh-playground/bloom-soulmori/actions/runs/50261369717/job/155020583672) and [155020633661](https://github.com/byh-playground/bloom-soulmori/actions/runs/50261384810/job/155020633661), passed four-peer terminal checkpoint equality in both arms. Their active trap windows (Star/Mesh) were 22.71/20.65 s and 23.66/16.28 s; the second run additionally traced canonical command digests. The earlier two-hash failure is therefore intermittent and not localized, not proven harmless or fixed. Enabling `MESH_LIVE_DIVERGENCE_TRACE=1` captures a mismatch's gate, tick, seat-group hashes, first differing field paths and last 12 accepted canonical command hashes while still failing the gate. Neither topology is assigned the cause without a repeat carrying this evidence.
