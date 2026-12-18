@@ -16,8 +16,9 @@ export function createBrowserRaidRelay({
         createGroup: (playerId) => ({
             id: groupId ?? (options.uuid ?? (() => crypto.randomUUID()))(),
             epoch,
-            hostId: playerId,
-            hostKind: 'player',
+            // The browser's player seat remains a normal client of the virtual relay.
+            hostId: 'relay',
+            hostKind: 'server',
             players: [playerId],
         }),
     });

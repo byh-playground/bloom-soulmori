@@ -102,7 +102,7 @@ test('browser-owned room uses the production client and seals even without input
         await second.connection.connect();
         assert.equal(first.group, second.group);
         assert.equal(first.group, 'browser-room');
-        assert.equal(first.owner, first.connection.playerId);
+        assert.equal(first.owner, 'relay');
         assert.equal(second.epoch, 1);
         assert.equal(relay.occupancy().playing, 2);
         assert.equal(first.connection.submit(Uint8Array.of(128, 128, 1)), true);
