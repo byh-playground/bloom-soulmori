@@ -28,11 +28,14 @@ async function join(label) {
         (route) => route.abort('blockedbyclient'),
     );
     await context.addInitScript(
-        ({ dropCapsule, seedChest }) => {
+        ({ dropCapsule, seedChest, mesh }) => {
             globalThis.WebSocket = class ObservedCutoffSocket extends WebSocket {
                 constructor(...args) {
                     super(...args);
-                    if (String(args[0]).includes('browserStar=prefer')) {
+                    if (
+                        new URL(String(args[0])).searchParams.get('browserStar') ===
+                        (mesh ? 'mesh-preview' : 'prefer')
+                    ) {
                         globalThis.__qaCutoff = () =>
                             this.send(JSON.stringify({ type: 'raid-star-owner-leaving' }));
                     }
@@ -89,7 +92,7 @@ async function join(label) {
                 }
             };
         },
-        { dropCapsule: NEGATIVE, seedChest: REWARD },
+        { dropCapsule: NEGATIVE, seedChest: REWARD, mesh: MESH },
     );
     if (MESH)
         await context.route('**/src/raid/relay/mesh-preview-socket.js', async (route) => {
