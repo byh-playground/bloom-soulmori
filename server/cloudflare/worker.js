@@ -80,6 +80,7 @@ export class SoulmoriRoom extends adapter.Room {
         this.previewGateway ??= new RaidBrowserPreview(
             {
                 reserve: (options) => this.runtime.inspect().reserve(options),
+                cancelReservation: (ticket) => this.runtime.inspect().cancelReservation(ticket),
                 occupancy: () => this.runtime.inspect().occupancy(),
                 connect: (socket) => this.runtime.connect(socket),
             },
