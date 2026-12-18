@@ -32,6 +32,8 @@ test('authenticated browser room authority does not spin up a second WSS reducer
     assert.ok(room.receive(host, { ...offer, type: 'raid-star-ready' }));
     assert.equal(assignments[0].host, 'host');
     assert.equal(room.markServerStarted(0), false);
+    assert.equal(room.request('reserve'), null);
+    assert.ok(room.receive(host, { type: 'raid-star-started', epoch: offer.epoch }));
     const reservation = room.request('reserve', { playingOnly: true });
     const seat = sent.at(-1).packet;
     const reply = {
@@ -42,7 +44,6 @@ test('authenticated browser room authority does not spin up a second WSS reducer
     assert.equal(room.receive(guest, reply), false);
     assert.ok(room.receive(host, reply));
     assert.deepEqual(await reservation, reply.value);
-    assert.ok(room.receive(host, { type: 'raid-star-started', epoch: offer.epoch }));
     assert.ok(room.disconnect(host));
     assert.equal(room.fallbackBeforeStart(), null);
     assert.equal(room.request('reserve'), null);

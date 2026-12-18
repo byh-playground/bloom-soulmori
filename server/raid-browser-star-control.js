@@ -12,6 +12,7 @@ export class RaidBrowserStarControl {
     #onAssignment;
     #offered = null;
     #owner = null;
+    #live = false;
     #reserves;
     #routeSignal;
 
@@ -21,7 +22,11 @@ export class RaidBrowserStarControl {
         this.#onAssignment = onAssignment;
         this.#fence = new RaidOwnerFence({ server: this.#server, clock, makeToken, leaseMs });
         const readOwner = () => {
-            if (!this.#owner || !this.#fence.allows(this.#owner.socket, this.#owner.epoch))
+            if (
+                !this.#live ||
+                !this.#owner ||
+                !this.#fence.allows(this.#owner.socket, this.#owner.epoch)
+            )
                 return null;
             return this.#owner;
         };
@@ -56,7 +61,15 @@ export class RaidBrowserStarControl {
         this.#offered = null;
         this.#owner = offer;
         const { epoch, groupId, host } = offer;
-        if (!this.#send(socket, { type: 'raid-star-lease', epoch, groupId, leaseMs })) {
+        if (
+            !this.#send(socket, {
+                type: 'raid-star-lease',
+                epoch,
+                groupId,
+                leaseMs,
+                requestId: packet.requestId,
+            })
+        ) {
             this.disconnect(socket);
             this.fallbackBeforeStart();
             return false;
@@ -70,12 +83,21 @@ export class RaidBrowserStarControl {
         if (packet?.type === 'raid-star-ready') return this.#activate(socket, packet);
         if (packet?.type === 'raid-star-seat-reply') return this.#reserves.receive(socket, packet);
         if (packet?.type === 'raid-star-signal') return this.#routeSignal(socket, packet);
-        if (packet?.type === 'raid-star-started') return this.#fence.markLive(socket, packet.epoch);
+        if (packet?.type === 'raid-star-started') {
+            if (!this.#fence.markLive(socket, packet.epoch)) return false;
+            this.#live = true;
+            return this.#send(socket, { type: 'raid-star-start-granted', epoch: packet.epoch });
+        }
         if (packet?.type !== 'raid-star-renew') return false;
         const leaseMs = this.#fence.renew(socket, packet.epoch);
         return (
             leaseMs !== null &&
-            this.#send(socket, { type: 'raid-star-lease', epoch: packet.epoch, leaseMs })
+            this.#send(socket, {
+                type: 'raid-star-lease',
+                epoch: packet.epoch,
+                leaseMs,
+                requestId: packet.requestId,
+            })
         );
     }
 
@@ -103,6 +125,7 @@ export class RaidBrowserStarControl {
         const epoch = this.#fence.fallbackBeforeStart(this.#server, this.#owner.epoch);
         if (epoch === null) return null;
         this.#owner = null;
+        this.#live = false;
         this.#reserves.fence();
         this.#onAssignment({ epoch, host: null });
         return epoch;
