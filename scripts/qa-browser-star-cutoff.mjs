@@ -6,6 +6,9 @@ import { chromium } from 'playwright';
 import { startLocalRelay } from '../server/local.js';
 import { soulmoriPeer } from './qa-multiplayer-peer.mjs';
 
+const CLOCK = process.env.SOULMORI_QA_MESH_CLOCK === '1';
+const RELAY = process.env.SOULMORI_QA_CUTOFF_RELAY ?? 'http://127.0.0.1:8791';
+assert.ok(!CLOCK || MESH, 'Authority clock cutoff must exercise Mesh');
 const NEGATIVE = process.env.SOULMORI_CUTOFF_CASE === 'missing-capsule';
 const REWARD = process.env.SOULMORI_CUTOFF_CASE === 'reward';
 const SITE = await startLocalRelay({ port: 0 });
@@ -108,10 +111,32 @@ async function join(label) {
                 ),
             });
         });
+    if (CLOCK)
+        await context.addInitScript(() => {
+            const counts = { direct: 0, provisional: 0 };
+            globalThis.__qaMeshCarrier = counts;
+            const add = RTCDataChannel.prototype.addEventListener;
+            const bound = new WeakSet();
+            RTCDataChannel.prototype.addEventListener = function (type, listener, options) {
+                if (type === 'message' && !bound.has(this)) {
+                    bound.add(this);
+                    add.call(this, 'message', ({ data }) => {
+                        if (!(data instanceof ArrayBuffer)) return;
+                        const bytes = new Uint8Array(data);
+                        if (bytes.length < 6 || bytes[0] !== 2) return;
+                        if (bytes[5] === 250) counts.direct++;
+                        if (bytes[5] === 252 || bytes[5] === 253) counts.provisional++;
+                    });
+                }
+                return add.call(this, type, listener, options);
+            };
+        });
     const page = await context.newPage();
     const control = [];
     const urls = [];
     const play = [];
+    const outgoing = [];
+    const closes = [];
     page.on('websocket', (socket) => {
         if (
             new URL(socket.url()).searchParams.get('browserStar') !==
@@ -119,17 +144,35 @@ async function join(label) {
         )
             return;
         urls.push(new URL(socket.url()));
+        if (CLOCK) {
+            socket.on('close', () => closes.push(new URL(socket.url())));
+            socket.on('framesent', ({ payload }) => {
+                if (typeof payload !== 'string') return;
+                try {
+                    const message = JSON.parse(payload);
+                    if (message.type?.startsWith('raid-star-')) outgoing.push(message.type);
+                } catch {
+                    // Ignore non-control frames.
+                }
+            });
+        }
         socket.on('framereceived', ({ payload }) => {
             if (typeof payload !== 'string') return;
             try {
                 const frame = JSON.parse(payload);
                 if (frame.type?.startsWith('raid-star-')) control.push(frame);
                 if (frame.type === 'welcome')
-                    play.push({ type: frame.type, player: frame.playerId, channel: frame.channel });
+                    play.push({
+                        type: frame.type,
+                        player: frame.playerId,
+                        channel: frame.channel,
+                        ticket: frame.ticket,
+                    });
                 if (frame.type === 'start' && typeof frame.snapshot === 'string')
                     play.push({
                         type: frame.type,
                         group: frame.group.id,
+                        epoch: frame.group.epoch,
                         tick: frame.tick,
                         hash: createHash('sha256').update(frame.snapshot).digest('hex'),
                     });
@@ -142,12 +185,13 @@ async function join(label) {
         page,
         label,
         origin: SITE.url,
-        relay: 'http://127.0.0.1:8791',
+        relay: RELAY,
         networkOnly: true,
         meshPreview: MESH,
+        meshClock: CLOCK,
     });
     await peer.open();
-    return { peer, page, control, urls, play };
+    return { peer, page, control, urls, play, outgoing, closes };
 }
 
 async function storedLoot(page) {
@@ -214,6 +258,33 @@ try {
         await guest.page.waitForFunction(() => globalThis.__qaMeshSeals >= 3, null, {
             timeout: 6000,
         });
+    let clockOffers = null;
+    if (CLOCK) {
+        assert.ok((await host.peer.move()) > 0);
+        await Promise.all(
+            [host, guest].map(({ page }) =>
+                page.waitForFunction(
+                    () => {
+                        const view = window.__soulmoriWorkerView;
+                        view?.requestAuthorityClock();
+                        const sample = view?.authorityClock;
+                        return (
+                            sample?.usable && Number.isSafeInteger(sample.lastOffer?.requestedTick)
+                        );
+                    },
+                    null,
+                    { timeout: 8000 },
+                ),
+            ),
+        );
+        await guest.page.waitForFunction(() => globalThis.__qaMeshCarrier.direct > 0);
+        clockOffers = await Promise.all(
+            [host, guest].map(({ page }) =>
+                page.evaluate(() => window.__soulmoriWorkerView.authorityClock.lastOffer),
+            ),
+        );
+        assert.equal(await guest.page.evaluate(() => globalThis.__qaMeshCarrier.provisional), 0);
+    }
     const before = await guest.peer.currentTick();
     await guest.page.evaluate(() => globalThis.__qaCutoff());
     await delay(650);
@@ -245,6 +316,39 @@ try {
     );
     assert.equal(outcome?.through, proof.through);
     assert.equal(outcome?.result, NEGATIVE ? 'failed-closed' : 'resumed', JSON.stringify(outcome));
+    let original;
+    if (CLOCK) {
+        original = host.control.find(({ type }) => type === 'raid-star-participant')?.admission;
+        assert.ok(original?.ticket && original.channel.startsWith('mesh-'));
+        for (
+            let n = 0;
+            n < 35 &&
+            (!host.closes.length ||
+                !guest.urls.some((url) => url.searchParams.get('ticket') === original.ticket));
+            n++
+        ) {
+            await delay(100);
+        }
+        assert.ok(guest.urls.some((url) => url.searchParams.get('ticket') === original.ticket));
+        assert.ok(
+            guest.urls
+                .filter((url) => url.searchParams.has('ticket'))
+                .every((url) => url.searchParams.get('ticket') === original.ticket),
+            'Only the exact delegated session can retry',
+        );
+        const fence = host.outgoing.indexOf('raid-star-cutoff-closed');
+        assert.ok(fence >= 0, 'Old owner never closed its prefix');
+        assert.equal(host.outgoing.filter((type) => type === 'raid-star-cutoff-closed').length, 1);
+        assert.ok(
+            !host.outgoing
+                .slice(fence + 1)
+                .some((type) => type === 'raid-star-mirror' || type === 'raid-star-started'),
+            'Old owner published authority after cutoff',
+        );
+        assert.ok(host.closes.length > 0, 'Old owner control connection did not close');
+        if (NEGATIVE) assert.equal(outcome.snapshotHash, undefined);
+        else assert.match(proof.snapshotHash, /^[0-9a-f]{64}$/);
+    }
     if (!NEGATIVE) {
         await guest.page.waitForFunction(
             (tick) =>
@@ -265,18 +369,35 @@ try {
             host.control.find(({ type }) => type === 'raid-star-offer')?.groupId,
         );
         assert.equal(resumed?.hash, proof.snapshotHash);
+        if (CLOCK) {
+            assert.equal(welcome?.channel, original.channel);
+            assert.equal(welcome?.ticket, original.ticket);
+            assert.equal(resumed.epoch, proof.epoch + 1);
+            await guest.page.waitForFunction(() => {
+                const view = window.__soulmoriWorkerView;
+                view?.requestAuthorityClock();
+                return view?.ready && view.authorityClock === undefined;
+            });
+        }
         if (REWARD) await checkSingleChest(guest);
         else
             assert.ok(
                 (await guest.peer.move()) > 0,
                 'Original seat cannot move after WSS handback',
             );
-    } else await delay(900);
+    } else {
+        await delay(900);
+        if (CLOCK)
+            assert.deepEqual(guest.play, [], 'Missing proof unexpectedly opened a WSS successor');
+    }
     assert.equal(guest.urls.filter((url) => !url.searchParams.has('ticket')).length, 1);
     assert.ok(guest.urls.some((url) => url.searchParams.has('ticket')));
     console.log(
         JSON.stringify({
             transportBeforeCutover: MESH ? 'mesh' : 'star',
+            previousAuthorityClockOffers: clockOffers,
+            normalHostProvisionalFrames: CLOCK ? 0 : null,
+            oldControlFenced: CLOCK ? true : null,
             finalSealProof: proof.through,
             snapshotHash: outcome.snapshotHash,
             sameTicketRetried: true,
