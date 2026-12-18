@@ -73,6 +73,6 @@ export function cutoverCheckpointReply(id, world, exactTick) {
 }
 
 // A previously issued browser-room ticket never rotates into a different raid.
-export function reassignChannelOnExpiry({ channel }) {
+export function expiredChannel({ channel }) {
     return isBrowserRaidChannel(channel) ? undefined : channel;
 }
