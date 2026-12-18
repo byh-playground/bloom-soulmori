@@ -153,7 +153,8 @@ export function captureRaidCutover({
     const capsule = new Promise((resolve) => {
         const id = nonce();
         let timer;
-        const retry = () => sendRaidMessage(donor, { type: 'checkpoint-request', id });
+        const retry = () =>
+            sendRaidMessage(donor, { type: 'checkpoint-request', id, exactTick: through });
         const finish = (snapshot) => {
             clearInterval(timer);
             clearTimeout(timeout);

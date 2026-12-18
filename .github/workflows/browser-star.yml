@@ -65,7 +65,7 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   repository: byh-playground/bloom-gamekit
-                  ref: 081ed3673a9bf16ce572982c0ab4677560cc8bd9
+                  ref: 0e998e3d7d5c76af7c75319da8973a614b510f91
                   path: _qa-gamekit
                   persist-credentials: false
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

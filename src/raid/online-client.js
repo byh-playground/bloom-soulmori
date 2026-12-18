@@ -287,7 +287,8 @@ class RaidConnection {
         if (message.type === 'welcome') this.#welcome(message);
         else if (message.type === 'start') this.#start(message, resume);
         else if (message.type === 'membership') this.#schedule(message.event);
-        else if (message.type === 'checkpoint-request') this.#sendCheckpoint(message.id);
+        else if (message.type === 'checkpoint-request')
+            this.#sendCheckpoint(message.id, message.exactTick);
         else if (message.type === 'emote') this.#receiveEmote(message);
         else if (message.type === 'pong') this.#rttMs = performance.now() - message.at;
     }
@@ -301,14 +302,18 @@ class RaidConnection {
         (0, this.#onWelcome)(this.#localId);
         this.#control({ type: 'hello', ...RAID_COMPATIBILITY, meta: this.#meta });
     }
-    #sendCheckpoint(id) {
+    #sendCheckpoint(id, exactTick) {
         if (!this.#replica) return;
         if (this.#finished) {
             this.#control({ type: 'finished' });
             return;
         }
         // 이미 보관한 확정본을 요청 시에만 전송 형식으로 변환한다.
-        this.#control(wire.confirmedRaidReply(id, this.#world.saveConfirmed()));
+        const checkpoint =
+            exactTick === undefined
+                ? this.#world.saveConfirmed()
+                : this.#world.saveExactConfirmed?.(exactTick);
+        if (checkpoint) this.#control(wire.confirmedRaidReply(id, checkpoint));
     }
     #receiveEmote({ senderId, packet }) {
         if (
