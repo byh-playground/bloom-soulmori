@@ -14,7 +14,7 @@ try {
     await page.goto(site.url + '/manifest.webmanifest');
     const result = await page.evaluate(async () => {
         const { createBrowserRaidRelay } = await import('/src/raid/relay/browser-raid-relay.js');
-        const { RtcRelaySocket } = await import('/src/raid/relay/rtc-relay-socket.js');
+        const { openRaidRtcPeer } = await import('/src/raid/relay/raid-rtc-peer.js');
         const { createRaidConnection } = await import('/src/raid/online-client.js');
         const { createWorkerRaidSocketFactory, createWindowRaidSocketBridge } =
             await import('/src/raid/relay/worker-raid-socket.js');
@@ -32,30 +32,32 @@ try {
             }
             throw new Error(description);
         }
-        async function gather(peer) {
-            return until(
-                () => peer.iceGatheringState === 'complete' && peer.localDescription,
-                'ICE did not gather',
-            );
-        }
         async function pair() {
-            const owner = new RTCPeerConnection();
-            const client = new RTCPeerConnection();
-            peers.push(owner, client);
-            const ownerChannel = owner.createDataChannel('raid');
-            let clientChannel;
-            client.addEventListener('datachannel', ({ channel }) => {
-                clientChannel = channel;
-            });
-            await owner.setLocalDescription(await owner.createOffer());
-            await client.setRemoteDescription(await gather(owner));
-            await client.setLocalDescription(await client.createAnswer());
-            await owner.setRemoteDescription(await gather(client));
-            await until(
-                () => ownerChannel.readyState === 'open' && clientChannel?.readyState === 'open',
-                'RTC negotiation did not open both endpoints',
-            );
-            return [ownerChannel, clientChannel];
+            const listeners = new Map();
+            function signaler(id, remoteId, initiator) {
+                return openRaidRtcPeer({
+                    id,
+                    epoch: 0,
+                    remoteId,
+                    initiator,
+                    rtcConfig: { iceServers: [] },
+                    send(packet) {
+                        const target = listeners.get(packet.to);
+                        if (!target) return false;
+                        queueMicrotask(() => target({ ...packet, from: id }));
+                        return true;
+                    },
+                    subscribe(callback) {
+                        listeners.set(id, callback);
+                        return () => listeners.delete(id);
+                    },
+                });
+            }
+            const owner = signaler('host', 'guest', false);
+            const guest = signaler('guest', 'host', true);
+            const arms = await Promise.all([owner, guest]);
+            peers.push(...arms);
+            return arms;
         }
         async function join() {
             const [owner, channel] = await pair();
@@ -66,8 +68,9 @@ try {
             );
             const window = createWindowRaidSocketBridge(
                 () => ({
-                    socket: new RtcRelaySocket(channel),
-                    start: () => relay.connect(owner, { ...relay.reserve(), channel: 'qa' }),
+                    socket: channel.socket,
+                    start: () =>
+                        relay.connectSocket(owner.socket, { ...relay.reserve(), channel: 'qa' }),
                 }),
                 (packet) => queueMicrotask(() => worker.receive(packet)),
             );

@@ -35,16 +35,19 @@ export function createBrowserRaidRelay({
         if (!fenced && !permit()) close();
         return !fenced;
     }
+    function connectSocket(socket, admission) {
+        if (allowed()) room.connect(socket, admission);
+        else socket.close(1012, 'Raid authority fenced');
+    }
     return {
+        connectSocket,
         occupancy: room.occupancy,
         reserve(options) {
             return allowed() ? room.reserve(options) : null;
         },
         connect(channel, admission) {
             if (channel.readyState !== 'open') throw new Error('Raid relay channel must be open');
-            const socket = new RtcRelaySocket(channel);
-            if (allowed()) room.connect(socket, admission);
-            else socket.close(1012, 'Raid authority fenced');
+            connectSocket(new RtcRelaySocket(channel), admission);
         },
         close,
     };
