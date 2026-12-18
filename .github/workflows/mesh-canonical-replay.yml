@@ -1,0 +1,42 @@
+name: Matched canonical WebRTC replay
+on:
+    push:
+        branches: [dot/soulmori-mesh-canonical-replay]
+permissions:
+    contents: read
+jobs:
+    replay:
+        runs-on: ubuntu-latest
+        timeout-minutes: 6
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - peers: 4
+                      leg: 0
+                      fault: 0
+                    - peers: 4
+                      leg: 14
+                      fault: 0
+                    - peers: 8
+                      leg: 14
+                      fault: 0
+                    - peers: 4
+                      leg: 14
+                      fault: 1
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - run: npm ci
+            - run: npx playwright install --with-deps chromium
+            - run: node scripts/qa-mesh-replay.mjs
+              env:
+                  MESH_LAB_PEERS: ${{ matrix.peers }}
+                  MESH_LAB_LEG_MS: ${{ matrix.leg }}
+                  MESH_LAB_FAULTS: ${{ matrix.fault }}
+                  MESH_LAB_TRIALS: 2
