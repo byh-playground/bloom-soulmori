@@ -61,14 +61,26 @@ jobs:
                   worker=$!
                   node .github/qa-signal-gateway.mjs &
                   gateway=$!
-                  "$RUNNER_TEMP/cloudflared" tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:8792 >"$RUNNER_TEMP/tunnel.log" 2>&1 &
-                  tunnel=$!
-                  for attempt in $(seq 1 90); do
-                      site="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/tunnel.log" | head -1 || true)"
-                      kill -0 "$tunnel" "$gateway" "$worker" 2>/dev/null || { echo 'Candidate local signaling startup failed'; exit 1; }
-                      if test -n "$site" && curl -sf --max-time 4 "$site/qa/$QA_PREFIX/health" > "$RUNNER_TEMP/health.json"; then break; fi
+                  for attempt in $(seq 1 40); do
+                      if curl -fsS --max-time 2 "http://127.0.0.1:8792/qa/$QA_PREFIX/health" > "$RUNNER_TEMP/local-health.json" 2>/dev/null; then break; fi
                       sleep 1
                   done
+                  jq -e '.available==true' "$RUNNER_TEMP/local-health.json" >/dev/null
+                  link_ready=0
+                  for round in 1 2 3; do
+                      "$RUNNER_TEMP/cloudflared" tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:8792 >"$RUNNER_TEMP/tunnel.log" 2>&1 &
+                      tunnel=$!
+                      for attempt in $(seq 1 20); do
+                          site="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/tunnel.log" | head -1 || true)"
+                          kill -0 "$tunnel" 2>/dev/null || break
+                          if test -n "$site" && curl -sf --max-time 3 "$site/qa/$QA_PREFIX/health" > "$RUNNER_TEMP/health.json"; then link_ready=1; break; fi
+                          sleep 2
+                      done
+                      if test "$link_ready" = 1; then break; fi
+                      echo "Temporary tunnel not ready (attempt $round; registered events: $(grep -c 'Registered tunnel connection' "$RUNNER_TEMP/tunnel.log" || true))"
+                      kill "$tunnel" 2>/dev/null || true
+                  done
+                  test "$link_ready" = 1
                   jq -e '.protocol=="soulmori-raid-16" and .available==true and .commit=="d09935906ec83ce44f48bc70e7e73c529243a62c"' "$RUNNER_TEMP/health.json" >/dev/null
                   test "$(curl -sS -o /dev/null -w '%{http_code}' "$site/health")" = 404
                   printf '%s' "$site/qa/$QA_PREFIX/health" | openssl pkeyutl -encrypt -pubin -inkey .github/qa-rendezvous-public.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 | openssl base64 -A > "$RUNNER_TEMP/encrypted-endpoint.txt"
