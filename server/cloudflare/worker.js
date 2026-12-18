@@ -19,6 +19,9 @@ const health = (env) => ({
     ...RAID_COMPATIBILITY,
     available: enabled(env),
     commit: env.BLOOM_RELAY_COMMIT,
+    ...(['memory', 'sqlite'].includes(env.SOULMORI_RECOVERY_DIAGNOSTIC)
+        ? { diagnosticMode: env.SOULMORI_RECOVERY_DIAGNOSTIC }
+        : {}),
 });
 const admission = new WeakMap();
 

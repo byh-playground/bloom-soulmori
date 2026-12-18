@@ -75,9 +75,10 @@ jobs:
                   set -euo pipefail
                   sqlite="$(cat "$RUNNER_TEMP/sqlite.url")"
                   memory="$(cat "$RUNNER_TEMP/memory.url")"
-                  for endpoint in "$sqlite" "$memory"; do
+                  for backend in sqlite memory; do
+                      endpoint="$(cat "$RUNNER_TEMP/$backend.url")"
                       [[ "$endpoint" =~ ^https://gamekit-diag-(sqlite|memory)-[0-9a-f]{8}-bloom-soulmori-gamekit\.byh-playground\.workers\.dev/?$ ]]
                       curl -fsS --max-time 10 --retry 1 "${endpoint%/}/health" |
-                          jq -ce --arg sha "$GITHUB_SHA" '{available,commit,protocol,version} | select(.available and .commit == $sha)'
+                          jq -ce --arg sha "$GITHUB_SHA" --arg mode "$backend" '{available,commit,protocol,version,diagnosticMode} | select(.available and .commit == $sha and .diagnosticMode == $mode)'
                   done
                   node scripts/probe-raid-start-qa.mjs "$sqlite" "$memory"
