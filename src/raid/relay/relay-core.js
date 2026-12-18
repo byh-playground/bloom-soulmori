@@ -25,6 +25,7 @@ import { RAID_RELAY_CLOCK } from './relay-clock.js';
 import {
     afterRaidPeerRemoval,
     expireRaidPeers,
+    requestRaidSnapshot,
     startRaidCheckpoint,
 } from './raid-relay-checkpoint-start.js';
 import { captureRaidCutover, prepareRaidCutover } from './raid-relay-recovery.js';
