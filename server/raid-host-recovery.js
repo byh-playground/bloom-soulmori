@@ -7,6 +7,7 @@ import {
 } from '../src/raid/network-settings.js';
 import { RAID_RELAY_CLOCK } from './relay-clock.js';
 import { bindRaidSocket, sendRaidMessage } from './relay-wire.js';
+import { decodeRaidRtcTail, parseRaidRtcMirror, parseRaidRtcReport } from './raid-rtc-recovery.js';
 
 /**
  * Preview transport coordinator for this room's admission owner. It never allocates
@@ -30,6 +31,8 @@ class RaidHostRecovery {
         },
     });
     #pulsePending;
+    #pendingPublication;
+    #pendingFallbackFrom;
 
     constructor(options, context) {
         this.#context = context;
@@ -67,6 +70,20 @@ class RaidHostRecovery {
             onAuthority: (state) => this.#announce(state),
             onStandby: (state) => this.#announce(state),
             onCommitted: () => {},
+            rtcTail: {
+                nonce: () => crypto.randomUUID(),
+                decode: decodeRaidRtcTail,
+                onFreeze: (request) =>
+                    context.broadcast({ type: 'raid-host-rtc-freeze', ...request }),
+                onRecovered: (records) => {
+                    for (const record of records) {
+                        context.broadcast({
+                            type: 'raid-host-committed',
+                            record: this.#record({ status: 'batch', ...record }),
+                        });
+                    }
+                },
+            },
         });
     }
 
@@ -119,6 +136,20 @@ class RaidHostRecovery {
     #publish(record) {
         this.#context.broadcast({ type: 'raid-host-committed', record: this.#record(record) });
         if (record.controls?.length) this.#announce(this.#state);
+    }
+
+    async #flushPublication() {
+        if (this.#closed) return;
+        if (this.#pendingPublication) {
+            this.#state = await this.#authority.state();
+            this.#publish(this.#pendingPublication);
+            this.#pendingPublication = undefined;
+        }
+        if (this.#pendingFallbackFrom !== undefined) {
+            this.#state = await this.#authority.state();
+            await this.#publishFrom(this.#pendingFallbackFrom);
+            this.#pendingFallbackFrom = undefined;
+        }
     }
 
     get cursor() {
@@ -266,6 +297,13 @@ class RaidHostRecovery {
             }
             return true;
         }
+        if (message.type === 'raid-host-rtc-report') {
+            if (this.#context.isEligible(peer.id)) {
+                const report = parseRaidRtcReport(message);
+                if (report) this.#failover.acceptRtcReport?.(peer.id, report);
+            }
+            return true;
+        }
         if (!RaidRoomConnection.validRecoveryRequestId(message.id)) return true;
         const socket = peer.socket;
         const reply = (result) => {
@@ -273,14 +311,54 @@ class RaidHostRecovery {
                 sendRaidMessage(peer, { type: 'raid-host-reply', id: message.id, result });
             }
         };
+        if (message.type === 'raid-host-rtc-window') {
+            const group = this.#state?.group;
+            if (
+                group?.hostId !== peer.id ||
+                group.epoch !== message.epoch ||
+                !this.#context.isEligible(peer.id) ||
+                !this.#options.selectRtcVoters
+            ) {
+                reply({ status: 'fenced' });
+                return true;
+            }
+            const voters = this.#state.rtcVoters ?? this.#options.selectRtcVoters(this.#state);
+            if (!voters) {
+                reply({ status: 'waiting' });
+                return true;
+            }
+            this.#run(async () => {
+                if (peer.socket !== socket || !this.#context.isEligible(peer.id))
+                    return { status: 'fenced' };
+                const result = await this.#authority.grantRtcControlWindow(
+                    peer.id,
+                    message.epoch,
+                    message.throughTick,
+                    voters,
+                );
+                if (result.status === 'granted') this.#announce(result);
+                return result;
+            }).then(reply, () => reply({ status: 'retry' }));
+            return true;
+        }
         let request;
-        if (message.type === 'raid-host-commit') request = recovery.commit(peer.id, message.packet);
+        if (message.type === 'raid-host-rtc-mirror') {
+            const range = parseRaidRtcMirror(message.bytes);
+            request = range
+                ? this.#commitRtcMirror(peer.id, socket, range)
+                : Promise.resolve({ status: 'invalid' });
+        } else if (message.type === 'raid-host-commit')
+            request = recovery.commit(peer.id, message.packet);
         else if (message.type === 'raid-host-catch-up') request = recovery.catchUp(message.tick);
         else if (message.type === 'raid-host-fallback-input')
             request = recovery.fallbackInput(peer.id, message.packet);
         else return true;
         request.then(reply, () =>
-            reply({ status: message.type === 'raid-host-commit' ? 'retry' : 'invalid' }),
+            reply({
+                status: ['raid-host-commit', 'raid-host-rtc-mirror'].includes(message.type)
+                    ? 'retry'
+                    : 'invalid',
+            }),
         );
         return true;
     }
@@ -300,7 +378,11 @@ class RaidHostRecovery {
         return this.#run(async () => {
             const state = await this.#authority.state();
             if (canSchedule && !(await canSchedule(state))) return;
-            const tick = Math.max(state.nextTick + lead, player.activation);
+            const tick = Math.max(
+                state.nextTick + lead,
+                state.rtcGrantedThrough ?? 0,
+                player.activation,
+            );
             const result = await this.#authority.scheduleControl(state.group.epoch, {
                 type,
                 playerId: player.id,
@@ -335,12 +417,14 @@ class RaidHostRecovery {
                 }
                 commands.push({ ...command, payload: Uint8Array.from(command.payload) });
             }
+            await this.#flushPublication();
             const commit = this.#prepareCommit(peerId, { ...packet, commands });
             if (!commit) return { status: 'invalid' };
             const result = await commit;
             if (result.record && !this.#closed) {
-                this.#state = await this.#authority.state();
-                this.#publish({ status: 'batch', ...result.record });
+                // The receipt is idempotent, but a failed state refresh must not lose fan-out.
+                this.#pendingPublication = { status: 'batch', ...result.record };
+                await this.#flushPublication();
             }
             return {
                 status: result.status,
@@ -356,6 +440,25 @@ class RaidHostRecovery {
                       }
                     : {}),
             };
+        });
+    }
+
+    #commitRtcMirror(peerId, socket, range) {
+        return this.#run(async () => {
+            if (
+                this.#context.getPeer(peerId)?.socket !== socket ||
+                !this.#context.isEligible(peerId)
+            )
+                return { status: 'fenced' };
+            await this.#flushPublication();
+            const result = await this.#authority.commit(peerId, range.proposal, {
+                rtcRange: range,
+            });
+            if (result.record && !this.#closed) {
+                this.#pendingPublication = { status: 'batch', ...result.record };
+                await this.#flushPublication();
+            }
+            return { status: result.status, receipt: result.receipt, nextTick: result.nextTick };
         });
     }
 
@@ -389,13 +492,16 @@ class RaidHostRecovery {
     pulse(due) {
         this.#countSeals(due);
         this.#pulsePending ??= this.#run(async () => {
+            await this.#flushPublication();
             const seals = this.#pendingSeals;
             this.#pendingSeals = 0;
             this.#state = await this.#failover.reconcile();
             if (seals > 0 && this.#state?.group.hostKind === 'server') {
                 const packet = await this.#failover.sealDue(seals);
-                this.#state = await this.#authority.state();
-                if (packet) await this.#publishFrom(packet.fromTick);
+                if (packet) {
+                    this.#pendingFallbackFrom = packet.fromTick;
+                    await this.#flushPublication();
+                }
             }
         }).finally(() => {
             this.#pulsePending = undefined;

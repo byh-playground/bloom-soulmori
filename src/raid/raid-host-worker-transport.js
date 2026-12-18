@@ -6,6 +6,7 @@ import {
 } from '../vendor/gamekit/multiplayer.js';
 import { createSimulationPacketTransport } from '../vendor/gamekit/simulation-host.js';
 import { createStarRelayClock } from '../vendor/gamekit/game-server.js';
+import { RaidRtcConfirmation } from './raid-rtc-confirmation.js';
 import { RAID_NETWORK_SETTINGS, RAID_COMBAT_TPS } from './network-settings.js';
 
 const CLOCK = createStarRelayClock({ tickRate: RAID_COMBAT_TPS });
@@ -56,6 +57,7 @@ class RaidHostWorkerTransport {
     #state;
     #host;
     #hostWire;
+    #rtc;
     #closed = false;
     #nextRequest = 0;
     #nextSealAt = null;
@@ -100,6 +102,15 @@ class RaidHostWorkerTransport {
         if (changed) {
             this.#host?.dispose();
             this.#host = this.#hostWire = undefined;
+            this.#rtc?.close();
+            this.#rtc = new RaidRtcConfirmation({
+                playerId: this.#playerId,
+                request: (...args) => this.#request(...args),
+                send: this.#callbacks.send,
+                peerIds: () => [...this.#byRemote.keys()],
+                sendPeer: (id, bytes) => this.#links.get(this.#byRemote.get(id))?.peer.send(bytes),
+                publish: this.#callbacks.onCommitted,
+            });
             this.#early.length = 0;
             this.#nextSealAt = this.#nextRelayAt = null;
             this.#dueTick = next.nextTick;
@@ -112,6 +123,9 @@ class RaidHostWorkerTransport {
                     authority: next,
                     options: RAID_NETWORK_SETTINGS.inputLimits,
                     commit: async (_sender, packet) => {
+                        if (this.#rtc.active) {
+                            return this.#rtc.commit(packet);
+                        }
                         const result = await this.#request('raid-host-commit', {
                             packet: encodePacket(packet),
                         });
@@ -131,6 +145,7 @@ class RaidHostWorkerTransport {
             }
             (0, this.#callbacks.onAuthority)(next, old);
         }
+        this.#rtc.assign(next);
         this.#host?.importAdmissions(next.admissions);
         this.#io.emit({ type: 'raid-host-window-state', state: next, playerId: this.#playerId });
     }
@@ -170,6 +185,10 @@ class RaidHostWorkerTransport {
             this.assign(message.state);
             return true;
         }
+        if (message.type === 'raid-host-rtc-freeze') {
+            this.#rtc?.freeze(message);
+            return true;
+        }
         if (message.type === 'raid-host-committed') {
             (0, this.#callbacks.onCommitted)({
                 ...message.record,
@@ -205,7 +224,15 @@ class RaidHostWorkerTransport {
             const peer = createSimulationPacketTransport({ id: message.id, post: this.#io.emit });
             this.#links.set(message.id, { peer, remoteId: message.remoteId });
             this.#byRemote.set(message.remoteId, message.id);
+            let rtcLane = Promise.resolve();
             peer.subscribe((bytes) => {
+                if (bytes[0] === 0xf3) {
+                    const rtc = this.#rtc;
+                    rtcLane = rtcLane
+                        .then(() => rtc?.receive(message.remoteId, bytes))
+                        .catch(this.#callbacks.onFault);
+                    return;
+                }
                 try {
                     this.#remoteInput(message.remoteId, peer, bytes);
                 } catch (error) {
@@ -268,7 +295,8 @@ class RaidHostWorkerTransport {
         );
     }
     pulse(now) {
-        if (!this.#host || this.#closed) return;
+        if (!this.#host || this.#closed || this.#rtc.frozen) return;
+        this.#rtc.pulse(this.#host, now);
         if (!this.#host.fenced && (this.#nextLivenessAt === null || now >= this.#nextLivenessAt)) {
             this.#nextLivenessAt = now + LIVENESS_MS;
             const { id: groupId, epoch } = this.#state.group;
@@ -302,10 +330,11 @@ class RaidHostWorkerTransport {
             now >= this.#retryAt &&
             (this.#host.hasPendingSeal || this.#dueTick > this.#host.nextTick)
         ) {
-            const target = Math.min(
-                this.#dueTick,
-                this.#host.nextTick + this.#host.limits.maxBatchTicks,
+            const target = this.#rtc.target(
+                this.#host.nextTick,
+                Math.min(this.#dueTick, this.#host.nextTick + this.#host.limits.maxBatchTicks),
             );
+            if (!this.#host.hasPendingSeal && target <= this.#host.nextTick) return;
             const host = this.#host;
             this.#commitFlushing = true;
             void host
@@ -318,6 +347,7 @@ class RaidHostWorkerTransport {
     }
     close() {
         this.#closed = true;
+        this.#rtc?.close();
         this.#host?.dispose();
         for (const id of this.#links.keys()) this.#dropLink(id);
         for (const { reject, timeout } of this.#requests.values()) {

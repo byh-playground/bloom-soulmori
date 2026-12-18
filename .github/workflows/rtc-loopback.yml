@@ -1,0 +1,55 @@
+name: Soulmori RTC loopback QA
+
+on:
+    push:
+        branches: [codex/soulmori-rtc-memory-qa]
+
+permissions:
+    contents: read
+
+jobs:
+    loopback:
+        if: github.repository == 'byh-playground/bloom-soulmori' && github.ref == 'refs/heads/codex/soulmori-rtc-memory-qa'
+        runs-on: ubuntu-latest
+        timeout-minutes: 18
+        strategy:
+            fail-fast: false
+            matrix:
+                case: [standby, server]
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  repository: byh-playground/bloom-gamekit
+                  ref: 8f1fc35e9a93de1330b980894e7ed719a001a64c
+                  path: .gamekit-candidate
+                  persist-credentials: false
+            - name: Build the local candidate only
+              run: |
+                  set -euo pipefail
+                  (cd .gamekit-candidate && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+                  cp -a .gamekit-candidate/dist/. src/vendor/gamekit/
+                  npm ci --ignore-scripts --no-audit --no-fund
+                  npm run check
+            - run: npx playwright install --with-deps chromium
+            - name: Run Chromium against a local Worker, never Cloudflare production
+              env:
+                  CASE: ${{ matrix.case }}
+              run: |
+                  set -euo pipefail
+                  root="$RUNNER_TEMP/soul-rtc-worker"
+                  mkdir -p "$root/db"
+                  cp scripts/qa-rtc-loopback.capnp "$root/workerd.capnp"
+                  npx --no-install esbuild server/cloudflare/worker.js --bundle --format=esm --platform=browser --outfile="$root/worker.js"
+                  npm install --prefix "$root" --no-fund --no-audit --no-save workerd
+                  (cd "$root" && exec ./node_modules/.bin/workerd serve workerd.capnp) > "$root/workerd.log" 2>&1 &
+                  server=$!
+                  trap 'kill "$server" 2>/dev/null || true; cat "$root/workerd.log"' EXIT
+                  curl --retry 15 --retry-connrefused --retry-delay 1 --fail --max-time 2 http://127.0.0.1:18801/health
+                  timeout 160 node scripts/qa-raid-rtc-loopback.mjs --commit 1212121212121212121212121212121212121212 --scenario "$CASE"

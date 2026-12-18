@@ -1,5 +1,7 @@
-import { createCloudflareRegionHostAuthority } from '../../src/vendor/gamekit/game-server-cloudflare.js';
-import { createRegionFailoverRoom } from '../../src/vendor/gamekit/game-server.js';
+import {
+    createMemoryRegionHostAuthority,
+    createRegionFailoverRoom,
+} from '../../src/vendor/gamekit/game-server.js';
 import { createRegionHostSignalingRouter } from '../../src/vendor/gamekit/transport.js';
 import { RAID_NETWORK_SETTINGS } from '../../src/raid/network-settings.js';
 
@@ -9,15 +11,14 @@ const RESERVE_GRACE_MS = 200;
 const ROUTE_MAX_AGE_MS = 2500;
 
 // Reports are advisory only. Sender identity and receive time belong to the admitted socket.
-export function createRaidRecoveryOptions(storage) {
+export function createRaidRecoveryOptions() {
     const routes = new Map();
     let activeRaid;
     return {
         createAuthority(raidId) {
             activeRaid = raidId;
             routes.clear();
-            return createCloudflareRegionHostAuthority(storage, {
-                storageNamespace: raidId,
+            return createMemoryRegionHostAuthority({
                 leaseMs: LEASE_MS,
                 progressTimeoutMs: PROGRESS_TIMEOUT_MS,
                 reserveGraceMs: RESERVE_GRACE_MS,
@@ -30,6 +31,35 @@ export function createRaidRecoveryOptions(storage) {
         createSignalRouter: createRegionHostSignalingRouter,
         readRoutes(raidId) {
             return raidId === activeRaid ? [...routes.values()] : [];
+        },
+        selectRtcVoters({ group, standbyId, members }) {
+            const now = Date.now();
+            const connected = [];
+            for (const member of members) {
+                if (member.status !== 'online' || member.playerId === group.hostId) continue;
+                const direct = routes.get(group.hostId + ':' + member.playerId);
+                const inverse = routes.get(member.playerId + ':' + group.hostId);
+                if (
+                    [direct, inverse].every(
+                        (route) =>
+                            route?.epoch === group.epoch &&
+                            route.ready &&
+                            now - route.sampledAtMs <= ROUTE_MAX_AGE_MS,
+                    )
+                )
+                    connected.push(member.playerId);
+            }
+            if (standbyId && connected.includes(standbyId)) {
+                connected.splice(connected.indexOf(standbyId), 1);
+                connected.unshift(standbyId);
+            }
+            const required = Math.min(
+                3,
+                members.filter(({ status }) => status === 'online').length,
+            );
+            return connected.length + 1 >= required
+                ? [group.hostId, ...connected.slice(0, 4)]
+                : null;
         },
         isWarm(playerId, group, eligiblePeers) {
             const now = Date.now();
