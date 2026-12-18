@@ -1,6 +1,6 @@
 import { DEFAULT_EMOTES, isEmotePacket } from '../../vendor/gamekit/emotes.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../../vendor/gamekit/transport.js';
-import { RAID_CHANNELS } from '../network-settings.js';
+import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../network-settings.js';
 
 export function sendRaidMessage(peer, data) {
     const socket = peer.socket;
@@ -97,4 +97,46 @@ export function bindRaidSocket(
         if (peer.connection === connection && peer.socket === socket) onDisconnect();
     });
     socket.addEventListener('error', () => socket.close(1011, 'Connection error'));
+}
+
+export function broadcastRaidCommands(peers, host, port, kind, original, canonical) {
+    const send = port?.[kind]?.({
+        group: host.group,
+        tick: host.nextTick,
+        playerIndex: (playerId) => host.playerIndex(playerId),
+        canonical,
+    });
+    for (const peer of peers.values()) {
+        if (peer.streaming && !send?.(peer, (data) => sendRaidStream(peer, data)))
+            sendRaidStream(peer, original);
+    }
+}
+
+export function handleRaidHello(
+    peer,
+    message,
+    { validVersion, reject, closed, live, begin, snapshot },
+) {
+    if (!validVersion(message)) {
+        peer.socket.close(CHANNEL_JOIN_CLOSE_CODES.versionMismatch, 'Version mismatch');
+        return;
+    }
+    if (closed || (peer.admitted && !live)) return reject();
+    if (!peer.admitted) {
+        if (!message.meta || JSON.stringify(message.meta).length > 8192)
+            throw Error('Invalid participant metadata');
+        peer.meta = message.meta;
+    }
+    if (!live) begin();
+    else snapshot();
+}
+
+export function sendRaidWelcome(peer, admission) {
+    sendRaidMessage(peer, {
+        type: 'welcome',
+        ...RAID_COMPATIBILITY,
+        playerId: peer.id,
+        ticket: admission.ticket,
+        channel: admission.channel,
+    });
 }

@@ -17,9 +17,17 @@ export class BrowserRaidOwner {
     #mirror;
     #opened = false;
     #closed = false;
+    #relayOptions;
 
-    constructor({ send, onReady, onFenced = () => {}, clock = () => performance.now() }) {
+    constructor({
+        send,
+        onReady,
+        relayOptions,
+        onFenced = () => {},
+        clock = () => performance.now(),
+    }) {
         this.#send = send;
+        this.#relayOptions = relayOptions;
         this.#ready = onReady;
         this.#fenced = onFenced;
         this.#clock = clock;
@@ -81,6 +89,7 @@ export class BrowserRaidOwner {
                 groupId: this.#offer.groupId,
                 epoch: this.#offer.epoch,
                 permit: this.#permit,
+                ...this.#relayOptions,
                 onSeal: this.#mirror.append,
             });
             // The WSS owner marks the epoch live before the first SIM client sees start.
@@ -152,6 +161,7 @@ export class BrowserRaidOwner {
         const { client, owner } = createLocalRaidSocketPair();
         return {
             socket: client,
+            ownerSocket: owner,
             start: () => this.#relay.connectSocket(owner, { ...admission, channel }),
         };
     }

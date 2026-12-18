@@ -1,4 +1,10 @@
-import { createOnlineInput, createOnlineReplica } from './online-replica.js';
+import { createMeshAuthorityTiming } from './relay/mesh-authority-timing.js';
+import {
+    bindProvisionalRaidInput,
+    canPrimeOnlineRaid,
+    createOnlineInput,
+    createOnlineReplica,
+} from './online-replica.js';
 import { MultiplayerController, createRegionCommandInbox } from '../vendor/gamekit/multiplayer.js';
 import { classifyChannelClose, matchesMultiplayerVersion } from '../vendor/gamekit/transport.js';
 import { RaidJoinError, RaidSessionInvalidError } from './entry.js';
@@ -42,6 +48,7 @@ class RaidConnection {
     #retryTimer;
     #awaitingVisible = false;
     #lastProbe = 0;
+    #timing;
     #pending = null;
     #lastClose = null;
     #listeners = new Set();
@@ -180,8 +187,14 @@ class RaidConnection {
         this.#state('동기화 중…');
     }
     #bootReplica(message) {
+        this.#timing = createMeshAuthorityTiming({
+            socket: this.#socket,
+            group: message.group,
+            send: (packet) => this.#control(packet),
+        });
         this.#world = createOnlineReplica(this.#controller, message, this.#localId, {
             socket: this.#socket,
+            timing: this.#timing,
             readInbox: () => this.#inbox,
             checkpoint: this.#checkpointCodec,
             onRestore: this.#onRestore,
@@ -222,6 +235,11 @@ class RaidConnection {
             RAID_CHANNELS.joinTimeoutMs,
         );
         current.addEventListener('message', (event) => this.#receive(current, event.data, resume));
+        bindProvisionalRaidInput(
+            current,
+            () => !this.#closed && this.#socket === current && this.#world,
+            () => this.#localId,
+        );
         current.addEventListener('close', (event) => {
             if (this.#socket !== current || this.#closed) return;
             this.#lastClose = { code: event.code, reason: event.reason };
@@ -275,10 +293,7 @@ class RaidConnection {
     }
     #receiveBinary(data) {
         const before = this.#replica?.sealedThrough;
-        const bytes = new Uint8Array(data);
-        if (!this.#inbox?.receive(bytes)) {
-            for (const listener of this.#listeners) listener(bytes);
-        }
+        wire.deliverRaidBinary(data, this.#inbox, this.#listeners);
         if (this.#replica?.sealedThrough !== before) this.#lastTickReceivedAt = performance.now();
     }
     #dispatch(message, resume) {
@@ -288,7 +303,7 @@ class RaidConnection {
         else if (message.type === 'checkpoint-request')
             this.#sendCheckpoint(message.id, message.exactTick);
         else if (message.type === 'emote') this.#receiveEmote(message);
-        else if (message.type === 'pong') this.#rttMs = performance.now() - message.at;
+        else if (message.type === 'pong') this.#rttMs = wire.observeRaidPong(message, this.#timing);
     }
     #welcome(message) {
         if (!matchesMultiplayerVersion(RAID_COMPATIBILITY, message)) {
@@ -310,21 +325,8 @@ class RaidConnection {
         const packet = wire.cutoverCheckpointReply(id, this.#world, exactTick);
         if (packet) this.#control(packet);
     }
-    #receiveEmote({ senderId, packet }) {
-        if (
-            !this.#ready ||
-            !this.#onEmote ||
-            typeof senderId !== 'string' ||
-            senderId === this.#localId
-        )
-            return;
-        const bytes = wire.decodeRaidEmote(packet);
-        if (!bytes) return;
-        try {
-            (0, this.#onEmote)(senderId, bytes);
-        } catch {
-            // A failed HUD effect must not interrupt combat transport.
-        }
+    #receiveEmote(message) {
+        if (this.#ready) wire.deliverOnlineRaidEmote(message, this.#localId, this.#onEmote);
     }
     #visibilityChanged = () => {
         if (this.#closed || this.#visibility?.hidden || !this.#awaitingVisible) return;
@@ -332,15 +334,14 @@ class RaidConnection {
         this.#retryTimer = setTimeout(() => this.#open(true), 400);
     };
     #canPrime() {
-        return (
-            this.#replica.tick > this.#activation &&
-            this.#replica.sealedThrough - this.#replica.tick <= 1
-        );
+        return canPrimeOnlineRaid(this.#replica, this.#activation);
     }
     #submit(payload) {
         if (!this.#ready || !this.#input || !this.#world) return false;
-        const next = ++this.#sequence;
+        const next = this.#sequence + 1;
+        if (!this.#timing) this.#sequence = next;
         if (!this.#world.submitLocal(next, payload, this.#input.submit)) return false;
+        this.#sequence = next;
         if (payload[2] === 0) {
             this.#held = { sequence: next, payload: payload.slice() };
             this.#retryHeld = false;
@@ -375,38 +376,24 @@ class RaidConnection {
         return false;
     }
     statusView() {
-        const owner = this;
-        return {
-            get connected() {
-                return owner.#connected;
-            },
-            get ended() {
-                return owner.#closed;
-            },
-            get transitioning() {
-                return !owner.#ready;
-            },
-            get recovering() {
-                return owner.#reconnecting;
-            },
-            get confirmedBacklog() {
-                return owner.#replica ? owner.#replica.sealedThrough - owner.#replica.tick : 0;
-            },
-            get lastTickReceivedAt() {
-                return owner.#lastTickReceivedAt;
-            },
-            get epoch() {
-                return owner.#replica?.group.epoch;
-            },
-            badgeMetrics() {
-                return {
-                    epoch: owner.#replica?.group.epoch,
-                    receivedTick: owner.#replica?.sealedThrough,
-                    appliedTick: owner.#replica?.tick,
-                    rttMs: owner.#rttMs,
-                };
-            },
-        };
+        return wire.createRaidStatusView({
+            connected: () => this.#connected,
+            ended: () => this.#closed,
+            transitioning: () => !this.#ready,
+            authorityClockActive: () => Boolean(this.#timing),
+            recovering: () => this.#reconnecting,
+            confirmedBacklog: () =>
+                this.#replica ? this.#replica.sealedThrough - this.#replica.tick : 0,
+            lastTickReceivedAt: () => this.#lastTickReceivedAt,
+            epoch: () => this.#replica?.group.epoch,
+            badgeMetrics: () => ({
+                epoch: this.#replica?.group.epoch,
+                receivedTick: this.#replica?.sealedThrough,
+                appliedTick: this.#replica?.tick,
+                rttMs: this.#rttMs,
+                authorityClock: this.#timing?.diagnostics(),
+            }),
+        });
     }
     #advance(now, onApplied) {
         if (!this.#connected || !this.#replica || this.#closed) return 0;
@@ -424,7 +411,13 @@ class RaidConnection {
             this.#fail('전투 동기화 오류: ' + error.message);
             return 0;
         }
-        if (!this.#ready && this.#joiningAt === null && this.#canPrime() && this.#world.primed) {
+        if (
+            !this.#ready &&
+            this.#joiningAt === null &&
+            this.#canPrime() &&
+            this.#world.primed &&
+            (!this.#timing || this.#timing.ready(now))
+        ) {
             this.#ready = true;
             this.#reconnecting = false;
             this.#retryUsed = false;
@@ -442,7 +435,11 @@ class RaidConnection {
             this.#lastHeldAttempt = this.#replica.sealedThrough;
             this.#submit(this.#held.payload);
         }
-        if (this.#ready && now - this.#lastProbe >= this.#controller.settings.diagnostics.probeMs) {
+        if (this.#timing) this.#timing.advance(now);
+        else if (
+            this.#ready &&
+            now - this.#lastProbe >= this.#controller.settings.diagnostics.probeMs
+        ) {
             this.#lastProbe = now;
             this.#control({ type: 'ping', at: now });
         }

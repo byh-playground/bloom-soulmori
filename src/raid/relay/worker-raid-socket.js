@@ -1,6 +1,9 @@
 import { RAID_CHANNELS } from '../network-settings.js';
 
 const KIND = 'raid-browser-socket';
+// Preserve the existing IPC keys while isolating their names at this bridge.
+const PROVISIONAL_MESSAGE = 'mesh-provisional';
+const PROVISIONAL_SEND = 'publish-mesh';
 const LIMIT = RAID_CHANNELS.snapshotBytes * 2;
 const ENCODER = new TextEncoder();
 
@@ -14,6 +17,8 @@ class WorkerRaidSocket extends EventTarget {
     #send;
     #inFlight = 0;
     #state = 0;
+    supportsProvisional = false;
+    meshClock = false;
     binaryType = 'arraybuffer';
 
     constructor(send) {
@@ -37,14 +42,25 @@ class WorkerRaidSocket extends EventTarget {
         this.#send('send', { data });
     }
 
-    receive({ action, data, bytes, code, reason }) {
+    publishProvisional(input) {
+        if (this.supportsProvisional && this.#state === 1)
+            this.#send(PROVISIONAL_SEND, { data: input });
+    }
+
+    receive({ action, data, bytes, code, reason, meshEnabled, meshClock }) {
         if (this.#state >= 2 && action !== 'closed') return;
         switch (action) {
             case 'opened':
                 this.#state = 1;
+                this.supportsProvisional = meshEnabled === true;
+                this.meshClock = this.supportsProvisional && meshClock === true;
                 break;
             case 'message':
                 this.dispatchEvent(new MessageEvent('message', { data }));
+                break;
+            case PROVISIONAL_MESSAGE:
+                if (this.supportsProvisional)
+                    this.dispatchEvent(new MessageEvent('raid-provisional', { data }));
                 break;
             case 'written':
                 this.#inFlight = Math.max(0, this.#inFlight - bytes);
@@ -126,7 +142,15 @@ class WindowRaidSocketBridge {
             socket.addEventListener('close', ({ code, reason }) =>
                 this.#emit(state, 'closed', { code, reason }),
             );
-            this.#emit(state, 'opened');
+            if (socket.publishProvisional)
+                socket.addEventListener('raid-provisional', ({ data }) =>
+                    this.#emit(state, PROVISIONAL_MESSAGE, { data }),
+                );
+            this.#emit(
+                state,
+                'opened',
+                socket.publishProvisional ? { meshEnabled: true, meshClock: socket.meshClock } : {},
+            );
             start();
         } catch {
             this.#emit(state, 'closed', { code: 1012, reason: 'Browser relay unavailable' });
@@ -157,6 +181,10 @@ class WindowRaidSocketBridge {
                 this.#emit(state, 'closed', { code: packet.code, reason: packet.reason });
                 this.#dispose();
             }
+            return true;
+        }
+        if (packet.action === PROVISIONAL_SEND) {
+            state.socket?.publishProvisional?.(packet.data);
             return true;
         }
         if (packet.action === 'send') {

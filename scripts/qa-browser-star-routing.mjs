@@ -14,7 +14,7 @@ const browser = await chromium.launch({
 });
 const relay = 'http://127.0.0.1:8791';
 
-async function join(label, { detectRelease = false, impair = false } = {}) {
+async function join(label, { detectRelease = false, impair = false, star = false } = {}) {
     const context = await browser.newContext({
         viewport: { width: 430, height: 530 },
         serviceWorkers: 'block',
@@ -46,10 +46,28 @@ async function join(label, { detectRelease = false, impair = false } = {}) {
     }
     if (impair) {
         await context.addInitScript(() => {
-            globalThis.RTCPeerConnection = class ImpairedRtcOffer extends RTCPeerConnection {
-                createOffer() {
-                    globalThis.__qaRejectedOffers = (globalThis.__qaRejectedOffers ?? 0) + 1;
-                    return Promise.reject(new Error('QA: deliberately fail fresh RTC offer'));
+            globalThis.WebSocket = class FreezeFreshEdge extends WebSocket {
+                constructor(...args) {
+                    super(...args);
+                    this.addEventListener('message', ({ data }) => {
+                        if (typeof data !== 'string') return;
+                        const message = JSON.parse(data);
+                        if (message.type !== 'raid-star-edge') return;
+                        // Only this QA guest sees the server's documented lifecycle event.
+                        // Let the original edge handler run first, before any link is admitted.
+                        setTimeout(() => {
+                            globalThis.__qaFrozenFreshEdges =
+                                (globalThis.__qaFrozenFreshEdges ?? 0) + 1;
+                            this.dispatchEvent(
+                                new MessageEvent('message', {
+                                    data: JSON.stringify({
+                                        type: 'raid-star-frozen',
+                                        epoch: message.epoch,
+                                    }),
+                                }),
+                            );
+                        }, 0);
+                    });
                 }
             };
         });
@@ -77,34 +95,48 @@ async function join(label, { detectRelease = false, impair = false } = {}) {
             }
         });
     });
-    const peer = soulmoriPeer({ page, label, origin: site.url, relay, networkOnly: true });
+    const peer = soulmoriPeer({
+        page,
+        label,
+        origin: site.url,
+        relay,
+        networkOnly: true,
+        browserStarPreview: star,
+    });
     await peer.open();
-    assert.equal(new URL(page.url()).searchParams.has('browserStar'), false);
+    assert.equal(new URL(page.url()).searchParams.has('browserStar'), star);
     return { page, peer, sockets };
 }
 
 try {
-    const host = await join('Default RTC host', { detectRelease: true });
+    const host = await join('Default Mesh host', { detectRelease: true });
+    const star = await join('Explicit Star host', { detectRelease: true, star: true });
     const guest = await join('Default healthy RTC guest');
     assert.ok(host.sockets[0].types.includes('raid-star-start-granted'));
     assert.ok(guest.sockets[0].types.includes('raid-star-edge-open'));
     const id = await guest.peer.seat();
     const before = await guest.peer.currentTick();
     const third = await join('Fresh RTC-impaired guest', { impair: true });
-    assert.ok(await third.page.evaluate(() => globalThis.__qaRejectedOffers > 0));
+    assert.equal(await third.page.evaluate(() => globalThis.__qaFrozenFreshEdges), 2);
     assert.deepEqual(
         third.sockets.map(({ mode, resume }) => [mode, resume]),
         [
+            ['mesh', false],
             ['prefer', false],
-            [null, false],
+            ['wss', false],
         ],
     );
     assert.ok(third.sockets[0].types.includes('raid-star-edge'));
-    assert.ok(third.sockets[1].types.includes('welcome'));
-    assert.ok(third.sockets[1].channel?.startsWith('raid-'));
-    await host.page.waitForFunction(() => globalThis.__qaReleasedBrowserReservations === 1, null, {
-        timeout: 5000,
-    });
+    assert.ok(third.sockets[1].types.includes('raid-star-edge'));
+    assert.ok(third.sockets[2].types.includes('welcome'));
+    assert.ok(third.sockets[2].channel?.startsWith('raid-'));
+    await Promise.all(
+        [host, star].map(({ page }) =>
+            page.waitForFunction(() => globalThis.__qaReleasedBrowserReservations === 1, null, {
+                timeout: 5000,
+            }),
+        ),
+    );
     assert.equal(await guest.peer.seat(), id);
     assert.equal(guest.sockets.length, 1);
     assert.ok((await guest.peer.currentTick()) > before);
@@ -116,15 +148,15 @@ try {
     assert.ok(guest.sockets.length >= 2);
     await new Promise((resolve) => setTimeout(resolve, 1400));
     assert.ok(
-        guest.sockets.slice(1).every(({ mode, resume }) => mode === 'prefer' && resume),
+        guest.sockets.slice(1).every(({ mode, resume }) => mode === 'mesh' && resume),
         'An admitted RTC ticket crossed into a fresh or WSS route',
     );
     console.log(
         JSON.stringify({
-            defaultRtcWithHealthyGuest: true,
-            freshImpairedFallback: 'wss',
-            fallbackAttempts: 1,
-            rejectedReservationsReleased: 1,
+            defaultMeshWithHealthyGuest: true,
+            explicitStarHost: true,
+            injectedFreshOwnerFreezeFallback: ['mesh', 'prefer', 'wss'],
+            rejectedReservationsReleased: 2,
             originalRtcRoomContinued: true,
             existingTicketStayedScoped: true,
         }),

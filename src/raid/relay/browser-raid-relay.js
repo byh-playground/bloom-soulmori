@@ -8,12 +8,14 @@ export function createBrowserRaidRelay({
     groupId,
     epoch = 0,
     permit = () => true,
+    clock = RAID_RELAY_CLOCK,
     ...options
 } = {}) {
     let fenced = false;
     let paused = false;
     const room = createRaidRelay({
         ...options,
+        clock,
         createGroup: (playerId) => ({
             id: groupId ?? (options.uuid ?? (() => crypto.randomUUID()))(),
             epoch,
@@ -23,7 +25,7 @@ export function createBrowserRaidRelay({
             players: [playerId],
         }),
     });
-    const deadline = RAID_RELAY_CLOCK.schedule((due) => {
+    const deadline = clock.schedule((due) => {
         if (!allowed()) return;
         room.pulse(due);
     });

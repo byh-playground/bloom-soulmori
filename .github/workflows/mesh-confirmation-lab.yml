@@ -1,0 +1,253 @@
+name: Native mesh confirmation lab
+on:
+    pull_request:
+        branches: [main, dot/soulmori-mesh-confirmation-lab, dot/soulmori-mesh-no-relay-clock]
+        paths:
+            - .github/workflows/mesh-confirmation-lab.yml
+            - scripts/qa-mesh-native.mjs
+            - scripts/qa-mesh-ab-sampler.mjs
+            - scripts/fixtures/mesh-*.mjs
+            - test/mesh-seal.test.js
+            - scripts/qa-mesh-play.mjs
+            - scripts/qa-mesh-host-phase.mjs
+            - scripts/qa-mesh-live-ab.mjs
+            - scripts/qa-browser-star-cutoff.mjs
+            - src/raid/raid-authority-edge.js
+            - src/raid/relay/mesh-*.js
+            - src/raid/relay/browser-*.js
+            - src/raid/relay/relay-core.js
+            - src/raid/relay/worker-raid-socket.js
+            - gamekit.lock.json
+            - src/vendor/gamekit/multiplayer.js
+            - server/cloudflare/worker.js
+            - wrangler.toml
+            - scripts/smoke-relay.mjs
+            - server/raid-mesh-identity.js
+    workflow_dispatch:
+permissions:
+    contents: read
+jobs:
+    native:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - peers: 4
+                      leg: 0
+                      faults: 0
+                      trials: 5
+                      min-matches: 2
+                    - peers: 4
+                      leg: 14
+                      faults: 0
+                      trials: 2
+                    - peers: 8
+                      leg: 14
+                      faults: 0
+                      trials: 4
+                      min-matches: 2
+                    - peers: 4
+                      leg: 14
+                      faults: 1
+                      trials: 1
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.1
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - run: npm ci
+            - run: node --test test/mesh-seal.test.js
+            - run: npx playwright install --with-deps chromium
+            - run: node scripts/qa-mesh-native.mjs
+              env:
+                  MESH_LAB_PEERS: ${{ matrix.peers }}
+                  MESH_LAB_LEG_MS: ${{ matrix.leg }}
+                  MESH_LAB_FAULTS: ${{ matrix.faults }}
+                  MESH_LAB_TRIALS: ${{ matrix.trials }}
+                  MESH_LAB_MIN_MATCHES: ${{ matrix.min-matches || matrix.trials }}
+                  MESH_LAB_TRACE: mesh-ab.json
+                  MESH_LAB_MODE: raid
+            - if: always()
+              uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+              with:
+                  name: mesh-trace-${{ matrix.peers }}-${{ matrix.leg }}-${{ matrix.faults }}
+                  path: mesh-ab.json
+                  retention-days: 7
+
+    actual-play:
+        runs-on: ubuntu-latest
+        timeout-minutes: 8
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - run: npm ci
+            - run: node --test test/raid-mesh-identity.test.js test/mesh-command-wire.test.js test/mesh-command-receiver.test.js
+            - run: npx playwright install --with-deps chromium
+            - name: Click actual Play in isolated Workerd Mesh and explicit Star rooms
+              env:
+                  WRANGLER_SEND_METRICS: 'false'
+              run: |
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_MESH_PREVIEW:1 >"$RUNNER_TEMP/soulmori-mesh-preview.log" 2>&1 &
+                  worker=$!
+                  trap 'kill "$worker" || true; tail -80 "$RUNNER_TEMP/soulmori-mesh-preview.log"' EXIT
+                  for attempt in $(seq 1 90); do
+                      if curl --fail --silent http://127.0.0.1:8791/health; then break; fi
+                      sleep 1
+                  done
+                  curl --fail --silent http://127.0.0.1:8791/health
+                  node scripts/qa-mesh-play.mjs
+
+    host-local-phase:
+        runs-on: ubuntu-latest
+        timeout-minutes: 8
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - run: npm ci
+            - run: npx playwright install --with-deps chromium
+            - run: node scripts/qa-mesh-host-phase.mjs
+
+    actual-mesh-cutover:
+        runs-on: ubuntu-latest
+        timeout-minutes: 8
+        strategy:
+            fail-fast: false
+            matrix:
+                case: [restore, missing-capsule]
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - run: npm ci
+            - run: npx playwright install --with-deps chromium
+            - name: Verify real opt-in mesh exit/restore or fail closed
+              env:
+                  WRANGLER_SEND_METRICS: 'false'
+                  SOULMORI_QA_MESH_CUTOFF: '1'
+                  SOULMORI_CUTOFF_CASE: ${{ matrix.case }}
+              run: |
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_MESH_PREVIEW:1 >"$RUNNER_TEMP/soulmori-mesh-cutoff.log" 2>&1 &
+                  worker=$!
+                  trap 'kill "$worker" || true; tail -80 "$RUNNER_TEMP/soulmori-mesh-cutoff.log"' EXIT
+                  for attempt in $(seq 1 90); do
+                      if curl --fail --silent http://127.0.0.1:8791/health; then break; fi
+                      sleep 1
+                  done
+                  curl --fail --silent http://127.0.0.1:8791/health
+                  node scripts/qa-browser-star-cutoff.mjs
+
+    actual-mesh-authority-clock:
+        runs-on: ubuntu-latest
+        timeout-minutes: 12
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+                  fetch-depth: 0
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - run: npm ci && npm run check && npm run lint:bloom && npm run build:pages
+            - run: npx playwright install --with-deps chromium
+            - name: Verify authenticated phase and no routine relay
+              env:
+                  WRANGLER_SEND_METRICS: 'false'
+                  SOULMORI_QA_MESH_CLOCK: '1'
+              run: |
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_MESH_PREVIEW:1 >"$RUNNER_TEMP/soulmori-mesh-clock.log" 2>&1 &
+                  worker=$!
+                  trap 'kill "$worker" || true; tail -80 "$RUNNER_TEMP/soulmori-mesh-clock.log"' EXIT
+                  for attempt in $(seq 1 90); do
+                      if curl --fail --silent http://127.0.0.1:8791/health; then break; fi
+                      sleep 1
+                  done
+                  curl --fail --silent http://127.0.0.1:8791/health
+                  RELAY_HEALTH_URL=http://127.0.0.1:8791/health node scripts/smoke-relay.mjs
+                  node scripts/qa-mesh-play.mjs
+                  SOULMORI_QA_MESH_ASYMMETRIC=1 node scripts/qa-mesh-play.mjs
+
+            - name: Verify authority-clock Mesh to same-ticket WSS or fail closed
+              env:
+                  WRANGLER_SEND_METRICS: 'false'
+                  SOULMORI_QA_MESH_CUTOFF: '1'
+                  SOULMORI_QA_MESH_CLOCK: '1'
+              run: |
+                  # A real Exit reloads the browser document. Witness the original WSS from its
+                  # observing Workerd process instead of a detached browser/CDP observer.
+                  node --input-type=module <<'WITNESS'
+                  import assert from 'node:assert/strict';
+                  import { readFile, writeFile } from 'node:fs/promises';
+                  const path = 'server/raid-browser-preview.js';
+                  const source = await readFile(path, 'utf8');
+                  const close = "seat.socket.close(1012, 'Browser authority paused');";
+                  assert.equal(source.split(close).length, 2);
+                  await writeFile(path, source.replace(close, `
+                  seat.socket.addEventListener('close', ({ code }) => console.log(
+                      'RAID_QA_ORIGINAL_OWNER_CLOSED ' + JSON.stringify({
+                          code, epoch: terminal.epoch, through: terminal.through,
+                      })), { once: true });
+                  ` + close));
+                  WITNESS
+                  trap 'git restore -- server/raid-browser-preview.js' EXIT
+                  for case in restore missing-capsule; do
+                      (
+                          port=8793
+                          if [[ "$case" == missing-capsule ]]; then port=8794; fi
+                          export SOULMORI_QA_CUTOFF_RELAY="http://127.0.0.1:$port"
+                          export SOULMORI_CUTOFF_CASE="$case"
+                          logfile="$RUNNER_TEMP/soulmori-clock-cutoff-$case.log"
+                          export SOULMORI_QA_OWNER_CLOSE_LOG="$logfile"
+                          npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port "$port" --persist-to "$RUNNER_TEMP/mesh-clock-cutoff-$case" --var SOULMORI_BROWSER_MESH_PREVIEW:1 >"$logfile" 2>&1 &
+                          worker=$!
+                          trap 'kill "$worker" || true; tail -100 "$logfile"' EXIT
+                          for attempt in $(seq 1 90); do
+                              if curl --fail --silent "$SOULMORI_QA_CUTOFF_RELAY/health"; then break; fi
+                              sleep 1
+                          done
+                          kill -0 "$worker"
+                          curl --fail --silent "$SOULMORI_QA_CUTOFF_RELAY/health"
+                          node scripts/qa-browser-star-cutoff.mjs
+                      )
+                  done
+
+            - name: Measure four-seat native Play on an independent local relay
+              env:
+                  WRANGLER_SEND_METRICS: 'false'
+                  MESH_LIVE_AB_SEATS: '4'
+                  MESH_LIVE_RELAY: http://127.0.0.1:8792
+              run: |
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8792 --persist-to "$RUNNER_TEMP/mesh-live-relay-state" --var SOULMORI_BROWSER_MESH_PREVIEW:1 >"$RUNNER_TEMP/soulmori-mesh-live-ab.log" 2>&1 &
+                  worker=$!
+                  trap 'kill "$worker" || true; tail -100 "$RUNNER_TEMP/soulmori-mesh-live-ab.log"' EXIT
+                  for attempt in $(seq 1 90); do
+                      if curl --fail --silent "$MESH_LIVE_RELAY/health"; then break; fi
+                      sleep 1
+                  done
+                  kill -0 "$worker"
+                  curl --fail --silent "$MESH_LIVE_RELAY/health"
+                  MESH_LIVE_AB_TAPE="$RUNNER_TEMP/mesh-clock-live-tape.json" node scripts/qa-mesh-live-ab.mjs
+            - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+              with:
+                  name: mesh-clock-live-tape
+                  path: ${{ runner.temp }}/mesh-clock-live-tape.json
+                  retention-days: 7

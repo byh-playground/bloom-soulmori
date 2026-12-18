@@ -12,13 +12,23 @@ const movementKeys = [
     { key: 's', axis: 'y', sign: 1 },
 ];
 
-function playUrl(origin, relay, fullRender, browserStarPreview, browserStarEscape) {
+function playUrl(
+    origin,
+    relay,
+    fullRender,
+    browserStarPreview,
+    browserStarEscape,
+    meshPreview,
+    meshClock,
+) {
     const url = new URL('/', origin);
     assert.equal(url.hostname, '127.0.0.1');
     url.searchParams.set('debug', '1');
     url.searchParams.set('preview', '0');
     if (browserStarPreview) url.searchParams.set('browserStar', 'preview');
     if (browserStarEscape) url.searchParams.set('browserStar', 'wss');
+    if (meshPreview) url.searchParams.set('browserStar', 'mesh-preview');
+    if (meshClock) url.searchParams.set('meshClock', '1');
     if (!fullRender) url.searchParams.set('qaGraphics', '1');
     const health = new URL('/health', relay);
     assert.equal(health.hostname, '127.0.0.1');
@@ -128,6 +138,8 @@ export function soulmoriPeer({
     networkOnly = false,
     browserStarPreview = false,
     browserStarEscape = false,
+    meshPreview = false,
+    meshClock = false,
 }) {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -135,7 +147,15 @@ export function soulmoriPeer({
         async open() {
             const checkPaint = networkOnly ? await isolateMixedRendering(page, origin) : null;
             await page.goto(
-                playUrl(origin, relay, fullRender, browserStarPreview, browserStarEscape),
+                playUrl(
+                    origin,
+                    relay,
+                    fullRender,
+                    browserStarPreview,
+                    browserStarEscape,
+                    meshPreview,
+                    meshClock,
+                ),
                 {
                     waitUntil: 'domcontentloaded',
                 },

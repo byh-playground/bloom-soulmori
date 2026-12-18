@@ -20,7 +20,7 @@ export function openRaidSocket(
     const url = new URL(healthUrl);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     url.pathname = url.pathname.replace(/\/health\/?$/, '/multiplayer');
-    url.search = new URLSearchParams({ tier: String(tier) }).toString();
+    url.search = new URLSearchParams({ tier: String(tier), browserStar: 'wss' }).toString();
     if (credentials) {
         url.searchParams.set('channel', credentials.channel);
         url.searchParams.set('ticket', credentials.ticket);
@@ -75,4 +75,32 @@ export function cutoverCheckpointReply(id, world, exactTick) {
 // A previously issued browser-room ticket never rotates into a different raid.
 export function expiredChannel({ channel }) {
     return isBrowserRaidChannel(channel) ? undefined : channel;
+}
+
+export function deliverOnlineRaidEmote({ senderId, packet }, localId, onEmote) {
+    if (!onEmote || typeof senderId !== 'string' || senderId === localId) return;
+    const bytes = decodeRaidEmote(packet);
+    if (!bytes) return;
+    try {
+        onEmote(senderId, bytes);
+    } catch {
+        // A failed HUD effect must not interrupt combat transport.
+    }
+}
+
+export function deliverRaidBinary(data, inbox, listeners) {
+    const bytes = new Uint8Array(data);
+    if (!inbox?.receive(bytes)) for (const listener of listeners) listener(bytes);
+}
+
+export function observeRaidPong(message, timing, now = performance.now()) {
+    timing?.observe(message, now);
+    return now - message.at;
+}
+
+export function createRaidStatusView({ badgeMetrics, ...state }) {
+    const view = { badgeMetrics };
+    for (const [key, get] of Object.entries(state))
+        Object.defineProperty(view, key, { get, enumerable: true });
+    return view;
 }

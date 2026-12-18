@@ -1,3 +1,4 @@
+import { processAuthorityEdge, retryAuthorityEdge } from './raid-authority-edge.js';
 import { createWorkerRaidSocketFactory } from './relay/worker-raid-socket.js';
 import { createRaidConnection } from './online-client.js';
 import { createRaidHeadlessWorld } from './raid-headless-world.js';
@@ -12,7 +13,9 @@ function handleControls(online, state, { generation, held, edge }) {
     if (generation !== state.generation || !online.ready || state.hidden) return;
     if (!validRaidCommand(held) || held[2] !== 0) return;
     state.pendingHeld = held;
-    if (flushHeld(online, state) && validRaidCommand(edge) && edge[2] !== 0) online.submit(edge);
+    const sentHeld = flushHeld(online, state);
+    if (validRaidCommand(edge) && edge[2] !== 0)
+        processAuthorityEdge(online, state, edge, sentHeld);
 }
 
 function flushHeld(online, state) {
@@ -46,7 +49,7 @@ function createAuthorityConnection({ io, connection, visibility, world, state })
         },
         onState(status, failed) {
             state.held = null;
-            state.pendingHeld = null;
+            state.pendingHeld = state.pendingAuthorityEdge = null;
             state.generation++;
             io.emit({
                 type: 'status',
@@ -115,6 +118,7 @@ function bindCommands({ io, online, visibility, diagnostic, state, advance, carr
                     visibility.hidden = state.hidden = message.hidden === true;
                     // A background tab releases movement, not its raid seat.
                     if (state.hidden) {
+                        state.pendingAuthorityEdge = null;
                         state.pendingHeld = neutralRaidInput();
                         flushHeld(online, state);
                     }
@@ -261,6 +265,7 @@ export function createSimulationRuntime(io, init) {
         online.advance(performance.now(), visibility.hidden ? undefined : publish);
         if (visibility.hidden) effects.length = 0;
         flushHeld(online, state);
+        retryAuthorityEdge(online, state);
         const { capture } = state;
         if (capture && online.confirmedTick >= capture.tick) {
             const checkpoint =

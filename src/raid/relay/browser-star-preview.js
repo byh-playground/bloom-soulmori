@@ -1,6 +1,6 @@
 import { BrowserRaidOwner } from './browser-raid-owner.js';
 import { openRaidRtcPeer } from './raid-rtc-peer.js';
-import { isBrowserRaidChannel } from './raid-transport-route.js';
+import { nextFreshRaidCarrier, selectBrowserRaidCarrier } from './browser-raid-carrier-route.js';
 
 class RtcAdmissionStartError extends Error {}
 
@@ -38,20 +38,30 @@ class BrowserStarPreview {
     #connected;
     #guestSocket;
     #edgeOpen = false;
-    #guestDialing = false;
+    #guestEdge;
+    #guestAbort;
+    #qualifiedAnswer = false;
     #done = false;
     #stopped = false;
     #waiters = new Set();
     #guests = new Map();
     #leave = null;
+    #carrier;
 
-    constructor(url, signal) {
+    constructor(url, signal, descriptor, query) {
         this.#url = url;
         this.#signal = signal;
         this.#control = new WebSocket(url);
         this.#control.binaryType = 'arraybuffer';
+        this.#carrier = descriptor.create?.({
+            send: this.#send,
+            localhost: ['127.0.0.1', 'localhost'].includes(url.hostname),
+            broadcastToGuests: (bytes) => this.#broadcastToGuests(bytes),
+            query,
+        });
         this.#owner = new BrowserRaidOwner({
             send: this.#send,
+            relayOptions: this.#carrier?.ownerRelay,
             onReady: (room) => this.#admitOwner(room),
             onFenced: () => this.#stop(new Error('Browser owner lease expired')),
         });
@@ -76,7 +86,9 @@ class BrowserStarPreview {
             this.#timeout = setTimeout(
                 () =>
                     this.#stop(
-                        this.#guestDialing
+                        this.#qualifiedAnswer &&
+                            this.#control.readyState === WebSocket.OPEN &&
+                            !this.#guestSocket
                             ? new RtcAdmissionStartError('Browser relay negotiation timed out')
                             : new Error('Browser relay admission timed out'),
                     ),
@@ -105,8 +117,10 @@ class BrowserStarPreview {
         this.#finishLeave();
         clearTimeout(this.#timeout);
         this.#owner.close();
+        this.#carrier?.close();
         for (const guest of this.#guests.values()) guest.abort.abort();
         this.#connected?.close(1012, 'Preview control closed');
+        this.#guestAbort?.abort();
         this.#control.close();
         if (!this.#done) {
             this.#done = true;
@@ -114,11 +128,31 @@ class BrowserStarPreview {
         }
     }
 
+    #broadcastToGuests(bytes) {
+        for (const { socket, started } of this.#guests.values())
+            if (started && socket?.readyState === 1) {
+                try {
+                    socket.send(bytes);
+                } catch {
+                    /* Guests can repair from the canonical host. */
+                }
+            }
+    }
+
+    #decorate(socket) {
+        return this.#carrier?.decorate(socket) ?? socket;
+    }
+
     #admitOwner(room) {
         const seat = this.#owner.openLocalSeat({ channel: this.#offered.channel });
         if (!seat) return this.#stop(new Error('Browser owner seat unavailable'));
         this.#room = room;
-        this.#finish({ ...seat, beforeVoluntaryLeave: () => this.#retireOwner() });
+        this.#carrier?.trackSeat(seat.ownerSocket, this.#offered.host);
+        this.#finish({
+            ...seat,
+            socket: this.#decorate(seat.socket),
+            beforeVoluntaryLeave: () => this.#retireOwner(),
+        });
     }
 
     #finishLeave() {
@@ -168,6 +202,8 @@ class BrowserStarPreview {
                     if (data !== 'raid-star-link-ready') return;
                     socket.removeEventListener('message', start);
                     guest.started = true;
+                    guest.socket = socket;
+                    this.#carrier?.trackSeat(socket, packet.guest);
                     this.#room.connectSocket(socket, packet.admission);
                 };
                 socket.addEventListener('message', start);
@@ -192,7 +228,7 @@ class BrowserStarPreview {
     #startGuestWhenReady() {
         if (this.#guestSocket && this.#edgeOpen && !this.#done)
             this.#finish({
-                socket: this.#guestSocket,
+                socket: this.#decorate(this.#guestSocket),
                 start: () => this.#guestSocket.send('raid-star-link-ready'),
             });
     }
@@ -208,17 +244,60 @@ class BrowserStarPreview {
         this.#owner.receive(packet);
     }
 
+    #relaySignal(packet) {
+        const edge = this.#guestEdge;
+        if (
+            edge &&
+            packet.epoch === edge.epoch &&
+            packet.from === edge.host &&
+            packet.to === edge.guest &&
+            packet.message?.type === 'answer' &&
+            packet.message.description?.type === 'answer' &&
+            typeof packet.message.description.sdp === 'string' &&
+            packet.message.description.sdp.length > 0
+        )
+            this.#qualifiedAnswer = true;
+        for (const receive of this.#waiters) receive(packet);
+    }
+
+    #startGuestDial(packet) {
+        if (this.#guestEdge) return;
+        this.#guestEdge = packet;
+        this.#guestAbort = new AbortController();
+        void this.#dial('guest', packet, this.#guestAbort.signal)
+            .then(({ socket }) => {
+                if (this.#stopped) return socket.close(1000, 'Browser admission canceled');
+                this.#guestSocket = socket;
+                this.#startGuestWhenReady();
+            })
+            .catch((error) => {
+                // Control, SDP validation, and authorization errors are not transport fallback.
+                const iceUnavailable =
+                    this.#qualifiedAnswer &&
+                    this.#control.readyState === WebSocket.OPEN &&
+                    error.message === 'P2P connection failed; no automatic TURN fallback';
+                this.#stop(
+                    iceUnavailable
+                        ? new RtcAdmissionStartError('Browser relay ICE failed', {
+                              cause: error,
+                          })
+                        : error,
+                );
+            });
+    }
+
     #receive(data) {
         if (typeof data !== 'string') return;
         const packet = JSON.parse(data);
         if (OWNER_MESSAGES.has(packet.type)) return this.#receiveOwner(packet);
+        if (this.#carrier?.receiveControl(packet)) return;
         switch (packet.type) {
             case 'raid-star-owner-leave-skipped':
             case 'raid-star-cutoff-outcome':
                 this.#finishLeave();
                 break;
             case 'raid-star-signal':
-                for (const receive of this.#waiters) receive(packet);
+                this.#relaySignal(packet);
                 break;
             case 'raid-star-participant':
                 this.#admitGuest(packet);
@@ -227,19 +306,13 @@ class BrowserStarPreview {
                 this.#closeGuest(packet.guest);
                 break;
             case 'raid-star-edge':
-                this.#guestDialing = true;
-                void this.#dial('guest', packet, this.#signal)
-                    .then(({ socket }) => {
-                        this.#guestSocket = socket;
-                        this.#startGuestWhenReady();
-                    })
-                    .catch((error) =>
-                        this.#stop(
-                            new RtcAdmissionStartError('Browser relay negotiation failed', {
-                                cause: error,
-                            }),
-                        ),
-                    );
+                this.#startGuestDial(packet);
+                break;
+            case 'raid-star-frozen':
+                // Before link-ready no game ticket has reached an admitted owner seat.
+                // The same-epoch server witness is not interchangeable with a generic 1012.
+                if (!this.#done && this.#guestEdge && this.#guestEdge.epoch === packet.epoch)
+                    this.#stop(new RtcAdmissionStartError('Browser owner ended before admission'));
                 break;
             case 'raid-star-edge-open':
                 this.#edgeOpen = true;
@@ -257,19 +330,30 @@ class BrowserStarPreview {
     }
 }
 
-function openCarrier(options, signal, mode) {
-    return new BrowserStarPreview(previewUrl(options, mode), signal).open();
+function openCarrier(options, signal, descriptor, query) {
+    return new BrowserStarPreview(
+        previewUrl(options, descriptor.mode),
+        signal,
+        descriptor,
+        query,
+    ).open();
 }
 
 export async function openPreferredRaidSocket(options, signal) {
-    if (options.credentials && !isBrowserRaidChannel(options.credentials.channel))
-        return openCarrier(options, signal);
-    try {
-        return await openCarrier(options, signal, 'prefer');
-    } catch (error) {
-        // Only a fresh client that has not opened an RTC carrier may take a separate WSS route.
-        if (options.credentials || signal?.aborted || !(error instanceof RtcAdmissionStartError))
-            throw error;
-        return openCarrier(options, signal);
+    const query = new URLSearchParams(globalThis.location?.search);
+    let carrier = selectBrowserRaidCarrier(options.credentials, query);
+    for (;;) {
+        try {
+            return await openCarrier(options, signal, carrier, query);
+        } catch (error) {
+            const next = nextFreshRaidCarrier(carrier, {
+                credentials: options.credentials,
+                signal,
+                error,
+                rtcFailure: RtcAdmissionStartError,
+            });
+            if (!next) throw error;
+            carrier = next;
+        }
     }
 }
