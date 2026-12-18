@@ -1,0 +1,60 @@
+name: Soulmori RTC failover repeat qualification
+
+on:
+    push:
+        branches: [codex/soulmori-rtc-memory-qa]
+        paths: [.github/workflows/rtc-repeat.yml]
+
+permissions:
+    contents: read
+
+jobs:
+    loopback:
+        if: github.repository == 'byh-playground/bloom-soulmori' && github.ref == 'refs/heads/codex/soulmori-rtc-memory-qa'
+        runs-on: ubuntu-latest
+        timeout-minutes: 45
+        strategy:
+            fail-fast: false
+            matrix:
+                case: [standby, dual-rtc]
+                one_side: [0, 100]
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  repository: byh-playground/bloom-gamekit
+                  ref: be6a0d913adf2a6b9f41bbe39c4ed844476d852f
+                  path: .gamekit-candidate
+                  persist-credentials: false
+            - name: Build the local candidate only
+              run: |
+                  set -euo pipefail
+                  (cd .gamekit-candidate && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+                  cp -a .gamekit-candidate/dist/. src/vendor/gamekit/
+                  npm ci --ignore-scripts --no-audit --no-fund
+                  npm run check
+            - run: npx playwright install --with-deps chromium
+            - name: Run Chromium against a local Worker, never Cloudflare production
+              env:
+                  CASE: ${{ matrix.case }}
+                  ONE_WAY: ${{ matrix.one_side }}
+              run: |
+                  set -euo pipefail
+                  root="$RUNNER_TEMP/soul-rtc-worker"
+                  mkdir -p "$root/db"
+                  cp scripts/qa-rtc-loopback.capnp "$root/workerd.capnp"
+                  npx --no-install esbuild server/cloudflare/worker.js --bundle --format=esm --platform=browser --external:cloudflare:workers --outfile="$root/worker.js"
+                  npm install --prefix "$root" --no-fund --no-audit --no-save workerd
+                  (cd "$root" && exec ./node_modules/.bin/workerd serve workerd.capnp) > "$root/workerd.log" 2>&1 &
+                  server=$!
+                  trap 'kill "$server" 2>/dev/null || true; cat "$root/workerd.log"' EXIT
+                  curl --retry 15 --retry-connrefused --retry-delay 1 --fail --max-time 2 http://127.0.0.1:18801/health
+                  jitter=0
+                  if [[ "$ONE_WAY" != 0 ]]; then jitter=20; fi
+                  timeout 2450 node scripts/qa-raid-rtc-loopback.mjs --commit 1212121212121212121212121212121212121212 --scenario "$CASE" --samples 50 --one-way-ms "$ONE_WAY" --jitter-ms "$jitter"

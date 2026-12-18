@@ -19,6 +19,7 @@ const { values: args } = parseArgs({
         players: { type: 'string', default: '5' },
         compare: { type: 'string', default: 'candidate' },
         'preview-health-url': { type: 'string' },
+        'slow-witness-ms': { type: 'string', default: '0' },
     },
 });
 assert.match(args.commit ?? '', /^[\da-f]{40}$/);
@@ -44,6 +45,8 @@ const workerRecovery = dualRtc || args.scenario === 'server';
 const mirrorCut = { active: false, dropped: 0 };
 const oneWayMs = Number(args['one-way-ms']);
 const clients = Number(args.players);
+const slowWitnessMs = Number(args['slow-witness-ms']);
+assert(Number.isInteger(slowWitnessMs) && slowWitnessMs >= 0 && slowWitnessMs <= 650);
 assert(Number.isInteger(oneWayMs) && oneWayMs >= 0 && oneWayMs <= 150);
 assert(Number.isInteger(clients) && clients >= 2 && clients <= 30);
 assert(['candidate', 'direct-control'].includes(args.compare));
@@ -385,7 +388,7 @@ async function waitStableStar(roster) {
         if (
             args.scenario !== 'server' &&
             args.compare === 'candidate' &&
-            (!mirrorReady || (dualRtc && voterCount < 4))
+            (!mirrorReady || ((dualRtc || slowWitnessMs) && voterCount < 4))
         ) {
             await new Promise((resolve) => setTimeout(resolve, 125));
             continue;
@@ -428,6 +431,49 @@ async function waitStableStar(roster) {
     );
 }
 
+async function proveSlowWitness(primary, standby, roster, authority) {
+    if (!slowWitnessMs) return;
+    const trace = primary.trace.findLast(({ rtcVoters }) => rtcVoters?.length >= 4);
+    const target = roster.find(
+        ({ id }) => id !== primary.id && id !== standby.id && trace?.rtcVoters?.includes(id),
+    );
+    assert(target, 'No eligible slow-witness seat');
+    await target.page.evaluate(async (delay) => {
+        const { RegionRtcWitnessWire } = await import('/src/vendor/gamekit/multiplayer.js');
+        const wire = new RegionRtcWitnessWire();
+        const base = RTCDataChannel.prototype.send;
+        window.__qaDelayedWitnessAcks = 0;
+        RTCDataChannel.prototype.send = function (payload) {
+            const bytes =
+                payload instanceof Uint8Array
+                    ? payload
+                    : payload instanceof ArrayBuffer
+                      ? new Uint8Array(payload)
+                      : null;
+            if (bytes && wire.decode(bytes)?.kind === 'held') {
+                window.__qaDelayedWitnessAcks++;
+                setTimeout(() => {
+                    if (this.readyState === 'open') base.call(this, bytes);
+                }, delay);
+                return;
+            }
+            base.call(this, payload);
+        };
+    }, slowWitnessMs);
+    const before = await readState(primary.page);
+    await target.page.waitForFunction(() => window.__qaDelayedWitnessAcks >= 3, null, {
+        timeout: 3500,
+    });
+    const latest = await readState(primary.page);
+    assert.equal(latest.authority.epoch, authority.epoch);
+    assert(latest.confirmedTick >= before.confirmedTick + 2);
+    console.log('slow direct witness did not block peers', {
+        delayMs: slowWitnessMs,
+        before: before.confirmedTick,
+        after: latest.confirmedTick,
+    });
+}
+
 async function proveFailover(roster, beforeTick) {
     // Implemented by the new runtime's QA checkpoint projection; never infer authority from join order.
     // Expected shape: { roomId, epoch, hostId, standbyId, hostKind }.
@@ -439,6 +485,7 @@ async function proveFailover(roster, beforeTick) {
     const primary = roster.find(({ id }) => id === current.hostId);
     const standby = roster.find(({ id }) => id === current.standbyId);
     assert(primary && standby && primary !== standby);
+    await proveSlowWitness(primary, standby, roster, current);
     const toClose = workerRecovery ? [primary, standby] : [primary];
     const survivors = roster.filter((entry) => !toClose.includes(entry));
     console.log(
@@ -818,6 +865,8 @@ try {
                 scenario: args.scenario,
                 samples,
                 jitterMs,
+                oneWayMs,
+                slowWitnessMs,
                 p95,
                 max,
                 limit,

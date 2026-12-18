@@ -15,7 +15,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                case: [standby, server, dual-rtc]
+                case: [standby, server, dual-rtc, slow-warm]
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
               with:
@@ -52,4 +52,6 @@ jobs:
                   server=$!
                   trap 'kill "$server" 2>/dev/null || true; cat "$root/workerd.log"' EXIT
                   curl --retry 15 --retry-connrefused --retry-delay 1 --fail --max-time 2 http://127.0.0.1:18801/health
-                  timeout 160 node scripts/qa-raid-rtc-loopback.mjs --commit 1212121212121212121212121212121212121212 --scenario "$CASE"
+                  args=(--scenario "$CASE")
+                  if [[ "$CASE" == slow-warm ]]; then args=(--scenario standby --slow-witness-ms 350); fi
+                  timeout 160 node scripts/qa-raid-rtc-loopback.mjs --commit 1212121212121212121212121212121212121212 "${args[@]}"
