@@ -15,6 +15,7 @@ function raidStateListener({
     hideSettings,
     readEmotes,
     leaveRaid,
+    abandonDisconnectedRaid,
 }) {
     return function onState(status, failed) {
         const ready = status === '온라인';
@@ -30,7 +31,7 @@ function raidStateListener({
             hideSettings();
             readEmotes()?.setConnected(false);
             loading.hidden = false;
-            showRaidRecovery(loading, status, failed, leaveRaid);
+            showRaidRecovery(loading, status, failed, leaveRaid, abandonDisconnectedRaid);
         }
     };
 }

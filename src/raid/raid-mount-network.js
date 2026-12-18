@@ -37,6 +37,7 @@ function attachRaidAdmission({
             hideSettings: () => foundation.settings.hidePopover(),
             readEmotes,
             leaveRaid: () => options.routeTo('/', true),
+            abandonDisconnectedRaid: options.abandonDisconnectedRaid,
             focusView: () => controls.view.focus({ preventScroll: true }),
             renderer: visual.renderer,
         },

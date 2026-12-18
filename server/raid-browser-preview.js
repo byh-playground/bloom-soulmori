@@ -38,6 +38,13 @@ export class RaidBrowserPreview {
         this.#handoff = handoff;
         this.#meshEnabled = mesh;
         this.#core = core;
+        this.#resetBrowserAuthority();
+    }
+
+    #resetBrowserAuthority() {
+        this.#admissions.clear();
+        this.#active = this.#leaving = false;
+        this.#owner = this.#first = this.#mirror = this.#meshIdentity = this.#meshScope = null;
         this.#control = new RaidBrowserStarControl({
             clock: () => performance.now(),
             makeToken: () => crypto.randomUUID(),
@@ -67,7 +74,7 @@ export class RaidBrowserPreview {
                 }
             },
         });
-        if (handoff)
+        if (this.#handoff)
             this.#cutover = new ExactRoomCutover({
                 now: () => performance.now(),
                 nonce: () => crypto.randomUUID(),
@@ -153,8 +160,8 @@ export class RaidBrowserPreview {
                         if (core.occupancy().occupied) return;
                         deadline.stop();
                         core.close();
-                        this.#replacement = this.#owner = this.#first = null;
-                        this.#active = false;
+                        this.#replacement = null;
+                        this.#resetBrowserAuthority();
                     });
                     return true;
                 },
@@ -189,7 +196,8 @@ export class RaidBrowserPreview {
             return;
         }
         this.#leaving = true;
-        if (this.#cutover.request()) setTimeout(() => this.#cutover.expire(), 1000);
+        const cutover = this.#cutover;
+        if (cutover.request()) setTimeout(() => cutover.expire(), 1000);
         else send(seat.socket, { type: 'raid-star-owner-leave-skipped' });
     }
 
@@ -212,15 +220,17 @@ export class RaidBrowserPreview {
                     snapshotHash,
                 });
             seat.socket.close(1012, 'Browser authority paused');
+            this.#retireOrphanedAuthority();
         });
     }
 
     async reserve(options) {
+        const control = this.#control;
         const admission = this.#active
             ? await (this.#replacement?.reserve(options) ??
                   (this.#replacement ? null : this.#control.request('reserve', options)))
             : await this.#core.reserve(options);
-        if (!admission) return null;
+        if (!admission || control !== this.#control) return null;
         for (const [ticket, entry] of this.#admissions) {
             if (entry.expiresAt <= Date.now()) this.#admissions.delete(ticket);
         }
@@ -302,23 +312,40 @@ export class RaidBrowserPreview {
         }
     }
 
+    #retireOrphanedAuthority() {
+        if (
+            !this.#active ||
+            this.#first ||
+            this.#sockets.size ||
+            this.#replacement ||
+            this.#cutover?.phase === 'restoring'
+        )
+            return;
+        // No browser authority or exact successor remains. Reuse channel capacity,
+        // not the old combat state, identity, or reservation.
+        this.#resetBrowserAuthority();
+    }
+
     #closeSeat(seat) {
         const { socket } = seat;
+        if (!this.#sockets.delete(socket)) return;
         if (this.#meshIdentity) {
             const binding = this.#meshIdentity
                 .snapshot()
                 .find((entry) => entry.controlSeat === seat.id);
             if (binding) this.#meshIdentity.unbind(socket, binding.connection);
         }
-        this.#sockets.delete(socket);
         this.#control.disconnect(socket);
         if (this.#meshIdentity) this.#meshRoster();
         if (this.#first !== seat) {
             if (this.#owner)
                 send(this.#owner.socket, { type: 'raid-star-guest-closed', guest: seat.id });
+            this.#retireOrphanedAuthority();
             return;
         }
-        if (!seat.started) this.#core.cancelReservation(seat.admission.ticket);
+        // This core reservation was only the seed for the browser owner. The
+        // browser used its own seats, never this core's live seat.
+        this.#core.cancelReservation(seat.admission.ticket);
         if (this.#active) this.#control.fallbackBeforeStart();
         const mirroredThrough = this.#mirror?.freeze() ?? null;
         this.#first = null;
@@ -327,6 +354,7 @@ export class RaidBrowserPreview {
             send(guest.socket, { type: 'raid-star-frozen', epoch: seat.epoch, mirroredThrough });
             guest.socket.close(1012, 'Browser owner ended');
         }
+        this.#retireOrphanedAuthority();
     }
 
     #bindSocket(seat) {

@@ -95,6 +95,20 @@
         <div id="raid-finale" aria-hidden="true"><span>00:00　시간 초과</span></div>
         <div id="debug-stats" hidden></div>
         <div id="loading" role="status" aria-live="polite">천공섬으로 이동 중…</div>
+        <template id="raid-load-recovery">
+            <div class="raid-load-recovery">
+                <strong data-recovery-copy></strong>
+                <button type="button" class="load-back" data-recovery-back>
+                    메인으로 돌아가기
+                </button>
+                <button type="button" class="load-back" data-recovery-retry>
+                    같은 레이드 다시 연결
+                </button>
+                <button type="button" class="load-back" data-recovery-abandon>
+                    레이드 포기하고 나가기
+                </button>
+            </div>
+        </template>
 
         <div id="loot-labels" aria-hidden="true"></div>
         <div id="multiplayer-labels" aria-hidden="true"></div>

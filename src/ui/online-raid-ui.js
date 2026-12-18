@@ -66,19 +66,36 @@ export function createOnlineNameLabels(layer, point, rescueRadius) {
     };
 }
 
-export function showRaidRecovery(loading, status, failed, onLeave) {
-    const card = document.createElement('div');
-    card.className = 'raid-load-recovery';
-    const label = document.createElement('strong');
+export function showRaidRecovery(loading, status, failed, onLeave, onAbandon) {
+    const template = document.getElementById('raid-load-recovery');
+    const card = template.content.firstElementChild.cloneNode(true);
+    const label = card.querySelector('[data-recovery-copy]');
+    const back = card.querySelector('[data-recovery-back]');
+    const retry = card.querySelector('[data-recovery-retry]');
+    const abandon = card.querySelector('[data-recovery-abandon]');
     label.textContent = status;
-    card.append(label);
+    back.hidden = !failed || Boolean(onAbandon);
+    retry.hidden = abandon.hidden = !failed || !onAbandon;
     loading.replaceChildren(card);
     if (!failed) return;
-    const back = document.createElement('button');
-    back.type = 'button';
-    back.className = 'load-back';
-    back.textContent = '메인으로 돌아가기';
-    back.onclick = () => onLeave();
-    card.append(back);
-    back.focus();
+    if (!onAbandon) {
+        back.onclick = onLeave;
+        back.focus();
+        return;
+    }
+
+    retry.onclick = () => location.reload();
+    abandon.onclick = async () => {
+        retry.disabled = abandon.disabled = true;
+        label.textContent = '레이드를 정리하는 중…';
+        try {
+            await onAbandon();
+        } catch {
+            // Keep the old ticket until progression has actually been saved.
+            label.textContent = '레이드를 정리하지 못했어요. 다시 시도해 주세요.';
+            retry.disabled = abandon.disabled = false;
+            abandon.focus();
+        }
+    };
+    retry.focus();
 }

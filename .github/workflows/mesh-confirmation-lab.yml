@@ -9,6 +9,10 @@ on:
             - scripts/fixtures/mesh-*.mjs
             - test/mesh-seal.test.js
             - scripts/qa-mesh-play.mjs
+            - scripts/qa-raid-rejoin.mjs
+            - server/raid-browser-preview.js
+            - src/raid/session-actions.js
+            - src/ui/online-raid-ui.js
             - scripts/qa-mesh-host-phase.mjs
             - scripts/qa-mesh-live-ab.mjs
             - scripts/qa-browser-star-cutoff.mjs
@@ -105,6 +109,7 @@ jobs:
                       sleep 1
                   done
                   curl --fail --silent http://127.0.0.1:8791/health
+                  node scripts/qa-raid-rejoin.mjs
                   node scripts/qa-mesh-play.mjs
 
     host-local-phase:
