@@ -5,6 +5,7 @@ on:
         branches: [codex/soulmori-rtc-memory-qa]
         paths:
             - .github/workflows/rtc-steady.yml
+            - src/raid/raid-rtc-confirmation.js
 
 permissions:
     contents: read

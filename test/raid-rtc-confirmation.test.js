@@ -128,3 +128,38 @@ test('an authenticated old-room freeze pauses RTC before a new assignment', asyn
         },
     ]);
 });
+
+test('RTC startup never pauses a healthy direct writer while the relay is still waiting on peer readiness', async () => {
+    const requests = [];
+    const roster = ['host', 'warm', 'other'];
+    const direct = new RaidRtcConfirmation({
+        playerId: 'host',
+        request(type) {
+            return new Promise((resolve) => requests.push({ type, resolve }));
+        },
+        send: assert.fail,
+        peerIds: () => roster.slice(1),
+        sendPeer: assert.fail,
+        publish: assert.fail,
+    });
+    direct.assign({
+        group: { id: 'raid', epoch: 2, hostId: 'host', hostKind: 'player', players: roster },
+        nextTick: 4,
+    });
+    const running = { confirmedNextTick: 4, hasPendingSeal: false };
+    const now = performance.now();
+    direct.pulse(running, now);
+    assert.deepEqual(requests, []);
+    assert.equal(direct.target(4, 5), 5);
+    assert.equal(direct.ready({ roomId: 'raid', epoch: 1 }), false);
+    assert.equal(direct.ready({ roomId: 'raid', epoch: 2 }), true);
+    direct.pulse(running, now);
+    assert.equal(requests[0].type, 'raid-host-rtc-window');
+    assert.equal(direct.target(4, 5), 4);
+    requests[0].resolve({ status: 'waiting' });
+    await new Promise(setImmediate);
+    direct.pulse(running, performance.now() + 260);
+    assert.equal(requests.length, 1, 'a waiting round-trip cannot immediately gate the next tick');
+    assert.equal(direct.target(4, 5), 5);
+    direct.close();
+});

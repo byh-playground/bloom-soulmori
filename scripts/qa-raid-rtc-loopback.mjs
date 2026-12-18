@@ -18,10 +18,26 @@ const { values: args } = parseArgs({
         'one-way-ms': { type: 'string', default: '0' },
         players: { type: 'string', default: '5' },
         compare: { type: 'string', default: 'candidate' },
+        'preview-health-url': { type: 'string' },
     },
 });
 assert.match(args.commit ?? '', /^[\da-f]{40}$/);
-const PREVIEW = 'http://127.0.0.1:18801';
+const PREVIEW = args['preview-health-url']
+    ? verifiedPreviewOrigin(args['preview-health-url'], args.commit)
+    : 'http://127.0.0.1:18801';
+function verifiedPreviewOrigin(raw, commit) {
+    const url = new URL(raw);
+    assert.equal(url.protocol, 'https:');
+    assert.equal(
+        url.hostname,
+        'gamekit-failover-' +
+            commit.slice(0, 8) +
+            '-bloom-soulmori-gamekit.byh-playground.workers.dev',
+    );
+    assert.equal(url.pathname, '/health');
+    assert(!(url.username || url.password || url.port || url.search || url.hash));
+    return url.origin;
+}
 assert(['baseline', 'standby', 'server', 'dual-rtc', 'steady'].includes(args.scenario));
 const dualRtc = args.scenario === 'dual-rtc';
 const workerRecovery = dualRtc || args.scenario === 'server';
@@ -550,7 +566,7 @@ async function proveFailover(roster, beforeTick) {
             await new Promise((resolve) => setTimeout(resolve, 2500));
             return ((view.confirmedTick - start) * 1000) / (performance.now() - time);
         });
-        console.log('steady Cloudflare fallback confirmed TPS', tps.toFixed(2));
+        console.log('steady Worker fallback confirmed TPS', tps.toFixed(2));
         assert(tps >= 17 && tps <= 23, 'Expected 20 TPS after Worker takeover, got ' + tps);
     }
     assert(

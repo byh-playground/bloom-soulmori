@@ -185,6 +185,10 @@ class RaidHostWorkerTransport {
             this.assign(message.state);
             return true;
         }
+        if (message.type === 'raid-host-rtc-ready') {
+            this.#rtc?.ready(message);
+            return true;
+        }
         if (message.type === 'raid-host-rtc-freeze') {
             if (this.#rtc?.freeze(message)) (0, this.#callbacks.onFreeze)?.();
             return true;

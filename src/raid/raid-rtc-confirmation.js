@@ -3,6 +3,7 @@ import { RegionRtcConfirmation } from '../vendor/gamekit/multiplayer.js';
 const WINDOW_TICKS = 10;
 const RENEW_TICKS = 5;
 const REQUEST_INTERVAL_MS = 200;
+const STARTUP_RETRY_MS = 500;
 const RETRY_MS = 50;
 const MAX_MIRRORS = 8;
 
@@ -22,6 +23,7 @@ export class RaidRtcConfirmation {
     #nextRetry = 0;
     #freeze = false;
     #uncertain = false;
+    #readyHint = false;
 
     constructor({ playerId, request, send, peerIds, sendPeer, publish }) {
         this.#playerId = playerId;
@@ -43,6 +45,13 @@ export class RaidRtcConfirmation {
             return;
         this.#state = state;
         this.#confirmation.adopt(state);
+    }
+
+    ready(message) {
+        if (message.roomId !== this.#state?.group.id || message.epoch !== this.#state?.group.epoch)
+            return false;
+        this.#readyHint = true;
+        return true;
     }
 
     receive(peerId, bytes) {
@@ -94,7 +103,7 @@ export class RaidRtcConfirmation {
         if (
             !this.active &&
             !this.#uncertain &&
-            this.#peerIds().length < Math.max(1, Math.min(2, online - 1))
+            (!this.#readyHint || this.#peerIds().length < Math.max(1, Math.min(2, online - 1)))
         )
             return;
         if (
@@ -117,6 +126,7 @@ export class RaidRtcConfirmation {
                         this.assign(result);
                     } else if (!this.active && result.status === 'waiting') {
                         this.#uncertain = false;
+                        this.#nextGrant = performance.now() + STARTUP_RETRY_MS;
                     } else if (!this.active && result.status !== 'fenced') {
                         this.#uncertain = true;
                     }

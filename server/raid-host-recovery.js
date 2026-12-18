@@ -32,6 +32,7 @@ class RaidHostRecovery {
     });
     #pulsePending;
     #pendingPublication;
+    #rtcReadySentAt = -Infinity;
     #pendingFallbackFrom;
 
     constructor(options, context) {
@@ -250,6 +251,25 @@ class RaidHostRecovery {
             });
     }
 
+    #noteRtcReady(state) {
+        if (!state || state.group.hostKind !== 'player' || state.rtcGrantedThrough !== undefined)
+            return;
+        const now = this.#context.now();
+        if (now - this.#rtcReadySentAt < 250 || !this.#options.selectRtcVoters?.(state)) return;
+        const host = this.#context.getPeer(state.group.hostId);
+        if (
+            host &&
+            this.#context.isEligible(host.id) &&
+            sendRaidMessage(host, {
+                type: 'raid-host-rtc-ready',
+                roomId: state.group.id,
+                epoch: state.group.epoch,
+            })
+        ) {
+            this.#rtcReadySentAt = now;
+        }
+    }
+
     receive(peer, message) {
         const recovery = this;
         if (!recovery || !peer.streaming || !message.type?.startsWith?.('raid-host-')) return false;
@@ -265,6 +285,7 @@ class RaidHostRecovery {
                     message.report,
                     recovery.state,
                 );
+                this.#noteRtcReady(recovery.state);
             }
             return true;
         }
