@@ -194,6 +194,7 @@ class RaidRelayRoom {
         afterRaidPeerRemoval(peer, {
             peers: this.#peers,
             host: this.#host,
+            recoverable: Boolean(this.#recoverCheckpoint),
             rejectPending: (item) => this.#rejectPending(item),
             reset: () => this.#reset(),
             joinClosed: () => this.#joinClosed(),
@@ -259,7 +260,9 @@ class RaidRelayRoom {
     }
     #requestSnapshot(peer) {
         requestRaidSnapshot(peer, this.#peers, this.#now, this.#uuid, (item) =>
-            this.#rejectPending(item),
+            this.#recoverCheckpoint
+                ? item.socket?.close(1012, 'Recovered raid has no exact checkpoint donor')
+                : this.#rejectPending(item),
         );
     }
     #acceptSnapshot(donor, message) {

@@ -86,6 +86,7 @@ export function expireRaidPeers(room) {
 export function afterRaidPeerRemoval(peer, room) {
     if (!room.host) return;
     if (![...room.peers.values()].some((p) => p.socket && p.streaming)) {
+        if (room.recoverable) return; // The staged world and canonical journal live in this relay's RAM.
         // No live replica can donate a checkpoint. This is a nonpersistent room.
         for (const p of room.peers.values()) {
             room.rejectPending(p);
