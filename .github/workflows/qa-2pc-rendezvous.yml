@@ -25,7 +25,7 @@ jobs:
                   set -euo pipefail
                   export WRANGLER_SEND_METRICS=false
                   export QA_PREFIX="$(openssl rand -hex 24)"
-                  test "$(git rev-parse HEAD^)" = d09935906ec83ce44f48bc70e7e73c529243a62c
+                  git diff --quiet d09935906ec83ce44f48bc70e7e73c529243a62c -- server src wrangler.toml
                   curl -fsSLo "$RUNNER_TEMP/cloudflared" https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64
                   echo "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2  $RUNNER_TEMP/cloudflared" | sha256sum -c
                   chmod 700 "$RUNNER_TEMP/cloudflared"
@@ -35,7 +35,6 @@ jobs:
                   gateway=$!
                   "$RUNNER_TEMP/cloudflared" tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:8792 >"$RUNNER_TEMP/tunnel.log" 2>&1 &
                   tunnel=$!
-                  trap 'kill "$tunnel" "$gateway" "$worker" 2>/dev/null || true' EXIT
                   for attempt in $(seq 1 90); do
                       site="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/tunnel.log" | head -1 || true)"
                       kill -0 "$tunnel" "$gateway" "$worker" 2>/dev/null || { echo 'Candidate local signaling startup failed'; exit 1; }
@@ -50,6 +49,17 @@ jobs:
                   echo
                   mkdir -p "$RUNNER_TEMP/rendezvous"
                   cp "$RUNNER_TEMP/encrypted-endpoint.txt" "$RUNNER_TEMP/rendezvous/"
-                  # Continuously publish only encrypted address via durable workflow summary while active.
-                  cat "$RUNNER_TEMP/encrypted-endpoint.txt" >> "$GITHUB_STEP_SUMMARY"
+
+                  printf '%s\n' "$worker" "$gateway" "$tunnel" > "$RUNNER_TEMP/rendezvous-pids"
+            - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+              with:
+                  name: encrypted-rendezvous
+                  path: ${{ runner.temp }}/rendezvous/encrypted-endpoint.txt
+                  if-no-files-found: error
+                  retention-days: 1
+            - name: Keep the private two-PC lane active
+              shell: bash
+              run: |
+                  cleanup() { while read -r pid; do kill "$pid" 2>/dev/null || true; done < "$RUNNER_TEMP/rendezvous-pids"; }
+                  trap cleanup EXIT
                   sleep 840
