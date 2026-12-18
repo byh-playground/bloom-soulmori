@@ -63,7 +63,7 @@ function gaps(values) {
     };
 }
 
-async function participant(site, label) {
+async function participant(origin, label) {
     const browser = await chromium.launch({
         headless: false,
         args: ARGS,
@@ -101,7 +101,7 @@ async function participant(site, label) {
         const peer = soulmoriPeer({
             page,
             label,
-            origin: site.url,
+            origin,
             relay: RELAY,
             networkOnly: true,
             browserStarPreview: true,
