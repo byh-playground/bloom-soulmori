@@ -103,14 +103,12 @@ class RaidRelayRoom {
         };
     }
     #broadcast(message) {
-        for (const peer of this.#peers.values()) if (peer.streaming) sendRaidMessage(peer, message);
-    }
-    #broadcastStream(bytes) {
-        for (const peer of this.#peers.values()) if (peer.streaming) sendRaidStream(peer, bytes);
+        const send = message instanceof Uint8Array ? sendRaidStream : sendRaidMessage;
+        for (const peer of this.#peers.values()) if (peer.streaming) send(peer, message);
     }
     #flushCommands() {
         if (!this.#commandsToSend.length) return;
-        this.#broadcastStream(encodeRegionCommands(this.#host.group.epoch, this.#commandsToSend));
+        this.#broadcast(encodeRegionCommands(this.#host.group.epoch, this.#commandsToSend));
         for (const command of this.#commandsToSend) this.#sentOpenCommands.push(command);
         this.#commandsToSend.length = 0;
     }
@@ -119,7 +117,7 @@ class RaidRelayRoom {
             broadcast: false,
         });
         this.#journal.append(packet, bytes);
-        this.#broadcastStream(
+        this.#broadcast(
             encodeRegionCommandSeal(
                 packet.epoch,
                 packet.fromTick,
@@ -348,6 +346,9 @@ class RaidRelayRoom {
         ).length;
         return { playing, occupied: this.#seats.size };
     }
+    cancelReservation(ticket) {
+        return this.#cutoff === null && this.#seats.cancel(ticket);
+    }
     reserve({ emptyBattle = false, playingOnly = false } = {}) {
         if (
             this.#cutoff !== null ||
@@ -493,6 +494,7 @@ export function createRaidRelay(options) {
         },
         occupancy: () => room.occupancy(),
         reserve: (options) => room.reserve(options),
+        cancelReservation: (ticket) => room.cancelReservation(ticket),
         connect: (socket, admission) => room.connect(socket, admission),
         pulse: (due) => room.pulse(due),
         pauseForCutover: (options) => room.pauseForCutover(options),

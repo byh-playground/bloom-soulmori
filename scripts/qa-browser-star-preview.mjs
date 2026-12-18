@@ -64,7 +64,7 @@ try {
         const entryUrls = [];
         const frozen = [];
         page.on('websocket', (ws) => {
-            if (!ws.url().includes('browserStar=preview')) return;
+            if (!ws.url().includes('browserStar=prefer')) return;
             entryUrls.push(new URL(ws.url()));
             ws.on('framereceived', ({ payload }) => {
                 if (typeof payload !== 'string') return;
@@ -83,7 +83,6 @@ try {
             origin: site.url,
             relay,
             networkOnly: true,
-            browserStarPreview: true,
         });
         await peer.open();
         peers.push({ peer, page, context, routes, entryUrls, frozen });
@@ -154,15 +153,53 @@ try {
         origin: site.url,
         relay,
         networkOnly: true,
-        browserStarPreview: true,
     });
     await legacy.open();
-    assert.ok(fallbackFrames.includes('raid-star-offer'));
+    assert.equal(fallbackFrames.includes('raid-star-offer'), false);
     assert.ok(fallbackFrames.includes('welcome'));
     assert.equal(fallbackFrames.includes('raid-star-start-granted'), false);
     const fallbackMoved = await legacy.move();
     assert.ok(fallbackMoved > 0);
-    console.log(JSON.stringify({ beforeStartFallback: 'wss', fallbackMoved }));
+    console.log(JSON.stringify({ noRtcCapability: 'wss', fallbackMoved }));
+    const blockedContext = await browser.newContext({ serviceWorkers: 'block' });
+    await blockedContext.addInitScript(() => {
+        globalThis.WebSocket = class BlockedBrowserStart extends WebSocket {
+            send(data) {
+                if (typeof data === 'string' && data.includes('"type":"raid-star-ready"')) {
+                    globalThis.__qaRejectedBrowserStart = true;
+                    return;
+                }
+                return super.send(data);
+            }
+        };
+    });
+    const blockedPage = await blockedContext.newPage();
+    const blockedFrames = [];
+    blockedPage.on('websocket', (ws) =>
+        ws.on('framereceived', ({ payload }) => {
+            if (typeof payload !== 'string') return;
+            try {
+                blockedFrames.push(JSON.parse(payload).type);
+            } catch {}
+        }),
+    );
+    const prestart = soulmoriPeer({
+        page: blockedPage,
+        label: 'Blocked first owner negotiation',
+        origin: site.url,
+        relay,
+        networkOnly: true,
+    });
+    await prestart.open();
+    assert.equal(await blockedPage.evaluate(() => globalThis.__qaRejectedBrowserStart), true);
+    assert.ok(blockedFrames.includes('raid-star-offer') && blockedFrames.includes('welcome'));
+    assert.equal(blockedFrames.includes('raid-star-start-granted'), false);
+    const negotiationFallbackMoved = await prestart.move();
+    assert.ok(negotiationFallbackMoved > 0);
+    console.log(
+        JSON.stringify({ preStartNegotiationFallback: 'wss', movement: negotiationFallbackMoved }),
+    );
+
     const defaultPage = await browser.newPage();
     const defaultRoutes = [];
     defaultPage.on('websocket', (ws) => {
@@ -177,7 +214,8 @@ try {
     });
     const fallbackDefault = soulmoriPeer({
         page: defaultPage,
-        label: 'Default WSS',
+        label: 'Explicit WSS escape',
+        browserStarEscape: true,
         origin: site.url,
         relay,
         networkOnly: true,
@@ -191,7 +229,7 @@ try {
     );
     const defaultMoved = await fallbackDefault.move();
     assert.ok(defaultMoved > 0);
-    console.log(JSON.stringify({ defaultEntry: 'wss', movement: defaultMoved }));
+    console.log(JSON.stringify({ explicitEscape: 'wss', movement: defaultMoved }));
 } finally {
     await browser.close();
     await site.close();

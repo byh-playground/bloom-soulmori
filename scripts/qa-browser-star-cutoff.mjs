@@ -31,7 +31,7 @@ async function join(label) {
             globalThis.WebSocket = class ObservedCutoffSocket extends WebSocket {
                 constructor(...args) {
                     super(...args);
-                    if (String(args[0]).includes('browserStar=preview')) {
+                    if (String(args[0]).includes('browserStar=prefer')) {
                         globalThis.__qaCutoff = () =>
                             this.send(JSON.stringify({ type: 'raid-star-owner-leaving' }));
                     }
@@ -95,7 +95,7 @@ async function join(label) {
     const urls = [];
     const play = [];
     page.on('websocket', (socket) => {
-        if (!socket.url().includes('browserStar=preview')) return;
+        if (!socket.url().includes('browserStar=prefer')) return;
         urls.push(new URL(socket.url()));
         socket.on('framereceived', ({ payload }) => {
             if (typeof payload !== 'string') return;
@@ -122,7 +122,6 @@ async function join(label) {
         origin: SITE.url,
         relay: 'http://127.0.0.1:8791',
         networkOnly: true,
-        browserStarPreview: true,
     });
     await peer.open();
     return { peer, page, control, urls, play };

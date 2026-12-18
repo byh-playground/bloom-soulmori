@@ -1,5 +1,8 @@
 import { BrowserRaidOwner } from './browser-raid-owner.js';
 import { openRaidRtcPeer } from './raid-rtc-peer.js';
+import { isBrowserRaidChannel } from './raid-transport-route.js';
+
+class RtcAdmissionStartError extends Error {}
 
 const OWNER_MESSAGES = new Set([
     'raid-star-offer',
@@ -9,11 +12,12 @@ const OWNER_MESSAGES = new Set([
     'raid-star-cutoff-request',
 ]);
 
-function previewUrl({ healthUrl, tier, previousChannel, credentials }) {
+function previewUrl({ healthUrl, tier, previousChannel, credentials }, mode) {
     const url = new URL(healthUrl);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     url.pathname = url.pathname.replace(/\/health\/?$/u, '/multiplayer');
-    url.search = new URLSearchParams({ tier: String(tier), browserStar: 'preview' }).toString();
+    url.search = new URLSearchParams({ tier: String(tier) }).toString();
+    if (mode) url.searchParams.set('browserStar', mode);
     if (credentials) {
         url.searchParams.set('channel', credentials.channel);
         url.searchParams.set('ticket', credentials.ticket);
@@ -34,6 +38,7 @@ class BrowserStarPreview {
     #connected;
     #guestSocket;
     #edgeOpen = false;
+    #guestDialing = false;
     #done = false;
     #stopped = false;
     #waiters = new Set();
@@ -69,7 +74,12 @@ class BrowserStarPreview {
         else this.#signal?.addEventListener('abort', abort, { once: true });
         if (!this.#done)
             this.#timeout = setTimeout(
-                () => this.#stop(new Error('Preview admission timed out')),
+                () =>
+                    this.#stop(
+                        this.#guestDialing
+                            ? new RtcAdmissionStartError('Browser relay negotiation timed out')
+                            : new Error('Browser relay admission timed out'),
+                    ),
                 10_000,
             );
         return ready;
@@ -95,7 +105,7 @@ class BrowserStarPreview {
         this.#finishLeave();
         clearTimeout(this.#timeout);
         this.#owner.close();
-        for (const controller of this.#guests.values()) controller.abort();
+        for (const guest of this.#guests.values()) guest.abort.abort();
         this.#connected?.close(1012, 'Preview control closed');
         this.#control.close();
         if (!this.#done) {
@@ -150,12 +160,14 @@ class BrowserStarPreview {
     #admitGuest(packet) {
         if (!this.#room || this.#guests.has(packet.guest)) return;
         const abort = new AbortController();
-        this.#guests.set(packet.guest, abort);
+        const guest = { abort, admission: packet.admission, started: false };
+        this.#guests.set(packet.guest, guest);
         void this.#dial('host', { ...packet, host: this.#offered.host }, abort.signal)
             .then(({ socket }) => {
                 const start = ({ data }) => {
                     if (data !== 'raid-star-link-ready') return;
                     socket.removeEventListener('message', start);
+                    guest.started = true;
                     this.#room.connectSocket(socket, packet.admission);
                 };
                 socket.addEventListener('message', start);
@@ -165,8 +177,16 @@ class BrowserStarPreview {
                     epoch: packet.epoch,
                 });
             })
-            .catch(() => this.#guests.delete(packet.guest));
+            .catch(() => this.#closeGuest(packet.guest));
         this.#send({ type: 'raid-star-edge-ready', guest: packet.guest, epoch: packet.epoch });
+    }
+
+    #closeGuest(id) {
+        const guest = this.#guests.get(id);
+        if (!guest) return;
+        this.#guests.delete(id);
+        if (!guest.started) this.#room?.cancelReservation(guest.admission.ticket);
+        guest.abort.abort();
     }
 
     #startGuestWhenReady() {
@@ -204,16 +224,22 @@ class BrowserStarPreview {
                 this.#admitGuest(packet);
                 break;
             case 'raid-star-guest-closed':
-                this.#guests.get(packet.guest)?.abort();
-                this.#guests.delete(packet.guest);
+                this.#closeGuest(packet.guest);
                 break;
             case 'raid-star-edge':
+                this.#guestDialing = true;
                 void this.#dial('guest', packet, this.#signal)
                     .then(({ socket }) => {
                         this.#guestSocket = socket;
                         this.#startGuestWhenReady();
                     })
-                    .catch((error) => this.#stop(error));
+                    .catch((error) =>
+                        this.#stop(
+                            new RtcAdmissionStartError('Browser relay negotiation failed', {
+                                cause: error,
+                            }),
+                        ),
+                    );
                 break;
             case 'raid-star-edge-open':
                 this.#edgeOpen = true;
@@ -231,7 +257,19 @@ class BrowserStarPreview {
     }
 }
 
-// The public WSS entry never calls this opt-in preview path.
-export function openBrowserStarPreview(options, signal) {
-    return new BrowserStarPreview(previewUrl(options), signal).open();
+function openCarrier(options, signal, mode) {
+    return new BrowserStarPreview(previewUrl(options, mode), signal).open();
+}
+
+export async function openPreferredRaidSocket(options, signal) {
+    if (options.credentials && !isBrowserRaidChannel(options.credentials.channel))
+        return openCarrier(options, signal);
+    try {
+        return await openCarrier(options, signal, 'prefer');
+    } catch (error) {
+        // Only a fresh client that has not opened an RTC carrier may take a separate WSS route.
+        if (options.credentials || signal?.aborted || !(error instanceof RtcAdmissionStartError))
+            throw error;
+        return openCarrier(options, signal);
+    }
 }

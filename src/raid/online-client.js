@@ -127,9 +127,7 @@ class RaidConnection {
         if (event.playerId === this.#localId && ['join', 'online'].includes(event.type))
             this.#activation = event.tick;
     }
-    #state(status) {
-        (0, this.#onState)(status);
-    }
+    #state = (status) => (0, this.#onState)(status);
     #stop() {
         this.#closed = true;
         this.#ready = this.#connected = false;
@@ -239,7 +237,7 @@ class RaidConnection {
             return;
         }
         if (resume && outcome === 'invalid-session') {
-            this.#fail('레이드 연결이 만료됐어요.', this.#credentials.channel);
+            this.#fail('레이드 연결이 만료됐어요.', wire.expiredChannel(this.#credentials));
             return;
         }
         clearTimeout(this.#timeout);

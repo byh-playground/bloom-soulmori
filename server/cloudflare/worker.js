@@ -6,6 +6,12 @@ import { CHANNEL_JOIN_CLOSE_CODES } from '../../src/vendor/gamekit/transport.js'
 import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../../src/raid/network-settings.js';
 import { RAID_RELAY_CLOCK } from '../../src/raid/relay/relay-clock.js';
 import { createRaidRelay } from '../../src/raid/relay/relay-core.js';
+import {
+    browserRaidChannel,
+    isBrowserRaidChannel,
+    raidRoomId,
+    wantsBrowserRaid,
+} from '../../src/raid/relay/raid-transport-route.js';
 
 const previewEnabled = (env) => env.SOULMORI_BROWSER_STAR_PREVIEW === '1';
 const previewRoom = (name, preview) => (preview ? 'browser-preview-' + name : name);
@@ -137,7 +143,7 @@ async function resolveRoomAssignment(url, env, tier, preview) {
     const ticket = url.searchParams.get('ticket');
     const resume = Boolean(channel && ticket);
     if (resume) {
-        if (!raidRoomNames(tier, count(env)).includes(channel)) {
+        if (!raidRoomNames(tier, count(env)).includes(raidRoomId(channel))) {
             const [client, server] = Object.values(new WebSocketPair());
             server.accept();
             server.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'Unknown channel');
@@ -148,7 +154,8 @@ async function resolveRoomAssignment(url, env, tier, preview) {
     const assignment = new URL('https://internal/assign');
     assignment.searchParams.set('tier', String(tier));
     const previous = url.searchParams.get('previous');
-    if (previous) assignment.searchParams.set('previous', previous);
+    if (previous && isBrowserRaidChannel(previous) === preview)
+        assignment.searchParams.set('previous', raidRoomId(previous));
     const assigned = await stub(env, previewRoom('directory-' + tier, preview)).fetch(assignment, {
         method: 'POST',
         headers: preview ? { 'x-raid-browser-preview': '1' } : undefined,
@@ -158,7 +165,11 @@ async function resolveRoomAssignment(url, env, tier, preview) {
         // A full channel is not an offline fallback.
         return new Response('All channels full or unavailable', { status: 503 });
     }
-    return { channel: result.route.channelId, ticket: result.ticket, resume };
+    return {
+        channel: preview ? browserRaidChannel(result.route.channelId) : result.route.channelId,
+        ticket: result.ticket,
+        resume,
+    };
 }
 
 export default {
@@ -177,9 +188,22 @@ export default {
         const tier = Number(url.searchParams.get('tier'));
         if (!Number.isInteger(tier) || tier < 1 || tier > 6)
             return new Response('Invalid tier', { status: 400 });
-        const preview = url.searchParams.get('browserStar') === 'preview';
-        if (preview && !previewEnabled(env))
-            return new Response('Preview disabled', { status: 404 });
+        const mode = url.searchParams.get('browserStar');
+        const channelParam = url.searchParams.get('channel');
+        const ticketParam = url.searchParams.get('ticket');
+        const preferred = wantsBrowserRaid({
+            channel: channelParam,
+            ticket: ticketParam,
+            requested: mode,
+        });
+        // Killing new browser admissions never reassigns a previously minted browser ticket.
+        if (
+            preferred &&
+            !previewEnabled(env) &&
+            (mode === 'preview' || (channelParam && ticketParam))
+        )
+            return new Response('Browser relay unavailable', { status: 503 });
+        const preview = preferred && previewEnabled(env);
         const assignment = await resolveRoomAssignment(url, env, tier, preview);
         if (assignment instanceof Response) return assignment;
         const { channel, ticket, resume } = assignment;
@@ -189,6 +213,8 @@ export default {
         headers.set('x-raid-channel', channel);
         if (preview) headers.set('x-raid-browser-preview', '1');
         else headers.delete('x-raid-browser-preview');
-        return stub(env, previewRoom(channel, preview)).fetch(new Request(request, { headers }));
+        return stub(env, previewRoom(raidRoomId(channel), preview)).fetch(
+            new Request(request, { headers }),
+        );
     },
 };

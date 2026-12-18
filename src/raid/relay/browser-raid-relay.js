@@ -58,6 +58,9 @@ export function createBrowserRaidRelay({
             return { type: 'raid-star-seat-reply', epoch, id: packet.id, value };
         },
         occupancy: room.occupancy,
+        cancelReservation(ticket) {
+            return allowed() && room.cancelReservation(ticket);
+        },
         reserve(options) {
             return allowed() ? room.reserve(options) : null;
         },

@@ -42,7 +42,7 @@ jobs:
               env:
                   WRANGLER_SEND_METRICS: 'false'
               run: |
-                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_STAR_PREVIEW:1 >"$RUNNER_TEMP/soulmori-browser-preview.log" 2>&1 &
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 >"$RUNNER_TEMP/soulmori-browser-preview.log" 2>&1 &
                   worker=$!
                   trap 'kill "$worker" || true; tail -80 "$RUNNER_TEMP/soulmori-browser-preview.log"' EXIT
                   for attempt in $(seq 1 90); do
@@ -51,6 +51,7 @@ jobs:
                   done
                   curl --fail --silent http://127.0.0.1:8791/health
                   node scripts/qa-browser-star-preview.mjs
+                  node scripts/qa-browser-star-routing.mjs
     exact-cutoff-proof:
         if: github.event_name == 'pull_request'
         strategy:
@@ -74,7 +75,7 @@ jobs:
                   WRANGLER_SEND_METRICS: 'false'
                   SOULMORI_CUTOFF_CASE: ${{ matrix.case }}
               run: |
-                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_STAR_PREVIEW:1 --var SOULMORI_BROWSER_STAR_HANDOFF:1 >"$RUNNER_TEMP/soulmori-cutoff.log" 2>&1 &
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 >"$RUNNER_TEMP/soulmori-cutoff.log" 2>&1 &
                   worker=$!
                   trap 'kill "$worker" || true; tail -80 "$RUNNER_TEMP/soulmori-cutoff.log"' EXIT
                   for attempt in $(seq 1 90); do
@@ -102,7 +103,7 @@ jobs:
               env:
                   WRANGLER_SEND_METRICS: 'false'
               run: |
-                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_STAR_PREVIEW:1 >"$RUNNER_TEMP/soulmori-browser-preview.log" 2>&1 &
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 >"$RUNNER_TEMP/soulmori-browser-preview.log" 2>&1 &
                   worker=$!
                   trap 'kill "$worker" || true; tail -80 "$RUNNER_TEMP/soulmori-browser-preview.log"' EXIT
                   for attempt in $(seq 1 90); do
