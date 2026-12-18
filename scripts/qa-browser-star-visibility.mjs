@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { startLocalRelay } from '../server/local.js';
 import { REGION_SEAL_FRAME } from '../src/vendor/gamekit/multiplayer.js';
 import { soulmoriPeer } from './qa-multiplayer-peer.mjs';
 
+const exec = promisify(execFile);
 const RELAY = 'http://127.0.0.1:8791';
 const ARGS = [
     '--use-angle=swiftshader',
@@ -64,13 +70,13 @@ function gaps(values) {
 }
 
 async function participant(origin, label) {
-    const browser = await chromium.launch({
-        headless: false,
-        args: ARGS,
-        ignoreDefaultArgs: IGNORED,
-    });
+    const profile = await mkdtemp(join(tmpdir(), 'soulmori-visibility-'));
+    let context;
     try {
-        const context = await browser.newContext({
+        context = await chromium.launchPersistentContext(profile, {
+            headless: false,
+            args: ARGS,
+            ignoreDefaultArgs: IGNORED,
             viewport: { width: 430, height: 530 },
             serviceWorkers: 'block',
         });
@@ -79,7 +85,7 @@ async function participant(origin, label) {
             (url) => ['http:', 'https:'].includes(url.protocol) && url.hostname !== '127.0.0.1',
             (route) => route.abort('blockedbyclient'),
         );
-        const page = await context.newPage();
+        const page = context.pages()[0] ?? (await context.newPage());
         const signals = [];
         page.on('websocket', (ws) => {
             const watch =
@@ -108,10 +114,21 @@ async function participant(origin, label) {
         });
         await peer.open();
         const cover = await context.newPage();
+        await cover.goto('data:text/html,<title>Visibility cover</title>');
         await page.bringToFront();
-        return { browser, page, cover, peer, signals };
+        return {
+            page,
+            cover,
+            peer,
+            signals,
+            async close() {
+                await context.close();
+                await rm(profile, { recursive: true, force: true });
+            },
+        };
     } catch (error) {
-        await browser.close();
+        await context?.close();
+        await rm(profile, { recursive: true, force: true });
         throw error;
     }
 }
@@ -127,10 +144,17 @@ async function sample(p) {
 }
 
 async function waitVisibility(participant, hidden) {
+    const expected = hidden ? 'hidden' : 'visible';
     await (hidden ? participant.cover : participant.page).bringToFront();
+    if ((await sample(participant)).visibility !== expected) {
+        // Use a real native tab shortcut if CDP target activation did not
+        // switch the selected tab. The DOM assertion is still mandatory.
+        await participant.page.bringToFront();
+        if (hidden) await exec('xdotool', ['key', 'ctrl+Tab']);
+    }
     await participant.page.waitForFunction(
-        (expected) => document.visibilityState === expected,
-        hidden ? 'hidden' : 'visible',
+        (state) => document.visibilityState === state,
+        expected,
         { polling: 100, timeout: 5000 },
     );
 }
@@ -248,6 +272,6 @@ try {
         'Hidden tab stalled or fenced the raid; inspect separate host/guest telemetry above',
     );
 } finally {
-    await Promise.all([host?.browser.close(), guest?.browser.close()]);
+    await Promise.all([host?.close(), guest?.close()]);
     await site.close();
 }
