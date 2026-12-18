@@ -5,6 +5,7 @@ on:
         paths:
             - .github/workflows/mesh-confirmation-lab.yml
             - scripts/qa-mesh-native.mjs
+            - scripts/qa-mesh-ab-sampler.mjs
             - scripts/fixtures/mesh-*.mjs
             - test/mesh-seal.test.js
     workflow_dispatch:
@@ -52,6 +53,7 @@ jobs:
                   MESH_LAB_FAULTS: ${{ matrix.faults }}
                   MESH_LAB_TRIALS: ${{ matrix.trials }}
                   MESH_LAB_TRACE: mesh-ab.json
+                  MESH_LAB_MODE: raid
             - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
               with:
                   name: mesh-trace-${{ matrix.peers }}-${{ matrix.leg }}-${{ matrix.faults }}

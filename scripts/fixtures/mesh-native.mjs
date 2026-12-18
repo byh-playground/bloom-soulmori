@@ -1,3 +1,6 @@
+import { SLOT, validateRaidLoadout } from '../../src/progression/model.js';
+import { createRaidCheckpointCodec } from '../../src/raid/checkpoint.js';
+import { createRaidHeadlessWorld } from '../../src/raid/raid-headless-world.js';
 import { RAID_RELAY_CLOCK } from '../../src/raid/relay/relay-clock.js';
 import {
     MultiplayerController,
@@ -74,7 +77,14 @@ async function rtcLink(onMessage, onError, left, right, sockets, peers) {
     await Promise.all([listenerReady, bind(left, right, true)]);
 }
 
-export async function runNativeMesh({ arm, count, legMs, faults, memory = false }) {
+export async function runNativeMesh({
+    arm,
+    count,
+    legMs,
+    faults,
+    memory = false,
+    mode = 'fixture',
+}) {
     if (!['star', 'mesh'].includes(arm) || ![4, 8].includes(count))
         throw new Error('Invalid lab case');
     const ids = Array.from({ length: count }, (_, i) => 'p' + i);
@@ -86,6 +96,14 @@ export async function runNativeMesh({ arm, count, legMs, faults, memory = false 
         players: ids,
     };
     const controller = new MultiplayerController(RAID_NETWORK_SETTINGS);
+    const launchSeed = 91;
+    const loadout = Object.fromEntries(Object.keys(SLOT).map((slot) => [slot, null]));
+    const launchProfile = validateRaidLoadout(loadout, 'feather');
+    const members = ids.map((playerId) => ({
+        type: 'join',
+        playerId,
+        meta: { loadout, look: 'feather' },
+    }));
     const host = controller.createHost({ group, tick: 0 });
     const sockets = ids.map(() => new Map());
     const pcs = [];
@@ -101,6 +119,7 @@ export async function runNativeMesh({ arm, count, legMs, faults, memory = false 
     const first = ids.map(() => new Set());
     const spec = ids.map(() => new Set());
     const errors = [];
+    const rollbackSamples = ids.map(() => null);
     let stopped = false;
     function event(kind, seat, fields = {}) {
         logs.push({ kind, at: performance.now(), peer: ids[seat], ...fields });
@@ -152,7 +171,7 @@ export async function runNativeMesh({ arm, count, legMs, faults, memory = false 
             const commandId = key(from, sequence);
             accepted.set(commandId, row);
             event('accepted', 0, { commandId, tick, order: row.order, digest: hex(payload) });
-            if (arm === 'star') pendingRelay.push(row);
+            pendingRelay.push(row);
         });
         if (result !== 'accepted') throw new Error('Unplanned canonical rejection: ' + result);
     }
@@ -243,26 +262,53 @@ export async function runNativeMesh({ arm, count, legMs, faults, memory = false 
     }
 
     const replicas = ids.map((localPlayerId, seat) => {
-        // Order-sensitive deterministic world: equal last hashes require exact bytes and order.
-        // This is intentionally NOT the dungeon renderer or battle content.
         let state = Uint32Array.of(2166136261, 0);
+        let actualRaid;
+        let graphPort;
+        if (mode === 'raid') {
+            actualRaid = createRaidHeadlessWorld({ launchSeed, dungeonTier: 1, launchProfile });
+            actualRaid.bindConnection({ connection: { confirmedBacklog: 0 } });
+            actualRaid.welcome(localPlayerId);
+            actualRaid.prime({ seed: launchSeed, tick: 0 });
+            const codec = createRaidCheckpointCodec(actualRaid.checkpoint);
+            graphPort = {
+                saveGraph: codec.saveGraph,
+                loadGraph: (graph) => actualRaid.restore(codec.loadGraph(graph)),
+                exportConfirmed: codec.exportConfirmed,
+                estimateGraphBytes: codec.estimateGraphBytes,
+            };
+        } else {
+            // Order-sensitive diagnostic world: equal hashes require exact bytes and order.
+            graphPort = {
+                save: () => new Uint8Array(state.buffer).slice(),
+                load: (bytes) => {
+                    state = new Uint32Array(bytes.slice().buffer);
+                },
+            };
+        }
         return controller.createRollbackReplica({
             group,
             tick: 0,
             localPlayerId,
             adapter: {
-                save: () => new Uint8Array(state.buffer).slice(),
-                load: (bytes) => {
-                    state = new Uint32Array(bytes.slice().buffer);
-                },
+                ...graphPort,
                 step({ tick, commands, predicted, resimulating }) {
-                    state[0] = Math.imul(state[0] ^ tick, 16777619);
-                    state[1] += 1;
+                    if (actualRaid)
+                        actualRaid.tick(commands, {
+                            tick,
+                            membership: tick === 0 ? members : [],
+                            resimulating,
+                        });
+                    else {
+                        state[0] = Math.imul(state[0] ^ tick, 16777619);
+                        state[1] += 1;
+                    }
                     for (const { playerId, sequence, payload } of commands) {
                         const source = ids.indexOf(playerId);
                         const commandId = key(source, sequence);
-                        for (const value of [source, sequence, ...payload])
-                            state[0] = Math.imul(state[0] ^ value, 16777619);
+                        if (!actualRaid)
+                            for (const value of [source, sequence, ...payload])
+                                state[0] = Math.imul(state[0] ^ value, 16777619);
                         if (predicted && !resimulating && !spec[seat].has(commandId)) {
                             spec[seat].add(commandId);
                             event('specApply', seat, { tick, commandId });
@@ -276,7 +322,11 @@ export async function runNativeMesh({ arm, count, legMs, faults, memory = false 
             },
             onEvent(evt) {
                 if (evt.type === 'rollback')
-                    event('rollback', seat, { tick: evt.from, depth: evt.target - evt.from });
+                    rollbackSamples[seat] = {
+                        tick: evt.from,
+                        depth: evt.target - evt.from,
+                        at: performance.now(),
+                    };
             },
         });
     });
@@ -291,8 +341,10 @@ export async function runNativeMesh({ arm, count, legMs, faults, memory = false 
     function forwardInputs() {
         if (!pendingRelay.length) return;
         for (const row of pendingRelay) stage(0, row.playerIndex, row, row.order);
-        const bytes = encodeRegionCommands(EPOCH, pendingRelay);
-        for (let to = 1; to < count; to++) send(0, to, 'host-command', bytes);
+        if (arm === 'star') {
+            const bytes = encodeRegionCommands(EPOCH, pendingRelay);
+            for (let to = 1; to < count; to++) send(0, to, 'host-command', bytes);
+        }
         pendingRelay.length = 0;
     }
     const pulse = RAID_RELAY_CLOCK.createPulse({ forwardInputs, sealTick: seal });
@@ -326,7 +378,10 @@ export async function runNativeMesh({ arm, count, legMs, faults, memory = false 
         }
     }
     function dispatch(seat, tick) {
-        const payload = Uint8Array.of(tick, seat, (tick ^ seat) & 0xff);
+        const payload =
+            mode === 'raid'
+                ? Uint8Array.of(81 + tick, 127 + seat, tick % 9 === 0 ? 1 : 0)
+                : Uint8Array.of(tick, seat, (tick ^ seat) & 0xff);
         const sequence = tick;
         const commandId = key(seat, sequence);
         event('dispatch', seat, { tick, commandId, digest: hex(payload) });
@@ -411,6 +466,14 @@ export async function runNativeMesh({ arm, count, legMs, faults, memory = false 
             for (let seat = 0; seat < count; seat++) {
                 const began = performance.now();
                 controller.advanceFrame({ now: began, replica: replicas[seat] });
+                const sampledRollback = rollbackSamples[seat];
+                if (sampledRollback) {
+                    rollbackSamples[seat] = null;
+                    event('rollback', seat, {
+                        ...sampledRollback,
+                        cpuMs: performance.now() - sampledRollback.at,
+                    });
+                }
                 const boundary = replicas[seat].confirmedBoundary;
                 for (let tick = lastBoundary[seat] + 1; tick < boundary; tick++)
                     event('sealApply', seat, { tick });
@@ -450,8 +513,8 @@ export async function runNativeMesh({ arm, count, legMs, faults, memory = false 
         return {
             arm,
             config: {
-                replay: 'fixture-01',
-                seed: 2166136261,
+                replay: mode === 'raid' ? 'headless-dungeon-01' : 'fixture-01',
+                seed: mode === 'raid' ? launchSeed : 2166136261,
                 peers: ids,
                 host: ids[0],
                 tps: 20,

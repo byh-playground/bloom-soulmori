@@ -1,3 +1,4 @@
+import { compareMeshAndStar } from './qa-mesh-ab-sampler.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -38,7 +39,14 @@ try {
                     const { runNativeMesh } = await import('/scripts/fixtures/mesh-native.mjs');
                     return runNativeMesh(options);
                 },
-                { arm, count, legMs, faults, memory: process.env.MESH_LAB_INTERNAL_MEMORY === '1' },
+                {
+                    arm,
+                    count,
+                    legMs,
+                    faults,
+                    memory: process.env.MESH_LAB_INTERNAL_MEMORY === '1',
+                    mode: process.env.MESH_LAB_MODE ?? 'fixture',
+                },
             );
         const [a, b] =
             trial % 2
@@ -67,7 +75,45 @@ try {
                 bytes: { star: byteTotals(a), mesh: byteTotals(b) },
             }),
         );
-        traces.push({ star: a, mesh: b });
+        const report = compareMeshAndStar({ ...a, mode: 'star' }, { ...b, mode: 'mesh' });
+        assert.ok(report.promotableParity, 'Trace proof parity failed');
+        const summarize = ({ timing, queue, rollbacks, tx }) => ({
+            guestToGuest: Object.fromEntries(
+                Object.entries(timing)
+                    .filter(([, row]) => row.byRoute.guestToGuest.expected)
+                    .map(([k, row]) => [k, row.byRoute.guestToGuest]),
+            ),
+            remotely: Object.fromEntries(
+                Object.entries(timing)
+                    .filter(([k]) => k.startsWith('seal'))
+                    .map(([k, row]) => [k, row]),
+            ),
+            backlogMax: Math.max(...Object.values(queue).map(({ max }) => max ?? 0)),
+            backlogP95: Math.max(...Object.values(queue).map(({ p95 }) => p95 ?? 0)),
+            rollbackCount: Object.values(rollbacks).reduce((a, { count }) => a + count, 0),
+            rollbackDepthMax: Math.max(
+                ...Object.values(rollbacks).map(({ depth }) => depth.max ?? 0),
+            ),
+            rollbackFrameTailP95Max: Math.max(
+                ...Object.values(rollbacks).map(({ cpuMs }) => cpuMs.p95 ?? 0),
+            ),
+            totalBytes: tx.roomBytes,
+            hostBytes: tx.hostBytes,
+        });
+        console.log(
+            JSON.stringify({
+                trial,
+                mode: a.config.replay,
+                measured: a.config.impairment.carrier,
+                comparison: { star: summarize(report.star), mesh: summarize(report.mesh) },
+                guestToGuestPaired: Object.fromEntries(
+                    Object.entries(report.pairedMeshMinusStarMs)
+                        .filter(([, row]) => row.byRoute.guestToGuest.coverage.expected)
+                        .map(([k, row]) => [k, row.byRoute.guestToGuest]),
+                ),
+            }),
+        );
+        traces.push({ star: a, mesh: b, report });
     }
     if (process.env.MESH_LAB_TRACE)
         await writeFile(process.env.MESH_LAB_TRACE, JSON.stringify(traces));
