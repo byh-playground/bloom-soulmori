@@ -255,12 +255,20 @@ Object.assign(box.style,{position:'fixed',top:'0',right:'0',zIndex:2147483647,po
 document.addEventListener('DOMContentLoaded',()=>document.body.append(box),{once:true});
 if(document.body)document.body.append(box);
 const Native=globalThis.RTCPeerConnection;
-const peers=[], signalTrace=[];
-const note=(data)=>{if(signalTrace.length===16)signalTrace.shift();signalTrace.push(data);};
+const peers=[], signalTrace=[], signalCounts=Object.create(null);
+const note=(data)=>{
+    if(signalTrace.length===24)signalTrace.shift();signalTrace.push(data);
+    const key=[data.stage,data.type??data.state??data.code??'',data.signal??''].filter(Boolean).join(':');
+    signalCounts[key]=(signalCounts[key]??0)+1;
+};
 const payloadType=(data)=>{
-    if(typeof data!=='string')return 'binary';
-    try {const type=JSON.parse(data).type;return typeof type==='string'&&/^[a-z-]{1,45}$/.test(type)?type:'text';}
-    catch{return 'text';}
+    if(typeof data!=='string')return {type:'binary'};
+    try {
+       const packet=JSON.parse(data), type=packet.type;
+       const label=typeof type==='string'&&/^[a-z-]{1,45}$/.test(type)?type:'text';
+       const signal=packet.message?.type;
+       return ['offer','answer','ice'].includes(signal)?{type:label,signal,candidateCount:Array.isArray(packet.message.candidates)?packet.message.candidates.length:undefined}:{type:label};
+    }catch{return {type:'text'};}
 };
 const WS=globalThis.WebSocket;
 globalThis.WebSocket=new Proxy(WS,{construct(target,args,newTarget){
@@ -269,7 +277,9 @@ globalThis.WebSocket=new Proxy(WS,{construct(target,args,newTarget){
   socket.addEventListener('open',()=>note({stage:'wss-open'}));
   socket.addEventListener('error',()=>note({stage:'wss-error'}));
   socket.addEventListener('close',({code})=>note({stage:'wss-close',code}));
-  socket.addEventListener('message',({data})=>note({stage:'wss-received',type:payloadType(data)}));
+  socket.addEventListener('message',({data})=>note({stage:'wss-received',...payloadType(data)}));
+  const send=socket.send;
+  socket.send=function(data){note({stage:'wss-sent',...payloadType(data)});return send.call(this,data);};
   return socket;
 }});
 globalThis.RTCPeerConnection=new Proxy(Native,{construct(target,args,newTarget){
@@ -358,7 +368,7 @@ async function refresh(){
     rtcRttMs:summarize(rttSeries), rtcRttAdjacentDeltaMs:summarize(interval(rttSeries).map(Math.abs)),
     networkCounters:{activeSampleSec:networkSpan,bytesPerSec:networkSpan?(lastNet.appBytes-firstNet.appBytes)/networkSpan:null,
       messagesPerSec:networkSpan?(lastNet.appMessages-firstNet.appMessages)/networkSpan:null},
-    signaling:signalTrace,renderer:'disabled',clock:'cloud device-local only'};
+    signaling:signalTrace,signalCounts,renderer:'disabled',clock:'cloud device-local only'};
   box.textContent=JSON.stringify(state);
 }
 setInterval(()=>void refresh(),500);
