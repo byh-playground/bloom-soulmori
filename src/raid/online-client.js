@@ -3,7 +3,6 @@ import { MultiplayerController, createRegionCommandInbox } from '../vendor/gamek
 import { classifyChannelClose, matchesMultiplayerVersion } from '../vendor/gamekit/transport.js';
 import { RaidJoinError, RaidSessionInvalidError } from './entry.js';
 import * as wire from './online-wire.js';
-import { isBrowserRaidChannel } from './relay/raid-transport-route.js';
 import { createRaidCheckpointCodec } from './checkpoint.js';
 import {
     RAID_NETWORK_SETTINGS,
@@ -128,7 +127,9 @@ class RaidConnection {
         if (event.playerId === this.#localId && ['join', 'online'].includes(event.type))
             this.#activation = event.tick;
     }
-    #state = (status) => (0, this.#onState)(status);
+    #state(status) {
+        (0, this.#onState)(status);
+    }
     #stop() {
         this.#closed = true;
         this.#ready = this.#connected = false;
@@ -240,9 +241,7 @@ class RaidConnection {
         if (resume && outcome === 'invalid-session') {
             this.#fail(
                 '레이드 연결이 만료됐어요.',
-                isBrowserRaidChannel(this.#credentials.channel)
-                    ? undefined
-                    : this.#credentials.channel,
+                wire.reassignChannelOnExpiry(this.#credentials),
             );
             return;
         }
