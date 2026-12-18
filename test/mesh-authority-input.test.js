@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createMeshAuthorityTiming } from '../src/raid/relay/mesh-authority-timing.js';
+import { RAID_MESH_CLOCK, RAID_RELAY_CLOCK } from '../src/raid/relay/relay-clock.js';
 import { processAuthorityEdge, retryAuthorityEdge } from '../src/raid/raid-authority-edge.js';
 
 test('bootstrap needs a matching authority sample; expired offers neither invent a tick nor block canonical frames', () => {
@@ -100,4 +101,22 @@ test('a valid slow authenticated probe is not replaced prematurely by the period
         { type: 'ping', at: 300 },
     ]);
     assert.equal(timing.observe({ at: 0, authority: { epoch: 4, tick: 7 } }), false);
+});
+
+test('only the Star pulse binds provisional forwarding; both clocks preserve due seals', () => {
+    const calls = { starForward: 0, meshForward: 0, starSeal: 0, meshSeal: 0 };
+    const starForward = () => calls.starForward++;
+    const star = RAID_RELAY_CLOCK.createPulse({
+        forwardInputs: starForward,
+        sealTick: () => calls.starSeal++,
+    });
+    const mesh = RAID_MESH_CLOCK.createPulse({
+        forwardInputs: () => calls.meshForward++,
+        sealTick: () => calls.meshSeal++,
+    });
+    star(1);
+    star(5);
+    mesh(1);
+    mesh(2);
+    assert.deepEqual(calls, { starForward: 2, meshForward: 0, starSeal: 3, meshSeal: 3 });
 });
