@@ -1021,3 +1021,16 @@ body:has(#loading.preparing-raid) #hurt-overlay {
     font-size: 21px;
     text-align: center;
 }
+
+#raid-clock-notice {
+    position: absolute;
+    top: 3.25rem;
+    right: 0.75rem;
+    padding: 0.35rem 0.5rem;
+    background: #211c20;
+    color: #fff1c4;
+    border-radius: 0.35rem;
+    font-size: 0.75rem;
+    pointer-events: none;
+    z-index: 5;
+}

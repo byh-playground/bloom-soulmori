@@ -17,17 +17,18 @@ export class MeshPreviewSocket extends EventTarget {
     #socket;
     #published;
     #owner;
-    #identity;
     #receiver;
     #repair;
-    #readySent = false;
+    #group;
     #frozen = false;
     binaryType = 'arraybuffer';
+    meshClock = false;
 
-    constructor(socket, publish) {
+    constructor(socket, publish, { authorityClock = false } = {}) {
         super();
         this.#socket = socket;
         this.#published = publish;
+        this.meshClock = authorityClock;
         socket.addEventListener('message', ({ data }) => this.#receive(data));
         socket.addEventListener('close', ({ code, reason }) => {
             this.#freeze();
@@ -56,11 +57,6 @@ export class MeshPreviewSocket extends EventTarget {
     bindRoster({ local, owner }) {
         if (this.#frozen || !local || !owner) return;
         this.#owner = owner;
-        this.#identity = local;
-        if (!this.#readySent && local.controlSeat !== owner.controlSeat) {
-            this.#readySent = true;
-            this.#sendControl({ type: 'raid-mesh-stream-ready', epoch: local.epoch });
-        }
     }
 
     trustDirect(binding, input) {
@@ -83,13 +79,18 @@ export class MeshPreviewSocket extends EventTarget {
                 REQUEST_DEADLINE_MS,
             );
             this.#repair = { tick, resolve, reject, timer };
-            this.#sendControl({ type: 'raid-mesh-repair', tick, epoch: this.#identity.epoch });
+            this.#sendControl({ type: 'raid-mesh-repair', tick, epoch: this.#group.epoch });
         });
     };
 
     #meshControl(packet) {
         if (packet.type === 'raid-mesh-stream') {
-            if (this.#receiver || packet.epoch !== this.#identity?.epoch) return;
+            if (
+                this.#receiver ||
+                packet.epoch !== this.#group?.epoch ||
+                packet.groupId !== this.#group.id
+            )
+                return;
             this.#receiver = new MeshCommandReceiver({
                 epoch: packet.epoch,
                 startTick: packet.boundary,
@@ -104,12 +105,20 @@ export class MeshPreviewSocket extends EventTarget {
                     this.dispatchEvent(new MessageEvent('message', { data: bytes.buffer })),
                 requestExact: this.#requestExact,
             });
+        } else if (packet.type === 'raid-mesh-local-provisional') {
+            if (packet.epoch === this.#group?.epoch && isExactPayload(packet.payload)) {
+                this.dispatchEvent(
+                    new MessageEvent('raid-provisional', {
+                        data: { ...packet, payload: Uint8Array.from(packet.payload) },
+                    }),
+                );
+            }
         } else if (packet.type === 'raid-mesh-exact') {
             const pending = this.#repair;
             if (
                 !pending ||
                 packet.tick !== pending.tick ||
-                packet.epoch !== this.#identity?.epoch ||
+                packet.epoch !== this.#group?.epoch ||
                 !Array.isArray(packet.payloads) ||
                 !packet.payloads.every(isExactPayload)
             )
@@ -127,25 +136,32 @@ export class MeshPreviewSocket extends EventTarget {
                 this.#meshControl(JSON.parse(data));
                 return;
             }
-            if (typeof data !== 'string') {
-                const frame = new Uint8Array(data);
-                if (frame[0] === MESH_CANONICAL_TAG) {
-                    if (!this.#receiver) return this.close(1012, 'Mesh seal before stream start');
-                    void this.#receiver
-                        .seal(frame.subarray(1))
-                        .catch(() => this.close(1012, 'Unproven mesh seal'));
-                    return;
-                }
-                const direct = readMeshDirect(frame);
-                if (direct) {
-                    if (this.#owner) this.trustDirect(this.#owner, direct);
-                    return;
-                }
+            if (typeof data === 'string' && data.startsWith('{"type":"start",')) {
+                const { group } = JSON.parse(data);
+                this.#group = { id: group.id, epoch: group.epoch };
             }
+            if (typeof data !== 'string' && this.#receiveBinary(new Uint8Array(data))) return;
             this.dispatchEvent(new MessageEvent('message', { data }));
         } catch {
             this.close(1012, 'Invalid mesh control');
         }
+    }
+
+    #receiveBinary(frame) {
+        if (frame[0] === MESH_CANONICAL_TAG) {
+            if (!this.#receiver) this.close(1012, 'Mesh seal before stream start');
+            else
+                void this.#receiver
+                    .seal(frame.subarray(1))
+                    .catch(() => this.close(1012, 'Unproven mesh seal'));
+            return true;
+        }
+        const direct = readMeshDirect(frame);
+        if (direct) {
+            if (this.#owner) this.trustDirect(this.#owner, direct);
+            return true;
+        }
+        return false;
     }
 
     #freeze() {

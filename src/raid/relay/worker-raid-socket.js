@@ -15,6 +15,7 @@ class WorkerRaidSocket extends EventTarget {
     #inFlight = 0;
     #state = 0;
     meshEnabled = false;
+    meshClock = false;
     binaryType = 'arraybuffer';
 
     constructor(send) {
@@ -42,12 +43,13 @@ class WorkerRaidSocket extends EventTarget {
         if (this.meshEnabled && this.#state === 1) this.#send('publish-mesh', { data: input });
     }
 
-    receive({ action, data, bytes, code, reason, meshEnabled }) {
+    receive({ action, data, bytes, code, reason, meshEnabled, meshClock }) {
         if (this.#state >= 2 && action !== 'closed') return;
         switch (action) {
             case 'opened':
                 this.#state = 1;
                 this.meshEnabled = meshEnabled === true;
+                this.meshClock = this.meshEnabled && meshClock === true;
                 break;
             case 'message':
                 this.dispatchEvent(new MessageEvent('message', { data }));
@@ -140,7 +142,11 @@ class WindowRaidSocketBridge {
                 socket.addEventListener('raid-provisional', ({ data }) =>
                     this.#emit(state, 'mesh-provisional', { data }),
                 );
-            this.#emit(state, 'opened', socket.publishProvisional ? { meshEnabled: true } : {});
+            this.#emit(
+                state,
+                'opened',
+                socket.publishProvisional ? { meshEnabled: true, meshClock: socket.meshClock } : {},
+            );
             start();
         } catch {
             this.#emit(state, 'closed', { code: 1012, reason: 'Browser relay unavailable' });

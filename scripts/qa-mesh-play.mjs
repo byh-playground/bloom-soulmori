@@ -37,6 +37,7 @@ async function commonHash(peers) {
 
 const relay = 'http://127.0.0.1:8791';
 const site = await startLocalRelay({ port: 0 });
+const CLOCK_PROOF = process.env.SOULMORI_QA_MESH_CLOCK === '1';
 const browser = await chromium.launch({
     args: [
         '--use-angle=swiftshader',
@@ -115,7 +116,7 @@ async function join(label, meshPreview = true, repairVictim = false) {
         });
     }
     await context.addInitScript(() => {
-        const counts = { direct: 0, manifest: 0 };
+        const counts = { direct: 0, manifest: 0, provisionalStarFrames: 0 };
         globalThis.__meshQAChannels = counts;
         const native = RTCDataChannel.prototype.addEventListener;
         const bound = new WeakSet();
@@ -128,6 +129,7 @@ async function join(label, meshPreview = true, repairVictim = false) {
                     if (bytes[0] !== 2 || bytes.length < 6) return; // RtcRelaySocket binary envelope.
                     if (bytes[5] === 250) counts.direct++;
                     if (bytes[5] === 251) counts.manifest++;
+                    if (bytes[5] === 252 || bytes[5] === 253) counts.provisionalStarFrames++;
                 });
             }
             return native.call(this, kind, listener, options);
@@ -160,6 +162,7 @@ async function join(label, meshPreview = true, repairVictim = false) {
         relay,
         networkOnly: true,
         meshPreview,
+        meshClock: CLOCK_PROOF && meshPreview,
     });
     await peer.open();
     console.log(
@@ -176,7 +179,7 @@ async function join(label, meshPreview = true, repairVictim = false) {
 try {
     const host = await join('Mesh normal Play host');
     const a = await join('Mesh normal Play guest A');
-    const b = await join('Mesh normal Play guest B', true, true);
+    const b = await join('Mesh normal Play guest B', true, !CLOCK_PROOF);
     const peers = [host, a, b];
     const seats = await Promise.all(peers.map(({ peer }) => peer.seat()));
     assert.equal(new Set(seats).size, 3);
@@ -207,33 +210,73 @@ try {
         }
     }
     assert.ok(advanced, 'Guest B received no direct-input frame from guest A');
-    await b.page.evaluate(() => {
-        globalThis.__qaLoseOneMeshDirect = true;
-    });
-    const driveAfterLoss = a.peer.move();
-    await b.page.waitForFunction(() => globalThis.__qaMeshExactBuffered, null, { timeout: 6000 });
-    const frozen = await b.page.evaluate(() => window.__soulmoriWorkerView.confirmedTick);
-    const healthyBefore = await a.page.evaluate(() => window.__soulmoriWorkerView.confirmedTick);
-    await a.page.waitForFunction(
-        (tick) => window.__soulmoriWorkerView.confirmedTick >= tick + 2,
-        healthyBefore,
-        { timeout: 1400 },
-    );
-    assert.equal(
-        await b.page.evaluate(() => window.__soulmoriWorkerView.confirmedTick),
-        frozen,
-        'Impaired guest must await its own exact proof while healthy client advances',
-    );
-    await b.page.waitForFunction(
-        (tick) =>
-            globalThis.__qaMeshExactDelivered &&
-            window.__soulmoriWorkerView.confirmedTick >= tick + 2,
-        frozen,
-        { timeout: 5000 },
-    );
-    assert.equal(await b.page.evaluate(() => globalThis.__qaMeshDirectDropped), 1);
-    assert.ok(await driveAfterLoss);
+    if (!CLOCK_PROOF) {
+        await b.page.evaluate(() => {
+            globalThis.__qaLoseOneMeshDirect = true;
+        });
+        const driveAfterLoss = a.peer.move();
+        await b.page.waitForFunction(() => globalThis.__qaMeshExactBuffered, null, {
+            timeout: 6000,
+        });
+        const frozen = await b.page.evaluate(() => window.__soulmoriWorkerView.confirmedTick);
+        const healthyBefore = await a.page.evaluate(
+            () => window.__soulmoriWorkerView.confirmedTick,
+        );
+        await a.page.waitForFunction(
+            (tick) => window.__soulmoriWorkerView.confirmedTick >= tick + 2,
+            healthyBefore,
+            { timeout: 1400 },
+        );
+        assert.equal(
+            await b.page.evaluate(() => window.__soulmoriWorkerView.confirmedTick),
+            frozen,
+            'Impaired guest must await its own exact proof while healthy client advances',
+        );
+        await b.page.waitForFunction(
+            (tick) =>
+                globalThis.__qaMeshExactDelivered &&
+                window.__soulmoriWorkerView.confirmedTick >= tick + 2,
+            frozen,
+            { timeout: 5000 },
+        );
+        assert.equal(await b.page.evaluate(() => globalThis.__qaMeshDirectDropped), 1);
+        assert.ok(await driveAfterLoss);
+    }
+    if (CLOCK_PROOF) {
+        assert.ok(await host.peer.move(), 'Clock-adapted owner movement');
+        assert.ok(await b.peer.move(), 'Clock-adapted second guest movement');
+    }
     const agreed = await commonHash(peers);
+    const provisionalFrames = await Promise.all(
+        [a, b].map(({ page }) =>
+            page.evaluate(() => globalThis.__meshQAChannels.provisionalStarFrames),
+        ),
+    );
+    assert.deepEqual(
+        provisionalFrames,
+        [0, 0],
+        'Mesh guests must not receive periodic Star provisional frames, including startup',
+    );
+    let clockProof = null;
+    if (CLOCK_PROOF) {
+        await Promise.all(
+            peers.map(({ page }) =>
+                page.waitForFunction(
+                    () => {
+                        const proof = window.__soulmoriWorkerView?.authorityClock;
+                        return proof?.usable && typeof proof.lastOffer?.requestedTick === 'number';
+                    },
+                    null,
+                    { timeout: 7000 },
+                ),
+            ),
+        );
+        clockProof = await Promise.all(
+            peers.map(({ page }) =>
+                page.evaluate(() => window.__soulmoriWorkerView.authorityClock),
+            ),
+        );
+    }
     assert.equal(
         new Set(
             peers.map(
@@ -261,8 +304,11 @@ try {
             independentDefaultStar: true,
             directGuestToGuest: true,
             compactHostSeals: true,
-            isolatedGuestExactRepair: true,
-            healthyAdvancedWhileVictimWaited: true,
+            isolatedGuestExactRepair: !CLOCK_PROOF,
+            healthyAdvancedWhileVictimWaited: !CLOCK_PROOF,
+            normalHostProvisionalFrames: provisionalFrames,
+            nativeAuthorityClock: CLOCK_PROOF,
+            clockProof,
             sameRoomAndState: agreed,
             peers: 3,
             rendererMeasurement: false,

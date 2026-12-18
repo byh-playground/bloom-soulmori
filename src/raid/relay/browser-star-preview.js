@@ -49,12 +49,14 @@ class BrowserStarPreview {
     #leave = null;
     #mesh;
     #meshSocket;
+    #meshClock;
     #roster;
     #ownerSockets = new WeakMap();
 
-    constructor(url, signal, { mesh = false } = {}) {
+    constructor(url, signal, { mesh = false, meshClock = false } = {}) {
         this.#url = url;
         this.#signal = signal;
+        this.#meshClock = meshClock;
         this.#control = new WebSocket(url);
         this.#control.binaryType = 'arraybuffer';
         let commandPort;
@@ -159,7 +161,9 @@ class BrowserStarPreview {
 
     #decorate(socket) {
         if (!this.#mesh) return socket;
-        this.#meshSocket = new MeshPreviewSocket(socket, (input) => this.#mesh.publish(input));
+        this.#meshSocket = new MeshPreviewSocket(socket, (input) => this.#mesh.publish(input), {
+            authorityClock: this.#meshClock,
+        });
         if (this.#roster) this.#meshSocket.bindRoster(this.#roster);
         return this.#meshSocket;
     }
@@ -324,6 +328,9 @@ class BrowserStarPreview {
 function openCarrier(options, signal, mode) {
     return new BrowserStarPreview(previewUrl(options, mode), signal, {
         mesh: mode === 'mesh-preview',
+        meshClock:
+            mode === 'mesh-preview' &&
+            new URLSearchParams(globalThis.location?.search).get('meshClock') === '1',
     }).open();
 }
 

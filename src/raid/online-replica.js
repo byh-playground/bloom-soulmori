@@ -6,7 +6,7 @@ export function createOnlineReplica(
     controller,
     { group, tick, admissions },
     localPlayerId,
-    { socket, readInbox, checkpoint, onRestore, onTick, membership, onCorrection },
+    { socket, readInbox, checkpoint, onRestore, onTick, membership, onCorrection, timing },
 ) {
     return controller.createRollbackReplica({
         group,
@@ -14,6 +14,10 @@ export function createOnlineReplica(
         admissions,
         allowPartialFirstBatch: true,
         localPlayerId,
+        ...(timing && {
+            resolveReservationTick: timing.resolveReservationTick,
+            resolvePredictionTarget: timing.resolvePredictionTarget,
+        }),
         pollAcceptedCommands: socket.pollEarlyFrames
             ? (accept) =>
                   socket.pollEarlyFrames((buffer) =>
@@ -90,4 +94,8 @@ export function bindProvisionalRaidInput(socket, worldForCurrent, localId) {
         const playerId = replica.playerIdAt(data.playerIndex);
         if (playerId && playerId !== localId()) world.receiveAcceptedCommand({ ...data, playerId });
     });
+}
+
+export function canPrimeOnlineRaid(replica, activation) {
+    return replica.tick > activation && replica.sealedThrough - replica.tick <= 1;
 }
