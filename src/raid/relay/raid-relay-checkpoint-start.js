@@ -116,3 +116,7 @@ export function requestRaidSnapshot(peer, peers, now, uuid, reject) {
     };
     sendRaidMessage(donor, { type: 'checkpoint-request', id: peer.waiting.id });
 }
+
+export function canServeRaidCheckpoint(checkpoint, host, journal) {
+    return checkpoint && (checkpoint.tick === host.nextTick || journal.readFrom(checkpoint.tick));
+}

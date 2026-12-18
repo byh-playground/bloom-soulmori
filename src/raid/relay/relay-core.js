@@ -24,6 +24,7 @@ import {
 import { RAID_RELAY_CLOCK } from './relay-clock.js';
 import {
     afterRaidPeerRemoval,
+    canServeRaidCheckpoint,
     expireRaidPeers,
     requestRaidSnapshot,
     startRaidCheckpoint,
@@ -220,9 +221,7 @@ class RaidRelayRoom {
         });
         this.#relay = createRegionInputRelay({
             host: this.#host,
-            onReservedCommand: (command) => {
-                this.#commandsToSend.push(command);
-            },
+            onReservedCommand: (command) => this.#commandsToSend.push(command),
             onPeerError: (_error, id) => {
                 const p = [...this.#peers.values()].find((item) => item.id === id);
                 p?.socket?.close(1011, 'Input relay error');
@@ -237,8 +236,7 @@ class RaidRelayRoom {
     }
     #begin(peer) {
         this.#seed = crypto.getRandomValues(new Uint32Array(1))[0];
-        const group = this.#createGroup(peer.id);
-        this.#host = this.#network.createHost({ group });
+        this.#host = this.#network.createHost({ group: this.#createGroup(peer.id) });
         this.#installInputRelay();
         this.#onDiagnostic({ type: 'start' });
         const event = { type: 'join', playerId: peer.id, tick: 0, meta: peer.meta };
@@ -337,11 +335,7 @@ class RaidRelayRoom {
             peer.meta = message.meta;
         }
         if (!this.#host) this.#begin(peer);
-        else if (
-            this.#recoverCheckpoint &&
-            (this.#recoverCheckpoint.tick === this.#host.nextTick ||
-                this.#journal.readFrom(this.#recoverCheckpoint.tick))
-        )
+        else if (canServeRaidCheckpoint(this.#recoverCheckpoint, this.#host, this.#journal))
             this.#startFromCheckpoint(peer, this.#recoverCheckpoint);
         else this.#requestSnapshot(peer);
     }
