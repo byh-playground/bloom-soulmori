@@ -9,6 +9,8 @@ import { RAID_RELAY_CLOCK } from './relay-clock.js';
 import { bindRaidSocket, sendRaidMessage } from './relay-wire.js';
 import { decodeRaidRtcTail, parseRaidRtcMirror, parseRaidRtcReport } from './raid-rtc-recovery.js';
 
+const RTC_CATCH_UP_BATCHES = 16;
+
 /**
  * Preview transport coordinator for this room's admission owner. It never allocates
  * seats or advances a raid world, and accepts participant identities only from the
@@ -398,7 +400,8 @@ class RaidHostRecovery {
                 : Promise.resolve({ status: 'invalid' });
         } else if (message.type === 'raid-host-commit')
             request = recovery.commit(peer.id, message.packet);
-        else if (message.type === 'raid-host-catch-up') request = recovery.catchUp(message.tick);
+        else if (message.type === 'raid-host-catch-up')
+            request = recovery.catchUp(message.tick, message.rtcRepair === true);
         else if (message.type === 'raid-host-fallback-input')
             request = recovery.fallbackInput(peer.id, message.packet);
         else return true;
@@ -522,8 +525,27 @@ class RaidHostRecovery {
         }
     }
 
-    catchUp(tick) {
-        return this.#run(async () => this.#record(await this.#authority.readCatchUp(tick)));
+    catchUp(tick, rtcRepair = false) {
+        return this.#run(async () => {
+            const first = this.#record(await this.#authority.readCatchUp(tick));
+            if (!rtcRepair || first.status === 'checkpoint-required') return first;
+            const state = this.#state;
+            if (state?.rtcGrantedThrough === undefined) return first;
+            const following = [];
+            if (first.status === 'batch') {
+                let cursor = first.packet.toTick;
+                for (let i = 1; i < RTC_CATCH_UP_BATCHES && cursor < state.nextTick; i++) {
+                    const next = this.#record(await this.#authority.readCatchUp(cursor));
+                    if (next.status !== 'batch' || next.packet.fromTick !== cursor) break;
+                    following.push(next);
+                    cursor = next.packet.toTick;
+                }
+            }
+            // A reconnecting browser may have missed the last full window grant.
+            // Return the authenticated mirror boundary once as it catches up,
+            // not one extra RTC-independent broadcast per simulation tick.
+            return { ...first, following, rtcWindow: state };
+        });
     }
 
     async #isUsableCheckpoint(tick, state) {

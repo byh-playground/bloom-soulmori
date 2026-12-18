@@ -130,8 +130,11 @@ export class RaidRecoveryJournal {
             .read(from)
             .then((record) => {
                 if (this.#transport !== recovery || this.#context.closed()) return;
-                if (record.status === 'batch') this.#queueRange(record);
-                else if (record.status === 'checkpoint-required') this.#context.requireCheckpoint();
+                if (record.status === 'batch') {
+                    this.#queueRange(record);
+                    for (const range of record.following ?? []) this.#queueRange(range);
+                } else if (record.status === 'checkpoint-required')
+                    this.#context.requireCheckpoint();
             })
             .catch(() => {})
             .finally(() => {

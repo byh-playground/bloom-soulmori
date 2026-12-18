@@ -188,3 +188,132 @@ test('the relay distinguishes thrown storage failure from a malformed proposal',
     );
     assert.deepEqual(failures, ['Storage reset']);
 });
+
+test('retry publishes a durable seal once when only its post-commit read failed', async () => {
+    const delivered = [];
+    const failures = [];
+    const group = { id: 'raid', epoch: 0, hostKind: 'player', hostId: 'host', players: ['host'] };
+    let writes = 0;
+    let reads = 0;
+    const recovery = createRaidHostRecovery(
+        {
+            createAuthority: () => ({
+                async commit(_peer, packet) {
+                    const receipt = { fromTick: packet.fromTick, toTick: packet.toTick };
+                    if (writes) return { status: 'committed', receipt };
+                    writes += 1;
+                    return { status: 'committed', receipt, record: { group, packet } };
+                },
+                async state() {
+                    if (++reads === 1) throw new Error('Read failed after commit');
+                    return { group, nextTick: 1 };
+                },
+            }),
+            createFailoverRoom: () => ({}),
+        },
+        {
+            isEligible: () => true,
+            isCurrent: () => true,
+            broadcast: (message) => delivered.push(message),
+            onError: (error) => failures.push(error.message),
+        },
+    );
+    const packet = { fromTick: 0, toTick: 1, commands: [] };
+    await assert.rejects(recovery.commit('host', packet), /Read failed after commit/);
+    assert.equal(delivered.length, 0);
+    assert.equal((await recovery.commit('host', packet)).status, 'committed');
+    assert.equal((await recovery.commit('host', packet)).status, 'committed');
+    assert.deepEqual(
+        delivered.map(({ record }) => record.packet),
+        [packet],
+    );
+    assert.deepEqual(failures, ['Read failed after commit']);
+    assert.equal(writes, 1);
+});
+
+test('Worker fallback republishes the saved range before another seal if its read fails', async () => {
+    const delivered = [];
+    const errors = [];
+    const group = { id: 'raid', epoch: 1, hostKind: 'server', hostId: 'relay', players: [] };
+    const state = { group, nextTick: 1 };
+    let seals = 0;
+    let reads = 0;
+    const recovery = createRaidHostRecovery(
+        {
+            createAuthority: () => ({
+                async state() {
+                    return state;
+                },
+                async readCatchUp(tick) {
+                    if (++reads === 1) throw Error('Read failed after fallback seal');
+                    return {
+                        status: 'batch',
+                        group,
+                        packet: { fromTick: tick, toTick: tick + 1, commands: [] },
+                    };
+                },
+            }),
+            createFailoverRoom: () => ({
+                async reconcile() {
+                    return state;
+                },
+                async sealDue() {
+                    return { fromTick: seals++ };
+                },
+            }),
+        },
+        {
+            broadcast: (message) => delivered.push(message),
+            onError: (error) => errors.push(error.message),
+        },
+    );
+    await assert.rejects(recovery.pulse(2), /Read failed after fallback seal/);
+    assert.deepEqual(delivered, []);
+    await recovery.pulse(2);
+    assert.deepEqual(
+        delivered.map(({ record }) => record.packet.fromTick),
+        [0, 1],
+    );
+    assert.equal(seals, 2);
+    assert.deepEqual(errors, ['Read failed after fallback seal']);
+});
+
+test('RTC repair returns a bounded contiguous journal plus the current control window', async () => {
+    const group = { id: 'raid', hostId: 'host', hostKind: 'player', epoch: 0 };
+    const state = { group, nextTick: 42, rtcGrantedThrough: 52, controlRevision: 3 };
+    const reads = [];
+    const recovery = createRaidHostRecovery(
+        {
+            createAuthority: () => ({
+                open: async () => state,
+                async readCatchUp(tick) {
+                    reads.push(tick);
+                    if (tick === 40)
+                        return {
+                            status: 'checkpoint-required',
+                            checkpoint: { bytes: new Uint8Array(0) },
+                        };
+                    return {
+                        status: 'batch',
+                        group,
+                        packet: { fromTick: tick, toTick: tick + 1, commands: [] },
+                    };
+                },
+            }),
+            createFailoverRoom: () => ({}),
+        },
+        { raidId: 'raid', onError: assert.fail },
+    );
+    await recovery.open('host');
+    const result = await recovery.catchUp(2, true);
+    assert.deepEqual(result.rtcWindow, state);
+    assert.equal(result.packet.fromTick, 2);
+    assert.deepEqual(
+        result.following.map(({ packet }) => packet.fromTick),
+        Array.from({ length: 15 }, (_, i) => i + 3),
+    );
+    assert.equal(reads.length, 16);
+    const old = await recovery.catchUp(42);
+    assert.equal(old.following, undefined);
+    assert.equal((await recovery.catchUp(40, true)).status, 'checkpoint-required');
+});

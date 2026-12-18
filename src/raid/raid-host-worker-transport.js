@@ -256,9 +256,26 @@ class RaidHostWorkerTransport {
         return false;
     }
     async read(tick) {
-        const record = await this.#request('raid-host-catch-up', { tick });
+        const { rtcWindow, following, ...record } = await this.#request('raid-host-catch-up', {
+            tick,
+            rtcRepair: true,
+        });
+        if (
+            rtcWindow &&
+            rtcWindow.group.id === this.#state?.group.id &&
+            rtcWindow.group.epoch === this.#state?.group.epoch
+        ) {
+            this.#rtc.assign(rtcWindow);
+        }
         return record.status === 'batch'
-            ? { ...record, packet: decodePacket(record.packet) }
+            ? {
+                  ...record,
+                  packet: decodePacket(record.packet),
+                  following: following?.map((range) => ({
+                      ...range,
+                      packet: decodePacket(range.packet),
+                  })),
+              }
             : record;
     }
     submit(sequence, payload, executeTick) {

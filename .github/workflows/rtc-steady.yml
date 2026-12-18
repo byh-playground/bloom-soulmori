@@ -6,6 +6,7 @@ on:
         paths:
             - .github/workflows/rtc-steady.yml
             - src/raid/raid-rtc-confirmation.js
+            - server/raid-host-recovery.js
 
 permissions:
     contents: read
