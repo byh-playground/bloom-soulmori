@@ -42,6 +42,7 @@ class RaidRelayRoom {
     #uuid;
     #onDiagnostic;
     #createGroup;
+    #onSeal;
     #network = new MultiplayerController(RAID_NETWORK_SETTINGS);
     #seats;
     #peers = new Map();
@@ -61,6 +62,7 @@ class RaidRelayRoom {
         now = Date.now,
         uuid = () => crypto.randomUUID(),
         onDiagnostic = () => {},
+        onSeal,
         createGroup = (playerId) => ({
             id: uuid(),
             epoch: 0,
@@ -73,6 +75,7 @@ class RaidRelayRoom {
         this.#uuid = () => uuid();
         this.#onDiagnostic = (event) => onDiagnostic(event);
         this.#createGroup = createGroup;
+        this.#onSeal = onSeal;
         this.#seats = this.#makeSeats();
     }
 
@@ -115,6 +118,7 @@ class RaidRelayRoom {
             if (command.tick >= packet.toTick) this.#sentOpenCommands[remaining++] = command;
         }
         this.#sentOpenCommands.length = remaining;
+        if (this.#onSeal) queueMicrotask(() => this.#onSeal(bytes));
         const oldest = this.#journal.oldestTick ?? this.#host.nextTick;
         while (this.#events.length && this.#events[0].tick < oldest) this.#events.shift();
     }

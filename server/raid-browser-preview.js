@@ -1,3 +1,4 @@
+import { RaidRamSealMirror } from './raid-ram-seal-mirror.js';
 import { RaidBrowserStarControl } from './raid-browser-star-control.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
 import { RAID_CHANNELS } from '../src/raid/network-settings.js';
@@ -20,6 +21,7 @@ export class RaidBrowserPreview {
     #owner = null;
     #first = null;
     #active = false;
+    #mirror;
 
     constructor(core) {
         this.#core = core;
@@ -35,6 +37,11 @@ export class RaidBrowserPreview {
             onAssignment: (assignment) => {
                 this.#active = assignment.host !== null;
                 if (!this.#active) this.#owner = null;
+                else
+                    this.#mirror = new RaidRamSealMirror({
+                        id: assignment.groupId,
+                        epoch: assignment.epoch,
+                    });
             },
         });
     }
@@ -107,6 +114,10 @@ export class RaidBrowserPreview {
             return;
         }
         if (this.#forwardEdge(seat, message)) return;
+        if (message.type === 'raid-star-mirror' && seat === this.#owner && seat.started) {
+            this.#mirror?.append(message);
+            return;
+        }
         if (this.#control.receive(seat.socket, message)) {
             if (message.type === 'raid-star-ready') this.#owner = seat;
             if (message.type === 'raid-star-started') {
@@ -126,6 +137,7 @@ export class RaidBrowserPreview {
             return;
         }
         if (this.#active) this.#control.fallbackBeforeStart();
+        this.#mirror?.freeze();
         this.#first = null;
         this.#owner = null;
         for (const guest of this.#sockets.values()) guest.socket.close(1012, 'Browser owner ended');

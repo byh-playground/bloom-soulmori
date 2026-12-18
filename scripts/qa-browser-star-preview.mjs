@@ -62,13 +62,15 @@ try {
         const page = await context.newPage();
         const routes = [];
         const entryUrls = [];
+        const frozen = [];
         page.on('websocket', (ws) => {
             if (!ws.url().includes('browserStar=preview')) return;
             entryUrls.push(new URL(ws.url()));
             ws.on('framereceived', ({ payload }) => {
                 if (typeof payload !== 'string') return;
                 try {
-                    const { type } = JSON.parse(payload);
+                    const { type, mirroredThrough } = JSON.parse(payload);
+                    if (type === 'raid-star-frozen') frozen.push(mirroredThrough);
                     if (typeof type === 'string') routes.push(type);
                 } catch {
                     // Binary game traffic is not part of the control trace.
@@ -84,7 +86,7 @@ try {
             browserStarPreview: true,
         });
         await peer.open();
-        peers.push({ peer, page, context, routes, entryUrls });
+        peers.push({ peer, page, context, routes, entryUrls, frozen });
         console.log(JSON.stringify({ step: 'joined', label, routes }));
     }
     const [host, a, b] = peers;
@@ -115,9 +117,15 @@ try {
         a.entryUrls.some((url) => url.searchParams.has('ticket')),
         'Guest did not request its original seat',
     );
+    const mirroredThrough = a.frozen.at(-1);
+    assert.ok(
+        Number.isSafeInteger(mirroredThrough) && mirroredThrough >= agreed.tick,
+        'Browser host did not leave a usable RAM mirror anchor',
+    );
     console.log(
         JSON.stringify({
             ownerLossFailsClosed: true,
+            mirroredThrough,
             agreed,
             participants: 3,
             distinctSeats: new Set(seats).size,

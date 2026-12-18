@@ -61,6 +61,7 @@ jobs:
                 server/raid-browser-reservations.js
                 server/raid-owner-fence.js
                 server/raid-star-signal.js
+                server/raid-ram-seal-mirror.js
                 src/raid/relay/relay-core.js
                 src/raid/relay/relay-wire.js
                 src/raid/relay/relay-clock.js

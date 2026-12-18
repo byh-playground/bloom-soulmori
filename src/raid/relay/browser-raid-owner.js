@@ -1,3 +1,4 @@
+import { createRaidSealMirror } from './raid-seal-mirror.js';
 import { createLocalRaidSocketPair } from './local-raid-socket.js';
 import { createBrowserRaidRelay } from './browser-raid-relay.js';
 
@@ -13,6 +14,7 @@ export class BrowserRaidOwner {
     #until = -Infinity;
     #timer;
     #relay;
+    #mirror;
     #opened = false;
     #closed = false;
 
@@ -74,10 +76,12 @@ export class BrowserRaidOwner {
         clearTimeout(this.#timer);
         this.#timer = setTimeout(this.#tick, Math.max(1, (this.#until - this.#clock()) / 2));
         if (!this.#opened && !this.#relay) {
+            this.#mirror = createRaidSealMirror({ epoch: this.#offer.epoch, send: this.#send });
             this.#relay = createBrowserRaidRelay({
                 groupId: this.#offer.groupId,
                 epoch: this.#offer.epoch,
                 permit: this.#permit,
+                onSeal: this.#mirror.append,
             });
             // The WSS owner marks the epoch live before the first SIM client sees start.
             if (!this.#send({ type: 'raid-star-started', epoch: this.#offer.epoch })) this.close();
@@ -117,6 +121,7 @@ export class BrowserRaidOwner {
         if (this.#closed) return;
         this.#closed = true;
         clearTimeout(this.#timer);
+        this.#mirror?.close();
         this.#relay?.close();
         this.#fenced();
     }
