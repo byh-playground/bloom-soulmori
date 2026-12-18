@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { startLocalRelay } from '../server/local.js';
 import { soulmoriPeer } from './qa-multiplayer-peer.mjs';
 
+const NEGATIVE = process.env.SOULMORI_CUTOFF_CASE === 'missing-capsule';
 const SITE = await startLocalRelay({ port: 0 });
 const BROWSER = await chromium.launch({
     args: [
@@ -23,7 +25,7 @@ async function join(label) {
         (url) => ['http:', 'https:'].includes(url.protocol) && url.hostname !== '127.0.0.1',
         (route) => route.abort('blockedbyclient'),
     );
-    await context.addInitScript(() => {
+    await context.addInitScript((dropCapsule) => {
         globalThis.WebSocket = class ObservedCutoffSocket extends WebSocket {
             constructor(...args) {
                 super(...args);
@@ -32,11 +34,23 @@ async function join(label) {
                         this.send(JSON.stringify({ type: 'raid-star-cutoff-test-request' }));
                 }
             }
+            send(data) {
+                if (dropCapsule && typeof data === 'string') {
+                    const packet = JSON.parse(data);
+                    if (packet.type === 'raid-star-cutoff-closed') {
+                        delete packet.capsule;
+                        delete packet.snapshotHash;
+                        return super.send(JSON.stringify(packet));
+                    }
+                }
+                return super.send(data);
+            }
         };
-    });
+    }, NEGATIVE);
     const page = await context.newPage();
     const control = [];
     const urls = [];
+    const play = [];
     page.on('websocket', (socket) => {
         if (!socket.url().includes('browserStar=preview')) return;
         urls.push(new URL(socket.url()));
@@ -45,6 +59,15 @@ async function join(label) {
             try {
                 const frame = JSON.parse(payload);
                 if (frame.type?.startsWith('raid-star-')) control.push(frame);
+                if (frame.type === 'welcome')
+                    play.push({ type: frame.type, player: frame.playerId, channel: frame.channel });
+                if (frame.type === 'start' && typeof frame.snapshot === 'string')
+                    play.push({
+                        type: frame.type,
+                        group: frame.group.id,
+                        tick: frame.tick,
+                        hash: createHash('sha256').update(frame.snapshot).digest('hex'),
+                    });
             } catch {
                 // Binary play traffic is separate from cutover control.
             }
@@ -59,7 +82,7 @@ async function join(label) {
         browserStarPreview: true,
     });
     await peer.open();
-    return { peer, page, control, urls };
+    return { peer, page, control, urls, play };
 }
 
 try {
@@ -92,17 +115,29 @@ try {
     assert.ok(proof && proof.through > before, 'Stopped owner did not prove final prefix');
     assert.equal(proof.through, proof.mirroredThrough);
     assert.equal(outcome?.through, proof.through);
-    assert.equal(
-        outcome?.result,
-        'failed-closed',
-        'A seal proof alone must not activate a successor',
-    );
-    await delay(900);
+    assert.equal(outcome?.result, NEGATIVE ? 'failed-closed' : 'resumed', JSON.stringify(outcome));
+    if (!NEGATIVE) {
+        await guest.page.waitForFunction(
+            (tick) =>
+                window.__soulmoriWorkerView?.ready &&
+                window.__soulmoriWorkerView?.confirmedTick > tick + 2,
+            proof.through,
+            { polling: 100, timeout: 8000 },
+        );
+        const welcome = guest.play.find(({ type }) => type === 'welcome');
+        const resumed = guest.play.find(({ type }) => type === 'start');
+        assert.equal(welcome?.player, guestSeat);
+        assert.equal(await guest.peer.seat(), guestSeat);
+        assert.equal(resumed?.tick, proof.through);
+        assert.equal(resumed?.hash, proof.snapshotHash);
+        assert.ok((await guest.peer.move()) > 0, 'Original seat cannot move after WSS handback');
+    } else await delay(900);
     assert.equal(guest.urls.filter((url) => !url.searchParams.has('ticket')).length, 1);
     assert.ok(guest.urls.some((url) => url.searchParams.has('ticket')));
     console.log(
         JSON.stringify({
             finalSealProof: proof.through,
+            snapshotHash: outcome.snapshotHash,
             sameTicketRetried: true,
             successor: outcome.result,
         }),

@@ -6,7 +6,7 @@ import {
     encodeRegionCommandSeal,
 } from '../../vendor/gamekit/multiplayer.js';
 import { tickTime } from '../../vendor/gamekit/deterministic.js';
-import { createChannelSeats } from '../../vendor/gamekit/game-server.js';
+import * as gameServer from '../../vendor/gamekit/game-server.js';
 import {
     CHANNEL_JOIN_CLOSE_CODES,
     matchesMultiplayerVersion,
@@ -22,6 +22,12 @@ import {
 } from '../network-settings.js';
 
 import { RAID_RELAY_CLOCK } from './relay-clock.js';
+import {
+    afterRaidPeerRemoval,
+    expireRaidPeers,
+    startRaidCheckpoint,
+} from './raid-relay-checkpoint-start.js';
+import { captureRaidCutover, prepareRaidCutover } from './raid-relay-recovery.js';
 import {
     sendRaidMessage,
     sendRaidStream,
@@ -58,6 +64,8 @@ class RaidRelayRoom {
     #generation = 0;
     #streamPulse = null;
     #cutoff = null;
+    #cutoffCapture = null;
+    #recoverCheckpoint = null;
 
     constructor({
         now = Date.now,
@@ -81,13 +89,16 @@ class RaidRelayRoom {
     }
 
     #makeSeats() {
-        return createChannelSeats({
+        return gameServer.createChannelSeats(this.#seatOptions());
+    }
+    #seatOptions() {
+        return {
             capacity: this.#network.settings.capacity,
             reconnectMs: RAID_CHANNELS.reconnectMs,
             reservationMs: RAID_CHANNELS.reservationMs,
             now: this.#now,
             token: this.#uuid,
-        });
+        };
     }
     #broadcast(message) {
         for (const peer of this.#peers.values()) if (peer.streaming) sendRaidMessage(peer, message);
@@ -158,11 +169,12 @@ class RaidRelayRoom {
         this.#commandsToSend.length = this.#sentOpenCommands.length = 0;
         this.#streamPulse = null;
         this.#drainDeadline = null;
+        this.#cutoff = this.#cutoffCapture = this.#recoverCheckpoint = null;
         this.#peers.clear();
         this.#seats = this.#makeSeats();
     }
     #remove(peer, hold) {
-        if (!peer.socket) return;
+        if (!peer.socket || this.#cutoff !== null) return;
         peer.detach?.();
         peer.detach = null;
         peer.streaming = false;
@@ -178,23 +190,14 @@ class RaidRelayRoom {
         }
         peer.expires = hold ? this.#now() + RAID_CHANNELS.reconnectMs : 0;
         if (!hold) this.#peers.delete(peer.ticket);
-        this.#afterPeerRemoval(peer);
-    }
-    #afterPeerRemoval(peer) {
-        if (!this.#host) return;
-        if (![...this.#peers.values()].some((p) => p.socket && p.streaming)) {
-            // No live replica can donate a checkpoint. This is a nonpersistent room.
-            for (const p of this.#peers.values()) {
-                this.#rejectPending(p);
-                p.socket = null;
-            }
-            this.#reset();
-            return;
-        }
-        if (this.#joinClosed()) return;
-        for (const p of this.#peers.values()) {
-            if (p.waiting?.donor === peer.id) this.#requestSnapshot(p);
-        }
+        afterRaidPeerRemoval(peer, {
+            peers: this.#peers,
+            host: this.#host,
+            rejectPending: (item) => this.#rejectPending(item),
+            reset: () => this.#reset(),
+            joinClosed: () => this.#joinClosed(),
+            requestSnapshot: (item) => this.#requestSnapshot(item),
+        });
     }
     #attach(peer) {
         if (!peer.socket || peer.detach || !this.#host.isPlayerActive(peer.id)) return;
@@ -208,10 +211,7 @@ class RaidRelayRoom {
             },
         });
     }
-    #begin(peer) {
-        this.#seed = crypto.getRandomValues(new Uint32Array(1))[0];
-        const group = this.#createGroup(peer.id);
-        this.#host = this.#network.createHost({ group });
+    #installInputRelay() {
         this.#streamPulse = RAID_RELAY_CLOCK.createPulse({
             forwardInputs: () => this.#flushCommands(),
             sealTick: () => this.#seal(),
@@ -232,6 +232,12 @@ class RaidRelayRoom {
             maxPackets: RAID_CHANNELS.journalTicks,
             maxBytes: RAID_CHANNELS.snapshotBytes,
         });
+    }
+    #begin(peer) {
+        this.#seed = crypto.getRandomValues(new Uint32Array(1))[0];
+        const group = this.#createGroup(peer.id);
+        this.#host = this.#network.createHost({ group });
+        this.#installInputRelay();
         this.#onDiagnostic({ type: 'start' });
         const event = { type: 'join', playerId: peer.id, tick: 0, meta: peer.meta };
         this.#events.push(event);
@@ -251,94 +257,37 @@ class RaidRelayRoom {
         this.#attach(peer);
     }
     #requestSnapshot(peer) {
-        const donor = [...this.#peers.values()].find(
-            (p) => p !== peer && p.streaming && p.socket?.readyState === 1 && p.admitted,
+        requestRaidSnapshot(peer, this.#peers, this.#now, this.#uuid, (item) =>
+            this.#rejectPending(item),
         );
-        if (!donor) {
-            this.#rejectPending(peer);
-            return;
-        }
-        peer.waiting = {
-            id: this.#uuid(),
-            donor: donor.id,
-            deadline: this.#now() + RAID_CHANNELS.joinTimeoutMs,
-        };
-        sendRaidMessage(donor, { type: 'checkpoint-request', id: peer.waiting.id });
     }
     #acceptSnapshot(donor, message) {
         const peer = [...this.#peers.values()].find(
             (p) => p.waiting?.id === message.id && p.waiting.donor === donor.id,
         );
-        if (!peer || !this.#host || !peer.socket) return;
-        if (this.#joinClosed()) return this.#rejectPending(peer);
-        if (
-            !Number.isSafeInteger(message.tick) ||
-            message.tick < 0 ||
-            message.tick > this.#host.nextTick ||
-            typeof message.snapshot !== 'string' ||
-            message.snapshot.length > RAID_CHANNELS.snapshotBytes
-        ) {
-            peer.socket.close(1011, 'Invalid checkpoint');
-            return;
-        }
-        const tail =
-            message.tick === this.#host.nextTick ? [] : this.#journal.readFrom(message.tick);
-        this.#onDiagnostic({
-            type: 'checkpoint',
-            tick: message.tick,
-            hostTick: this.#host.nextTick,
-            tail: tail?.length,
+        if (!peer) return;
+        this.#startFromCheckpoint(peer, message);
+    }
+    #startFromCheckpoint(peer, message) {
+        return startRaidCheckpoint(peer, message, {
+            host: this.#host,
+            journal: this.#journal,
+            admissions: this.#admissions,
+            events: this.#events,
+            seed: this.#seed,
+            sentOpenCommands: this.#sentOpenCommands,
+            maxPlayers: this.#network.settings.inputLimits.maxPlayers,
+            joinClosed: () => this.#joinClosed(),
+            rejectPending: (item) => this.#rejectPending(item),
+            onDiagnostic: this.#onDiagnostic,
+            membership: (...args) => this.#membership(...args),
         });
-        if (!tail) {
-            peer.socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Checkpoint too old');
-            return;
-        }
-        const reconnect = peer.admitted;
-        const activation = this.#host.nextTick + RAID_JOIN_LEAD_TICKS;
-        if (!reconnect) {
-            if (
-                this.#admissions.length + this.#host.group.players.length >=
-                this.#network.settings.inputLimits.maxPlayers
-            ) {
-                peer.socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Room admission limit');
-                return;
-            }
-            this.#host.authorizePlayerAt(peer.id, activation);
-            this.#admissions.push({ playerId: peer.id, tick: activation });
-        }
-        peer.activation = activation;
-        peer.admitted = true;
-        this.#membership(reconnect ? 'online' : 'join', peer, activation);
-        peer.waiting = null;
-        if (
-            !sendRaidMessage(peer, {
-                type: 'start',
-                group: this.#host.group,
-                seed: this.#seed,
-                tick: message.tick,
-                admissions: this.#admissions,
-                events: this.#events.filter((item) => item.tick >= message.tick),
-                snapshot: message.snapshot,
-                sequenceBase: peer.sequenceBase,
-            })
-        ) {
-            peer.socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Checkpoint delivery failed');
-            return;
-        }
-        for (const bytes of tail) if (!sendRaidStream(peer, bytes)) return;
-        // A joining socket needs the same ordered prefix before it can receive a compact live seal.
-        if (
-            this.#sentOpenCommands.length &&
-            !sendRaidStream(
-                peer,
-                encodeRegionCommands(this.#host.group.epoch, this.#sentOpenCommands),
-            )
-        )
-            return;
-        peer.streaming = true;
     }
     #receive(peer, data) {
-        if (this.#cutoff !== null) return;
+        if (this.#cutoff !== null) {
+            if (typeof data === 'string') this.#cutoffCapture?.(peer, parseRaidControl(data));
+            return;
+        }
         if (deliverRaidInput(peer, data)) return;
         const message = parseRaidControl(data);
         switch (message.type) {
@@ -384,6 +333,12 @@ class RaidRelayRoom {
             peer.meta = message.meta;
         }
         if (!this.#host) this.#begin(peer);
+        else if (
+            this.#recoverCheckpoint &&
+            (this.#recoverCheckpoint.tick === this.#host.nextTick ||
+                this.#journal.readFrom(this.#recoverCheckpoint.tick))
+        )
+            this.#startFromCheckpoint(peer, this.#recoverCheckpoint);
         else this.#requestSnapshot(peer);
     }
     get size() {
@@ -458,26 +413,17 @@ class RaidRelayRoom {
             channel: admission.channel,
         });
     }
-    #expirePeers() {
-        for (const peer of [...this.#peers.values()]) {
-            if (
-                peer.socket &&
-                !peer.streaming &&
-                (peer.waiting?.deadline ?? peer.expires) <= this.#now()
-            ) {
-                peer.socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Join timeout');
-            }
-            if (!peer.socket && peer.expires <= this.#now()) {
-                if (this.#host && peer.admitted)
-                    this.#membership('leave', peer, Math.max(this.#host.nextTick, peer.activation));
-                this.#peers.delete(peer.ticket);
-            }
-        }
-    }
     pulse(due = 1) {
         if (this.#cutoff !== null) return;
-        this.#expirePeers();
+        expireRaidPeers({
+            peers: this.#peers,
+            host: this.#host,
+            now: this.#now,
+            membership: (...args) => this.#membership(...args),
+        });
         if (!this.#host) return;
+        if (this.#recoverCheckpoint && ![...this.#peers.values()].some((peer) => peer.streaming))
+            return;
         if (this.#host.nextTick >= roundEndTicks) this.#drain();
         if (this.#drainDeadline !== null && this.#now() >= this.#drainDeadline) {
             for (const peer of this.#peers.values()) {
@@ -492,10 +438,46 @@ class RaidRelayRoom {
         }
         this.#streamPulse(due);
     }
+    async stageRecovery(boundary, nextEpoch, capsule, snapshotHash) {
+        if (this.#host) throw Error('Cannot overwrite a live room');
+        const state = await prepareRaidCutover({
+            boundary,
+            nextEpoch,
+            capsule,
+            snapshotHash,
+            settings: this.#network.settings,
+            seatOptions: this.#seatOptions(),
+        });
+        this.#host = state.host;
+        this.#seats = state.seats;
+        this.#peers = state.peers;
+        this.#seed = state.seed;
+        this.#generation = state.generation;
+        this.#admissions = state.admissions;
+        this.#events = state.events;
+        this.#recoverCheckpoint = state.checkpoint;
+        this.#commandsToSend = state.commands;
+        this.#installInputRelay();
+        return state.worldHash;
+    }
     pauseForCutover() {
-        if (!this.#host || this.#cutoff !== null) return null;
-        this.#cutoff = this.#host.nextTick;
-        return this.#cutoff;
+        if (this.#cutoff !== null) return null;
+        const capture = captureRaidCutover({
+            host: this.#host,
+            seats: this.#seats,
+            drain: this.#drainDeadline,
+            peers: this.#peers,
+            seed: this.#seed,
+            generation: this.#generation,
+            admissions: this.#admissions,
+            events: this.#events,
+            nonce: this.#uuid,
+        });
+        if (capture) {
+            this.#cutoff = capture.through;
+            this.#cutoffCapture = capture.accept;
+        }
+        return capture;
     }
     close() {
         for (const peer of this.#peers.values()) peer.socket?.close(1012, 'Room closed');
@@ -516,5 +498,7 @@ export function createRaidRelay(options) {
         pulse: (due) => room.pulse(due),
         pauseForCutover: () => room.pauseForCutover(),
         close: () => room.close(),
+        stageRecovery: (boundary, epoch, capsule, snapshotHash) =>
+            room.stageRecovery(boundary, epoch, capsule, snapshotHash),
     };
 }

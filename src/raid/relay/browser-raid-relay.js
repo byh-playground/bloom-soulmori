@@ -67,11 +67,11 @@ export function createBrowserRaidRelay({
         },
         pauseForCutover() {
             if (!allowed()) return null;
-            const through = room.pauseForCutover();
-            if (through === null) return null;
+            const cutoff = room.pauseForCutover();
+            if (!cutoff) return null;
             paused = true;
             deadline.stop();
-            return through;
+            return cutoff;
         },
         close,
     };

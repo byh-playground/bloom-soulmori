@@ -52,6 +52,10 @@ jobs:
                   node scripts/qa-browser-star-preview.mjs
                   xvfb-run -a sh -c 'openbox & wm=$!; trap "kill $wm 2>/dev/null || true" EXIT; node scripts/qa-browser-star-visibility.mjs'
     exact-cutoff-proof:
+        strategy:
+            fail-fast: false
+            matrix:
+                case: [restore, missing-capsule]
         runs-on: ubuntu-latest
         timeout-minutes: 8
         steps:
@@ -61,7 +65,7 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   repository: byh-playground/bloom-gamekit
-                  ref: 55780c9469041e958b2695498ad0522086a7c575
+                  ref: 081ed3673a9bf16ce572982c0ab4677560cc8bd9
                   path: _qa-gamekit
                   persist-credentials: false
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -76,11 +80,12 @@ jobs:
                   npm ci
                   node --test modules/region-sync/tests/host-recovery.mjs modules/game-server/tests/channel-seat-recovery.mjs modules/game-server/tests/exact-room-cutover.mjs
                   npm run build
-            - name: Prove a graceful browser cutoff without activating an unverified successor
+            - name: Verify graceful same-room cutover or deliberate no-proof closure
               env:
                   WRANGLER_SEND_METRICS: 'false'
+                  SOULMORI_CUTOFF_CASE: ${{ matrix.case }}
               run: |
-                  cp _qa-gamekit/dist/game-server.js src/vendor/gamekit/game-server.js
+                  cp _qa-gamekit/dist/game-server.js _qa-gamekit/dist/multiplayer.js src/vendor/gamekit/
                   rm -rf _qa-gamekit
                   npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_STAR_PREVIEW:1 --var SOULMORI_BROWSER_STAR_CUTOFF_QA:1 >"$RUNNER_TEMP/soulmori-cutoff.log" 2>&1 &
                   worker=$!

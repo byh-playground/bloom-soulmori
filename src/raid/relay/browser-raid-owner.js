@@ -99,25 +99,48 @@ export class BrowserRaidOwner {
             this.#ready(this.#relay, this.#offer);
             return true;
         }
-        if (this.#opened && packet.type === 'raid-star-cutoff-request') {
-            if (packet.groupId !== this.#offer.groupId || typeof packet.nonce !== 'string')
-                return false;
-            const through = this.#relay.pauseForCutover();
-            if (through === null || through === 0) return false;
-            const lastSeal = this.#mirror.flushTerminal();
-            if (!lastSeal) return false;
-            return this.#send({
-                type: 'raid-star-cutoff-closed',
-                groupId: packet.groupId,
-                epoch: packet.epoch,
-                nonce: packet.nonce,
-                through,
-                lastSeal,
-            });
-        }
+        if (this.#opened && packet.type === 'raid-star-cutoff-request')
+            return this.#closeAtCutover(packet);
         if (!this.#opened || packet.type !== 'raid-star-seat') return false;
         const reply = this.#relay.seatRequest(packet);
         return reply ? this.#send(reply) : false;
+    }
+
+    #closeAtCutover(packet) {
+        if (packet.groupId !== this.#offer.groupId || typeof packet.nonce !== 'string')
+            return false;
+        const cutoff = this.#relay.pauseForCutover();
+        if (!cutoff) return false;
+        const lastSeal = this.#mirror.flushTerminal();
+        if (!lastSeal) return false;
+        void cutoff.capsule
+            .then(async (capsule) => {
+                const closure = {
+                    type: 'raid-star-cutoff-closed',
+                    groupId: packet.groupId,
+                    epoch: packet.epoch,
+                    nonce: packet.nonce,
+                    through: cutoff.through,
+                    lastSeal,
+                };
+                if (capsule) {
+                    const hash = await crypto.subtle.digest(
+                        'SHA-256',
+                        new TextEncoder().encode(capsule.snapshot),
+                    );
+                    const snapshotHash = [...new Uint8Array(hash)]
+                        .map((byte) => byte.toString(16).padStart(2, '0'))
+                        .join('');
+                    const withState = { ...closure, capsule, snapshotHash };
+                    if (JSON.stringify(withState).length <= 68_000) {
+                        this.#send(withState);
+                        return;
+                    }
+                }
+                this.#send(closure);
+            })
+            .catch(() => this.close());
+        return true;
     }
 
     openLocalSeat({ channel, credentials } = {}) {
