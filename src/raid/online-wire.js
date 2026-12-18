@@ -64,3 +64,9 @@ export function trySendRaidEmote(socket, packet) {
         return false;
     }
 }
+
+export function cutoverCheckpointReply(id, world, exactTick) {
+    const checkpoint =
+        exactTick === undefined ? world.saveConfirmed() : world.saveExactConfirmed?.(exactTick);
+    return checkpoint ? confirmedRaidReply(id, checkpoint) : null;
+}

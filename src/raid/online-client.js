@@ -309,11 +309,8 @@ class RaidConnection {
             return;
         }
         // 이미 보관한 확정본을 요청 시에만 전송 형식으로 변환한다.
-        const checkpoint =
-            exactTick === undefined
-                ? this.#world.saveConfirmed()
-                : this.#world.saveExactConfirmed?.(exactTick);
-        if (checkpoint) this.#control(wire.confirmedRaidReply(id, checkpoint));
+        const packet = wire.cutoverCheckpointReply(id, this.#world, exactTick);
+        if (packet) this.#control(packet);
     }
     #receiveEmote({ senderId, packet }) {
         if (

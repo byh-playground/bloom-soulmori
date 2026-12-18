@@ -65,6 +65,22 @@ export async function prepareRaidCutover({
         sha256: sha256Seats,
         options: seatOptions,
     });
+    const peers = recoverPeers(capsule, seatSource, world, host);
+    return {
+        host,
+        seats,
+        peers,
+        seed: capsule.seed,
+        generation: capsule.generation,
+        admissions: capsule.admissions,
+        events: capsule.events,
+        checkpoint: { tick: boundary.through, snapshot: capsule.snapshot },
+        commands: host.readOpenReservations(),
+        worldHash,
+    };
+}
+
+function recoverPeers(capsule, seatSource, world, host) {
     const peers = new Map();
     const known = new Set(seatSource.entries.map(([ticket]) => ticket));
     for (const peer of capsule.peers) {
@@ -88,18 +104,7 @@ export async function prepareRaidCutover({
             expires: peer.expires ?? seatSource.cutoffAt + RAID_CHANNELS.reconnectMs,
         });
     }
-    return {
-        host,
-        seats,
-        peers,
-        seed: capsule.seed,
-        generation: capsule.generation,
-        admissions: capsule.admissions,
-        events: capsule.events,
-        checkpoint: { tick: boundary.through, snapshot: capsule.snapshot },
-        commands: host.readOpenReservations(),
-        worldHash,
-    };
+    return peers;
 }
 
 export function captureRaidCutover({

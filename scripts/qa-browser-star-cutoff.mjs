@@ -6,6 +6,7 @@ import { startLocalRelay } from '../server/local.js';
 import { soulmoriPeer } from './qa-multiplayer-peer.mjs';
 
 const NEGATIVE = process.env.SOULMORI_CUTOFF_CASE === 'missing-capsule';
+const REWARD = process.env.SOULMORI_CUTOFF_CASE === 'reward';
 const SITE = await startLocalRelay({ port: 0 });
 const BROWSER = await chromium.launch({
     args: [
@@ -25,28 +26,70 @@ async function join(label) {
         (url) => ['http:', 'https:'].includes(url.protocol) && url.hostname !== '127.0.0.1',
         (route) => route.abort('blockedbyclient'),
     );
-    await context.addInitScript((dropCapsule) => {
-        globalThis.WebSocket = class ObservedCutoffSocket extends WebSocket {
-            constructor(...args) {
-                super(...args);
-                if (String(args[0]).includes('browserStar=preview')) {
-                    globalThis.__qaCutoff = () =>
-                        this.send(JSON.stringify({ type: 'raid-star-cutoff-test-request' }));
-                }
-            }
-            send(data) {
-                if (dropCapsule && typeof data === 'string') {
-                    const packet = JSON.parse(data);
-                    if (packet.type === 'raid-star-cutoff-closed') {
-                        delete packet.capsule;
-                        delete packet.snapshotHash;
-                        return super.send(JSON.stringify(packet));
+    await context.addInitScript(
+        ({ dropCapsule, seedChest }) => {
+            globalThis.WebSocket = class ObservedCutoffSocket extends WebSocket {
+                constructor(...args) {
+                    super(...args);
+                    if (String(args[0]).includes('browserStar=preview')) {
+                        globalThis.__qaCutoff = () =>
+                            this.send(JSON.stringify({ type: 'raid-star-cutoff-test-request' }));
                     }
                 }
-                return super.send(data);
-            }
-        };
-    }, NEGATIVE);
+                send(data) {
+                    if ((dropCapsule || seedChest) && typeof data === 'string') {
+                        const packet = JSON.parse(data);
+                        if (dropCapsule && packet.type === 'raid-star-cutoff-closed') {
+                            delete packet.capsule;
+                            delete packet.snapshotHash;
+                            return super.send(JSON.stringify(packet));
+                        }
+                        if (
+                            seedChest &&
+                            packet.type === 'raid-star-cutoff-closed' &&
+                            packet.capsule
+                        ) {
+                            // Deterministic QA only: insert a real gameplay-format unopened chest
+                            // into the exact final snapshot. Reward collection and save stay real.
+                            const state = JSON.parse(packet.capsule.snapshot);
+                            const hostId = JSON.parse(packet.capsule.inputState).group.players[0];
+                            const guest = state.players.find((player) => player.id !== hostId);
+                            const host = state.players.find((player) => player.id === hostId);
+                            const body = state.units.find((unit) => unit.id === guest.unitId);
+                            const hostBody = state.units.find((unit) => unit.id === host.unitId);
+                            const [x, , z] = body.poses.root.position;
+                            hostBody.poses.root.position = [x + 9, 0, z + 9];
+                            state.loot.drops = [
+                                {
+                                    key: 223,
+                                    rarity: 1,
+                                    rollSeed: 4421,
+                                    x,
+                                    z,
+                                    appearAt: state.simTick + 25,
+                                },
+                            ];
+                            packet.capsule.snapshot = JSON.stringify(state);
+                            void crypto.subtle
+                                .digest(
+                                    'SHA-256',
+                                    new TextEncoder().encode(packet.capsule.snapshot),
+                                )
+                                .then((hash) => {
+                                    packet.snapshotHash = [...new Uint8Array(hash)]
+                                        .map((byte) => byte.toString(16).padStart(2, '0'))
+                                        .join('');
+                                    super.send(JSON.stringify(packet));
+                                });
+                            return;
+                        }
+                    }
+                    return super.send(data);
+                }
+            };
+        },
+        { dropCapsule: NEGATIVE, seedChest: REWARD },
+    );
     const page = await context.newPage();
     const control = [];
     const urls = [];
@@ -83,6 +126,59 @@ async function join(label) {
     });
     await peer.open();
     return { peer, page, control, urls, play };
+}
+
+async function storedLoot(page) {
+    return page.evaluate(
+        () =>
+            new Promise((resolve, reject) => {
+                const open = indexedDB.open('soulmori-v1');
+                open.onerror = () => reject(open.error);
+                open.onsuccess = () => {
+                    const db = open.result;
+                    const get = db.transaction('profiles').objectStore('profiles').get('progress');
+                    get.onerror = () => {
+                        db.close();
+                        reject(get.error);
+                    };
+                    get.onsuccess = () => {
+                        const profile = get.result;
+                        resolve(
+                            profile
+                                ? {
+                                      items: profile.items.map((item) => item.id),
+                                      receipt: profile.run?.loot?.[223] ?? null,
+                                      last: profile.lastResult?.items ?? [],
+                                  }
+                                : null,
+                        );
+                        db.close();
+                    };
+                };
+            }),
+    );
+}
+
+async function checkSingleChest(guest) {
+    let saved;
+    for (let i = 0; i < 50; i++) {
+        saved = await storedLoot(guest.page);
+        if (saved?.items.length) break;
+        await delay(150);
+    }
+    assert.equal(saved?.items.length, 1, JSON.stringify(saved));
+    assert.ok(saved.receipt === saved.items[0] || saved.last.includes(saved.items[0]));
+    await guest.page.reload({ waitUntil: 'domcontentloaded' });
+    await delay(1500);
+    assert.deepEqual((await storedLoot(guest.page))?.items, saved.items);
+    console.log(
+        JSON.stringify({
+            forcedChestFixture: true,
+            key: 223,
+            persistedItems: saved.items.length,
+            reloadDuplicates: 0,
+        }),
+    );
 }
 
 try {

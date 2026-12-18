@@ -55,7 +55,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                case: [restore, missing-capsule]
+                case: [restore, missing-capsule, reward]
         runs-on: ubuntu-latest
         timeout-minutes: 8
         steps:
