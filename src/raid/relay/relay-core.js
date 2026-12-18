@@ -4,13 +4,13 @@ import {
     createRegionBatchJournal,
     encodeRegionCommands,
     encodeRegionCommandSeal,
-} from '../src/vendor/gamekit/multiplayer.js';
-import { tickTime } from '../src/vendor/gamekit/deterministic.js';
-import { createChannelSeats } from '../src/vendor/gamekit/game-server.js';
+} from '../../vendor/gamekit/multiplayer.js';
+import { tickTime } from '../../vendor/gamekit/deterministic.js';
+import { createChannelSeats } from '../../vendor/gamekit/game-server.js';
 import {
     CHANNEL_JOIN_CLOSE_CODES,
     matchesMultiplayerVersion,
-} from '../src/vendor/gamekit/transport.js';
+} from '../../vendor/gamekit/transport.js';
 import {
     RAID_NETWORK_SETTINGS,
     RAID_CHANNELS,
@@ -19,7 +19,7 @@ import {
     RAID_LOOT_GRACE_MS,
     RAID_COMPATIBILITY,
     RAID_JOIN_LEAD_TICKS,
-} from '../src/raid/network-settings.js';
+} from '../network-settings.js';
 
 import { RAID_RELAY_CLOCK } from './relay-clock.js';
 import {

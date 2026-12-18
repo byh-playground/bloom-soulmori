@@ -3,8 +3,8 @@ import { createCloudflareRelayAdapter } from '../../src/vendor/gamekit/game-serv
 import { createRaidDirectory, raidRoomNames } from '../raid-directory.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../../src/vendor/gamekit/transport.js';
 import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../../src/raid/network-settings.js';
-import { RAID_RELAY_CLOCK } from '../relay-clock.js';
-import { createRaidRelay } from '../relay-core.js';
+import { RAID_RELAY_CLOCK } from '../../src/raid/relay/relay-clock.js';
+import { createRaidRelay } from '../../src/raid/relay/relay-core.js';
 
 const enabled = (env) => env.SOULMORI_ENABLED !== '0';
 const count = (env) =>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createRaidRelay } from '../server/relay-core.js';
+import { createRaidRelay } from '../src/raid/relay/relay-core.js';
 import { startLocalRelay } from '../server/local.js';
 import { RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
 import { createRaidConnection } from '../src/raid/online-client.js';
