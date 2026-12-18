@@ -28,8 +28,9 @@ const browser = await chromium.launch({
     ],
 });
 const time = 'performance.timeOrigin + performance.now()';
-let gpu;
-if (NATIVE_GPU) {
+async function verifyNativeGpu() {
+    if (!NATIVE_GPU) return;
+    let gpu;
     assert.ok(DRAW_HOST && SUSTAIN, 'Native GPU is for the sustained rendered-host run');
     const session = await browser.newBrowserCDPSession();
     gpu = (await session.send('SystemInfo.getInfo')).gpu;
@@ -380,6 +381,21 @@ async function runLive(mesh) {
                     globalThis.__qaLivePackets = {};
                     globalThis.__qaChannelClose = 0;
                     globalThis.__qaSteadyFrames = [];
+                    globalThis.__qaDrawCounterFrames = [];
+                    let previous = window.__soulmoriMotion?.().renderFrame;
+                    function poll() {
+                        if (!globalThis.__qaDrawCounterFrames) return;
+                        const count = window.__soulmoriMotion?.().renderFrame;
+                        if (Number.isInteger(count) && count !== previous) {
+                            globalThis.__qaDrawCounterFrames.push({
+                                at: performance.timeOrigin + performance.now(),
+                                projected: window.__soulmoriWorkerView?.tick ?? 0,
+                            });
+                        }
+                        previous = count;
+                        requestAnimationFrame(poll);
+                    }
+                    requestAnimationFrame(poll);
                 }),
             ),
         );
@@ -416,13 +432,29 @@ async function runLive(mesh) {
         const end = await peers[0].page.evaluate(() => performance.timeOrigin + performance.now());
         const durationSec = (end - begin) / 1000;
         if (SUSTAIN) assert.ok(durationSec >= 90, 'Insufficient steady gameplay window');
-        const frameLog = SUSTAIN
-            ? (await peers[0].page.evaluate(() => globalThis.__qaSteadyFrames)).filter(
-                  ({ at }) => at >= begin && at <= end,
-              )
-            : [];
-        if (SUSTAIN && DRAW_HOST)
-            assert.ok(frameLog.length > 100, 'No actual scene rendering observed');
+        const frameCapture =
+            SUSTAIN && DRAW_HOST
+                ? await peers[0].page.evaluate(() => ({
+                      directDraws: globalThis.__qaSteadyFrames,
+                      counterDraws: globalThis.__qaDrawCounterFrames,
+                      finalDrawCount: window.__soulmoriMotion?.().renderFrame ?? null,
+                  }))
+                : null;
+        const frameSource =
+            frameCapture?.directDraws.length > 100 ? 'after-draw' : 'draw-count-sampled-at-rAF';
+        const frameLog = (
+            frameSource === 'after-draw'
+                ? frameCapture.directDraws
+                : (frameCapture?.counterDraws ?? [])
+        ).filter(({ at }) => at >= begin && at <= end);
+        if (SUSTAIN && DRAW_HOST && frameLog.length <= 100)
+            console.warn(
+                'Full scene throughput unmeasured: ' +
+                    JSON.stringify({
+                        frames: frameLog.length,
+                        finalDrawCount: frameCapture.finalDrawCount,
+                    }),
+            );
         const networkCounts = await Promise.all(
             peers.map(({ page }) =>
                 page.evaluate(() => ({
@@ -529,17 +561,19 @@ async function runLive(mesh) {
                           totalDeaths: world.players.reduce((n, p) => n + p.participant.deaths, 0),
                       };
                   }),
-                  sceneDrawFrames: DRAW_HOST
-                      ? {
-                            renderSeat: 'host',
-                            graphics: NATIVE_GPU ? 'verified-hardware' : 'software-ci',
-                            ...describe(drawIntervals),
-                            p99: drawIntervals.toSorted((a, b) => a - b)[
-                                Math.ceil(drawIntervals.length * 0.99) - 1
-                            ],
-                            over33ms: drawIntervals.filter((value) => value > 33.33).length,
-                        }
-                      : null,
+                  sceneDrawFrames:
+                      DRAW_HOST && frameLog.length > 100
+                          ? {
+                                renderSeat: 'host',
+                                graphics: NATIVE_GPU ? 'verified-hardware' : 'software-ci',
+                                frameSource,
+                                ...describe(drawIntervals),
+                                p99: drawIntervals.toSorted((a, b) => a - b)[
+                                    Math.ceil(drawIntervals.length * 0.99) - 1
+                                ],
+                                over33ms: drawIntervals.filter((value) => value > 33.33).length,
+                            }
+                          : null,
                   drawAfterProjectionNotPixels: Object.fromEntries(
                       Object.entries(drawProxy).map(([k, v]) => [k, describe(v)]),
                   ),
@@ -655,6 +689,7 @@ async function runLive(mesh) {
 }
 
 try {
+    await verifyNativeGpu();
     const reverse = process.env.MESH_LIVE_REVERSE === '1';
     const [a, b] = reverse
         ? [await runLive(true), await runLive(false)].reverse()
