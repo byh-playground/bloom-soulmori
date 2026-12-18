@@ -83,6 +83,7 @@ try {
             origin: site.url,
             relay,
             networkOnly: true,
+            browserStarPreview: true,
         });
         await peer.open();
         peers.push({ peer, page, context, routes, entryUrls, frozen });
@@ -189,6 +190,7 @@ try {
         origin: site.url,
         relay,
         networkOnly: true,
+        browserStarPreview: true,
     });
     await prestart.open();
     assert.equal(await blockedPage.evaluate(() => globalThis.__qaRejectedBrowserStart), true);
