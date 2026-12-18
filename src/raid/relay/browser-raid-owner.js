@@ -85,6 +85,7 @@ export class BrowserRaidOwner {
     }
 
     receive(packet) {
+        if (packet?.type === 'raid-star-offer') return this.offer(packet);
         if (this.#closed || !this.#offer || packet?.epoch !== this.#offer.epoch) return false;
         if (packet.type === 'raid-star-lease') return this.#lease(packet);
         if (!this.#permit()) return false;
