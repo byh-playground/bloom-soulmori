@@ -41,6 +41,7 @@ class RaidRelayRoom {
     #now;
     #uuid;
     #onDiagnostic;
+    #createGroup;
     #network = new MultiplayerController(RAID_NETWORK_SETTINGS);
     #seats;
     #peers = new Map();
@@ -60,6 +61,13 @@ class RaidRelayRoom {
         now = Date.now,
         uuid = () => crypto.randomUUID(),
         onDiagnostic = () => {},
+        createGroup = (playerId) => ({
+            id: uuid(),
+            epoch: 0,
+            hostId: 'relay',
+            hostKind: 'server',
+            players: [playerId],
+        }),
     } = {}) {
         this.#now = () => now();
         this.#uuid = () => uuid();
@@ -196,13 +204,7 @@ class RaidRelayRoom {
     }
     #begin(peer) {
         this.#seed = crypto.getRandomValues(new Uint32Array(1))[0];
-        const group = {
-            id: this.#uuid(),
-            epoch: 0,
-            hostId: 'relay',
-            hostKind: 'server',
-            players: [peer.id],
-        };
+        const group = this.#createGroup(peer.id);
         this.#host = this.#network.createHost({ group });
         this.#streamPulse = RAID_RELAY_CLOCK.createPulse({
             forwardInputs: () => this.#flushCommands(),

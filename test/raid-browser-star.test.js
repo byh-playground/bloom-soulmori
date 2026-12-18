@@ -43,11 +43,16 @@ async function until(read, reason) {
 }
 
 test('browser-owned room uses the production client and seals even without inputs', async () => {
-    const relay = createBrowserRaidRelay();
+    let allowed = true;
+    const relay = createBrowserRaidRelay({
+        groupId: 'browser-room',
+        epoch: 1,
+        permit: () => allowed,
+    });
     const clients = [];
     const timers = [];
     function join() {
-        let group;
+        let group, owner, epoch;
         const inputs = [];
         const connection = createRaidConnection({
             healthUrl: 'https://example.invalid/health',
@@ -62,6 +67,8 @@ test('browser-owned room uses the production client and seals even without input
             onWelcome() {},
             onStart(message) {
                 group = message.group.id;
+                owner = message.group.hostId;
+                epoch = message.group.epoch;
             },
             onRestore() {},
             onTick(commands, { tick }) {
@@ -75,6 +82,12 @@ test('browser-owned room uses the production client and seals even without input
         return {
             connection,
             inputs,
+            get owner() {
+                return owner;
+            },
+            get epoch() {
+                return epoch;
+            },
             get group() {
                 return group;
             },
@@ -88,6 +101,9 @@ test('browser-owned room uses the production client and seals even without input
         const second = join();
         await second.connection.connect();
         assert.equal(first.group, second.group);
+        assert.equal(first.group, 'browser-room');
+        assert.equal(first.owner, first.connection.playerId);
+        assert.equal(second.epoch, 1);
         assert.equal(relay.occupancy().playing, 2);
         assert.equal(first.connection.submit(Uint8Array.of(128, 128, 1)), true);
         const fromFirst = await until(() =>
@@ -107,6 +123,9 @@ test('browser-owned room uses the production client and seals even without input
             'second canonical boundary',
         );
         assert.deepEqual(fromFirst, fromSecond);
+        allowed = false;
+        await until(() => first.connection.lastClose?.code === 1012, 'owner epoch fenced');
+        assert.equal(relay.reserve(), null);
     } finally {
         for (const timer of timers) clearInterval(timer);
         for (const client of clients) client.close();
