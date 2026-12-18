@@ -130,6 +130,7 @@ export class RtcRelaySocket extends EventTarget {
         this.#channel.close();
         const event = new Event('close');
         Object.assign(event, { code, reason });
-        this.dispatchEvent(event);
+        // Match WebSocket's asynchronous close: never mutate seats from inside a seal broadcast.
+        queueMicrotask(() => this.dispatchEvent(event));
     }
 }
