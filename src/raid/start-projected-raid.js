@@ -1,3 +1,4 @@
+import { createWindowRaidSocketBridge } from './relay/worker-raid-socket.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { FramePacer } from '../vendor/gamekit/simloop.js';
 import { prepareRaidFoundation } from './raid-mount-foundation.js';
@@ -309,6 +310,7 @@ function workerInit(options) {
         dungeonTier,
         connection: {
             healthUrl,
+            useWindowCarrier: typeof options.onlineConfig.openBrowserRaidSocket === 'function',
             tier: dungeonTier,
             meta: {
                 loadout: activeRun.loadout,
@@ -366,7 +368,7 @@ async function wireHost({
 }) {
     const admitted = deferredAdmission();
     const diagnostic = visualDebugAllowed(stage.visual.paramsArt);
-    let onDebug;
+    let onDebug, bridge;
     const onEvent = createEventConsumer({
         options,
         stage,
@@ -395,19 +397,26 @@ async function wireHost({
             );
         },
         onEvent(event) {
+            if (bridge?.receive(event)) return;
             onEvent(event);
             onDebug?.(event);
         },
     });
+    if (typeof options.onlineConfig.openBrowserRaidSocket === 'function') {
+        bridge = createWindowRaidSocketBridge(
+            options.onlineConfig.openBrowserRaidSocket,
+            (packet) => host.send(packet),
+        );
+    }
     onDebug = createRaidWorkerDebug({ host, stage, state, enabled: diagnostic });
-    return { host, admitted: admitted.promise };
+    return { host, bridge, admitted: admitted.promise };
 }
 
 // The same launcher works with shared, transferable and inline SimulationHost.
 // No main-thread combat graph is mounted on this route.
 export async function startProjectedRaid(options, createSimulationHost, workerUrls) {
     const foundation = prepareRaidFoundation(options);
-    let controls, host, stopPaint, badge;
+    let controls, host, bridge, stopPaint, badge;
     const stage = await createRaidWorkerStage(options, foundation, () => controls);
     const state = {
         closed: false,
@@ -428,6 +437,7 @@ export async function startProjectedRaid(options, createSimulationHost, workerUr
         stopPaint?.();
         emotes.destroyEmotes();
         badge?.close();
+        bridge?.close();
         void host?.close();
     }
     controls = bindProjectedControls({ ...stage, options, foundation, send, emotes });
@@ -457,6 +467,7 @@ export async function startProjectedRaid(options, createSimulationHost, workerUr
         createSimulationHost,
     });
     host = opened.host;
+    bridge = opened.bridge;
     document.addEventListener('visibilitychange', visibility);
     stopPaint = installWorkerPainting(host, stage, state, badge, (event) =>
         receiveProjectedFeedback(event, stage, foundation),

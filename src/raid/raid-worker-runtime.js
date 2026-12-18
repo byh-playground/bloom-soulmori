@@ -1,3 +1,4 @@
+import { createWorkerRaidSocketFactory } from './relay/worker-raid-socket.js';
 import { createRaidConnection } from './online-client.js';
 import { createRaidHeadlessWorld } from './raid-headless-world.js';
 import { writeRaidWorkerFrame } from './raid-worker-frame.js';
@@ -86,9 +87,10 @@ function createAuthorityConnection({ io, connection, visibility, world, state })
     return online;
 }
 
-function bindCommands({ io, online, visibility, diagnostic, state, advance }) {
+function bindCommands({ io, online, visibility, diagnostic, state, advance, carrier }) {
     return {
         command(message) {
+            if (carrier?.receive(message)) return;
             switch (message.type) {
                 case 'open':
                     if (state.running) return;
@@ -222,9 +224,12 @@ export function createSimulationRuntime(io, init) {
         onFx: (kind, data) => effects.push({ kind, data }),
         onLoot: (data) => io.emit({ type: 'loot', data }),
     });
+    const carrier = init.connection.useWindowCarrier
+        ? createWorkerRaidSocketFactory((packet) => io.emit(packet))
+        : null;
     const online = createAuthorityConnection({
         io,
-        connection: init.connection,
+        connection: { ...init.connection, openSocket: carrier?.openSocket },
         visibility,
         world,
         state,
@@ -269,5 +274,13 @@ export function createSimulationRuntime(io, init) {
         }
     }
 
-    return bindCommands({ io, online, visibility, diagnostic: init.diagnostic, state, advance });
+    return bindCommands({
+        io,
+        online,
+        visibility,
+        diagnostic: init.diagnostic,
+        state,
+        advance,
+        carrier,
+    });
 }
