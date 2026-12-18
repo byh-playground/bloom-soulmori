@@ -63,6 +63,7 @@ jobs:
               env:
                   WRANGLER_SEND_METRICS: 'false'
                   MESH_LIVE_SUSTAIN: ${{ matrix.sustained }}
+                  MESH_LIVE_DIVERGENCE_TRACE: ${{ matrix.sustained }}
                   MESH_LIVE_LOCK_COMBAT: ${{ matrix.combat }}
                   MESH_LIVE_FIXED_FOREGROUND: ${{ matrix.fixed }}
                   MESH_LIVE_RENDER: ${{ matrix.paint }}
