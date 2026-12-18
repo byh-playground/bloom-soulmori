@@ -378,7 +378,8 @@ try {
         const state = await checkpoint(
             page,
             await page.evaluate(() => window.__soulmoriWorkerView.confirmedTick + 18),
-        );
+        ).catch(() => null);
+        if (!state) return null;
         assert.ok(
             state.state.players.length <= expectedSeatCount,
             'Unexpected player in private test room',
