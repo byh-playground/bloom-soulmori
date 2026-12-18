@@ -115,7 +115,13 @@ export function openBrowserStarPreview({ healthUrl, tier, previousChannel, crede
     control.addEventListener('message', ({ data }) => {
         if (typeof data !== 'string') return;
         const packet = JSON.parse(data);
-        if (packet.type === 'raid-star-offer') offered = packet;
+        if (packet.type === 'raid-star-offer') {
+            if (typeof globalThis.RTCPeerConnection !== 'function') {
+                send({ type: 'raid-star-fallback' });
+                return;
+            }
+            offered = packet;
+        }
         if (ownerType.has(packet.type)) {
             owner.receive(packet);
         } else if (packet.type === 'raid-star-signal') {
