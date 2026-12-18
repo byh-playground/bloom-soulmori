@@ -46,6 +46,7 @@ class RaidConnection {
     #lastClose = null;
     #listeners = new Set();
     #healthUrl;
+    #openSocket;
     #visibility;
     #tier;
     #meta;
@@ -62,6 +63,7 @@ class RaidConnection {
     #onState;
     constructor({
         healthUrl,
+        openSocket = wire.openRaidSocket,
         visibility = globalThis.document,
         tier,
         meta,
@@ -93,6 +95,8 @@ class RaidConnection {
         this.#meta = meta;
         this.#tier = tier;
         this.#healthUrl = healthUrl;
+        if (typeof openSocket !== 'function') throw new TypeError('Raid socket factory required');
+        this.#openSocket = openSocket;
         this.#visibility = visibility;
         this.#controller = new MultiplayerController({
             ...RAID_NETWORK_SETTINGS,
@@ -209,7 +213,7 @@ class RaidConnection {
             this.#retryHeld = true;
     }
     #open(resume = false) {
-        const current = wire.openRaidSocket(
+        const current = this.#openSocket(
             this.#healthUrl,
             this.#tier,
             resume ? this.#credentials : null,
