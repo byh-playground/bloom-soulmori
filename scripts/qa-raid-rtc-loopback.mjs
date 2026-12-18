@@ -19,7 +19,10 @@ const { values: args } = parseArgs({
 });
 assert.match(args.commit ?? '', /^[\da-f]{40}$/);
 const PREVIEW = 'http://127.0.0.1:18801';
-assert(['baseline', 'standby', 'server'].includes(args.scenario));
+assert(['baseline', 'standby', 'server', 'dual-rtc'].includes(args.scenario));
+const dualRtc = args.scenario === 'dual-rtc';
+const workerRecovery = dualRtc || args.scenario === 'server';
+const mirrorCut = { active: false, dropped: 0 };
 const samples = Number(args.samples);
 const jitterMs = Number(args['jitter-ms']);
 assert(Number.isInteger(samples) && samples >= 1 && samples <= 50);
@@ -147,6 +150,25 @@ async function openClient(number) {
         },
         (socket) => socket.close({ code: 1008, reason: 'Isolated Preview only' }),
     );
+    if (dualRtc && number === 1) {
+        await context.routeWebSocket(
+            (url) => url.host === new URL(relayOrigin).host && url.pathname === '/multiplayer',
+            (socket) => {
+                const upstream = socket.connectToServer();
+                socket.onMessage((payload) => {
+                    if (
+                        mirrorCut.active &&
+                        typeof payload === 'string' &&
+                        payload.startsWith('{"type":"raid-host-rtc-mirror"')
+                    ) {
+                        mirrorCut.dropped++;
+                        return;
+                    }
+                    upstream.send(payload);
+                });
+            },
+        );
+    }
     if (args.scenario === 'server') {
         await context.addInitScript(() => {
             // Inject a complete direct-mesh outage without touching the control socket.
@@ -400,7 +422,7 @@ async function proveFailover(roster, beforeTick) {
     const primary = roster.find(({ id }) => id === current.hostId);
     const standby = roster.find(({ id }) => id === current.standbyId);
     assert(primary && standby && primary !== standby);
-    const toClose = args.scenario === 'server' ? [primary, standby] : [primary];
+    const toClose = workerRecovery ? [primary, standby] : [primary];
     const survivors = roster.filter((entry) => !toClose.includes(entry));
     console.log(
         'pre-fault authority trace',
@@ -441,6 +463,27 @@ async function proveFailover(roster, beforeTick) {
             }
         }),
     );
+    let unmirroredBoundary;
+    if (dualRtc) {
+        const beforeCut = (await readState(primary.page)).confirmedTick;
+        assert.equal(primary, roster[0]);
+        mirrorCut.active = true;
+        const start = Date.now();
+        let latest = beforeCut;
+        while (Date.now() - start < 300) {
+            latest = (await readState(primary.page)).confirmedTick;
+            if (mirrorCut.dropped >= 2 && latest >= beforeCut + 2) break;
+            await new Promise((resolve) => setTimeout(resolve, 8));
+        }
+        assert(mirrorCut.dropped >= 2, 'QA did not cut two old host mirror writes');
+        assert(latest >= beforeCut + 2, 'Old host did not advance with mirror writes withheld');
+        unmirroredBoundary = latest;
+        console.log('cut an actual RTC-confirmed prefix before Worker mirroring', {
+            beforeCut,
+            lastApplied: latest,
+            droppedMirrors: mirrorCut.dropped,
+        });
+    }
     const killedAt = Date.now();
     await Promise.all(toClose.map(({ page }) => page.close({ runBeforeUnload: false })));
     const next = await Promise.all(
@@ -464,7 +507,7 @@ async function proveFailover(roster, beforeTick) {
                     {
                         epoch: current.epoch,
                         roomId: current.roomId,
-                        expectedHost: args.scenario === 'server' ? null : standby.id,
+                        expectedHost: workerRecovery ? null : standby.id,
                     },
                     { timeout: 15000, polling: 20 },
                 )
@@ -494,7 +537,13 @@ async function proveFailover(roster, beforeTick) {
             .size,
         1,
     );
-    if (args.scenario === 'server') {
+    if (dualRtc) {
+        assert(
+            next.every(({ nextTick }) => nextTick >= unmirroredBoundary),
+            'New authority lost an applied RTC tick',
+        );
+    }
+    if (workerRecovery) {
         const tps = await survivors[0].page.evaluate(async () => {
             const view = window.__soulmoriWorkerView;
             const start = view.confirmedTick;
@@ -519,6 +568,8 @@ function assertClientIsolation() {
 }
 
 async function runScenario() {
+    mirrorCut.active = false;
+    mirrorCut.dropped = 0;
     const roster = [];
     const initialCount = args.scenario === 'baseline' ? 4 : 5;
     for (let i = 0; i < initialCount; i++) roster.push(await openClient(i + 1));
