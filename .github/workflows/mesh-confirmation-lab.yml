@@ -1,7 +1,7 @@
 name: Native mesh confirmation lab
 on:
     pull_request:
-        branches: [main, dot/soulmori-mesh-confirmation-lab]
+        branches: [main, dot/soulmori-mesh-confirmation-lab, dot/soulmori-mesh-no-relay-clock]
         paths:
             - .github/workflows/mesh-confirmation-lab.yml
             - scripts/qa-mesh-native.mjs
@@ -14,6 +14,9 @@ on:
             - scripts/qa-browser-star-cutoff.mjs
             - src/raid/raid-authority-edge.js
             - src/raid/relay/mesh-*.js
+            - src/raid/relay/browser-*.js
+            - src/raid/relay/relay-core.js
+            - src/raid/relay/worker-raid-socket.js
             - server/raid-mesh-identity.js
     workflow_dispatch:
 permissions:
