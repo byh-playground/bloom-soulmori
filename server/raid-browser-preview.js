@@ -112,8 +112,15 @@ export class RaidBrowserPreview {
     }
 
     connect(socket, admission) {
+        if (admission.resume) {
+            if (!this.#active && !this.#first) return this.#core.connect(socket, admission);
+            // No source has proved the exact activated browser boundary yet. Do not
+            // return invalid-session: the launcher would mistake that for a fresh room.
+            socket.close(1012, 'Browser preview recovery not available');
+            return;
+        }
         const issued = this.#admissions.get(admission.ticket);
-        if (!issued || issued.expiresAt <= Date.now() || admission.resume) {
+        if (!issued || issued.expiresAt <= Date.now()) {
             socket.close(
                 CHANNEL_JOIN_CLOSE_CODES.invalidSession,
                 'Browser preview admission expired',
