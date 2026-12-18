@@ -187,6 +187,23 @@ jobs:
                   SOULMORI_QA_MESH_CUTOFF: '1'
                   SOULMORI_QA_MESH_CLOCK: '1'
               run: |
+                  # A real Exit reloads the browser document. Witness the original WSS from its
+                  # observing Workerd process instead of a detached browser/CDP observer.
+                  node --input-type=module <<'WITNESS'
+                  import assert from 'node:assert/strict';
+                  import { readFile, writeFile } from 'node:fs/promises';
+                  const path = 'server/raid-browser-preview.js';
+                  const source = await readFile(path, 'utf8');
+                  const close = "seat.socket.close(1012, 'Browser authority paused');";
+                  assert.equal(source.split(close).length, 2);
+                  await writeFile(path, source.replace(close, `
+                  seat.socket.addEventListener('close', ({ code }) => console.log(
+                      'RAID_QA_ORIGINAL_OWNER_CLOSED ' + JSON.stringify({
+                          code, epoch: terminal.epoch, through: terminal.through,
+                      })), { once: true });
+                  ` + close));
+                  WITNESS
+                  trap 'git restore -- server/raid-browser-preview.js' EXIT
                   for case in restore missing-capsule; do
                       (
                           port=8793
@@ -194,6 +211,7 @@ jobs:
                           export SOULMORI_QA_CUTOFF_RELAY="http://127.0.0.1:$port"
                           export SOULMORI_CUTOFF_CASE="$case"
                           logfile="$RUNNER_TEMP/soulmori-clock-cutoff-$case.log"
+                          export SOULMORI_QA_OWNER_CLOSE_LOG="$logfile"
                           npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port "$port" --persist-to "$RUNNER_TEMP/mesh-clock-cutoff-$case" --var SOULMORI_BROWSER_MESH_PREVIEW:1 >"$logfile" 2>&1 &
                           worker=$!
                           trap 'kill "$worker" || true; tail -100 "$logfile"' EXIT
