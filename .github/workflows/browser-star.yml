@@ -51,3 +51,43 @@ jobs:
                   curl --fail --silent http://127.0.0.1:8791/health
                   node scripts/qa-browser-star-preview.mjs
                   xvfb-run -a sh -c 'openbox & wm=$!; trap "kill $wm 2>/dev/null || true" EXIT; node scripts/qa-browser-star-visibility.mjs'
+    exact-cutoff-proof:
+        runs-on: ubuntu-latest
+        timeout-minutes: 8
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  repository: byh-playground/bloom-gamekit
+                  ref: 55780c9469041e958b2695498ad0522086a7c575
+                  path: _qa-gamekit
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - run: npm ci
+            - run: npx playwright install --with-deps chromium
+            - name: Build isolated GameKit source candidate
+              run: |
+                  cd _qa-gamekit
+                  npm ci
+                  node --test modules/region-sync/tests/host-recovery.mjs modules/game-server/tests/channel-seat-recovery.mjs modules/game-server/tests/exact-room-cutover.mjs
+                  npm run build
+            - name: Prove a graceful browser cutoff without activating an unverified successor
+              env:
+                  WRANGLER_SEND_METRICS: 'false'
+              run: |
+                  cp _qa-gamekit/dist/game-server.js src/vendor/gamekit/game-server.js
+                  rm -rf _qa-gamekit
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_STAR_PREVIEW:1 --var SOULMORI_BROWSER_STAR_CUTOFF_QA:1 >"$RUNNER_TEMP/soulmori-cutoff.log" 2>&1 &
+                  worker=$!
+                  trap 'kill "$worker" || true; tail -80 "$RUNNER_TEMP/soulmori-cutoff.log"' EXIT
+                  for attempt in $(seq 1 90); do
+                      if curl --fail --silent http://127.0.0.1:8791/health; then break; fi
+                      sleep 1
+                  done
+                  curl --fail --silent http://127.0.0.1:8791/health
+                  node scripts/qa-browser-star-cutoff.mjs

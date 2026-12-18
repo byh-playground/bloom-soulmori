@@ -15,6 +15,7 @@ export class RaidBrowserStarControl {
     #live = false;
     #reserves;
     #routeSignal;
+    #readOwner;
 
     constructor({ clock, makeToken, leaseMs, readSeat, socketForSeat, send, onAssignment }) {
         this.#readSeat = readSeat;
@@ -30,6 +31,7 @@ export class RaidBrowserStarControl {
                 return null;
             return this.#owner;
         };
+        this.#readOwner = readOwner;
         this.#reserves = new RaidBrowserReservations({ readOwner: readOwner, send });
         this.#routeSignal = createRaidStarSignalRouter({
             owner: readOwner,
@@ -99,6 +101,28 @@ export class RaidBrowserStarControl {
                 requestId: packet.requestId,
             })
         );
+    }
+
+    cutoverOwner() {
+        const owner = this.#readOwner();
+        return (
+            owner && {
+                identity: owner.socket,
+                socket: owner.socket,
+                roomId: owner.groupId,
+                epoch: owner.epoch,
+            }
+        );
+    }
+
+    fenceCutoverOwner(owner) {
+        if (
+            this.#readOwner()?.socket !== owner.socket ||
+            !this.#fence.fence(owner.socket, owner.epoch)
+        )
+            return false;
+        this.#reserves.fence();
+        return true;
     }
 
     markServerStarted(epoch) {

@@ -1,6 +1,7 @@
 import { RaidRamSealMirror } from './raid-ram-seal-mirror.js';
 import { RaidBrowserStarControl } from './raid-browser-star-control.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
+import * as gameServer from '../src/vendor/gamekit/game-server.js';
 import { RAID_CHANNELS } from '../src/raid/network-settings.js';
 
 const send = (socket, value) => {
@@ -22,8 +23,9 @@ export class RaidBrowserPreview {
     #first = null;
     #active = false;
     #mirror;
+    #cutover;
 
-    constructor(core) {
+    constructor(core, { cutoffQA = false } = {}) {
         this.#core = core;
         this.#control = new RaidBrowserStarControl({
             clock: () => performance.now(),
@@ -44,6 +46,32 @@ export class RaidBrowserPreview {
                     });
             },
         });
+        // This opt-in preview has a source-built GameKit in isolated QA only.
+        const Recovery = Reflect.get(gameServer, 'ExactRoomCutover');
+        if (cutoffQA && typeof Recovery === 'function') {
+            this.#cutover = new Recovery({
+                now: () => performance.now(),
+                nonce: () => crypto.randomUUID(),
+                port: {
+                    readOwner: () => this.#control.cutoverOwner(),
+                    sendChallenge: (owner, challenge) =>
+                        send(owner.socket, {
+                            type: 'raid-star-cutoff-request',
+                            groupId: challenge.roomId,
+                            epoch: challenge.epoch,
+                            nonce: challenge.nonce,
+                        }),
+                    proveTerminal: (_owner, closure) => {
+                        if (!this.#mirror?.matchesTerminal(closure)) return null;
+                        return { lastSeal: closure.lastSeal };
+                    },
+                    fenceOwner: (owner) => this.#control.fenceCutoverOwner(owner),
+                    // The captured room/world/seat state has not yet been integrated.
+                    // This preview cannot publish or accidentally create a replacement room.
+                    prepareSuccessor: () => null,
+                },
+            });
+        }
     }
 
     async reserve(options) {
@@ -111,6 +139,37 @@ export class RaidBrowserPreview {
         const message = JSON.parse(data);
         if (message.type === 'raid-star-fallback' && seat === this.#first && !this.#active) {
             this.#fallback(seat);
+            return;
+        }
+        if (this.#cutover && message.type === 'raid-star-cutoff-test-request') {
+            if (seat === this.#owner && this.#cutover.request())
+                setTimeout(() => this.#cutover.expire(), 1000);
+            return;
+        }
+        if (this.#cutover && message.type === 'raid-star-cutoff-closed') {
+            const terminal = this.#cutover.accept(seat.socket, {
+                ...message,
+                roomId: message.groupId,
+            });
+            if (terminal) {
+                const mirroredThrough = this.#mirror.freeze();
+                send(seat.socket, {
+                    type: 'raid-star-cutoff-proven',
+                    epoch: terminal.epoch,
+                    through: terminal.through,
+                    mirroredThrough,
+                });
+                void this.#cutover.resume(terminal.epoch + 1).then((result) => {
+                    for (const entry of this.#sockets.values())
+                        send(entry.socket, {
+                            type: 'raid-star-cutoff-outcome',
+                            result: result.status,
+                            epoch: terminal.epoch,
+                            through: terminal.through,
+                        });
+                    seat.socket.close(1012, 'Browser authority paused');
+                });
+            }
             return;
         }
         if (this.#forwardEdge(seat, message)) return;

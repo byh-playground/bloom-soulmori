@@ -99,6 +99,22 @@ export class BrowserRaidOwner {
             this.#ready(this.#relay, this.#offer);
             return true;
         }
+        if (this.#opened && packet.type === 'raid-star-cutoff-request') {
+            if (packet.groupId !== this.#offer.groupId || typeof packet.nonce !== 'string')
+                return false;
+            const through = this.#relay.pauseForCutover();
+            if (through === null || through === 0) return false;
+            const lastSeal = this.#mirror.flushTerminal();
+            if (!lastSeal) return false;
+            return this.#send({
+                type: 'raid-star-cutoff-closed',
+                groupId: packet.groupId,
+                epoch: packet.epoch,
+                nonce: packet.nonce,
+                through,
+                lastSeal,
+            });
+        }
         if (!this.#opened || packet.type !== 'raid-star-seat') return false;
         const reply = this.#relay.seatRequest(packet);
         return reply ? this.#send(reply) : false;

@@ -6,6 +6,7 @@ const OWNER_MESSAGES = new Set([
     'raid-star-lease',
     'raid-star-seat',
     'raid-star-start-granted',
+    'raid-star-cutoff-request',
 ]);
 
 function previewUrl({ healthUrl, tier, previousChannel, credentials }) {

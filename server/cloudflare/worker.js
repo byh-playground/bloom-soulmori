@@ -49,11 +49,14 @@ export class SoulmoriRoom extends adapter.Room {
     previewGateway;
 
     getBrowserPreview() {
-        this.previewGateway ??= new RaidBrowserPreview({
-            reserve: (options) => this.runtime.inspect().reserve(options),
-            occupancy: () => this.runtime.inspect().occupancy(),
-            connect: (socket) => this.runtime.connect(socket),
-        });
+        this.previewGateway ??= new RaidBrowserPreview(
+            {
+                reserve: (options) => this.runtime.inspect().reserve(options),
+                occupancy: () => this.runtime.inspect().occupancy(),
+                connect: (socket) => this.runtime.connect(socket),
+            },
+            { cutoffQA: this.env.SOULMORI_BROWSER_STAR_CUTOFF_QA === '1' },
+        );
         return this.previewGateway;
     }
 

@@ -11,6 +11,7 @@ export function createBrowserRaidRelay({
     ...options
 } = {}) {
     let fenced = false;
+    let paused = false;
     const room = createRaidRelay({
         ...options,
         createGroup: (playerId) => ({
@@ -34,7 +35,7 @@ export function createBrowserRaidRelay({
     }
     function allowed() {
         if (!fenced && !permit()) close();
-        return !fenced;
+        return !fenced && !paused;
     }
     function connectSocket(socket, admission) {
         if (allowed()) room.connect(socket, admission);
@@ -63,6 +64,14 @@ export function createBrowserRaidRelay({
         connect(channel, admission) {
             if (channel.readyState !== 'open') throw new Error('Raid relay channel must be open');
             connectSocket(new RtcRelaySocket(channel), admission);
+        },
+        pauseForCutover() {
+            if (!allowed()) return null;
+            const through = room.pauseForCutover();
+            if (through === null) return null;
+            paused = true;
+            deadline.stop();
+            return through;
         },
         close,
     };

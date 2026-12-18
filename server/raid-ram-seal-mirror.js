@@ -70,6 +70,22 @@ export class RaidRamSealMirror {
         }
     }
 
+    matchesTerminal({ epoch, through, lastSeal }) {
+        if (this.#closed || this.#group.epoch !== epoch || this.#journal.throughTick !== through)
+            return false;
+        try {
+            const { packet, bytes } = read(lastSeal, this.#group);
+            const latest = this.#journal.readFrom(through - 1)?.[0];
+            return (
+                packet.toTick === through &&
+                latest?.length === bytes.length &&
+                latest.every((byte, i) => byte === bytes[i])
+            );
+        } catch {
+            return false;
+        }
+    }
+
     freeze() {
         this.#closed = true;
         return this.#journal.throughTick;

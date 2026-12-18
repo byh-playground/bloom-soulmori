@@ -57,6 +57,7 @@ class RaidRelayRoom {
     #drainDeadline = null;
     #generation = 0;
     #streamPulse = null;
+    #cutoff = null;
 
     constructor({
         now = Date.now,
@@ -337,6 +338,7 @@ class RaidRelayRoom {
         peer.streaming = true;
     }
     #receive(peer, data) {
+        if (this.#cutoff !== null) return;
         if (deliverRaidInput(peer, data)) return;
         const message = parseRaidControl(data);
         switch (message.type) {
@@ -395,6 +397,7 @@ class RaidRelayRoom {
     }
     reserve({ emptyBattle = false, playingOnly = false } = {}) {
         if (
+            this.#cutoff !== null ||
             (emptyBattle && this.#host) ||
             (playingOnly && !this.#host) ||
             this.#joinClosed() ||
@@ -404,6 +407,7 @@ class RaidRelayRoom {
         return this.#seats.reserve();
     }
     connect(socket, admission) {
+        if (this.#cutoff !== null) return socket.close(1012, 'Raid authority paused');
         const { ticket, resume = false } = admission ?? {};
         const seat = resume ? this.#seats.tryResume(ticket) : this.#seats.claim(ticket);
         if (seat?.status === 'already-connected') {
@@ -471,6 +475,7 @@ class RaidRelayRoom {
         }
     }
     pulse(due = 1) {
+        if (this.#cutoff !== null) return;
         this.#expirePeers();
         if (!this.#host) return;
         if (this.#host.nextTick >= roundEndTicks) this.#drain();
@@ -486,6 +491,11 @@ class RaidRelayRoom {
             if (peer.streaming && peer.activation <= this.#host.nextTick) this.#attach(peer);
         }
         this.#streamPulse(due);
+    }
+    pauseForCutover() {
+        if (!this.#host || this.#cutoff !== null) return null;
+        this.#cutoff = this.#host.nextTick;
+        return this.#cutoff;
     }
     close() {
         for (const peer of this.#peers.values()) peer.socket?.close(1012, 'Room closed');
@@ -504,6 +514,7 @@ export function createRaidRelay(options) {
         reserve: (options) => room.reserve(options),
         connect: (socket, admission) => room.connect(socket, admission),
         pulse: (due) => room.pulse(due),
+        pauseForCutover: () => room.pauseForCutover(),
         close: () => room.close(),
     };
 }
