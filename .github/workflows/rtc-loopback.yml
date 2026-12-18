@@ -27,7 +27,7 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
               with:
                   repository: byh-playground/bloom-gamekit
-                  ref: c9f3242aa7b85e40cfbbdcbdbcd96dfae274f0bd
+                  ref: 1a5f9ec875528ad240dbd1d64f856cac4c981f2f
                   path: .gamekit-candidate
                   persist-credentials: false
             - name: Build the local candidate only

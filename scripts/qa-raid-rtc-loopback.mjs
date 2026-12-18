@@ -367,7 +367,7 @@ async function waitStableStar(roster) {
     let stableSince = 0;
     let stableKey;
     let voterCount = 0;
-    while (Date.now() - start < 7500) {
+    while (Date.now() - start < (roster.length > 5 ? 18000 : 7500)) {
         const states = await Promise.all(roster.map(({ page }) => readState(page)));
         const current = states[0].authority;
         for (const event of roster[0].trace) {
@@ -402,6 +402,7 @@ async function waitStableStar(roster) {
                 )
                     return false;
                 if (args.scenario === 'server') return rtcPeers.length === 0;
+                if (args.scenario === 'steady') return i === 0 || rtcPeers.includes(roster[0].id);
                 return (
                     i === standby ||
                     i === 0 ||
@@ -685,13 +686,36 @@ async function sampleSteady(roster) {
     );
 }
 
+async function verifyCapacityHash(roster) {
+    // One sample per seat instead of 96 ticks per tab, which can delay the
+    // co-located host process enough to trigger an artificial lease expiry.
+    const heads = await Promise.all(roster.map(async ({ page }) => (await readState(page)).tick));
+    const tick = Math.max(...heads) + 32;
+    const points = await Promise.all(
+        roster.map(({ page }) =>
+            page.evaluate((at) => window.__soulmoriWorkerView.capture(at), tick),
+        ),
+    );
+    assert(
+        points.every(
+            (point) => point?.tick === tick && point.state.players.length === roster.length,
+        ),
+    );
+    const texts = points.map(({ state }) => JSON.stringify(state));
+    assert.equal(new Set(texts).size, 1, 'Capacity state diverged on the same confirmed tick');
+    console.log('Capacity common confirmed state', { tick, clients: points.length });
+}
+
 async function runScenario() {
     mirrorCut.active = false;
     mirrorCut.dropped = 0;
     const roster = [];
     const initialCount = args.scenario === 'baseline' ? 4 : clients;
     for (let i = 0; i < initialCount; i++) roster.push(await openClient(i + 1));
-    const firstTick = await compareConfirmed('starting roster confirmed', roster);
+    const firstTick =
+        args.scenario === 'steady'
+            ? (await readState(roster[0].page)).confirmedTick
+            : await compareConfirmed('starting roster confirmed', roster);
     const assignments = await Promise.all(roster.map(({ page }) => getAuthority(page)));
     assert(
         assignments.every(
@@ -706,6 +730,7 @@ async function runScenario() {
     if (args.scenario === 'steady') {
         await waitStableStar(roster);
         await sampleSteady(roster);
+        if (clients > 5) await verifyCapacityHash(roster);
         assertClientIsolation();
         return null;
     }

@@ -54,6 +54,10 @@ export class RaidRtcConfirmation {
         return true;
     }
 
+    extend(message) {
+        return this.#confirmation.extend(message);
+    }
+
     receive(peerId, bytes) {
         return this.#confirmation.receive(peerId, bytes);
     }
@@ -152,7 +156,9 @@ export class RaidRtcConfirmation {
             if (flights >= MAX_MIRRORS || now < mirror.retryAt) break;
             flights++;
             mirror.inFlight = true;
-            void this.#request('raid-host-rtc-mirror', { bytes: Array.from(mirror.bytes) })
+            void this.#request('raid-host-rtc-mirror', {
+                bytes: btoa(String.fromCharCode(...mirror.bytes)),
+            })
                 .then(
                     (result) => {
                         if (result.status === 'committed') this.#mirrors.delete(mirror.fromTick);

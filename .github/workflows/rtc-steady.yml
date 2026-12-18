@@ -30,7 +30,7 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
               with:
                   repository: byh-playground/bloom-gamekit
-                  ref: c9f3242aa7b85e40cfbbdcbdbcd96dfae274f0bd
+                  ref: 1a5f9ec875528ad240dbd1d64f856cac4c981f2f
                   path: .gamekit-candidate
                   persist-credentials: false
             - name: Build identical browser client for both arms
@@ -53,6 +53,7 @@ jobs:
                   cp "$source" "$root/original.js"
                   pid=
                   trap 'cp "$root/original.js" "$source"; if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; fi' EXIT
+                  failed=0
                   for arm in direct-control candidate; do
                       target="$root/$arm"
                       mkdir -p "$target/db"
@@ -81,5 +82,6 @@ jobs:
                       wait "$pid" 2>/dev/null || true
                       pid=
                       cat "$target/workerd.log"
-                      if [[ "$status" != 0 ]]; then exit "$status"; fi
+                      if [[ "$status" != 0 ]]; then failed="$status"; fi
                   done
+                  exit "$failed"

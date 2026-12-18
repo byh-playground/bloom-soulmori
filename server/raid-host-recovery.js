@@ -98,6 +98,30 @@ class RaidHostRecovery {
         this.#context.broadcast({ type: 'raid-host-authority', state });
     }
 
+    #announceRtcWindow(result) {
+        const previous = this.#state;
+        const compact =
+            previous.group.epoch === result.group.epoch &&
+            previous.controlRevision === result.controlRevision &&
+            !previous.pendingControls?.length &&
+            !result.pendingControls.length &&
+            previous.rtcVoters?.length === result.rtcVoters.length &&
+            previous.rtcVoters.every((id, index) => result.rtcVoters[index] === id);
+        if (!compact) {
+            this.#announce(result);
+            return;
+        }
+        this.#state = result;
+        this.#context.broadcast({
+            type: 'raid-host-rtc-extend',
+            roomId: result.group.id,
+            epoch: result.group.epoch,
+            nextTick: result.nextTick,
+            throughTick: result.throughTick,
+            controlRevision: result.controlRevision,
+        });
+    }
+
     #run(operation) {
         const result = this.#chain.then(() => (this.#closed ? undefined : operation()));
         this.#chain = result.catch((error) => this.#context.onError(error));
@@ -143,7 +167,9 @@ class RaidHostRecovery {
         if (this.#closed) return;
         if (this.#pendingPublication) {
             this.#state = await this.#authority.state();
-            this.#publish(this.#pendingPublication);
+            const { mirrorOnly, ...record } = this.#pendingPublication;
+            if (!mirrorOnly) this.#publish(record);
+            else if (record.controls?.length) this.#announce(this.#state);
             this.#pendingPublication = undefined;
         }
         if (this.#pendingFallbackFrom !== undefined) {
@@ -359,7 +385,7 @@ class RaidHostRecovery {
                     message.throughTick,
                     voters,
                 );
-                if (result.status === 'granted') this.#announce(result);
+                if (result.status === 'granted') this.#announceRtcWindow(result);
                 return result;
             }).then(reply, () => reply({ status: 'retry' }));
             return true;
@@ -479,7 +505,7 @@ class RaidHostRecovery {
                 rtcRange: range,
             });
             if (result.record && !this.#closed) {
-                this.#pendingPublication = { status: 'batch', ...result.record };
+                this.#pendingPublication = { status: 'batch', ...result.record, mirrorOnly: true };
                 await this.#flushPublication();
             }
             return { status: result.status, receipt: result.receipt, nextTick: result.nextTick };

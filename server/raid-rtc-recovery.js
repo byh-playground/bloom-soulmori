@@ -36,14 +36,14 @@ export function parseRaidRtcReport(message) {
 
 export function parseRaidRtcMirror(bytes) {
     if (
-        !Array.isArray(bytes) ||
+        typeof bytes !== 'string' ||
         bytes.length === 0 ||
-        bytes.length > 15354 ||
-        !bytes.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255)
+        bytes.length > Math.ceil(15354 / 3) * 4 ||
+        !/^[A-Za-z0-9+/]+={0,2}$/u.test(bytes)
     )
         return null;
     try {
-        return decodeRaidRtcTail(Uint8Array.from(bytes));
+        return decodeRaidRtcTail(Uint8Array.from(atob(bytes), (value) => value.charCodeAt(0)));
     } catch {
         return null;
     }

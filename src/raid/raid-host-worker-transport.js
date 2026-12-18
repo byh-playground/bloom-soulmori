@@ -185,6 +185,10 @@ class RaidHostWorkerTransport {
             this.assign(message.state);
             return true;
         }
+        if (message.type === 'raid-host-rtc-extend') {
+            this.#rtc?.extend(message);
+            return true;
+        }
         if (message.type === 'raid-host-rtc-ready') {
             this.#rtc?.ready(message);
             return true;
