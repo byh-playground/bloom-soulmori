@@ -1,6 +1,6 @@
 import { BrowserRaidOwner } from './browser-raid-owner.js';
 import { openRaidRtcPeer } from './raid-rtc-peer.js';
-import { selectBrowserRaidCarrier } from './browser-raid-carrier-route.js';
+import { nextFreshRaidCarrier, selectBrowserRaidCarrier } from './browser-raid-carrier-route.js';
 
 class RtcAdmissionStartError extends Error {}
 
@@ -38,7 +38,8 @@ class BrowserStarPreview {
     #connected;
     #guestSocket;
     #edgeOpen = false;
-    #guestDialing = false;
+    #guestEdge;
+    #qualifiedAnswer = false;
     #done = false;
     #stopped = false;
     #waiters = new Set();
@@ -84,7 +85,9 @@ class BrowserStarPreview {
             this.#timeout = setTimeout(
                 () =>
                     this.#stop(
-                        this.#guestDialing
+                        this.#qualifiedAnswer &&
+                            this.#control.readyState === WebSocket.OPEN &&
+                            !this.#guestSocket
                             ? new RtcAdmissionStartError('Browser relay negotiation timed out')
                             : new Error('Browser relay admission timed out'),
                     ),
@@ -250,7 +253,21 @@ class BrowserStarPreview {
                 this.#finishLeave();
                 break;
             case 'raid-star-signal':
-                for (const receive of this.#waiters) receive(packet);
+                {
+                    const edge = this.#guestEdge;
+                    if (
+                        edge &&
+                        packet.epoch === edge.epoch &&
+                        packet.from === edge.host &&
+                        packet.to === edge.guest &&
+                        packet.message?.type === 'answer' &&
+                        packet.message.description?.type === 'answer' &&
+                        typeof packet.message.description.sdp === 'string' &&
+                        packet.message.description.sdp.length > 0
+                    )
+                        this.#qualifiedAnswer = true;
+                    for (const receive of this.#waiters) receive(packet);
+                }
                 break;
             case 'raid-star-participant':
                 this.#admitGuest(packet);
@@ -259,19 +276,32 @@ class BrowserStarPreview {
                 this.#closeGuest(packet.guest);
                 break;
             case 'raid-star-edge':
-                this.#guestDialing = true;
+                this.#guestEdge = packet;
                 void this.#dial('guest', packet, this.#signal)
                     .then(({ socket }) => {
                         this.#guestSocket = socket;
                         this.#startGuestWhenReady();
                     })
-                    .catch((error) =>
+                    .catch((error) => {
+                        // Control, SDP validation, and authorization errors are not transport fallback.
+                        const iceUnavailable =
+                            this.#qualifiedAnswer &&
+                            this.#control.readyState === WebSocket.OPEN &&
+                            error.message === 'P2P connection failed; no automatic TURN fallback';
                         this.#stop(
-                            new RtcAdmissionStartError('Browser relay negotiation failed', {
-                                cause: error,
-                            }),
-                        ),
-                    );
+                            iceUnavailable
+                                ? new RtcAdmissionStartError('Browser relay ICE failed', {
+                                      cause: error,
+                                  })
+                                : error,
+                        );
+                    });
+                break;
+            case 'raid-star-frozen':
+                // Before link-ready no game ticket has reached an admitted owner seat.
+                // The same-epoch server witness is not interchangeable with a generic 1012.
+                if (!this.#done && this.#guestEdge && this.#guestEdge.epoch === packet.epoch)
+                    this.#stop(new RtcAdmissionStartError('Browser owner ended before admission'));
                 break;
             case 'raid-star-edge-open':
                 this.#edgeOpen = true;
@@ -300,18 +330,19 @@ function openCarrier(options, signal, descriptor, query) {
 
 export async function openPreferredRaidSocket(options, signal) {
     const query = new URLSearchParams(globalThis.location?.search);
-    const carrier = selectBrowserRaidCarrier(options.credentials, query);
-    try {
-        return await openCarrier(options, signal, carrier, query);
-    } catch (error) {
-        // Fallback never changes a resumed or already-opened authority.
-        if (
-            !carrier.freshNegotiationFallback ||
-            options.credentials ||
-            signal?.aborted ||
-            !(error instanceof RtcAdmissionStartError)
-        )
-            throw error;
-        return openCarrier(options, signal, carrier.freshNegotiationFallback, query);
+    let carrier = selectBrowserRaidCarrier(options.credentials, query);
+    for (;;) {
+        try {
+            return await openCarrier(options, signal, carrier, query);
+        } catch (error) {
+            const next = nextFreshRaidCarrier(carrier, {
+                credentials: options.credentials,
+                signal,
+                error,
+                rtcFailure: RtcAdmissionStartError,
+            });
+            if (!next) throw error;
+            carrier = next;
+        }
     }
 }
