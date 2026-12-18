@@ -1,0 +1,458 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromium } from 'playwright';
+import { startLocalRelay } from '../server/local.js';
+import { soulmoriPeer } from './qa-multiplayer-peer.mjs';
+
+const COUNT = Number(process.env.MESH_LIVE_AB_SEATS ?? 4);
+assert.ok([4, 8].includes(COUNT));
+const SEED = 271828;
+const LEG_MS = Number(process.env.MESH_LIVE_LEG_MS ?? 0);
+assert.ok(Number.isFinite(LEG_MS) && LEG_MS >= 0 && LEG_MS <= 30);
+const RELAY = process.env.MESH_LIVE_RELAY ?? 'http://127.0.0.1:8791';
+const SITE = await startLocalRelay({ port: 0 });
+const browser = await chromium.launch({
+    args: [
+        '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader',
+        '--disable-renderer-backgrounding',
+        '--disable-background-timer-throttling',
+        '--disable-backgrounding-occluded-windows',
+        '--allow-loopback-in-peer-connection',
+        '--disable-features=WebRtcHideLocalIpsWithMdns',
+    ],
+});
+const time = 'performance.timeOrigin + performance.now()';
+
+function once(source, before, after, file) {
+    assert.ok(source.includes(before), 'Missing trusted fixture marker in ' + file);
+    return source.replace(before, after);
+}
+
+async function traceModule(context, file, transform) {
+    await context.route('**/src/raid/' + file, async (route) => {
+        const response = await route.fetch();
+        const body = transform(await response.text(), file);
+        await route.fulfill({ response, body });
+    });
+}
+
+async function prepare(context, mesh) {
+    await context.route(
+        (url) => ['http:', 'https:'].includes(url.protocol) && url.hostname !== '127.0.0.1',
+        (route) => route.abort('blockedbyclient'),
+    );
+    await context.addInitScript((legMs) => {
+        const send = RTCDataChannel.prototype.send;
+        RTCDataChannel.prototype.send = function (frame) {
+            const stats = globalThis.__qaLiveOutgoing;
+            const bytes = ArrayBuffer.isView(frame)
+                ? new Uint8Array(frame.buffer, frame.byteOffset, frame.byteLength)
+                : frame instanceof ArrayBuffer
+                  ? new Uint8Array(frame)
+                  : null;
+            if (stats && bytes) {
+                const labels = {
+                    250: 'directInput',
+                    251: 'compactSeal',
+                    252: 'starWideCommand',
+                    253: 'starCommand',
+                    254: 'starSeal',
+                };
+                const lane =
+                    (bytes[0] & 127) === 2 ? (labels[bytes[5]] ?? 'binaryPayload') : 'textControl';
+                stats[lane] = (stats[lane] ?? 0) + bytes.length;
+            }
+            if (!legMs) return send.call(this, frame);
+            const frozen = bytes ? bytes.slice() : frame;
+            setTimeout(() => {
+                if (this.readyState === 'open') send.call(this, frozen);
+            }, legMs);
+        };
+    }, LEG_MS);
+
+    await traceModule(context, 'relay/relay-core.js', (source, file) => {
+        let next = once(
+            source,
+            'this.#seed = crypto.getRandomValues(new Uint32Array(1))[0];',
+            'this.#seed = ' + SEED + ';',
+            file,
+        );
+        if (!mesh) {
+            const pong = "type: 'pong',\n                        at: message.at,";
+            next = once(
+                next,
+                pong,
+                pong +
+                    `
+                        ...(this.#host ? { authority: { epoch: this.#host.group.epoch, tick: this.#host.nextTick } } : {}),
+            `,
+                file,
+            );
+        }
+        const journal = 'this.#journal.append(packet, bytes);';
+        next = once(
+            next,
+            journal,
+            journal +
+                `
+            const trace = globalThis.__qaLiveMeshAuthority ??= [];
+            trace.push({ kind: 'seal', at: ${time}, epoch: packet.epoch,
+                groupId: packet.groupId, fromTick: packet.fromTick, toTick: packet.toTick,
+                commands: packet.commands.map(({ playerId, sequence, payload }, order) => ({
+                    playerId, playerIndex: this.#host.playerIndex(playerId), sequence,
+                    payload: [...payload], order
+                })),
+            });
+        `,
+            file,
+        );
+        const accepted = 'onReservedCommand: (command) => {';
+        return once(
+            next,
+            accepted,
+            accepted +
+                `
+            (globalThis.__qaLiveMeshAuthority ??= []).push({
+                kind: 'accepted', at: ${time}, playerId: this.#host.playerIdAt(command.playerIndex),
+                requestedTick: command.tick, hostNextTick: this.#host.nextTick,
+                sequence: command.sequence, payload: [...command.payload],
+            });
+        `,
+            file,
+        );
+    });
+
+    await traceModule(context, 'online-client.js', (source, file) =>
+        once(
+            mesh
+                ? source
+                : once(
+                      source,
+                      'socket: this.#socket,\n            group: message.group,',
+                      'socket: { meshClock: true },\n            group: message.group,',
+                      file,
+                  ),
+            'if (!this.#world.submitLocal(next, payload, this.#input.submit)) return false;',
+            `
+        const __record = { at: ${time}, player: this.#localId, sequence: next, edge: payload[2],
+            localHead: this.#world.tick, seal: this.#replica.sealedThrough };
+        const __success = this.#world.submitLocal(next, payload, (id, data, tick) => {
+            const eligible = this.#input.submit(id, data, tick);
+            if (eligible) console.debug('MESHQA ' + JSON.stringify({
+                ...__record, kind: 'dispatch', requestedTick: tick, payload: [...data],
+            }));
+            return eligible;
+        });
+        if (!__success) {
+            console.debug('MESHQA ' + JSON.stringify({ ...__record, kind: 'not-sent' }));
+            return false;
+        }
+        `,
+            file,
+        ),
+    );
+
+    await traceModule(context, 'online-replica.js', (source, file) => {
+        const marker = 'membership: membership.get(tick) ?? [],\n                });';
+        return once(
+            source,
+            marker,
+            marker +
+                `
+            const __seen = globalThis.__qaMeshFirstApply ??= new Set();
+            for (const command of commands) {
+                const key = command.playerId + ':' + command.sequence;
+                if (__seen.has(key)) continue;
+                __seen.add(key);
+                console.debug('MESHQA ' + JSON.stringify({
+                    kind: 'first-apply', at: ${time}, tick, predicted, resimulating,
+                    sender: command.playerId, sequence: command.sequence,
+                }));
+            }
+        `,
+            file,
+        );
+    });
+
+    await traceModule(context, 'raid-authority-edge.js', (source, file) => {
+        const entry =
+            'export function processAuthorityEdge(online, state, payload, sentHeld, now = performance.now()) {';
+        let next = once(
+            source,
+            entry,
+            entry +
+                `
+            console.debug('MESHQA ' + JSON.stringify({ kind: 'edge-intent', at: ${time}, edge: payload[2] }));
+        `,
+            file,
+        );
+        const expiry = 'if (state.hidden || now >= pending.expires) {';
+        return once(
+            next,
+            expiry,
+            expiry +
+                `
+            console.debug('MESHQA ' + JSON.stringify({
+                kind: 'edge-expired', at: ${time}, edge: pending.payload[2],
+                reason: state.hidden ? 'hidden' : 'clock-or-carrier-expired',
+            }));
+        `,
+            file,
+        );
+    });
+}
+
+async function join(label, mesh) {
+    const context = await browser.newContext({
+        viewport: { width: 430, height: 530 },
+        serviceWorkers: 'block',
+    });
+    await prepare(context, mesh);
+    const page = await context.newPage();
+    const trace = [];
+    page.on('console', (event) => {
+        const line = event.text();
+        if (line.startsWith('MESHQA ')) trace.push(JSON.parse(line.slice(7)));
+    });
+    const peer = soulmoriPeer({
+        page,
+        label,
+        origin: SITE.url,
+        relay: RELAY,
+        networkOnly: true,
+        meshPreview: mesh,
+        meshClock: mesh,
+    });
+    await peer.open();
+    return { peer, page, context, trace, playerId: await peer.seat(), label };
+}
+
+function describe(values) {
+    const sorted = values.sort((a, b) => a - b);
+    const q = (p) => sorted[Math.ceil(p * sorted.length) - 1] ?? null;
+    return { n: sorted.length, p50: q(0.5), p95: q(0.95), max: sorted.at(-1) ?? null };
+}
+
+function canonical(value) {
+    if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+    if (value && typeof value === 'object')
+        return (
+            '{' +
+            Object.keys(value)
+                .sort()
+                .map((key) => JSON.stringify(key) + ':' + canonical(value[key]))
+                .join(',') +
+            '}'
+        );
+    return JSON.stringify(value);
+}
+
+async function commonCheckpoint(peers) {
+    for (let attempt = 0; attempt < 4; attempt++) {
+        // Exact Worker snapshots can be on their configured checkpoint grid only.
+        const head = Math.max(...(await Promise.all(peers.map(({ peer }) => peer.currentTick()))));
+        const tick = Math.ceil((head + 30 + attempt * 6) / 6) * 6;
+        const captured = await Promise.all(peers.map(({ peer }) => peer.capture(tick)));
+        if (!captured.every((row) => row?.tick === tick && row.state)) continue;
+        const states = captured.map(({ state }) => JSON.stringify(state));
+        const digests = captured.map(({ state }) =>
+            createHash('sha256').update(canonical(state)).digest('hex'),
+        );
+        assert.equal(
+            new Set(digests).size,
+            1,
+            'Live peers disagree at the same exact canonical boundary',
+        );
+        return { tick, snapshot: states[0], hash: digests[0] };
+    }
+    throw new Error('Missing common exact live checkpoint');
+}
+
+async function runLive(mesh) {
+    const peers = [];
+    try {
+        for (let i = 0; i < COUNT; i++)
+            peers.push(await join((mesh ? 'Mesh' : 'Star') + ' p' + i, mesh));
+        const roster = peers.map(({ playerId }) => playerId);
+        await Promise.all(peers.map(({ peer }) => peer.waitForRoster(roster)));
+        const start = await commonCheckpoint(peers);
+        await Promise.all(
+            peers.map(({ page }) =>
+                page.evaluate(() => {
+                    globalThis.__qaLiveOutgoing = {};
+                }),
+            ),
+        );
+        const begin = await peers[0].page.evaluate(
+            () => performance.timeOrigin + performance.now(),
+        );
+        // Same ordered real key schedule for both independent live rooms. Targets are NOT forced.
+        const keys = ['a', 'w', 'd', 's'];
+        for (let pass = 0; pass < 2; pass++) {
+            for (let index = 0; index < peers.length; index++) {
+                const { page } = peers[index];
+                const key = keys[(index + pass) % keys.length];
+                await page.bringToFront();
+                await page.locator('#canvas-container canvas').focus();
+                await page.keyboard.down(key);
+                await delay(65);
+                await page.keyboard.press('Space');
+                await delay(170);
+                await page.keyboard.up(key);
+                await delay(90);
+            }
+        }
+        const stop = await commonCheckpoint(peers);
+        const outgoing = await Promise.all(
+            peers.map(({ page }) => page.evaluate(() => globalThis.__qaLiveOutgoing)),
+        );
+        const sum = (row) => Object.values(row).reduce((total, value) => total + value, 0);
+        const authority = await peers[0].page.evaluate(
+            () => globalThis.__qaLiveMeshAuthority ?? [],
+        );
+        const dispatch = peers.flatMap(({ trace }) =>
+            trace.filter(({ kind, at }) => kind === 'dispatch' && at >= begin),
+        );
+        const observed = new Map(
+            dispatch.map((event) => [event.player + ':' + event.sequence, event]),
+        );
+        const accepted = authority.filter(
+            (row) => row.kind === 'accepted' && observed.has(row.playerId + ':' + row.sequence),
+        );
+        const hostId = peers[0].playerId;
+        const first = { guestGuest: [], guestHost: [], hostGuest: [] };
+        for (const { playerId, trace } of peers) {
+            for (const row of trace.filter(({ kind }) => kind === 'first-apply')) {
+                const sent = observed.get(row.sender + ':' + row.sequence);
+                if (!sent || row.sender === playerId || row.at < sent.at) continue;
+                const route =
+                    row.sender === hostId
+                        ? 'hostGuest'
+                        : playerId === hostId
+                          ? 'guestHost'
+                          : 'guestGuest';
+                first[route].push(row.at - sent.at);
+            }
+        }
+        const seals = authority
+            .filter(
+                ({ kind, fromTick, toTick }) =>
+                    kind === 'seal' && fromTick >= start.tick && toTick <= stop.tick,
+            )
+            .map(({ at, fromTick, toTick, commands }) => ({
+                fromTick,
+                toTick,
+                observedSealAtRelativeMs: at - begin,
+                commands: commands.map((row) => ({
+                    ...row,
+                    dispatchAtRelativeMs: observed.has(row.playerId + ':' + row.sequence)
+                        ? observed.get(row.playerId + ':' + row.sequence).at - begin
+                        : null,
+                })),
+            }));
+        assert.equal(
+            seals.length,
+            stop.tick - start.tick,
+            'Incomplete exact tape from actual authority',
+        );
+        assert.ok(
+            dispatch.length && accepted.length && seals.some(({ commands }) => commands.length),
+        );
+        await Promise.all(peers.map(({ peer }) => peer.checkErrors()));
+        const clock = await Promise.all(
+            peers.map(async ({ page }) => {
+                await page.evaluate(() => window.__soulmoriWorkerView.requestAuthorityClock());
+                await delay(100);
+                return page.evaluate(() => window.__soulmoriWorkerView.authorityClock);
+            }),
+        );
+        assert.ok(clock.every(({ usable }) => usable));
+        const analysis = {
+            arm: mesh ? 'clock-adapted-mesh' : 'qa-clock-adapted-star',
+            scheduledRtcLegMs: LEG_MS,
+            dispatchToHostReservation: Object.fromEntries(
+                ['host', 'guest'].map((role) => [
+                    role,
+                    describe(
+                        accepted
+                            .filter((row) => (row.playerId === hostId) === (role === 'host'))
+                            .map(
+                                (row) =>
+                                    row.at - observed.get(row.playerId + ':' + row.sequence).at,
+                            ),
+                    ),
+                ]),
+            ),
+            seats: COUNT,
+            activation: COUNT + ' native browser/worker contexts, disabled renderer timing.',
+            liveRoutes: Object.fromEntries(Object.entries(first).map(([k, v]) => [k, describe(v)])),
+            perClient: peers.map(({ label, playerId, trace }) => {
+                const sent = dispatch.filter(({ player }) => player === playerId);
+                const edgesSent = sent.filter(({ edge }) => edge !== 0).length;
+                const edgesAccepted = accepted.filter(
+                    (row) => row.playerId === playerId && row.payload[2] !== 0,
+                ).length;
+                const count = (kind) =>
+                    trace.filter((x) => x.kind === kind && x.at >= begin).length;
+                return {
+                    label,
+                    dispatched: sent.length,
+                    edgesSent,
+                    edgesAccepted,
+                    edgeIntents: count('edge-intent'),
+                    neverSentExpired: count('edge-expired'),
+                    unsuccessfulOfferAttempts: count('not-sent'),
+                    requestedAheadOfLocalHead: describe(
+                        sent.map((x) => x.requestedTick - x.localHead),
+                    ),
+                    requestedAheadOfLastSeal: describe(sent.map((x) => x.requestedTick - x.seal)),
+                };
+            }),
+            acceptance: describe(accepted.map((x) => x.requestedTick - x.hostNextTick)),
+            appDataChannelBytes: {
+                host: sum(outgoing[0]),
+                room: outgoing.reduce((total, row) => total + sum(row), 0),
+                perSeat: outgoing,
+            },
+            dispatched: dispatch.length,
+            acceptedFromMeasuredDispatch: accepted.length,
+            confirmedHead: stop.tick,
+            confirmedHash: stop.hash,
+            clock,
+        };
+        return {
+            analysis,
+            config: {
+                epoch: authority.find(({ kind }) => kind === 'seal').epoch,
+                groupId: authority.find(({ kind }) => kind === 'seal').groupId,
+                seed: SEED,
+                firstTick: start.tick,
+                exclusiveEnd: stop.tick,
+                roster,
+                snapshot: start.snapshot,
+            },
+            seals,
+        };
+    } finally {
+        await Promise.all(peers.map(({ context }) => context.close()));
+    }
+}
+
+try {
+    const reverse = process.env.MESH_LIVE_REVERSE === '1';
+    const [a, b] = reverse
+        ? [await runLive(true), await runLive(false)].reverse()
+        : [await runLive(false), await runLive(true)];
+    console.log(
+        JSON.stringify({
+            kind: 'same-clock-independent-live-runs-unpaired',
+            star: a.analysis,
+            mesh: b.analysis,
+        }),
+    );
+} finally {
+    await browser.close();
+    await SITE.close();
+}
