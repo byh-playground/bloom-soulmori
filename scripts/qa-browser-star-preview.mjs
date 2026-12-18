@@ -163,6 +163,35 @@ try {
     const fallbackMoved = await legacy.move();
     assert.ok(fallbackMoved > 0);
     console.log(JSON.stringify({ beforeStartFallback: 'wss', fallbackMoved }));
+    const defaultPage = await browser.newPage();
+    const defaultRoutes = [];
+    defaultPage.on('websocket', (ws) => {
+        if (!ws.url().includes('/multiplayer')) return;
+        assert.equal(new URL(ws.url()).searchParams.has('browserStar'), false);
+        ws.on('framereceived', ({ payload }) => {
+            if (typeof payload !== 'string') return;
+            try {
+                defaultRoutes.push(JSON.parse(payload).type);
+            } catch {}
+        });
+    });
+    const fallbackDefault = soulmoriPeer({
+        page: defaultPage,
+        label: 'Default WSS',
+        origin: site.url,
+        relay,
+        networkOnly: true,
+    });
+    await fallbackDefault.open();
+    assert.ok(defaultRoutes.includes('welcome'));
+    assert.ok(defaultRoutes.includes('start'));
+    assert.equal(
+        defaultRoutes.some((type) => type?.startsWith('raid-star-')),
+        false,
+    );
+    const defaultMoved = await fallbackDefault.move();
+    assert.ok(defaultMoved > 0);
+    console.log(JSON.stringify({ defaultEntry: 'wss', movement: defaultMoved }));
 } finally {
     await browser.close();
     await site.close();

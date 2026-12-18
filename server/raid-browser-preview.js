@@ -1,7 +1,7 @@
 import { RaidRamSealMirror } from './raid-ram-seal-mirror.js';
 import { RaidBrowserStarControl } from './raid-browser-star-control.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
-import * as gameServer from '../src/vendor/gamekit/game-server.js';
+import { ExactRoomCutover } from '../src/vendor/gamekit/game-server.js';
 import { RAID_CHANNELS } from '../src/raid/network-settings.js';
 import { createRaidRelay } from '../src/raid/relay/relay-core.js';
 import { RAID_RELAY_CLOCK } from '../src/raid/relay/relay-clock.js';
@@ -29,11 +29,9 @@ export class RaidBrowserPreview {
     #replacement;
     #leaving = false;
     #handoff;
-    #cutoffQA;
 
-    constructor(core, { cutoffQA = false, handoff = false } = {}) {
+    constructor(core, { handoff = false } = {}) {
         this.#handoff = handoff;
-        this.#cutoffQA = cutoffQA;
         this.#core = core;
         this.#control = new RaidBrowserStarControl({
             clock: () => performance.now(),
@@ -60,9 +58,8 @@ export class RaidBrowserPreview {
                     });
             },
         });
-        const Recovery = Reflect.get(gameServer, 'ExactRoomCutover');
-        if ((cutoffQA || handoff) && typeof Recovery === 'function')
-            this.#cutover = new Recovery({
+        if (handoff)
+            this.#cutover = new ExactRoomCutover({
                 now: () => performance.now(),
                 nonce: () => crypto.randomUUID(),
                 port: this.#cutoverPort(),
@@ -123,11 +120,6 @@ export class RaidBrowserPreview {
         if (!this.#cutover) return false;
         if (message.type === 'raid-star-owner-leaving') {
             if (seat === this.#owner) this.#ownerLeaving(seat);
-            return true;
-        }
-        if (message.type === 'raid-star-cutoff-test-request') {
-            if (this.#cutoffQA && seat === this.#owner && this.#cutover.request())
-                setTimeout(() => this.#cutover.expire(), 1000);
             return true;
         }
         if (message.type !== 'raid-star-cutoff-closed') return false;

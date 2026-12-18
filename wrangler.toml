@@ -6,6 +6,8 @@ compatibility_date = "2026-12-10"
 [vars]
 SOULMORI_ENABLED = "1"
 SOULMORI_CHANNELS = "2"
+SOULMORI_BROWSER_STAR_PREVIEW = "0"
+SOULMORI_BROWSER_STAR_HANDOFF = "0"
 
 [[durable_objects.bindings]]
 name = "SOULMORI_ROOM"
