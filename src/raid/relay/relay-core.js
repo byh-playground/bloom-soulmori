@@ -232,9 +232,8 @@ class RaidRelayRoom {
         });
         const { relay, journal } = setupRaidCommandJournal(this.#host, {
             onReservedCommand: (command) => {
-                if (this.#commandPort)
-                    this.#commandPort.localAccepted(command, this.#host.group.epoch);
-                else this.#commandsToSend.push(command);
+                if (!this.#commandPort?.acceptProvisional?.(command, this.#host.group.epoch))
+                    this.#commandsToSend.push(command);
             },
             onPeerError: (_error, id) =>
                 [...this.#peers.values()]
@@ -288,7 +287,9 @@ class RaidRelayRoom {
             admissions: this.#admissions,
             events: this.#events,
             seed: this.#seed,
-            sentOpenCommands: this.#commandPort ? [] : this.#sentOpenCommands,
+            sentOpenCommands:
+                this.#commandPort?.checkpointProvisional?.(this.#sentOpenCommands) ??
+                this.#sentOpenCommands,
             commandPort: this.#commandPort,
             maxPlayers: this.#network.settings.inputLimits.maxPlayers,
             joinClosed: () => this.#joinClosed(),
