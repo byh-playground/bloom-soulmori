@@ -1,0 +1,35 @@
+name: Replay measured Soulmori input tape
+on:
+    push:
+        branches: [dot/soulmori-live-canonical-replay]
+permissions:
+    contents: read
+    actions: read
+jobs:
+    replay:
+        runs-on: ubuntu-latest
+        timeout-minutes: 8
+        strategy:
+            fail-fast: false
+            matrix:
+                leg: [0, 14]
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - run: npm ci
+            - run: npx playwright install --with-deps chromium
+            - name: Restore the prior run's canonical tape without publishing the captured snapshot
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17207788991/zip" > "$RUNNER_TEMP/capture.zip"
+                  unzip -p "$RUNNER_TEMP/capture.zip" mesh-clock-live-tape.json > "$RUNNER_TEMP/mesh-actual-tape.json"
+            - run: node scripts/qa-mesh-replay.mjs "$RUNNER_TEMP/mesh-actual-tape.json"
+              env:
+                  MESH_LAB_LEG_MS: ${{ matrix.leg }}
+                  MESH_LAB_TRIALS: 3
