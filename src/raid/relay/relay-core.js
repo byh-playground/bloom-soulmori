@@ -51,6 +51,7 @@ class RaidRelayRoom {
     #onDiagnostic;
     #createGroup;
     #onSeal;
+    #commandPort;
     #network = new MultiplayerController(RAID_NETWORK_SETTINGS);
     #seats;
     #peers = new Map();
@@ -74,6 +75,7 @@ class RaidRelayRoom {
         uuid = () => crypto.randomUUID(),
         onDiagnostic = () => {},
         onSeal,
+        commandPort = null,
         createGroup = (playerId) => ({
             id: uuid(),
             epoch: 0,
@@ -87,6 +89,7 @@ class RaidRelayRoom {
         this.#onDiagnostic = (event) => onDiagnostic(event);
         this.#createGroup = createGroup;
         this.#onSeal = onSeal;
+        this.#commandPort = commandPort;
         this.#seats = this.#makeSeats();
     }
 
@@ -106,9 +109,27 @@ class RaidRelayRoom {
         const send = message instanceof Uint8Array ? sendRaidStream : sendRaidMessage;
         for (const peer of this.#peers.values()) if (peer.streaming) send(peer, message);
     }
+    #broadcastCommands(kind, original, canonical) {
+        if (!this.#commandPort) return this.#broadcast(original);
+        const context = {
+            group: this.#host.group,
+            tick: this.#host.nextTick,
+            playerIndex: (playerId) => this.#host.playerIndex(playerId),
+            canonical,
+        };
+        const send = this.#commandPort[kind]?.(context);
+        for (const peer of this.#peers.values()) {
+            if (!peer.streaming) continue;
+            if (!send?.(peer, (data) => sendRaidStream(peer, data))) sendRaidStream(peer, original);
+        }
+    }
     #flushCommands() {
         if (!this.#commandsToSend.length) return;
-        this.#broadcast(encodeRegionCommands(this.#host.group.epoch, this.#commandsToSend));
+        this.#broadcastCommands(
+            'open',
+            encodeRegionCommands(this.#host.group.epoch, this.#commandsToSend),
+            this.#commandsToSend,
+        );
         for (const command of this.#commandsToSend) this.#sentOpenCommands.push(command);
         this.#commandsToSend.length = 0;
     }
@@ -117,13 +138,15 @@ class RaidRelayRoom {
             broadcast: false,
         });
         this.#journal.append(packet, bytes);
-        this.#broadcast(
+        this.#broadcastCommands(
+            'seal',
             encodeRegionCommandSeal(
                 packet.epoch,
                 packet.fromTick,
                 packet.toTick,
                 packet.commands.length,
             ),
+            packet,
         );
         let remaining = 0;
         for (const command of this.#sentOpenCommands) {
@@ -164,6 +187,7 @@ class RaidRelayRoom {
     }
     #reset() {
         this.#relay?.close();
+        this.#commandPort?.reset?.();
         this.#host = this.#relay = this.#journal = null;
         this.#admissions.length = this.#events.length = 0;
         this.#commandsToSend.length = this.#sentOpenCommands.length = 0;
@@ -179,6 +203,7 @@ class RaidRelayRoom {
         peer.detach = null;
         peer.streaming = false;
         peer.waiting = null;
+        this.#commandPort?.detach?.(peer.socket);
         peer.socket = null;
         this.#seats.disconnect(peer.ticket, peer.connection, { hold });
         if (this.#host && peer.admitted) {
@@ -202,6 +227,10 @@ class RaidRelayRoom {
     }
     #attach(peer) {
         if (!peer.socket || peer.detach || !this.#host.isPlayerActive(peer.id)) return;
+        this.#commandPort?.seatActivated?.(peer, {
+            group: this.#host.group,
+            playerIndex: this.#host.playerIndex(peer.id),
+        });
         peer.detach = this.#relay.attach(peer.id, {
             send: (bytes) => sendRaidMessage(peer, bytes),
             subscribe(listener) {
@@ -290,6 +319,13 @@ class RaidRelayRoom {
         }
         if (deliverRaidInput(peer, data)) return;
         const message = parseRaidControl(data);
+        if (
+            this.#commandPort?.receive?.(peer, message, (reply) => sendRaidMessage(peer, reply), {
+                group: this.#host?.group,
+                boundary: this.#host?.nextTick,
+            })
+        )
+            return;
         switch (message.type) {
             case 'emote':
                 relayRaidEmote(peer, message.packet, {

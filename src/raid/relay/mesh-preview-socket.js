@@ -1,0 +1,165 @@
+import { MESH_CANONICAL_TAG } from './mesh-host-command-port.js';
+import { MeshCommandReceiver } from './mesh-command-receiver.js';
+import { readMeshDirect } from './mesh-preview-fleet.js';
+
+const REQUEST_DEADLINE_MS = 800;
+
+function isExactPayload(row) {
+    return (
+        Array.isArray(row) &&
+        row.length === 3 &&
+        row.every((value) => Number.isInteger(value) && value >= 0 && value <= 255)
+    );
+}
+
+/** Decorator: consumers keep the ordinary GameKit/Worker carrier interface. */
+export class MeshPreviewSocket extends EventTarget {
+    #socket;
+    #published;
+    #owner;
+    #identity;
+    #receiver;
+    #repair;
+    #readySent = false;
+    #frozen = false;
+    binaryType = 'arraybuffer';
+
+    constructor(socket, publish) {
+        super();
+        this.#socket = socket;
+        this.#published = publish;
+        socket.addEventListener('message', ({ data }) => this.#receive(data));
+        socket.addEventListener('close', ({ code, reason }) => {
+            this.#freeze();
+            const event = new Event('close');
+            Object.assign(event, { code, reason });
+            this.dispatchEvent(event);
+        });
+    }
+
+    get readyState() {
+        return this.#socket.readyState;
+    }
+
+    get bufferedAmount() {
+        return this.#socket.bufferedAmount;
+    }
+
+    send(data) {
+        return this.#socket.send(data);
+    }
+
+    publishProvisional(command) {
+        if (!this.#frozen) this.#published(command);
+    }
+
+    bindRoster({ local, owner }) {
+        if (this.#frozen || !local || !owner) return;
+        this.#owner = owner;
+        this.#identity = local;
+        if (!this.#readySent && local.controlSeat !== owner.controlSeat) {
+            this.#readySent = true;
+            this.#sendControl({ type: 'raid-mesh-stream-ready', epoch: local.epoch });
+        }
+    }
+
+    trustDirect(binding, input) {
+        if (!this.#frozen) this.#receiver?.direct(binding, input);
+    }
+
+    #sendControl(packet) {
+        try {
+            this.#socket.send(JSON.stringify(packet));
+        } catch {
+            this.close(1012, 'Mesh control unavailable');
+        }
+    }
+
+    #requestExact = (tick) => {
+        if (this.#repair) throw new Error('Overlapping exact mesh repair');
+        return new Promise((resolve, reject) => {
+            const timer = setTimeout(
+                () => this.close(1012, 'Exact mesh repair timed out'),
+                REQUEST_DEADLINE_MS,
+            );
+            this.#repair = { tick, resolve, reject, timer };
+            this.#sendControl({ type: 'raid-mesh-repair', tick, epoch: this.#identity.epoch });
+        });
+    };
+
+    #meshControl(packet) {
+        if (packet.type === 'raid-mesh-stream') {
+            if (this.#receiver || packet.epoch !== this.#identity?.epoch) return;
+            this.#receiver = new MeshCommandReceiver({
+                epoch: packet.epoch,
+                startTick: packet.boundary,
+                readBinding: (binding) => binding, // All senders are locally scoped by authenticated roster edges.
+                deliverProvisional: (data) =>
+                    this.dispatchEvent(
+                        new MessageEvent('raid-provisional', {
+                            data: { ...data, epoch: packet.epoch },
+                        }),
+                    ),
+                deliverCanonical: (bytes) =>
+                    this.dispatchEvent(new MessageEvent('message', { data: bytes.buffer })),
+                requestExact: this.#requestExact,
+            });
+        } else if (packet.type === 'raid-mesh-exact') {
+            const pending = this.#repair;
+            if (
+                !pending ||
+                packet.tick !== pending.tick ||
+                packet.epoch !== this.#identity?.epoch ||
+                !Array.isArray(packet.payloads) ||
+                !packet.payloads.every(isExactPayload)
+            )
+                return;
+            clearTimeout(pending.timer);
+            this.#repair = null;
+            pending.resolve(packet.payloads.map((row) => Uint8Array.from(row)));
+        }
+    }
+
+    #receive(data) {
+        if (this.#frozen) return;
+        try {
+            if (typeof data === 'string' && data.startsWith('{"type":"raid-mesh-')) {
+                this.#meshControl(JSON.parse(data));
+                return;
+            }
+            if (typeof data !== 'string') {
+                const frame = new Uint8Array(data);
+                if (frame[0] === MESH_CANONICAL_TAG) {
+                    if (!this.#receiver) return this.close(1012, 'Mesh seal before stream start');
+                    void this.#receiver
+                        .seal(frame.subarray(1))
+                        .catch(() => this.close(1012, 'Unproven mesh seal'));
+                    return;
+                }
+                const direct = readMeshDirect(frame);
+                if (direct) {
+                    if (this.#owner) this.trustDirect(this.#owner, direct);
+                    return;
+                }
+            }
+            this.dispatchEvent(new MessageEvent('message', { data }));
+        } catch {
+            this.close(1012, 'Invalid mesh control');
+        }
+    }
+
+    #freeze() {
+        this.#frozen = true;
+        this.#receiver?.close();
+        if (this.#repair) {
+            clearTimeout(this.#repair.timer);
+            this.#repair.reject(new Error('Mesh route closed'));
+            this.#repair = null;
+        }
+    }
+
+    close(code, reason) {
+        this.#freeze();
+        return this.#socket.close(code, reason);
+    }
+}

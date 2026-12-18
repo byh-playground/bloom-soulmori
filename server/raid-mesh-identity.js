@@ -11,7 +11,9 @@ function validBinding(data) {
         data.index >= 0 &&
         data.index < 256 &&
         Number.isSafeInteger(data?.connection) &&
-        data.connection > 0
+        data.connection > 0 &&
+        Number.isSafeInteger(data.activeAt) &&
+        data.activeAt >= 0
     );
 }
 
@@ -72,6 +74,7 @@ export function createRaidMeshIdentity({ authority, roomId, authSeat, socketForS
                 playerId: next.playerId,
                 index: next.index,
                 connection: next.connection,
+                activeAt: next.activeAt,
                 active: true,
             }),
         );

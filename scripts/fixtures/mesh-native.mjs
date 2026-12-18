@@ -146,7 +146,12 @@ export async function runNativeMesh({
     }
     function stage(seat, sender, { tick, sequence, payload }, order) {
         const commandId = key(sender, sequence);
-        event('provisionReceive', seat, { commandId, tick });
+        event('provisionReceive', seat, {
+            commandId,
+            tick,
+            simulationHead: replicas[seat].tick,
+            confirmed: replicas[seat].confirmedBoundary,
+        });
         if (arm === 'mesh') {
             if (
                 tick < replicas[seat].replica.sealedThrough ||
@@ -171,7 +176,13 @@ export async function runNativeMesh({
         const result = host.reserve(ids[from], sequence, payload, tick, (row) => {
             const commandId = key(from, sequence);
             accepted.set(commandId, row);
-            event('accepted', 0, { commandId, tick, order: row.order, digest: hex(payload) });
+            event('accepted', 0, {
+                commandId,
+                tick,
+                order: row.order,
+                digest: hex(payload),
+                authorityTick: host.nextTick,
+            });
             pendingRelay.push(row);
         });
         if (result !== 'accepted') throw new Error('Unplanned canonical rejection: ' + result);
@@ -316,7 +327,7 @@ export async function runNativeMesh({
                         }
                         if (!first[seat].has(commandId)) {
                             first[seat].add(commandId);
-                            event('firstApply', seat, { tick, commandId });
+                            event('firstApply', seat, { tick, commandId, resimulating, predicted });
                         }
                     }
                 },
@@ -381,7 +392,9 @@ export async function runNativeMesh({
     function dispatch(seat, tick) {
         const payload =
             mode === 'raid'
-                ? Uint8Array.of(81 + tick, 127 + seat, tick % 9 === 0 ? 1 : 0)
+                ? tick % 9 === 0
+                    ? Uint8Array.of(128, 128, 1)
+                    : Uint8Array.of(81 + tick, 127 + seat, 0)
                 : Uint8Array.of(tick, seat, (tick ^ seat) & 0xff);
         const sequence = tick;
         const commandId = key(seat, sequence);

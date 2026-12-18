@@ -26,6 +26,7 @@ function setup() {
                 controlSeat: seat,
                 playerId: 'player-' + seat,
                 connection: 1,
+                activeAt: 0,
                 index,
                 ...overrides,
             },

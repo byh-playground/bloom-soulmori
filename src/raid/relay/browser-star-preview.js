@@ -1,6 +1,9 @@
+import { createMeshHostCommandPort } from './mesh-host-command-port.js';
+import { MeshPreviewFleet } from './mesh-preview-fleet.js';
+import { MeshPreviewSocket } from './mesh-preview-socket.js';
 import { BrowserRaidOwner } from './browser-raid-owner.js';
 import { openRaidRtcPeer } from './raid-rtc-peer.js';
-import { isBrowserRaidChannel } from './raid-transport-route.js';
+import { isBrowserRaidChannel, raidTransportKind } from './raid-transport-route.js';
 
 class RtcAdmissionStartError extends Error {}
 
@@ -44,14 +47,31 @@ class BrowserStarPreview {
     #waiters = new Set();
     #guests = new Map();
     #leave = null;
+    #mesh;
+    #meshSocket;
+    #roster;
+    #ownerSockets = new WeakMap();
 
-    constructor(url, signal) {
+    constructor(url, signal, { mesh = false } = {}) {
         this.#url = url;
         this.#signal = signal;
         this.#control = new WebSocket(url);
         this.#control.binaryType = 'arraybuffer';
+        let commandPort;
+        if (mesh) {
+            commandPort = createMeshHostCommandPort({
+                onSeat: (socket, info) => this.#bindMeshSeat(socket, info),
+            });
+            this.#mesh = new MeshPreviewFleet({
+                send: this.#send,
+                localhost: ['127.0.0.1', 'localhost'].includes(url.hostname),
+                hostSend: (bytes) => this.#sendMeshOwner(bytes),
+                receiveDirect: (binding, input) => this.#meshSocket?.trustDirect(binding, input),
+            });
+        }
         this.#owner = new BrowserRaidOwner({
             send: this.#send,
+            commandPort,
             onReady: (room) => this.#admitOwner(room),
             onFenced: () => this.#stop(new Error('Browser owner lease expired')),
         });
@@ -105,6 +125,7 @@ class BrowserStarPreview {
         this.#finishLeave();
         clearTimeout(this.#timeout);
         this.#owner.close();
+        this.#mesh?.close();
         for (const guest of this.#guests.values()) guest.abort.abort();
         this.#connected?.close(1012, 'Preview control closed');
         this.#control.close();
@@ -114,11 +135,45 @@ class BrowserStarPreview {
         }
     }
 
+    #bindMeshSeat(socket, { group, playerId, playerIndex, activeAt, connection }) {
+        const controlSeat = this.#ownerSockets.get(socket);
+        if (!controlSeat) return;
+        this.#send({
+            type: 'raid-mesh-bind',
+            roomId: group.id,
+            epoch: group.epoch,
+            binding: { controlSeat, playerId, index: playerIndex, activeAt, connection },
+        });
+    }
+
+    #sendMeshOwner(bytes) {
+        for (const { socket, started } of this.#guests.values())
+            if (started && socket?.readyState === 1) {
+                try {
+                    socket.send(bytes);
+                } catch {
+                    /* Guests can repair from the canonical host. */
+                }
+            }
+    }
+
+    #decorate(socket) {
+        if (!this.#mesh) return socket;
+        this.#meshSocket = new MeshPreviewSocket(socket, (input) => this.#mesh.publish(input));
+        if (this.#roster) this.#meshSocket.bindRoster(this.#roster);
+        return this.#meshSocket;
+    }
+
     #admitOwner(room) {
         const seat = this.#owner.openLocalSeat({ channel: this.#offered.channel });
         if (!seat) return this.#stop(new Error('Browser owner seat unavailable'));
         this.#room = room;
-        this.#finish({ ...seat, beforeVoluntaryLeave: () => this.#retireOwner() });
+        if (this.#mesh) this.#ownerSockets.set(seat.ownerSocket, this.#offered.host);
+        this.#finish({
+            ...seat,
+            socket: this.#decorate(seat.socket),
+            beforeVoluntaryLeave: () => this.#retireOwner(),
+        });
     }
 
     #finishLeave() {
@@ -168,6 +223,8 @@ class BrowserStarPreview {
                     if (data !== 'raid-star-link-ready') return;
                     socket.removeEventListener('message', start);
                     guest.started = true;
+                    guest.socket = socket;
+                    if (this.#mesh) this.#ownerSockets.set(socket, packet.guest);
                     this.#room.connectSocket(socket, packet.admission);
                 };
                 socket.addEventListener('message', start);
@@ -192,7 +249,7 @@ class BrowserStarPreview {
     #startGuestWhenReady() {
         if (this.#guestSocket && this.#edgeOpen && !this.#done)
             this.#finish({
-                socket: this.#guestSocket,
+                socket: this.#decorate(this.#guestSocket),
                 start: () => this.#guestSocket.send('raid-star-link-ready'),
             });
     }
@@ -216,6 +273,13 @@ class BrowserStarPreview {
             case 'raid-star-owner-leave-skipped':
             case 'raid-star-cutoff-outcome':
                 this.#finishLeave();
+                break;
+            case 'raid-mesh-roster':
+                this.#roster = this.#mesh?.roster(packet);
+                if (this.#roster) this.#meshSocket?.bindRoster(this.#roster);
+                break;
+            case 'raid-mesh-signal':
+                this.#mesh?.signal(packet);
                 break;
             case 'raid-star-signal':
                 for (const receive of this.#waiters) receive(packet);
@@ -258,10 +322,17 @@ class BrowserStarPreview {
 }
 
 function openCarrier(options, signal, mode) {
-    return new BrowserStarPreview(previewUrl(options, mode), signal).open();
+    return new BrowserStarPreview(previewUrl(options, mode), signal, {
+        mesh: mode === 'mesh-preview',
+    }).open();
 }
 
 export async function openPreferredRaidSocket(options, signal) {
+    const mesh = options.credentials
+        ? raidTransportKind(options.credentials.channel) === 'mesh'
+        : new URLSearchParams(globalThis.location?.search).get('browserStar') === 'mesh-preview';
+    if (mesh) return openCarrier(options, signal, 'mesh-preview');
+
     if (options.credentials && !isBrowserRaidChannel(options.credentials.channel))
         return openCarrier(options, signal);
     try {

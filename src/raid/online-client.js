@@ -3,6 +3,7 @@ import { MultiplayerController, createRegionCommandInbox } from '../vendor/gamek
 import { classifyChannelClose, matchesMultiplayerVersion } from '../vendor/gamekit/transport.js';
 import { RaidJoinError, RaidSessionInvalidError } from './entry.js';
 import * as wire from './online-wire.js';
+import { validRaidCommand } from './simulation/participant.js';
 import { createRaidCheckpointCodec } from './checkpoint.js';
 import {
     RAID_NETWORK_SETTINGS,
@@ -222,6 +223,20 @@ class RaidConnection {
             RAID_CHANNELS.joinTimeoutMs,
         );
         current.addEventListener('message', (event) => this.#receive(current, event.data, resume));
+        current.addEventListener('raid-provisional', ({ data }) => {
+            if (
+                current !== this.#socket ||
+                !this.#replica ||
+                !this.#world ||
+                this.#closed ||
+                data?.epoch !== this.#replica.group.epoch ||
+                !validRaidCommand(data.payload)
+            )
+                return;
+            const playerId = this.#replica.playerIdAt(data.playerIndex);
+            if (playerId && playerId !== this.#localId)
+                this.#world.receiveAcceptedCommand({ ...data, playerId });
+        });
         current.addEventListener('close', (event) => {
             if (this.#socket !== current || this.#closed) return;
             this.#lastClose = { code: event.code, reason: event.reason };
