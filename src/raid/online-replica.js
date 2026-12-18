@@ -1,3 +1,4 @@
+import { validRaidCommand } from './simulation/participant.js';
 import { createRegionInputClient } from '../vendor/gamekit/multiplayer.js';
 import { RAID_CHANNELS } from './network-settings.js';
 
@@ -45,7 +46,7 @@ export function createOnlineInput(
     localPlayerId,
     { currentSocket, listeners, onReservation },
 ) {
-    return createRegionInputClient({
+    const client = createRegionInputClient({
         replica,
         localPlayerId,
         observer: true,
@@ -64,5 +65,29 @@ export function createOnlineInput(
         },
         onReservation,
         onError: () => currentSocket()?.close(1012, 'Input continuity lost'),
+    });
+    return {
+        get failed() {
+            return client.failed;
+        },
+        close: client.close,
+        submit(sequence, payload, tick) {
+            const accepted = client.submit(sequence, payload, tick);
+            const socket = currentSocket();
+            if (accepted && socket?.meshEnabled)
+                socket.publishProvisional({ sequence, payload, tick });
+            return accepted;
+        },
+    };
+}
+
+export function bindProvisionalRaidInput(socket, worldForCurrent, localId) {
+    socket.addEventListener('raid-provisional', ({ data }) => {
+        const world = worldForCurrent();
+        const replica = world?.replica;
+        if (!replica || data?.epoch !== replica.group.epoch || !validRaidCommand(data.payload))
+            return;
+        const playerId = replica.playerIdAt(data.playerIndex);
+        if (playerId && playerId !== localId()) world.receiveAcceptedCommand({ ...data, playerId });
     });
 }

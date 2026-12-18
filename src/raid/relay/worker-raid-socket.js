@@ -14,6 +14,7 @@ class WorkerRaidSocket extends EventTarget {
     #send;
     #inFlight = 0;
     #state = 0;
+    meshEnabled = false;
     binaryType = 'arraybuffer';
 
     constructor(send) {
@@ -37,14 +38,23 @@ class WorkerRaidSocket extends EventTarget {
         this.#send('send', { data });
     }
 
-    receive({ action, data, bytes, code, reason }) {
+    publishProvisional(input) {
+        if (this.meshEnabled && this.#state === 1) this.#send('publish-mesh', { data: input });
+    }
+
+    receive({ action, data, bytes, code, reason, meshEnabled }) {
         if (this.#state >= 2 && action !== 'closed') return;
         switch (action) {
             case 'opened':
                 this.#state = 1;
+                this.meshEnabled = meshEnabled === true;
                 break;
             case 'message':
                 this.dispatchEvent(new MessageEvent('message', { data }));
+                break;
+            case 'mesh-provisional':
+                if (this.meshEnabled)
+                    this.dispatchEvent(new MessageEvent('raid-provisional', { data }));
                 break;
             case 'written':
                 this.#inFlight = Math.max(0, this.#inFlight - bytes);
@@ -126,7 +136,11 @@ class WindowRaidSocketBridge {
             socket.addEventListener('close', ({ code, reason }) =>
                 this.#emit(state, 'closed', { code, reason }),
             );
-            this.#emit(state, 'opened');
+            if (socket.publishProvisional)
+                socket.addEventListener('raid-provisional', ({ data }) =>
+                    this.#emit(state, 'mesh-provisional', { data }),
+                );
+            this.#emit(state, 'opened', socket.publishProvisional ? { meshEnabled: true } : {});
             start();
         } catch {
             this.#emit(state, 'closed', { code: 1012, reason: 'Browser relay unavailable' });
@@ -157,6 +171,10 @@ class WindowRaidSocketBridge {
                 this.#emit(state, 'closed', { code: packet.code, reason: packet.reason });
                 this.#dispose();
             }
+            return true;
+        }
+        if (packet.action === 'publish-mesh') {
+            state.socket?.publishProvisional?.(packet.data);
             return true;
         }
         if (packet.action === 'send') {
