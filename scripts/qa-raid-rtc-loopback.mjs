@@ -371,8 +371,7 @@ async function waitStableStar(roster) {
         const states = await Promise.all(roster.map(({ page }) => readState(page)));
         const current = states[0].authority;
         for (const event of roster[0].trace) {
-            if (event.kind === 'authority')
-                voterCount = Math.max(voterCount, event.rtcVoters?.length ?? 0);
+            voterCount = Math.max(voterCount, event.rtcVoters?.length ?? 0);
         }
         assert(
             states.every(({ authority }) => authority?.epoch === 0),
@@ -402,7 +401,9 @@ async function waitStableStar(roster) {
                 )
                     return false;
                 if (args.scenario === 'server') return rtcPeers.length === 0;
-                if (args.scenario === 'steady') return i === 0 || rtcPeers.includes(roster[0].id);
+                // Measure the whole roster even if an individual RTC route is degraded.
+                // Link coverage is reported separately; a missing link is not hidden.
+                if (args.scenario === 'steady') return true;
                 return (
                     i === standby ||
                     i === 0 ||
@@ -598,6 +599,11 @@ async function sampleSteady(roster) {
     const page = roster[0].page;
     await page.bringToFront();
     await page.locator('#canvas-container canvas').focus();
+    const linkState = await Promise.all(roster.map(({ page }) => readState(page)));
+    const hostId = roster[0].id;
+    const directSeats = linkState
+        .slice(1)
+        .filter(({ rtcPeers }) => rtcPeers.includes(hostId)).length;
     const before = latency && { ...latency.profile };
     const results = roster.map(({ page }) =>
         page.evaluate(async () => {
@@ -672,7 +678,9 @@ async function sampleSteady(roster) {
                 clients: roster.length,
                 oneWayMs,
                 jitterMs,
+                directSeats,
                 appliedGapMs: numbers(all.flatMap(({ gaps }) => gaps)),
+                worstSeatAppliedGapP95Ms: Math.max(...all.map(({ gaps }) => numbers(gaps).p95)),
                 backlogTicks: numbers(all.flatMap(({ backlog }) => backlog)),
                 observedWssRttMs: numbers(all.flatMap(({ workerRtt }) => workerRtt)),
                 tpsByClient: all.map(({ confirmedTps }) => confirmedTps),
