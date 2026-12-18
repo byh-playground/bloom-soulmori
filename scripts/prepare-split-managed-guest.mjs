@@ -202,7 +202,18 @@ await change('src/raid/online-client.js', (s) => {
       }))return false;
     `,
     );
-    return c;
+    const received='if (this.#replica?.sealedThrough !== before) this.#lastTickReceivedAt = performance.now();';
+    c=once(c,received,`
+       if (this.#replica?.sealedThrough !== before) {
+           this.#lastTickReceivedAt=performance.now();
+           globalThis.__splitEmit?.({kind:'seal',tick:this.#replica.sealedThrough,at:performance.timeOrigin+this.#lastTickReceivedAt});
+       }
+    `);
+    const confirmed='if (this.#world.confirmedBoundary > before && this.#confirmBoundary()) return count;';
+    return once(c,confirmed,`
+       if(this.#world.confirmedBoundary>before)globalThis.__splitEmit?.({kind:'confirm',tick:this.#world.confirmedBoundary,at:performance.timeOrigin+performance.now()});
+       ${confirmed}
+    `);
 });
 await change('src/raid/online-replica.js', (s) => {
     const marker = 'membership: membership.get(tick) ?? [],\n                });';
@@ -249,7 +260,8 @@ globalThis.RTCPeerConnection=new Proxy(Native,{construct(target,args,newTarget){
   const pc=Reflect.construct(target,args,newTarget);peers.push(pc);return pc;
 }});
 let session = null, last = null, activeAt = null, activeEnd = null;
-const rate=[], sends=new Map(), applies=[], depth=[], replayMs=[], queues=[];
+const rttSeries=[], sends=new Map(), applies=[], depth=[], replayMs=[], queues=[], seals=[], confirms=[];
+let firstNet=null,lastNet=null;
 let snapshots=[], nextSnapshot=null, pending=false;
 function ordered(value) {
     if(Array.isArray(value))return '['+value.map(ordered).join(',')+']';
@@ -285,6 +297,8 @@ addEventListener('split-qa-log',({detail:e})=>{
   if(e.kind==='dispatch')sends.set(e.sequence,e.at);
   if(e.kind==='apply'&&sends.has(e.sequence))applies.push(e.at-sends.get(e.sequence));
   if(e.kind==='rollback'){depth.push(e.depth);replayMs.push(e.ms);}
+  if(e.kind==='seal')seals.push(e.at);
+  if(e.kind==='confirm')confirms.push(e.at);
 });
 const summarize=(rows)=>{const a=rows.filter(Number.isFinite).toSorted((x,y)=>x-y);return{
   n:a.length,p50:a[Math.ceil(a.length*.50)-1]??null,p95:a[Math.ceil(a.length*.95)-1]??null,max:a.at(-1)??null
@@ -295,13 +309,35 @@ async function refresh(){
     const transport=rows.find(x=>x.type==='transport'&&x.selectedCandidatePairId);
     const pair=transport?report.get(transport.selectedCandidatePairId):rows.find(x=>x.type==='candidate-pair'&&x.nominated&&x.state==='succeeded');
     const candidate=(id)=>{const r=report.get(id);return r?{type:r.candidateType,protocol:r.protocol}:null;};
-    return pair?{state:pc.connectionState,local:candidate(pair.localCandidateId),remote:candidate(pair.remoteCandidateId),
-      rttMs:Number.isFinite(pair.currentRoundTripTime)?pair.currentRoundTripTime*1e3:null}:null;
+    const channels=rows.filter((row)=>row.type==='data-channel');
+    const tally=(k)=>channels.reduce((n,row)=>n+(row[k]??0),0);
+    return {
+      state:pc.connectionState,gathering:pc.iceGatheringState,ice:pc.iceConnectionState,
+      local:pair?candidate(pair.localCandidateId):null,remote:pair?candidate(pair.remoteCandidateId):null,
+      candidateTypes:[...new Set(rows.filter(x=>['local-candidate','remote-candidate'].includes(x.type)).map(x=>x.type+':'+x.candidateType))],
+      rttMs:Number.isFinite(pair?.currentRoundTripTime)?pair.currentRoundTripTime*1e3:null,
+      appBytes:tally('bytesSent')+tally('bytesReceived'),
+      appMessages:tally('messagesSent')+tally('messagesReceived'),
+    };
   }));
+  if(activeAt!==null&&activeEnd===null){
+    const pos=rtc.find(row=>row.state==='connected'&&row.local);
+    if(pos){
+      lastNet={at:last.at,appBytes:pos.appBytes,appMessages:pos.appMessages};
+      firstNet??=lastNet;
+      if(Number.isFinite(pos.rttMs))rttSeries.push(pos.rttMs);
+    }
+  }
+  const interval=(list)=>list.slice(1).map((at,i)=>at-list[i]);
+  const networkSpan=lastNet&&firstNet?(lastNet.at-firstNet.at)/1000:0;
   const state={session,ready:window.__soulmoriWorkerView?.ready??false,room:last?.room??null,live:last?.live??null,
     activeSec:activeAt===null?0:Math.max(0,((activeEnd??last?.at??activeAt)-activeAt)/1e3),
     localDispatched:sends.size,localSimMs:summarize(applies),queue:summarize(queues),
     rollbackDepth:summarize(depth),rollbackWallMs:summarize(replayMs),rtc:rtc.filter(Boolean),exact:snapshots.slice(-4),
+    sealReceiveGapMs:summarize(interval(seals)), confirmedApplyGapMs:summarize(interval(confirms)),
+    rtcRttMs:summarize(rttSeries), rtcRttAdjacentDeltaMs:summarize(interval(rttSeries).map(Math.abs)),
+    networkCounters:{activeSampleSec:networkSpan,bytesPerSec:networkSpan?(lastNet.appBytes-firstNet.appBytes)/networkSpan:null,
+      messagesPerSec:networkSpan?(lastNet.appMessages-firstNet.appMessages)/networkSpan:null},
     renderer:'disabled',clock:'cloud device-local only'};
   box.textContent=JSON.stringify(state);
 }
