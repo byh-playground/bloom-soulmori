@@ -39,6 +39,7 @@ class BrowserStarPreview {
     #guestSocket;
     #edgeOpen = false;
     #guestEdge;
+    #guestAbort;
     #qualifiedAnswer = false;
     #done = false;
     #stopped = false;
@@ -119,6 +120,7 @@ class BrowserStarPreview {
         this.#carrier?.close();
         for (const guest of this.#guests.values()) guest.abort.abort();
         this.#connected?.close(1012, 'Preview control closed');
+        this.#guestAbort?.abort();
         this.#control.close();
         if (!this.#done) {
             this.#done = true;
@@ -242,6 +244,48 @@ class BrowserStarPreview {
         this.#owner.receive(packet);
     }
 
+    #relaySignal(packet) {
+        const edge = this.#guestEdge;
+        if (
+            edge &&
+            packet.epoch === edge.epoch &&
+            packet.from === edge.host &&
+            packet.to === edge.guest &&
+            packet.message?.type === 'answer' &&
+            packet.message.description?.type === 'answer' &&
+            typeof packet.message.description.sdp === 'string' &&
+            packet.message.description.sdp.length > 0
+        )
+            this.#qualifiedAnswer = true;
+        for (const receive of this.#waiters) receive(packet);
+    }
+
+    #startGuestDial(packet) {
+        if (this.#guestEdge) return;
+        this.#guestEdge = packet;
+        this.#guestAbort = new AbortController();
+        void this.#dial('guest', packet, this.#guestAbort.signal)
+            .then(({ socket }) => {
+                if (this.#stopped) return socket.close(1000, 'Browser admission canceled');
+                this.#guestSocket = socket;
+                this.#startGuestWhenReady();
+            })
+            .catch((error) => {
+                // Control, SDP validation, and authorization errors are not transport fallback.
+                const iceUnavailable =
+                    this.#qualifiedAnswer &&
+                    this.#control.readyState === WebSocket.OPEN &&
+                    error.message === 'P2P connection failed; no automatic TURN fallback';
+                this.#stop(
+                    iceUnavailable
+                        ? new RtcAdmissionStartError('Browser relay ICE failed', {
+                              cause: error,
+                          })
+                        : error,
+                );
+            });
+    }
+
     #receive(data) {
         if (typeof data !== 'string') return;
         const packet = JSON.parse(data);
@@ -253,21 +297,7 @@ class BrowserStarPreview {
                 this.#finishLeave();
                 break;
             case 'raid-star-signal':
-                {
-                    const edge = this.#guestEdge;
-                    if (
-                        edge &&
-                        packet.epoch === edge.epoch &&
-                        packet.from === edge.host &&
-                        packet.to === edge.guest &&
-                        packet.message?.type === 'answer' &&
-                        packet.message.description?.type === 'answer' &&
-                        typeof packet.message.description.sdp === 'string' &&
-                        packet.message.description.sdp.length > 0
-                    )
-                        this.#qualifiedAnswer = true;
-                    for (const receive of this.#waiters) receive(packet);
-                }
+                this.#relaySignal(packet);
                 break;
             case 'raid-star-participant':
                 this.#admitGuest(packet);
@@ -276,26 +306,7 @@ class BrowserStarPreview {
                 this.#closeGuest(packet.guest);
                 break;
             case 'raid-star-edge':
-                this.#guestEdge = packet;
-                void this.#dial('guest', packet, this.#signal)
-                    .then(({ socket }) => {
-                        this.#guestSocket = socket;
-                        this.#startGuestWhenReady();
-                    })
-                    .catch((error) => {
-                        // Control, SDP validation, and authorization errors are not transport fallback.
-                        const iceUnavailable =
-                            this.#qualifiedAnswer &&
-                            this.#control.readyState === WebSocket.OPEN &&
-                            error.message === 'P2P connection failed; no automatic TURN fallback';
-                        this.#stop(
-                            iceUnavailable
-                                ? new RtcAdmissionStartError('Browser relay ICE failed', {
-                                      cause: error,
-                                  })
-                                : error,
-                        );
-                    });
+                this.#startGuestDial(packet);
                 break;
             case 'raid-star-frozen':
                 // Before link-ready no game ticket has reached an admitted owner seat.
