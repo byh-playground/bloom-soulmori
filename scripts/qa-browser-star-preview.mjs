@@ -120,7 +120,8 @@ try {
     const mirroredThrough = a.frozen.at(-1);
     assert.ok(
         Number.isSafeInteger(mirroredThrough) && mirroredThrough >= agreed.tick,
-        'Browser host did not leave a usable RAM mirror anchor',
+        'Browser host did not leave a usable RAM mirror anchor: ' +
+            JSON.stringify({ agreed, frozen: a.frozen, routes: a.routes }),
     );
     console.log(
         JSON.stringify({

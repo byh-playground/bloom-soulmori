@@ -137,10 +137,13 @@ export class RaidBrowserPreview {
             return;
         }
         if (this.#active) this.#control.fallbackBeforeStart();
-        this.#mirror?.freeze();
+        const mirroredThrough = this.#mirror?.freeze() ?? null;
         this.#first = null;
         this.#owner = null;
-        for (const guest of this.#sockets.values()) guest.socket.close(1012, 'Browser owner ended');
+        for (const guest of this.#sockets.values()) {
+            send(guest.socket, { type: 'raid-star-frozen', epoch: seat.epoch, mirroredThrough });
+            guest.socket.close(1012, 'Browser owner ended');
+        }
     }
 
     #bindSocket(seat) {
