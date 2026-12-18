@@ -9,23 +9,30 @@ const RESERVE_GRACE_MS = 200;
 const ROUTE_MAX_AGE_MS = 2500;
 
 // Reports are advisory only. Sender identity and receive time belong to the admitted socket.
-export function createRaidRecoveryOptions(storage) {
+export function createRaidRecoveryOptions(storage, diagnosticMode) {
+    const diagnostic = ['sqlite', 'memory'].includes(diagnosticMode);
     const routes = new Map();
     let activeRaid;
     return {
         createAuthority(raidId) {
             activeRaid = raidId;
             routes.clear();
-            return createCloudflareRegionHostAuthority(storage, {
-                storageNamespace: raidId,
-                leaseMs: LEASE_MS,
-                progressTimeoutMs: PROGRESS_TIMEOUT_MS,
-                reserveGraceMs: RESERVE_GRACE_MS,
-                fallbackHostId: 'relay',
-                maxPlayers: RAID_NETWORK_SETTINGS.inputLimits.maxPlayers,
-                maxPayloadBytes: RAID_NETWORK_SETTINGS.inputLimits.maxPayloadBytes,
-            });
+            return createCloudflareRegionHostAuthority(
+                diagnostic ? diagnosticStore(storage, diagnosticMode) : storage,
+                {
+                    storageNamespace: raidId,
+                    leaseMs: LEASE_MS,
+                    progressTimeoutMs: PROGRESS_TIMEOUT_MS,
+                    reserveGraceMs: RESERVE_GRACE_MS,
+                    fallbackHostId: 'relay',
+                    maxPlayers: RAID_NETWORK_SETTINGS.inputLimits.maxPlayers,
+                    maxPayloadBytes: RAID_NETWORK_SETTINGS.inputLimits.maxPayloadBytes,
+                },
+            );
         },
+        startupFailure: diagnostic
+            ? (error) => error?.raidDiagnostic ?? 'startup:other'
+            : undefined,
         createFailoverRoom: createRegionFailoverRoom,
         createSignalRouter: createRegionHostSignalingRouter,
         readRoutes(raidId) {
@@ -79,5 +86,64 @@ export function createRaidRecoveryOptions(storage) {
             });
         },
         inputOptions: RAID_NETWORK_SETTINGS.inputLimits,
+    };
+}
+
+// This probe runs only in isolated QA Previews; it never exposes exception text.
+function diagnosticKind(error) {
+    const message = typeof error?.message === 'string' ? error.message : '';
+    if (
+        /quota|limit exceeded|exceeded.{0,80}limit|free tier|daily limit|spending cap/i.test(
+            message,
+        )
+    )
+        return 'limit';
+    if (error?.overloaded === true || /overload|too many/i.test(message)) return 'overloaded';
+    if (/timeout|timed out/i.test(message)) return 'timeout';
+    if (/reset|disconnected/i.test(message)) return 'reset';
+    if (error?.name === 'TypeError') return 'type';
+    if (/sqlite|storage/i.test(message)) return 'storage';
+    return 'other';
+}
+
+function diagnosticStore(storage, mode) {
+    if (mode === 'memory') {
+        const rows = new Map();
+        return {
+            transaction: (operation) =>
+                operation({
+                    get: (key) => rows.get(key),
+                    put: (key, value) => rows.set(key, value),
+                    delete: (key) => rows.delete(key),
+                }),
+        };
+    }
+    return {
+        async transaction(operation) {
+            let phase = 'transaction-enter';
+            try {
+                return await storage.transaction(async (txn) => {
+                    const proxy = Object.fromEntries(
+                        ['get', 'put', 'delete'].map((key) => [
+                            key,
+                            async (...args) => {
+                                phase = key;
+                                const result = await txn[key](...args);
+                                phase = 'after-' + key;
+                                return result;
+                            },
+                        ]),
+                    );
+                    const result = await operation(proxy);
+                    phase = 'transaction-finish';
+                    return result;
+                });
+            } catch (cause) {
+                const raidDiagnostic = phase + ':' + diagnosticKind(cause);
+                const wrapped = new Error('Diagnosed storage startup failure', { cause });
+                wrapped.raidDiagnostic = raidDiagnostic;
+                throw wrapped;
+            }
+        },
     };
 }

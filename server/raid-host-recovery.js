@@ -155,9 +155,10 @@ class RaidHostRecovery {
                 sequenceBase: peer.sequenceBase,
             });
             if (!peer.streaming) socket.close(1011, 'Raid start delivery failed');
-        } catch {
+        } catch (error) {
             if (!this.#context.isCurrent()) return;
-            socket.close(1011, 'Raid authority unavailable');
+            const diagnostic = this.#options.startupFailure?.(error);
+            socket.close(1011, diagnostic ? 'QA ' + diagnostic : 'Raid authority unavailable');
             reset();
         }
     }

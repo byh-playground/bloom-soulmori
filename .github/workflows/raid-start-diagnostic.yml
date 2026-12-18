@@ -1,0 +1,83 @@
+name: Isolated Soulmori admission diagnostic
+
+on:
+    push:
+        branches: [codex/soulmori-raid-start-diagnostic]
+
+permissions:
+    contents: read
+
+concurrency:
+    group: soulmori-raid-start-diagnostic
+    cancel-in-progress: false
+
+jobs:
+    admission-ab:
+        if: github.repository == 'byh-playground/bloom-soulmori' && github.ref == 'refs/heads/codex/soulmori-raid-start-diagnostic'
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - name: Use the same GameKit commit as the failing Previews
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  repository: byh-playground/bloom-gamekit
+                  ref: 1fd84ef18878370de95ea8dc81dd14141edc0547
+                  path: .gamekit-candidate
+                  persist-credentials: false
+            - name: Build same SDK and check isolated startup
+              run: |
+                  set -euo pipefail
+                  (
+                      cd .gamekit-candidate
+                      test "$(git rev-parse HEAD)" = 1fd84ef18878370de95ea8dc81dd14141edc0547
+                      npm ci --ignore-scripts --no-audit --no-fund
+                      npm run build
+                  )
+                  cp -a .gamekit-candidate/dist/. src/vendor/gamekit/
+                  npm ci --ignore-scripts --no-audit --no-fund
+                  node --test --test-name-pattern='late admission|temporary commit reply|relay distinguishes' test/raid-host-admission.test.js
+            - name: Create two isolated aliases on the existing Worker
+              env:
+                  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+                  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+                  NO_COLOR: '1'
+              run: |
+                  set -euo pipefail
+                  test -n "$CLOUDFLARE_ACCOUNT_ID" && test -n "$CLOUDFLARE_API_TOKEN"
+                  config="$(mktemp "$GITHUB_WORKSPACE/.tmp-diagnostic-XXXXXX.toml")"
+                  trap 'rm -f "$config"' EXIT
+                  for backend in sqlite memory; do
+                      python3 - "$config" "$GITHUB_SHA" "$backend" <<'PY'
+                  import pathlib, re, sys, tomllib
+                  target, commit, backend = sys.argv[1:]
+                  source = pathlib.Path("wrangler.toml").read_text()
+                  cfg = tomllib.loads(source)
+                  assert cfg["name"] == "bloom-soulmori-gamekit"
+                  assert set(cfg["previews"]) == {"durable_objects", "vars"}
+                  assert cfg["previews"]["durable_objects"] == {"bindings":[{"name":"SOULMORI_ROOM","class_name":"SoulmoriRoom"}]}
+                  assert cfg["previews"]["vars"]["SOULMORI_HOST_RECOVERY"] == "1"
+                  assert "SOULMORI_RECOVERY_DIAGNOSTIC" not in cfg["vars"]
+                  assert backend in {"memory", "sqlite"} and re.fullmatch(r"[0-9a-f]{40}", commit)
+                  pathlib.Path(target).write_text(source.replace("[previews.vars]", f'[previews.vars]\nBLOOM_RELAY_COMMIT = "{commit}"\nSOULMORI_RECOVERY_DIAGNOSTIC = "{backend}"', 1))
+                  PY
+                      npx --yes wrangler@4.171.0 preview --config "$config" --name "gamekit-diag-$backend-${GITHUB_SHA:0:8}" --ignore-base-config --json > "$RUNNER_TEMP/$backend.json"
+                      jq -er '.preview.urls[0]' "$RUNNER_TEMP/$backend.json" > "$RUNNER_TEMP/$backend.url"
+                  done
+            - name: Compare one admit per alias with no loading loop
+              run: |
+                  set -euo pipefail
+                  sqlite="$(cat "$RUNNER_TEMP/sqlite.url")"
+                  memory="$(cat "$RUNNER_TEMP/memory.url")"
+                  for endpoint in "$sqlite" "$memory"; do
+                      [[ "$endpoint" =~ ^https://gamekit-diag-(sqlite|memory)-[0-9a-f]{8}-bloom-soulmori-gamekit\.byh-playground\.workers\.dev/?$ ]]
+                      curl -fsS --max-time 10 --retry 1 "${endpoint%/}/health" |
+                          jq -ce --arg sha "$GITHUB_SHA" '{available,commit,protocol,version} | select(.available and .commit == $sha)'
+                  done
+                  node scripts/probe-raid-start-qa.mjs "$sqlite" "$memory"

@@ -29,7 +29,9 @@ const adapter = createCloudflareRelayAdapter({
     selectRoom: () => ({ name: 'health', locationHint: 'apac-ne' }),
     createCore(env, ctx) {
         const recovery =
-            env.SOULMORI_HOST_RECOVERY === '1' ? createRaidRecoveryOptions(ctx.storage) : undefined;
+            env.SOULMORI_HOST_RECOVERY === '1'
+                ? createRaidRecoveryOptions(ctx.storage, env.SOULMORI_RECOVERY_DIAGNOSTIC)
+                : undefined;
         const core = createRaidRelay({ recovery });
         return {
             ...core,
