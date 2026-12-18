@@ -407,6 +407,7 @@ async function enterSameCombat(peers) {
     const host = peers[0];
     const state = () => host.trace.findLast(({ kind }) => kind === 'live-combat');
     const canvas = host.page.locator('#canvas-container canvas');
+    const recent = [];
     await host.page.bringToFront();
     await canvas.focus();
     for (let attempt = 0; attempt < 65; attempt++) {
@@ -424,19 +425,25 @@ async function enterSameCombat(peers) {
             await delay(200);
             continue;
         }
-        const [, , z] = player.position;
-        const key = z > 1.2 ? 'w' : z < -1.2 ? 's' : 'd';
-        await host.page.keyboard.down(key);
+        const [x, , z] = player.position;
+        // Normal in-game axes are isometric: world X=input X+Y, Z=Y-X. Use paired keys
+        // for cardinal world movement. Move away from the opposite exit before aligning Z.
+        const keys =
+            x < -13.5 ? ['d', 's'] : z > 1.25 ? ['d', 'w'] : z < -1.25 ? ['a', 's'] : ['d', 's'];
+        const dueEast = keys[0] === 'd' && keys[1] === 's';
+        recent.push({ x, z, keys });
+        if (recent.length > 8) recent.shift();
+        for (const key of keys) await host.page.keyboard.down(key);
         try {
-            await delay(key === 'd' ? 280 : 130);
+            await delay(dueEast ? 225 : 135);
         } finally {
-            await host.page.keyboard.up(key);
+            for (const key of keys.toReversed()) await host.page.keyboard.up(key);
         }
         await delay(130);
     }
     throw Error(
         'Could not reach the deterministic live trap chamber using normal controls: ' +
-            JSON.stringify(state()),
+            JSON.stringify({ state: state(), recent }),
     );
 }
 async function preserveForeground(peers) {
