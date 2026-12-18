@@ -215,8 +215,8 @@ async function join(label, meshPreview = true, repairVictim = false) {
         origin: site.url,
         relay,
         networkOnly: true,
-        meshPreview,
-        meshClock: CLOCK_PROOF && meshPreview,
+        meshPreview: meshPreview && !CLOCK_PROOF,
+        browserStarPreview: !meshPreview,
     });
     await peer.open();
     console.log(
@@ -365,10 +365,12 @@ try {
     assert.ok(
         peers.every(
             ({ routes }) =>
-                routes.length === 1 && routes[0].searchParams.get('browserStar') === 'mesh-preview',
+                routes.length === 1 &&
+                routes[0].searchParams.get('browserStar') ===
+                    (CLOCK_PROOF ? 'mesh' : 'mesh-preview'),
         ),
     );
-    const normal = await join('No-query default browser Star', false);
+    const normal = await join('Explicit browser Star', false);
     assert.equal(normal.routes[0].searchParams.get('browserStar'), 'prefer');
     assert.ok(!normal.channelEvents.some(({ type }) => type === 'raid-mesh-roster'));
     assert.ok(normal.channelEvents.some(({ type }) => type === 'raid-star-start-granted'));
@@ -376,7 +378,8 @@ try {
     console.log(
         JSON.stringify({
             actualPlay: true,
-            independentDefaultStar: true,
+            defaultMeshWithoutQuery: CLOCK_PROOF,
+            independentExplicitStar: true,
             directGuestToGuest: true,
             compactHostSeals: true,
             isolatedGuestExactRepair: !CLOCK_PROOF,
