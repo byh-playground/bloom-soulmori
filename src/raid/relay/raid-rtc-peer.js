@@ -39,5 +39,17 @@ export async function openRaidRtcPeer({
     const channel = peer.transport.controlChannel;
     const socket = new RtcRelaySocket(channel);
     channel.addEventListener('close', peer.close, { once: true });
-    return { socket, channel, close: peer.close };
+    return {
+        socket,
+        channel,
+        close: peer.close,
+        async readPayloadBytes() {
+            const stats = await peer.peerConnection.getStats();
+            for (const row of stats.values()) {
+                if (row.type === 'data-channel' && row.label === 'control')
+                    return row.bytesSent ?? 0;
+            }
+            return 0;
+        },
+    };
 }

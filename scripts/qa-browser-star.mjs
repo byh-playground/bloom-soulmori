@@ -41,6 +41,7 @@ try {
         let relay;
         const bridges = [];
         const peers = [];
+        const ownershipEdges = [];
         const clients = [];
         const pumps = [];
         async function until(read, description) {
@@ -108,6 +109,7 @@ try {
             const guest = signaler(guestId, 'host', true);
             const arms = await Promise.all([owner, guest]);
             peers.push(...arms);
+            ownershipEdges.push(arms[0]);
             return arms;
         }
         async function remoteRoute() {
@@ -123,6 +125,9 @@ try {
                 ? () => browserOwner.openLocalSeat({ channel: 'qa' })
                 : await remoteRoute();
             const inputs = new Map();
+            const samples = [];
+            let lastBoundary = 0,
+                lastBoundaryAt = 0;
             let group, checkpointBytes;
             const worker = createWorkerRaidSocketFactory((packet) =>
                 queueMicrotask(() => window.receive(packet)),
@@ -149,9 +154,24 @@ try {
                 onState() {},
             });
             clients.push(connection);
-            pumps.push(setInterval(() => connection.advance(performance.now()), 10));
+            pumps.push(
+                setInterval(() => {
+                    const now = performance.now();
+                    connection.advance(now);
+                    if (connection.confirmedTick > lastBoundary) {
+                        if (lastBoundaryAt)
+                            samples.push([
+                                now,
+                                now - lastBoundaryAt,
+                                connection.connection.confirmedBacklog,
+                            ]);
+                        lastBoundary = connection.confirmedTick;
+                        lastBoundaryAt = now;
+                    }
+                }, 10),
+            );
             await connection.connect();
-            return { group, checkpointBytes, connection, inputs };
+            return { group, checkpointBytes, connection, inputs, samples };
         }
         try {
             if (!coordinator.offer(hostSocket, 'authenticated-star'))
@@ -189,6 +209,44 @@ try {
                     ),
                 'Browser peers did not confirm identical input at the same tick',
             );
+            const bytes = async () =>
+                (await Promise.all(ownershipEdges.map((edge) => edge.readPayloadBytes()))).reduce(
+                    (sum, next) => sum + next,
+                    0,
+                );
+            const beforeBytes = await bytes();
+            const measured = performance.now();
+            let commands = 0;
+            let phase = false;
+            const pulse = setInterval(() => {
+                phase = !phase;
+                for (const member of [first, ...guests]) {
+                    if (member.connection.submit(Uint8Array.of(phase ? 200 : 128, 128, 0)))
+                        commands++;
+                }
+            }, 200);
+            await new Promise((resolve) => setTimeout(resolve, 2500));
+            clearInterval(pulse);
+            const sampleSeconds = (performance.now() - measured) / 1000;
+            const hostPayloadBytes = (await bytes()) - beforeBytes;
+            const percentile = (values, pct) =>
+                values.sort((a, b) => a - b)[Math.ceil(values.length * pct) - 1];
+            const byClient = [first, ...guests].map((member) => {
+                const rows = member.samples.filter(([at]) => at >= measured);
+                return {
+                    samples: rows.length,
+                    confirmedGapP95Ms: percentile(
+                        rows.map((row) => row[1]),
+                        0.95,
+                    ),
+                    appliedBacklogP95Ticks: percentile(
+                        rows.map((row) => row[2]),
+                        0.95,
+                    ),
+                };
+            });
+            if (byClient.some(({ samples }) => samples < 20))
+                throw Error('Too few cadence samples');
             guest.connection.close();
             const disconnectTick = first.connection.confirmedTick;
             await until(
@@ -197,6 +255,7 @@ try {
             );
             return {
                 participants: 1 + guests.length,
+                steady: { commands, sampleSeconds, hostPayloadBytes, byClient },
                 sameRoom: guests.every((member) => first.group === member.group),
                 checkpointBytes: guest.checkpointBytes,
                 agreedTick: agreed[0],

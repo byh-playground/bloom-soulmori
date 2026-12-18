@@ -18,7 +18,7 @@ permissions:
 jobs:
     rtc-parity:
         runs-on: ubuntu-latest
-        timeout-minutes: 8
+        timeout-minutes: 10
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
@@ -32,6 +32,10 @@ jobs:
             - run: node scripts/qa-browser-star.mjs
               env:
                   SOULMORI_NATIVE_RTC_PEERS: '5'
+            - name: Qualify 30 same-host browser RTC seats
+              env:
+                  SOULMORI_NATIVE_RTC_PEERS: '30'
+              run: node scripts/qa-browser-star.mjs
             - name: Play the browser star preview through Workerd
               env:
                   WRANGLER_SEND_METRICS: 'false'
