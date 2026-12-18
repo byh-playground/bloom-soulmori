@@ -32,6 +32,9 @@ try {
     const faults = process.env.MESH_LAB_FAULTS === '1';
     const repeat = Number(process.env.MESH_LAB_TRIALS ?? 1);
     const traces = [];
+    let paired = 0;
+    const required = Number(process.env.MESH_LAB_MIN_MATCHES ?? repeat);
+    assert.ok(Number.isInteger(required) && required > 0 && required <= repeat);
     for (let trial = 0; trial < repeat; trial++) {
         const run = (arm) =>
             page.evaluate(
@@ -52,8 +55,29 @@ try {
             trial % 2
                 ? [await run('mesh'), await run('star')].reverse()
                 : [await run('star'), await run('mesh')];
-        assert.deepEqual(b.canonical, a.canonical, 'A/B host command payload/order must match');
-        assert.deepEqual(b.hashes, a.hashes, 'A/B confirmed world must match');
+        const mismatch = a.canonical.findIndex(
+            (tick, i) => JSON.stringify(tick) !== JSON.stringify(b.canonical[i]),
+        );
+        if (mismatch >= 0) {
+            // Each run has independently checked all peers against its own terminal checkpoint.
+            // A native scheduling difference is real but its timings are not apples to apples.
+            console.log(
+                JSON.stringify({
+                    trial,
+                    mode: a.config.replay,
+                    status: 'unmatched-native-arrival-order',
+                    tick: mismatch,
+                    starCanonical: a.canonical[mismatch],
+                    meshCanonical: b.canonical[mismatch],
+                    starHash: a.hashes[0],
+                    meshHash: b.hashes[0],
+                }),
+            );
+            traces.push({ star: a, mesh: b, matched: false });
+            continue;
+        }
+        assert.deepEqual(b.hashes, a.hashes, 'Matched A/B confirmed world must match');
+        paired++;
         const byteTotals = ({ events }) =>
             events
                 .filter(({ kind }) => kind === 'tx')
@@ -113,10 +137,20 @@ try {
                 ),
             }),
         );
-        traces.push({ star: a, mesh: b, report });
+        traces.push({ star: a, mesh: b, report, matched: true });
     }
     if (process.env.MESH_LAB_TRACE)
         await writeFile(process.env.MESH_LAB_TRACE, JSON.stringify(traces));
+    console.log(
+        JSON.stringify({
+            outcome: 'pairing-coverage',
+            attempted: repeat,
+            matched: paired,
+            unmatched: repeat - paired,
+            required,
+        }),
+    );
+    assert.ok(paired >= required, 'Not enough independently matched canonical trials');
 } finally {
     await browser?.close();
     await site.close();

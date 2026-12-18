@@ -88,6 +88,7 @@ export async function runNativeMesh({
     if (!['star', 'mesh'].includes(arm) || ![4, 8].includes(count))
         throw new Error('Invalid lab case');
     const ids = Array.from({ length: count }, (_, i) => 'p' + i);
+    const spacingMs = count === 8 ? 6 : 4;
     const group = {
         id: 'mesh-rtc-lab',
         epoch: EPOCH,
@@ -450,7 +451,7 @@ export async function runNativeMesh({
             if (tick % 5 === 0) continue;
             // Spaced within the same tick; provides deterministic arrival order even at eight peers.
             for (let seat = 0; seat < count; seat++) {
-                schedule(() => dispatch(seat, tick), (tick - 7) * TICK_MS + seat * 4);
+                schedule(() => dispatch(seat, tick), (tick - 7) * TICK_MS + seat * spacingMs);
             }
         }
         const lastBoundary = ids.map(() => -1);
@@ -518,7 +519,12 @@ export async function runNativeMesh({
                 peers: ids,
                 host: ids[0],
                 tps: 20,
-                impairment: { legMs, faults, carrier: memory ? 'diagnostic-memory' : 'native-rtc' },
+                impairment: {
+                    legMs,
+                    faults,
+                    spacingMs,
+                    carrier: memory ? 'diagnostic-memory' : 'native-rtc',
+                },
                 firstTick: 0,
                 lastTick: END,
                 hashTicks: [END],

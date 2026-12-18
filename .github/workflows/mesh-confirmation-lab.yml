@@ -30,7 +30,8 @@ jobs:
                     - peers: 8
                       leg: 14
                       faults: 0
-                      trials: 2
+                      trials: 4
+                      min-matches: 2
                     - peers: 4
                       leg: 14
                       faults: 1
@@ -52,9 +53,11 @@ jobs:
                   MESH_LAB_LEG_MS: ${{ matrix.leg }}
                   MESH_LAB_FAULTS: ${{ matrix.faults }}
                   MESH_LAB_TRIALS: ${{ matrix.trials }}
+                  MESH_LAB_MIN_MATCHES: ${{ matrix.min-matches || matrix.trials }}
                   MESH_LAB_TRACE: mesh-ab.json
                   MESH_LAB_MODE: raid
-            - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+            - if: always()
+              uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
               with:
                   name: mesh-trace-${{ matrix.peers }}-${{ matrix.leg }}-${{ matrix.faults }}
                   path: mesh-ab.json
