@@ -263,7 +263,7 @@ export async function replayCanonicalTape(
             throw Error('Wire differs from frozen input');
         arrived.set(idOf(cmd), cmd);
         if (mode === 'star') starBuffer.push(cmd);
-        provisional(0, cmd);
+        else provisional(0, cmd);
     }
     function receive(seat, sender, data) {
         try {
@@ -312,6 +312,8 @@ export async function replayCanonicalTape(
     }
     function broadcastStar() {
         if (!starBuffer.length) return;
+        starBuffer.sort((a, b) => a.tick - b.tick || a.order - b.order);
+        for (const row of starBuffer) provisional(0, row);
         const frame = encodeRegionCommands(epoch, starBuffer);
         starBuffer = [];
         for (let seat = 1; seat < count; seat++) send(0, seat, 'host-command', frame);
@@ -399,8 +401,11 @@ export async function replayCanonicalTape(
             }
         }
         const start = performance.now() + HOLD_MS + 100;
-        let pulse;
-        if (mode === 'star') pulse = setInterval(broadcastStar, INPUT_MS);
+        if (mode === 'star') {
+            const first = start - HOLD_MS + (INPUT_MS >> 1);
+            for (let offset = 0; offset <= seals.length * STEP_MS + HOLD_MS; offset += INPUT_MS)
+                schedule(broadcastStar, first + offset - performance.now());
+        }
         seals.forEach((row, index) => {
             schedule(
                 () => dispatch(row.fromTick, row.commands),
@@ -409,24 +414,20 @@ export async function replayCanonicalTape(
             schedule(() => seal(row), start + index * STEP_MS - performance.now());
         });
         const deadline = start + seals.length * STEP_MS + 2500;
-        try {
-            while (replicas.some((item) => item.confirmedBoundary < exclusiveEnd)) {
-                if (errors.length) throw errors[0];
-                if (performance.now() >= deadline) throw Error('Replay did not finish');
-                replicas.forEach((item, seat) => {
-                    const before = item.confirmedBoundary;
-                    network.advanceFrame({ now: performance.now(), replica: item });
-                    for (let tick = before; tick < item.confirmedBoundary; tick++)
-                        stat(
-                            traces.sealApply,
-                            seat + '|' + tick,
-                            performance.now() - sealsAt.get(tick),
-                        );
-                });
-                await delay(5);
-            }
-        } finally {
-            if (pulse) clearInterval(pulse);
+        while (replicas.some((item) => item.confirmedBoundary < exclusiveEnd)) {
+            if (errors.length) throw errors[0];
+            if (performance.now() >= deadline) throw Error('Replay did not finish');
+            replicas.forEach((item, seat) => {
+                const before = item.confirmedBoundary;
+                network.advanceFrame({ now: performance.now(), replica: item });
+                for (let tick = before; tick < item.confirmedBoundary; tick++)
+                    stat(
+                        traces.sealApply,
+                        seat + '|' + tick,
+                        performance.now() - sealsAt.get(tick),
+                    );
+            });
+            await delay(5);
         }
         if (errors.length) throw errors[0];
         replicas.forEach((replica) => {
@@ -473,6 +474,8 @@ export function compareCanonicalReplays(star, mesh, roster) {
         !key.startsWith('0|') && !key.slice(key.indexOf('|') + 1).startsWith(roster[0] + ':');
     return {
         receiptGuestToGuest: compare('receipts', guest),
+        receiptHostPath: compare('receipts', (key) => !guest(key)),
+        firstApplyHostPath: compare('firstApply', (key) => !guest(key)),
         firstApplyGuestToGuest: compare('firstApply', guest),
         sealReceiveGuest: compare('sealReceive', (key) => !key.startsWith('0|')),
         sealApplyGuest: compare('sealApply', (key) => !key.startsWith('0|')),
