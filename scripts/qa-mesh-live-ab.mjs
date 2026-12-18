@@ -199,6 +199,7 @@ async function join(label, adapted) {
         relay: RELAY,
         networkOnly: true,
         meshPreview: adapted,
+        browserStarPreview: !adapted,
         meshClock: adapted,
     });
     await peer.open();
