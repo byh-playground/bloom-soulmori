@@ -122,7 +122,12 @@ export class RaidBrowserPreview {
         }
         this.#admissions.delete(admission.ticket);
         const seats = this.#core.occupancy();
-        if (!this.#active && (this.#first || seats.playing > 0 || seats.occupied > 1)) {
+        if (!this.#active && this.#first) {
+            // No WSS reducer may start while the exclusive browser offer is pending.
+            socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Browser owner preparing');
+            return;
+        }
+        if (!this.#active && (seats.playing > 0 || seats.occupied > 1)) {
             this.#core.connect(socket, admission);
             return;
         }
