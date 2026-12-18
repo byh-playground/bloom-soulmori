@@ -37,7 +37,8 @@ jobs:
                     - peers: 4
                       leg: 0
                       faults: 0
-                      trials: 2
+                      trials: 5
+                      min-matches: 2
                     - peers: 4
                       leg: 14
                       faults: 0
@@ -92,7 +93,7 @@ jobs:
             - run: npm ci
             - run: node --test test/raid-mesh-identity.test.js test/mesh-command-wire.test.js test/mesh-command-receiver.test.js
             - run: npx playwright install --with-deps chromium
-            - name: Click actual Play in isolated Workerd mesh and default Star rooms
+            - name: Click actual Play in isolated Workerd Mesh and explicit Star rooms
               env:
                   WRANGLER_SEND_METRICS: 'false'
               run: |
