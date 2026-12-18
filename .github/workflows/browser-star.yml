@@ -5,6 +5,9 @@ on:
         paths:
             - .github/workflows/browser-star.yml
             - scripts/qa-browser-star.mjs
+            - server/raid-browser-*.js
+            - server/raid-owner-fence.js
+            - server/raid-star-signal.js
             - src/raid/relay/**
             - src/raid/online-client.js
             - src/vendor/gamekit/**
@@ -25,3 +28,5 @@ jobs:
             - run: npm ci
             - run: npx playwright install --with-deps chromium
             - run: node scripts/qa-browser-star.mjs
+              env:
+                  SOULMORI_NATIVE_RTC_PEERS: '5'

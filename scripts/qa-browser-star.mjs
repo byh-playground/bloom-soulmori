@@ -27,7 +27,10 @@ try {
         });
     });
     await page.goto(site.url + '/manifest.webmanifest');
-    const result = await page.evaluate(async () => {
+    const participantCount = Number(process.env.SOULMORI_NATIVE_RTC_PEERS ?? 2);
+    if (!Number.isSafeInteger(participantCount) || participantCount < 2 || participantCount > 30)
+        throw new Error('Expected 2–30 native RTC participants');
+    const result = await page.evaluate(async (participantCount) => {
         const { BrowserRaidOwner } = await import('/src/raid/relay/browser-raid-owner.js');
         const { RaidBrowserStarControl } =
             await import('/_fixtures/owner/raid-browser-star-control.js');
@@ -152,8 +155,14 @@ try {
             const first = await join();
             const before = first.connection.confirmedTick;
             await until(() => first.connection.confirmedTick >= before + 3, 'Empty seal stopped');
-            const guest = await join();
-            if (first.group !== guest.group || guest.checkpointBytes < 32_000)
+            const guests = [];
+            for (let index = 1; index < participantCount; index++) guests.push(await join());
+            const guest = guests.at(-1);
+            if (
+                guests.some(
+                    (member) => first.group !== member.group || member.checkpointBytes < 32_000,
+                )
+            )
                 throw new Error(
                     'Late join did not recover the same room through the framed checkpoint',
                 );
@@ -166,8 +175,12 @@ try {
                         ([tick, input]) =>
                             tick >= fromTick &&
                             first.connection.confirmedTick > tick &&
-                            guest.connection.confirmedTick > tick &&
-                            JSON.stringify(input) === JSON.stringify(guest.inputs.get(tick)),
+                            guests.every(
+                                (member) =>
+                                    member.connection.confirmedTick > tick &&
+                                    JSON.stringify(input) ===
+                                        JSON.stringify(member.inputs.get(tick)),
+                            ),
                     ),
                 'Browser peers did not confirm identical input at the same tick',
             );
@@ -178,7 +191,8 @@ try {
                 'Guest disconnect interrupted the remaining client',
             );
             return {
-                sameRoom: true,
+                participants: 1 + guests.length,
+                sameRoom: guests.every((member) => first.group === member.group),
                 checkpointBytes: guest.checkpointBytes,
                 agreedTick: agreed[0],
                 continuingAfterGuestExit: true,
@@ -191,7 +205,7 @@ try {
             coordinator.disconnect(hostSocket);
             for (const peer of peers) peer.close();
         }
-    });
+    }, participantCount);
     console.log(JSON.stringify(result));
 } finally {
     await browser?.close();
