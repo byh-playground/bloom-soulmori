@@ -178,11 +178,12 @@ async function stage(name, host, guest, hostHidden, guestHidden) {
         visibility: [...visibilities],
         hostSealGaps: gaps(sent.map((r) => r.at)),
         guestReceiveGaps: gaps(received.map((r) => r.at)),
-        guestAppliedPollGaps: gaps(changes),
-        guestAppliedAdvanceTicks: prior - first,
+        guestProjectedPollGaps: gaps(changes),
+        guestProjectedAdvanceTicks: prior - first,
         leaseRenewGaps: gaps(route(host, 'raid-star-renew')),
         leaseResponseGaps: gaps(route(host, 'raid-star-lease')),
         fences: route(guest, 'raid-star-frozen').length,
+        lastGuestReceivedExclusiveTick: received.at(-1)?.to ?? null,
         foregroundMovement: await movement,
     };
     console.log(JSON.stringify(result));
@@ -197,21 +198,48 @@ try {
     guest = await participant(site.url, 'visibility guest');
     assert.ok(host.signals.some(({ type }) => type === 'raid-star-start-granted'));
     assert.ok(guest.signals.some(({ type }) => type === 'raid-star-edge-open'));
-    const stages = [];
-    stages.push(await stage('foreground control', host, guest, false, false));
-    stages.push(await stage('guest tab hidden', host, guest, false, true));
-    stages.push(await stage('host tab hidden', host, guest, true, false));
-    assert.ok(stages[0].hostSealGaps.count > 50 && stages[0].guestReceiveGaps.count > 50);
-    assert.ok(stages[0].leaseRenewGaps.count > 1 && stages[0].leaseResponseGaps.count > 1);
-    const regression = stages
-        .slice(1)
-        .some((s) => s.fences > 0 || !s.ready.every(Boolean) || s.guestAppliedAdvanceTicks < 100);
+    const baseline = await stage('foreground control', host, guest, false, false);
+    const guestHidden = await stage('guest tab hidden', host, guest, false, true);
+    // The worker's debug projection is read on requestAnimationFrame. A hidden
+    // guest need not paint; make it visible and prove it reaches its received prefix.
+    await waitVisibility(guest, false);
+    const target = guestHidden.lastGuestReceivedExclusiveTick;
+    const foregroundStarted = performance.now();
+    let guestCaughtUp = false;
+    if (Number.isSafeInteger(target)) {
+        guestCaughtUp = await guest.page
+            .waitForFunction(
+                (tick) =>
+                    (window.__soulmoriWorkerView ?? window.__soulmoriOnline)?.confirmedTick >=
+                    tick - 1,
+                target,
+                { polling: 100, timeout: 5000 },
+            )
+            .then(
+                () => true,
+                () => false,
+            );
+    }
+    const guestForegroundCatchupMs = guestCaughtUp
+        ? Math.round(performance.now() - foregroundStarted)
+        : null;
+    const hostHidden = await stage('host tab hidden', host, guest, true, false);
+    assert.ok(baseline.hostSealGaps.count > 50 && baseline.guestReceiveGaps.count > 50);
+    assert.ok(baseline.leaseRenewGaps.count > 1 && baseline.leaseResponseGaps.count > 1);
+    const regression =
+        !guestCaughtUp ||
+        guestHidden.guestReceiveGaps.count < 100 ||
+        hostHidden.guestProjectedAdvanceTicks < 100 ||
+        [guestHidden, hostHidden].some(
+            (result) => result.fences > 0 || !result.ready.every(Boolean),
+        );
     console.log(
         JSON.stringify({
             hiddenTabContinuityRegression: regression,
             minimized: 'not measured',
             throttling: 'ordinary Chrome flags; 9s short exposure only',
-            applySamplingMs: 150,
+            projectionSamplingMs: 150,
+            guestForegroundCatchupMs,
         }),
     );
     assert.equal(
