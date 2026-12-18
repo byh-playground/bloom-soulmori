@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createMemoryRegionHostAuthority } from '../src/vendor/gamekit/game-server.js';
+import { RegionRtcConfirmation } from '../src/vendor/gamekit/multiplayer.js';
+import { RaidRtcConfirmation } from '../src/raid/raid-rtc-confirmation.js';
+
+test('raid RTC confirms two input ranges while Worker mirror requests remain unresolved', async () => {
+    const players = ['host', 'warm', 'keeper', 'slow', 'guest'];
+    const authority = createMemoryRegionHostAuthority({
+        fallbackHostId: 'worker',
+        clock: () => 100,
+        leaseMs: 500,
+        reserveGraceMs: 150,
+    });
+    await authority.open({ id: 'raid', hostId: 'host', players, tick: 8 });
+    const grant = await authority.grantRtcControlWindow('host', 0, 18, players);
+    const peers = new Map();
+    const requests = [];
+    const applied = [];
+    const queue = [];
+    for (const id of players.slice(1)) {
+        const peer = new RegionRtcConfirmation({
+            playerId: id,
+            send: (to, bytes) => queue.push({ from: id, to, bytes }),
+            publish: ({ packet }) => applied.push([id, packet.toTick]),
+        });
+        peer.adopt(grant);
+        peers.set(id, peer);
+    }
+    const host = new RaidRtcConfirmation({
+        playerId: 'host',
+        request(type, fields) {
+            requests.push({ type, fields });
+            return new Promise(() => {});
+        },
+        send: assert.fail,
+        peerIds: () => players.slice(1),
+        sendPeer: (to, bytes) => queue.push({ from: 'host', to, bytes }),
+        publish: ({ packet }) => applied.push(['host', packet.toTick]),
+    });
+    host.assign(grant);
+    async function drain() {
+        while (queue.length > 0) {
+            const { from, to, bytes } = queue.shift();
+            if (to === 'slow') continue;
+            await (to === 'host' ? host : peers.get(to)).receive(from, bytes);
+        }
+    }
+    try {
+        for (let tick = 8; tick < 10; tick++) {
+            const ack = host.commit({
+                version: 1,
+                groupId: 'raid',
+                epoch: 0,
+                fromTick: tick,
+                toTick: tick + 1,
+                commands: [
+                    { tick, playerId: 'host', sequence: tick, payload: Uint8Array.of(128, 128, 1) },
+                ],
+            });
+            const deadline = performance.now() + 500;
+            while (!queue.length && performance.now() < deadline) await new Promise(setImmediate);
+            assert(queue.length > 0, 'RTC proposal did not send');
+            await drain();
+            host.pulse({ confirmedNextTick: tick }, performance.now());
+            assert.equal((await ack).receipt.toTick, tick + 1);
+            await drain();
+        }
+        assert.equal((await authority.state()).nextTick, 8);
+        assert.deepEqual(
+            requests.map(({ type }) => type),
+            ['raid-host-rtc-mirror', 'raid-host-rtc-mirror'],
+        );
+        for (const id of ['host', 'warm', 'keeper', 'guest']) {
+            assert.deepEqual(
+                applied.filter(([player]) => player === id).map(([, tick]) => tick),
+                [9, 10],
+            );
+        }
+    } finally {
+        host.close();
+    }
+});

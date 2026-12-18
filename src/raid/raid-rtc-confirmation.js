@@ -34,6 +34,13 @@ export class RaidRtcConfirmation {
     }
 
     assign(state) {
+        const old = this.#state;
+        if (
+            old &&
+            (state.nextTick < old.nextTick ||
+                (state.rtcGrantedThrough ?? 0) < (old.rtcGrantedThrough ?? 0))
+        )
+            return;
         this.#state = state;
         this.#confirmation.adopt(state);
     }

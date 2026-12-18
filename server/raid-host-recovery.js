@@ -401,7 +401,8 @@ class RaidHostRecovery {
 
     commit(peerId, packet) {
         return this.#run(async () => {
-            if (!this.#context.isEligible(peerId)) return { status: 'fenced' };
+            if (!this.#context.isEligible(peerId) || this.#state?.rtcGrantedThrough !== undefined)
+                return { status: 'fenced' };
             if (!Array.isArray(packet?.commands) || packet.commands.length > 256)
                 return { status: 'invalid' };
             const commands = [];
