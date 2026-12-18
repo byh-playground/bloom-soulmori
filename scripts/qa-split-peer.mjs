@@ -33,7 +33,8 @@ assert.notEqual(health.hostname, 'bloom-soulmori.byh-playground.workers.dev');
 const liveMs = Number(process.env.SOUL_QA_ACTIVE_CAP_MS ?? 90000);
 assert.ok(liveMs >= 5000 && liveMs <= 90000);
 const sameClock = process.env.SOUL_QA_SAME_CLOCK !== '0';
-const nativeGpu = role === 'owner' && SOUL_QA_NATIVE_GPU === '1';
+const render = process.env.SOUL_QA_RENDER ? process.env.SOUL_QA_RENDER === '1' : role === 'owner';
+const nativeGpu = render && SOUL_QA_NATIVE_GPU === '1';
 const site = await startLocalRelay({ port: 0 });
 const trace = [];
 const clock = 'performance.timeOrigin + performance.now()';
@@ -222,7 +223,7 @@ async function prepare(context) {
         `,
         );
     });
-    if (role === 'owner')
+    if (render)
         await traceModule(context, site.url, 'start-projected-raid.js', (source) =>
             replaceOne(
                 source,
@@ -353,7 +354,7 @@ try {
         ws = [];
     traceFrom(page, ws);
     page.on('pageerror', (error) => errors.push(error.message));
-    if (role === 'guest') await isolateMixedRendering(page, site.url);
+    if (!render) await isolateMixedRendering(page, site.url);
     const url = new URL(site.url);
     url.searchParams.set('debug', '1');
     url.searchParams.set('preview', '0');
@@ -362,7 +363,7 @@ try {
         url.searchParams.set('browserStar', 'mesh-preview');
         url.searchParams.set('meshClock', '1');
     }
-    if (role === 'guest') url.searchParams.set('qaGraphics', '1');
+    if (!render) url.searchParams.set('qaGraphics', '1');
     await page.goto(url.href);
     await page.locator('.main-play').click();
     await page.waitForFunction(
@@ -407,7 +408,25 @@ try {
     const keys = role === 'owner' ? ['w', 'd', 's', 'a'] : ['s', 'a', 'w', 'd'];
     let i = 0;
     let terminal = null;
+    const exact = [];
+    let nextExact = Math.ceil((warm.tick + 36) / 120) * 120;
+    let pendingExact = null;
     while (true) {
+        const current = trace.findLast((row) => row.kind === 'combat');
+        if (!pendingExact && current?.tick >= nextExact - 44) {
+            const target = nextExact;
+            nextExact += 120;
+            pendingExact = page
+                .evaluate((t) => window.__soulmoriWorkerView.capture(t), target)
+                .then((record) => {
+                    if (record?.tick === target && record.state)
+                        exact.push({ tick: target, hash: hash(record.state) });
+                })
+                .catch(() => {})
+                .finally(() => {
+                    pendingExact = null;
+                });
+        }
         const next = trace.find(
             (row) => row.kind === 'combat' && row.at >= begin && (row.room !== 187 || !row.live),
         );
@@ -442,6 +461,7 @@ try {
     );
     assert.ok(latest, 'No actively fighting interval');
     // Snapped target follows selected chamber departure. The root compares hashes only if tick/group match.
+    if (pendingExact) await pendingExact;
     const tail = await checkpoint(page, (terminal?.tick ?? latest.tick) + 18);
     const inWindow = ({ at }) => Number.isFinite(at) && at >= begin && at <= latest.at;
     const source = trace.filter((row) => time(row) && inWindow(row));
@@ -451,10 +471,9 @@ try {
     const steps = source.filter(
         ({ kind, sequence }) => kind === 'local-apply' && sent.has(sequence),
     );
-    const draw =
-        role === 'owner'
-            ? (await page.evaluate(() => globalThis.__splitDraws)).filter(inWindow)
-            : [];
+    const draw = render
+        ? (await page.evaluate(() => globalThis.__splitDraws)).filter(inWindow)
+        : [];
     const frames = draw.slice(1).map((row, i) => row.at - draw[i].at);
     const projected = steps.map((row) => {
         const shown = draw.find((other) => other.at >= row.at && other.projected >= row.tick + 1);
