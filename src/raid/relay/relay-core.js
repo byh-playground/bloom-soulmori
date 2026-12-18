@@ -72,6 +72,7 @@ class RaidRelayRoom {
         this.#now = () => now();
         this.#uuid = () => uuid();
         this.#onDiagnostic = (event) => onDiagnostic(event);
+        this.#createGroup = createGroup;
         this.#seats = this.#makeSeats();
     }
 
