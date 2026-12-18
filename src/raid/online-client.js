@@ -45,12 +45,9 @@ class RaidConnection {
     #pending = null;
     #lastClose = null;
     #listeners = new Set();
-    #healthUrl;
-    #openSocket;
+    #dial;
     #visibility;
-    #tier;
     #meta;
-    #previousChannel;
     #onWelcome;
     #onCredentials;
     #onStart;
@@ -91,12 +88,16 @@ class RaidConnection {
         this.#onStart = onStart;
         this.#onCredentials = onCredentials;
         this.#onWelcome = onWelcome;
-        this.#previousChannel = previousChannel;
         this.#meta = meta;
-        this.#tier = tier;
-        this.#healthUrl = healthUrl;
         if (typeof openSocket !== 'function') throw new TypeError('Raid socket factory required');
-        this.#openSocket = openSocket;
+        this.#dial = (credentials) =>
+            openSocket(
+                healthUrl,
+                tier,
+                credentials,
+                previousChannel,
+                visibility !== globalThis.document,
+            );
         this.#visibility = visibility;
         this.#controller = new MultiplayerController({
             ...RAID_NETWORK_SETTINGS,
@@ -213,13 +214,7 @@ class RaidConnection {
             this.#retryHeld = true;
     }
     #open(resume = false) {
-        const current = this.#openSocket(
-            this.#healthUrl,
-            this.#tier,
-            resume ? this.#credentials : null,
-            this.#previousChannel,
-            this.#visibility !== globalThis.document,
-        );
+        const current = this.#dial(resume ? this.#credentials : null);
         this.#socket = current;
         current.binaryType = 'arraybuffer';
         this.#ready = this.#connected = false;
