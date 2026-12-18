@@ -139,7 +139,7 @@ async function participant(origin, label) {
         const cover = await context.newPage();
         await cover.goto('data:text/html,<title>Visibility cover</title>');
         await page.bringToFront();
-        return { page, cover, peer, signals, close };
+        return { page, cover, peer, signals, close, pid: child.pid };
     } catch (error) {
         await close();
         throw error;
@@ -172,8 +172,28 @@ async function waitVisibility(participant, hidden) {
     );
 }
 
-async function stage(name, host, guest, hostHidden, guestHidden) {
-    await waitVisibility(host, hostHidden);
+async function minimizeWindow(participant) {
+    await waitVisibility(participant, false);
+    const { stdout: windows } = await exec('xdotool', [
+        'search',
+        '--onlyvisible',
+        '--pid',
+        String(participant.pid),
+    ]);
+    const candidates = windows.trim().split(/\s+/).filter(Boolean);
+    assert.ok(candidates.length > 0, 'No mapped host Chrome window owned by the test process');
+    for (const windowId of candidates) {
+        await exec('xdotool', ['windowminimize', '--sync', windowId], { timeout: 4000 });
+    }
+    await participant.page.waitForFunction(() => document.visibilityState === 'hidden', null, {
+        polling: 100,
+        timeout: 5000,
+    });
+}
+
+async function stage(name, host, guest, hostHidden, guestHidden, minimizeHost = false) {
+    if (minimizeHost) await minimizeWindow(host);
+    else await waitVisibility(host, hostHidden);
     await waitVisibility(guest, guestHidden);
     const before = await Promise.all([host, guest].map(sample));
     assert.deepEqual(
@@ -261,19 +281,20 @@ try {
         ? Math.round(performance.now() - foregroundStarted)
         : null;
     const hostHidden = await stage('host tab hidden', host, guest, true, false);
+    const hostMinimized = await stage('host OS window minimized', host, guest, true, false, true);
     assert.ok(baseline.hostSealGaps.count > 50 && baseline.guestReceiveGaps.count > 50);
     assert.ok(baseline.leaseRenewGaps.count > 1 && baseline.leaseResponseGaps.count > 1);
     const regression =
         !guestCaughtUp ||
         guestHidden.guestReceiveGaps.count < 100 ||
-        hostHidden.guestProjectedAdvanceTicks < 100 ||
-        [guestHidden, hostHidden].some(
+        [hostHidden, hostMinimized].some((result) => result.guestProjectedAdvanceTicks < 100) ||
+        [guestHidden, hostHidden, hostMinimized].some(
             (result) => result.fences > 0 || !result.ready.every(Boolean),
         );
     console.log(
         JSON.stringify({
             hiddenTabContinuityRegression: regression,
-            minimized: 'not measured',
+            minimized: 'native X11 window mapped, then minimized; DOM hidden asserted',
             throttling: 'ordinary Chrome flags; 9s short exposure only',
             projectionSamplingMs: 150,
             guestForegroundCatchupMs,
