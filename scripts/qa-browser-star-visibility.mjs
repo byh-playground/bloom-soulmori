@@ -115,6 +115,10 @@ async function participant(origin, label) {
         await peer.open();
         const cover = await context.newPage();
         await cover.goto('data:text/html,<title>Visibility cover</title>');
+        for (const tab of [page, cover]) {
+            const devtools = await context.newCDPSession(tab);
+            await devtools.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+        }
         await page.bringToFront();
         return {
             page,
