@@ -45,11 +45,9 @@ class RaidConnection {
     #pending = null;
     #lastClose = null;
     #listeners = new Set();
-    #healthUrl;
+    #dial;
     #visibility;
-    #tier;
     #meta;
-    #previousChannel;
     #onWelcome;
     #onCredentials;
     #onStart;
@@ -62,6 +60,7 @@ class RaidConnection {
     #onState;
     constructor({
         healthUrl,
+        openSocket = wire.openRaidSocket,
         visibility = globalThis.document,
         tier,
         meta,
@@ -89,10 +88,16 @@ class RaidConnection {
         this.#onStart = onStart;
         this.#onCredentials = onCredentials;
         this.#onWelcome = onWelcome;
-        this.#previousChannel = previousChannel;
         this.#meta = meta;
-        this.#tier = tier;
-        this.#healthUrl = healthUrl;
+        if (typeof openSocket !== 'function') throw new TypeError('Raid socket factory required');
+        this.#dial = (credentials) =>
+            openSocket(
+                healthUrl,
+                tier,
+                credentials,
+                previousChannel,
+                visibility !== globalThis.document,
+            );
         this.#visibility = visibility;
         this.#controller = new MultiplayerController({
             ...RAID_NETWORK_SETTINGS,
@@ -209,13 +214,7 @@ class RaidConnection {
             this.#retryHeld = true;
     }
     #open(resume = false) {
-        const current = wire.openRaidSocket(
-            this.#healthUrl,
-            this.#tier,
-            resume ? this.#credentials : null,
-            this.#previousChannel,
-            this.#visibility !== globalThis.document,
-        );
+        const current = this.#dial(resume ? this.#credentials : null);
         this.#socket = current;
         current.binaryType = 'arraybuffer';
         this.#ready = this.#connected = false;
@@ -288,7 +287,8 @@ class RaidConnection {
         if (message.type === 'welcome') this.#welcome(message);
         else if (message.type === 'start') this.#start(message, resume);
         else if (message.type === 'membership') this.#schedule(message.event);
-        else if (message.type === 'checkpoint-request') this.#sendCheckpoint(message.id);
+        else if (message.type === 'checkpoint-request')
+            this.#sendCheckpoint(message.id, message.exactTick);
         else if (message.type === 'emote') this.#receiveEmote(message);
         else if (message.type === 'pong') this.#rttMs = performance.now() - message.at;
     }
@@ -302,14 +302,15 @@ class RaidConnection {
         (0, this.#onWelcome)(this.#localId);
         this.#control({ type: 'hello', ...RAID_COMPATIBILITY, meta: this.#meta });
     }
-    #sendCheckpoint(id) {
+    #sendCheckpoint(id, exactTick) {
         if (!this.#replica) return;
         if (this.#finished) {
             this.#control({ type: 'finished' });
             return;
         }
         // 이미 보관한 확정본을 요청 시에만 전송 형식으로 변환한다.
-        this.#control(wire.confirmedRaidReply(id, this.#world.saveConfirmed()));
+        const packet = wire.cutoverCheckpointReply(id, this.#world, exactTick);
+        if (packet) this.#control(packet);
     }
     #receiveEmote({ senderId, packet }) {
         if (

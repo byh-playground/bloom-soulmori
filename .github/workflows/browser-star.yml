@@ -1,0 +1,113 @@
+name: Browser star RTC parity
+on:
+    workflow_dispatch:
+    pull_request:
+        branches: [main]
+        paths:
+            - .github/workflows/browser-star.yml
+            - scripts/qa-browser-star*.mjs
+            - scripts/qa-multiplayer-peer.mjs
+            - server/cloudflare/**
+            - server/raid-browser-*.js
+            - server/raid-owner-fence.js
+            - server/raid-star-signal.js
+            - src/raid/relay/**
+            - src/raid/online-client.js
+            - src/vendor/gamekit/**
+permissions:
+    contents: read
+jobs:
+    rtc-parity:
+        if: github.event_name == 'pull_request'
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - run: npm ci
+            - run: npx playwright install --with-deps chromium
+            - run: node scripts/qa-browser-star.mjs
+              env:
+                  SOULMORI_NATIVE_RTC_PEERS: '5'
+            - name: Qualify 30 same-host browser RTC seats
+              env:
+                  SOULMORI_NATIVE_RTC_PEERS: '30'
+              run: node scripts/qa-browser-star.mjs
+            - name: Play the browser star preview through Workerd
+              env:
+                  WRANGLER_SEND_METRICS: 'false'
+              run: |
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_STAR_PREVIEW:1 >"$RUNNER_TEMP/soulmori-browser-preview.log" 2>&1 &
+                  worker=$!
+                  trap 'kill "$worker" || true; tail -80 "$RUNNER_TEMP/soulmori-browser-preview.log"' EXIT
+                  for attempt in $(seq 1 90); do
+                      if curl --fail --silent http://127.0.0.1:8791/health; then break; fi
+                      sleep 1
+                  done
+                  curl --fail --silent http://127.0.0.1:8791/health
+                  node scripts/qa-browser-star-preview.mjs
+    exact-cutoff-proof:
+        if: github.event_name == 'pull_request'
+        strategy:
+            fail-fast: false
+            matrix:
+                case: [restore, missing-capsule, reward]
+        runs-on: ubuntu-latest
+        timeout-minutes: 8
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - run: npm ci
+            - run: npx playwright install --with-deps chromium
+            - name: Verify graceful same-room cutover or deliberate no-proof closure
+              env:
+                  WRANGLER_SEND_METRICS: 'false'
+                  SOULMORI_CUTOFF_CASE: ${{ matrix.case }}
+              run: |
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_STAR_PREVIEW:1 --var SOULMORI_BROWSER_STAR_HANDOFF:1 >"$RUNNER_TEMP/soulmori-cutoff.log" 2>&1 &
+                  worker=$!
+                  trap 'kill "$worker" || true; tail -80 "$RUNNER_TEMP/soulmori-cutoff.log"' EXIT
+                  for attempt in $(seq 1 90); do
+                      if curl --fail --silent http://127.0.0.1:8791/health; then break; fi
+                      sleep 1
+                  done
+                  curl --fail --silent http://127.0.0.1:8791/health
+                  node scripts/qa-browser-star-cutoff.mjs
+    rtc-background-experimental:
+        if: github.event_name == 'workflow_dispatch'
+        runs-on: ubuntu-latest
+        timeout-minutes: 8
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - run: npm ci
+            - run: npx playwright install --with-deps chromium
+            - run: sudo apt-get install -y --no-install-recommends openbox xdotool
+            - name: Report unsupported host-background cadence (real Chrome)
+              env:
+                  WRANGLER_SEND_METRICS: 'false'
+              run: |
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_STAR_PREVIEW:1 >"$RUNNER_TEMP/soulmori-browser-preview.log" 2>&1 &
+                  worker=$!
+                  trap 'kill "$worker" || true; tail -80 "$RUNNER_TEMP/soulmori-browser-preview.log"' EXIT
+                  for attempt in $(seq 1 90); do
+                      if curl --fail --silent http://127.0.0.1:8791/health; then break; fi
+                      sleep 1
+                  done
+                  curl --fail --silent http://127.0.0.1:8791/health
+                  xvfb-run -a sh -c 'openbox & wm=$!; trap "kill $wm 2>/dev/null || true" EXIT; node scripts/qa-browser-star-visibility.mjs'

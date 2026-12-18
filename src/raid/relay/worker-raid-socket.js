@@ -1,0 +1,185 @@
+import { RAID_CHANNELS } from '../network-settings.js';
+
+const KIND = 'raid-browser-socket';
+const LIMIT = RAID_CHANNELS.snapshotBytes * 2;
+const ENCODER = new TextEncoder();
+
+function messageSize(data) {
+    if (typeof data === 'string') return ENCODER.encode(data).length;
+    if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) return data.byteLength;
+    throw new TypeError('Invalid raid socket payload');
+}
+
+class WorkerRaidSocket extends EventTarget {
+    #send;
+    #inFlight = 0;
+    #state = 0;
+    binaryType = 'arraybuffer';
+
+    constructor(send) {
+        super();
+        this.#send = send;
+    }
+
+    get readyState() {
+        return this.#state;
+    }
+
+    get bufferedAmount() {
+        return this.#inFlight;
+    }
+
+    send(data) {
+        if (this.#state !== 1) throw new Error('Raid socket is not open');
+        const size = messageSize(data);
+        if (this.bufferedAmount + size > LIMIT) throw new Error('Raid socket backlog');
+        this.#inFlight += size;
+        this.#send('send', { data });
+    }
+
+    receive({ action, data, bytes, code, reason }) {
+        if (this.#state >= 2 && action !== 'closed') return;
+        switch (action) {
+            case 'opened':
+                this.#state = 1;
+                break;
+            case 'message':
+                this.dispatchEvent(new MessageEvent('message', { data }));
+                break;
+            case 'written':
+                this.#inFlight = Math.max(0, this.#inFlight - bytes);
+                break;
+            case 'closed': {
+                if (this.#state === 3) return;
+                this.#state = 3;
+                const event = new Event('close');
+                Object.assign(event, { code, reason });
+                this.dispatchEvent(event);
+                break;
+            }
+        }
+    }
+
+    close(code = 1000, reason = '') {
+        if (this.#state >= 2) return;
+        this.#state = 2;
+        this.#send('close', { code, reason });
+    }
+}
+
+export function createWorkerRaidSocketFactory(post) {
+    let socket;
+    let id = 0;
+    return {
+        openSocket(healthUrl, tier, credentials, previousChannel) {
+            const generation = ++id;
+            socket = new WorkerRaidSocket((action, options) =>
+                post({ type: KIND, id: generation, action, ...options }),
+            );
+            post({ type: KIND, id, action: 'open', healthUrl, tier, credentials, previousChannel });
+            return socket;
+        },
+        receive(packet) {
+            if (packet?.type !== KIND) return false;
+            if (packet.id === id) socket?.receive(packet);
+            return true;
+        },
+    };
+}
+
+class WindowRaidSocketBridge {
+    #openSocket;
+    #post;
+    #current;
+    #closed = false;
+
+    constructor(openSocket, post) {
+        this.#openSocket = openSocket;
+        this.#post = post;
+    }
+
+    #emit(state, action, options = {}) {
+        if (!this.#closed && state === this.#current)
+            this.#post({ type: KIND, id: state.id, action, ...options });
+    }
+
+    async #open(packet) {
+        this.#dispose();
+        const state = { id: packet.id, abort: new AbortController(), socket: null };
+        this.#current = state;
+        try {
+            // The admission owner must not send welcome until start(); all listeners are armed first.
+            const { socket, start, beforeVoluntaryLeave } = await this.#openSocket(
+                packet,
+                state.abort.signal,
+            );
+            if (this.#closed || this.#current !== state)
+                return socket.close(1000, 'Stale connection');
+            state.socket = socket;
+            state.beforeVoluntaryLeave = beforeVoluntaryLeave;
+            if (socket.readyState !== 1)
+                throw new Error('Raid carrier must be established before admission');
+            socket.binaryType = 'arraybuffer';
+            socket.addEventListener('message', ({ data }) =>
+                this.#emit(state, 'message', { data }),
+            );
+            socket.addEventListener('close', ({ code, reason }) =>
+                this.#emit(state, 'closed', { code, reason }),
+            );
+            this.#emit(state, 'opened');
+            start();
+        } catch {
+            this.#emit(state, 'closed', { code: 1012, reason: 'Browser relay unavailable' });
+            if (this.#current === state) this.#dispose();
+        }
+    }
+
+    #dispose() {
+        const state = this.#current;
+        this.#current = null;
+        state?.abort.abort();
+        state?.socket?.close(1000, 'Route replaced');
+    }
+
+    receive(packet) {
+        if (packet?.type !== KIND) return false;
+        if (this.#closed) return true;
+        if (packet.action === 'open') {
+            void this.#open(packet);
+            return true;
+        }
+        const state = this.#current;
+        if (!state || state.id !== packet.id) return true;
+        if (packet.action === 'close') {
+            // The RTC socket eventually reports closed back; keep this generation until then.
+            if (state.socket) state.socket.close(packet.code, packet.reason);
+            else {
+                this.#emit(state, 'closed', { code: packet.code, reason: packet.reason });
+                this.#dispose();
+            }
+            return true;
+        }
+        if (packet.action === 'send') {
+            try {
+                state.socket.send(packet.data);
+                this.#emit(state, 'written', { bytes: messageSize(packet.data) });
+            } catch {
+                state.socket?.close(1012, 'Raid socket backlog');
+            }
+        }
+        return true;
+    }
+
+    beforeVoluntaryLeave() {
+        return this.#current?.beforeVoluntaryLeave?.();
+    }
+
+    close() {
+        this.#closed = true;
+        this.#dispose();
+    }
+}
+
+export function createWindowRaidSocketBridge(openSocket, post) {
+    return new WindowRaidSocketBridge(openSocket, post);
+}

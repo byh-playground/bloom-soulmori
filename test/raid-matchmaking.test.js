@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
 import { startLocalRelay } from '../server/local.js';
-import { createRaidRelay } from '../server/relay-core.js';
-import { RAID_RELAY_CLOCK } from '../server/relay-clock.js';
+import { createRaidRelay } from '../src/raid/relay/relay-core.js';
+import { RAID_RELAY_CLOCK } from '../src/raid/relay/relay-clock.js';
 import { createRaidConnection } from '../src/raid/online-client.js';
 import {
     RAID_CHANNELS,

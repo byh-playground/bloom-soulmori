@@ -1,0 +1,78 @@
+import { createRaidRelay } from './relay-core.js';
+import { RAID_RELAY_CLOCK } from './relay-clock.js';
+import { RtcRelaySocket } from './rtc-relay-socket.js';
+
+// A room owner with already established data channels. Membership and seals use
+// the same GameKit room path as the WebSocket owner, not the render or sim clock.
+export function createBrowserRaidRelay({
+    groupId,
+    epoch = 0,
+    permit = () => true,
+    ...options
+} = {}) {
+    let fenced = false;
+    let paused = false;
+    const room = createRaidRelay({
+        ...options,
+        createGroup: (playerId) => ({
+            id: groupId ?? (options.uuid ?? (() => crypto.randomUUID()))(),
+            epoch,
+            // The browser's player seat remains a normal client of the virtual relay.
+            hostId: 'relay',
+            hostKind: 'server',
+            players: [playerId],
+        }),
+    });
+    const deadline = RAID_RELAY_CLOCK.schedule((due) => {
+        if (!allowed()) return;
+        room.pulse(due);
+    });
+    function close() {
+        if (fenced) return;
+        fenced = true;
+        deadline.stop();
+        room.close();
+    }
+    function allowed() {
+        if (!fenced && !permit()) close();
+        return !fenced && !paused;
+    }
+    function connectSocket(socket, admission) {
+        if (allowed()) room.connect(socket, admission);
+        else socket.close(1012, 'Raid authority fenced');
+    }
+    return {
+        connectSocket,
+        seatRequest(packet) {
+            if (packet?.type !== 'raid-star-seat' || packet.epoch !== epoch || !allowed())
+                return null;
+            if (!Number.isSafeInteger(packet.id) || packet.id < 1) return null;
+            let value;
+            if (packet.kind === 'occupancy') value = room.occupancy();
+            else if (packet.kind === 'reserve')
+                value = room.reserve({
+                    emptyBattle: packet.options?.emptyBattle === true,
+                    playingOnly: packet.options?.playingOnly === true,
+                });
+            else return null;
+            return { type: 'raid-star-seat-reply', epoch, id: packet.id, value };
+        },
+        occupancy: room.occupancy,
+        reserve(options) {
+            return allowed() ? room.reserve(options) : null;
+        },
+        connect(channel, admission) {
+            if (channel.readyState !== 'open') throw new Error('Raid relay channel must be open');
+            connectSocket(new RtcRelaySocket(channel), admission);
+        },
+        pauseForCutover(options) {
+            if (!allowed()) return null;
+            const cutoff = room.pauseForCutover(options);
+            if (!cutoff) return null;
+            paused = true;
+            deadline.stop();
+            return cutoff;
+        },
+        close,
+    };
+}

@@ -1,6 +1,6 @@
-import { DEFAULT_EMOTES, isEmotePacket } from '../src/vendor/gamekit/emotes.js';
-import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
-import { RAID_CHANNELS } from '../src/raid/network-settings.js';
+import { DEFAULT_EMOTES, isEmotePacket } from '../../vendor/gamekit/emotes.js';
+import { CHANNEL_JOIN_CLOSE_CODES } from '../../vendor/gamekit/transport.js';
+import { RAID_CHANNELS } from '../network-settings.js';
 
 export function sendRaidMessage(peer, data) {
     const socket = peer.socket;

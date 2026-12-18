@@ -418,6 +418,10 @@ async function launchRaid() {
     }
     try {
         const { mountRaid } = await import('./raid/mount-raid.js');
+        const openBrowserRaidSocket =
+            activeRun?.mode === 'online' && query.get('browserStar') === 'preview'
+                ? (await import('./raid/relay/browser-star-preview.js')).openBrowserStarPreview
+                : undefined;
         await mountRaid({
             firstRaid: Boolean(activeRun && !save.data.clears.some(Boolean)),
             rehearsal,
@@ -426,7 +430,9 @@ async function launchRaid() {
             dungeonTier,
             activeRun,
             onlineConfig:
-                activeRun?.mode === 'online' ? { healthUrl, guest: guestProfile.get() } : null,
+                activeRun?.mode === 'online'
+                    ? { healthUrl, guest: guestProfile.get(), openBrowserRaidSocket }
+                    : null,
             preview,
             appMode,
             routeTo,

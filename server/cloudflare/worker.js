@@ -1,11 +1,14 @@
+import { RaidBrowserPreview } from '../raid-browser-preview.js';
 import { DurableObject } from 'cloudflare:workers';
 import { createCloudflareRelayAdapter } from '../../src/vendor/gamekit/game-server-cloudflare.js';
 import { createRaidDirectory, raidRoomNames } from '../raid-directory.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../../src/vendor/gamekit/transport.js';
 import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../../src/raid/network-settings.js';
-import { RAID_RELAY_CLOCK } from '../relay-clock.js';
-import { createRaidRelay } from '../relay-core.js';
+import { RAID_RELAY_CLOCK } from '../../src/raid/relay/relay-clock.js';
+import { createRaidRelay } from '../../src/raid/relay/relay-core.js';
 
+const previewEnabled = (env) => env.SOULMORI_BROWSER_STAR_PREVIEW === '1';
+const previewRoom = (name, preview) => (preview ? 'browser-preview-' + name : name);
 const enabled = (env) => env.SOULMORI_ENABLED !== '0';
 const count = (env) =>
     Math.min(
@@ -43,28 +46,44 @@ const adapter = createCloudflareRelayAdapter({
 
 export class SoulmoriRoom extends adapter.Room {
     directories = new Map();
+    previewGateway;
 
-    async roomRequest(channelId, endpoint, options = {}) {
+    getBrowserPreview() {
+        this.previewGateway ??= new RaidBrowserPreview(
+            {
+                reserve: (options) => this.runtime.inspect().reserve(options),
+                occupancy: () => this.runtime.inspect().occupancy(),
+                connect: (socket) => this.runtime.connect(socket),
+            },
+            {
+                handoff: this.env.SOULMORI_BROWSER_STAR_HANDOFF === '1',
+            },
+        );
+        return this.previewGateway;
+    }
+
+    async roomRequest(channelId, endpoint, options = {}, preview = false) {
         const url = new URL('https://internal/' + endpoint);
         if (options.emptyBattle) url.searchParams.set('emptyBattle', '1');
         if (options.playingOnly) url.searchParams.set('playingOnly', '1');
-        const response = await stub(this.env, channelId).fetch(url, {
+        const response = await stub(this.env, previewRoom(channelId, preview)).fetch(url, {
             method: 'POST',
+            headers: preview ? { 'x-raid-browser-preview': '1' } : undefined,
             signal: AbortSignal.timeout(1500),
         });
         if (!response.ok) throw Error('Channel unavailable');
         return response.json();
     }
 
-    directory(tier) {
+    directory(tier, preview = false) {
         if (!this.directories.has(tier)) {
             this.directories.set(
                 tier,
                 createRaidDirectory({
                     tier,
                     count: count(this.env),
-                    inspect: (id) => this.roomRequest(id, 'occupancy'),
-                    reserve: (id, options) => this.roomRequest(id, 'reserve', options),
+                    inspect: (id) => this.roomRequest(id, 'occupancy', {}, preview),
+                    reserve: (id, options) => this.roomRequest(id, 'reserve', options, preview),
                 }),
             );
         }
@@ -73,12 +92,15 @@ export class SoulmoriRoom extends adapter.Room {
     async fetch(request) {
         const url = new URL(request.url);
         if (!enabled(this.env)) return new Response('Unavailable', { status: 503 });
+        const preview =
+            previewEnabled(this.env) && request.headers.get('x-raid-browser-preview') === '1';
+        const capacity = preview ? this.getBrowserPreview() : this.runtime.inspect();
         if (url.pathname === '/occupancy' && request.method === 'POST') {
-            return Response.json(this.runtime.inspect().occupancy());
+            return Response.json(await capacity.occupancy());
         }
         if (url.pathname === '/reserve' && request.method === 'POST') {
             return Response.json(
-                this.runtime.inspect().reserve({
+                await capacity.reserve({
                     emptyBattle: url.searchParams.get('emptyBattle') === '1',
                     playingOnly: url.searchParams.get('playingOnly') === '1',
                 }),
@@ -86,7 +108,7 @@ export class SoulmoriRoom extends adapter.Room {
         }
         if (url.pathname === '/assign' && request.method === 'POST') {
             return Response.json(
-                await this.directory(Number(url.searchParams.get('tier'))).assign({
+                await this.directory(Number(url.searchParams.get('tier')), preview).assign({
                     previousChannelId: url.searchParams.get('previous') ?? undefined,
                 }),
             );
@@ -103,13 +125,14 @@ export class SoulmoriRoom extends adapter.Room {
             channel: request.headers.get('x-raid-channel'),
             resume: request.headers.get('x-raid-resume') === '1',
         });
-        this.runtime.connect(server);
+        if (preview) capacity.connect(server, admission.get(server));
+        else this.runtime.connect(server);
         return new Response(null, { status: 101, webSocket: client });
     }
 }
 
 // A full directory is not an offline fallback. Resume never reallocates a seat.
-async function resolveRoomAssignment(url, env, tier) {
+async function resolveRoomAssignment(url, env, tier, preview) {
     const channel = url.searchParams.get('channel');
     const ticket = url.searchParams.get('ticket');
     const resume = Boolean(channel && ticket);
@@ -126,8 +149,9 @@ async function resolveRoomAssignment(url, env, tier) {
     assignment.searchParams.set('tier', String(tier));
     const previous = url.searchParams.get('previous');
     if (previous) assignment.searchParams.set('previous', previous);
-    const assigned = await stub(env, 'directory-' + tier).fetch(assignment, {
+    const assigned = await stub(env, previewRoom('directory-' + tier, preview)).fetch(assignment, {
         method: 'POST',
+        headers: preview ? { 'x-raid-browser-preview': '1' } : undefined,
     });
     const result = await assigned.json();
     if (result.status !== 'assigned') {
@@ -153,13 +177,18 @@ export default {
         const tier = Number(url.searchParams.get('tier'));
         if (!Number.isInteger(tier) || tier < 1 || tier > 6)
             return new Response('Invalid tier', { status: 400 });
-        const assignment = await resolveRoomAssignment(url, env, tier);
+        const preview = url.searchParams.get('browserStar') === 'preview';
+        if (preview && !previewEnabled(env))
+            return new Response('Preview disabled', { status: 404 });
+        const assignment = await resolveRoomAssignment(url, env, tier, preview);
         if (assignment instanceof Response) return assignment;
         const { channel, ticket, resume } = assignment;
         const headers = new Headers(request.headers);
         headers.set('x-raid-ticket', ticket);
         headers.set('x-raid-resume', resume ? '1' : '0');
         headers.set('x-raid-channel', channel);
-        return stub(env, channel).fetch(new Request(request, { headers }));
+        if (preview) headers.set('x-raid-browser-preview', '1');
+        else headers.delete('x-raid-browser-preview');
+        return stub(env, previewRoom(channel, preview)).fetch(new Request(request, { headers }));
     },
 };

@@ -56,9 +56,15 @@ jobs:
             server_paths: |
                 server/cloudflare
                 server/raid-directory.js
-                server/relay-core.js
-                server/relay-wire.js
-                server/relay-clock.js
+                server/raid-browser-preview.js
+                server/raid-browser-star-control.js
+                server/raid-browser-reservations.js
+                server/raid-owner-fence.js
+                server/raid-star-signal.js
+                server/raid-ram-seal-mirror.js
+                src/raid/relay/relay-core.js
+                src/raid/relay/relay-wire.js
+                src/raid/relay/relay-clock.js
                 src/vendor/gamekit
                 src/raid/network-settings.js
                 src/version.js

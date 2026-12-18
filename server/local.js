@@ -7,8 +7,8 @@ import { createRelayRuntime } from '../src/vendor/gamekit/game-server.js';
 import { createRaidDirectory } from './raid-directory.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
 import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
-import { RAID_RELAY_CLOCK } from './relay-clock.js';
-import { createRaidRelay } from './relay-core.js';
+import { RAID_RELAY_CLOCK } from '../src/raid/relay/relay-clock.js';
+import { createRaidRelay } from '../src/raid/relay/relay-core.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const types = {

@@ -1,8 +1,8 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "version": "v0.69.2",
-    "sourceCommit": "fd5bdeb047596137b1ab7bbdb28c989692d8dae7",
-    "distCommit": "b206fe96007aac3504301dc5e8d682f89a52bba0",
+    "version": "v0.69.5",
+    "sourceCommit": "c510e1daf1874d95c75efd72140cee393cd9126a",
+    "distCommit": "14bfca9ee1933103c16cb68602e441e70a203c95",
     "modules": {
         "audio": {
             "file": "audio.js",
@@ -18,7 +18,7 @@
         },
         "deterministic": {
             "file": "deterministic.js",
-            "sha256": "5aab3f06475c81a3e97cb76c59da199e0f25a6bb074786e41df42f8fe439f924"
+            "sha256": "fa267aa2732e6cad497d642e4fbe651441aca281c288df02ef517b7bae264e5b"
         },
         "three-kit": {
             "file": "three-kit.js",
@@ -38,11 +38,11 @@
         },
         "multiplayer": {
             "file": "multiplayer.js",
-            "sha256": "071c53b04fa4c5e56f7692492d1f763b9f72633f3cba179747a3a967adc5af74"
+            "sha256": "4bfc834a732ab675b8ea6fc5f40fe7e268ca9fe9d8fc06f80c7afb279568c1f1"
         },
         "game-server": {
             "file": "game-server.js",
-            "sha256": "77c19acf13aa7761c8530375fde8acaf398726d3f3ccd5bd205ab4980de597a5"
+            "sha256": "4177660ea3cdbab2451ab2f6abf09c7a017c097806ea6e1cb2a1a77b395cbcbc"
         },
         "game-server-cloudflare": {
             "file": "game-server-cloudflare.js",
@@ -58,11 +58,11 @@
         },
         "debug-tools": {
             "file": "debug-tools.js",
-            "sha256": "a0856426d7602ae54cbfd98923a26a03cab39009955311b9a168d27f31019373"
+            "sha256": "96b9093223d84938633ff70fdec2234c443b0dc6462b4f06341986cb42b4dad5"
         },
         "simulation-host": {
             "file": "simulation-host.js",
-            "sha256": "577f4bebebd85d0c9800f15c36c376bf2736f4fb6f150483d92aabceda43d9c7"
+            "sha256": "3612e936976a9e49d3efefca4659e1fb22c4c558e23b6ccc4004c59f67b23f1b"
         },
         "simulation-host-worker": {
             "file": "simulation-host-worker.js",
@@ -72,7 +72,7 @@
     "tools": {
         "pwa-build": {
             "file": "pwa-build.mjs",
-            "sha256": "a3752317f6059c80502e069709e30bfef8a77b6954d6c44eb483cc931fa2975d"
+            "sha256": "987073c67cc6637f69e49205ddc721ea2d9fed66efb22b7166d957bc0caf5339"
         }
     }
 }
