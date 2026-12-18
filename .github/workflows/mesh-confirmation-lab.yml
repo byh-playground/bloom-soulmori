@@ -184,7 +184,7 @@ jobs:
                   await writeFile(process.env.RUNNER_TEMP + '/mesh-clock-soul/src/vendor/gamekit/multiplayer.js', bytes);
                   CLOCK
             - run: npx playwright install --with-deps chromium
-            - name: Verify actual mesh Play with authenticated phase and no routine relay
+            - name: Verify actual mesh Play and capture the four-seat live canonical tape
               env:
                   WRANGLER_SEND_METRICS: 'false'
                   SOULMORI_QA_MESH_CLOCK: '1'
@@ -200,22 +200,7 @@ jobs:
                   curl --fail --silent http://127.0.0.1:8791/health
                   node scripts/qa-mesh-play.mjs
                   SOULMORI_QA_MESH_ASYMMETRIC=1 node scripts/qa-mesh-play.mjs
-
-            - name: Measure live dynamic target choices and capture an exact canonical tape
-              env:
-                  WRANGLER_SEND_METRICS: 'false'
-                  MESH_LIVE_AB_SEATS: '4'
-              run: |
-                  cd "$RUNNER_TEMP/mesh-clock-soul"
-                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_MESH_PREVIEW:1 >"$RUNNER_TEMP/soulmori-mesh-live-ab.log" 2>&1 &
-                  worker=$!
-                  trap 'kill "$worker" || true; tail -100 "$RUNNER_TEMP/soulmori-mesh-live-ab.log"' EXIT
-                  for attempt in $(seq 1 90); do
-                      if curl --fail --silent http://127.0.0.1:8791/health; then break; fi
-                      sleep 1
-                  done
-                  curl --fail --silent http://127.0.0.1:8791/health
-                  MESH_LIVE_AB_TAPE="$RUNNER_TEMP/mesh-clock-live-tape.json" node scripts/qa-mesh-live-ab.mjs
+                  MESH_LIVE_AB_SEATS=4 MESH_LIVE_AB_TAPE="$RUNNER_TEMP/mesh-clock-live-tape.json" node scripts/qa-mesh-live-ab.mjs
             - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
               with:
                   name: mesh-clock-live-tape
