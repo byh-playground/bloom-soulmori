@@ -1,0 +1,70 @@
+name: Sustained Soulmori combat topology QA
+on:
+    push:
+        branches: [dot/soulmori-qa-sustained-combat]
+permissions:
+    contents: read
+jobs:
+    compare:
+        runs-on: ubuntu-latest
+        timeout-minutes: 13
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - leg: 14
+                      reverse: 0
+                    - leg: 14
+                      reverse: 1
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - run: npm ci
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  repository: byh-playground/bloom-gamekit
+                  ref: 6d61b9b75dac5d00060801b8877baf79ccbf8a6d
+                  path: gamekit-clock-source
+                  persist-credentials: false
+            - name: Build the same GameKit clock for both QA arms
+              run: |
+                  test "$(git -C gamekit-clock-source rev-parse HEAD)" = "6d61b9b75dac5d00060801b8877baf79ccbf8a6d"
+                  npm --prefix gamekit-clock-source ci
+                  npm --prefix gamekit-clock-source run build
+                  mkdir -p "$RUNNER_TEMP/same-clock-soul"
+                  git archive HEAD | tar -C "$RUNNER_TEMP/same-clock-soul" -xf -
+                  ln -s "$PWD/node_modules" "$RUNNER_TEMP/same-clock-soul/node_modules"
+                  node --input-type=module <<'CLOCK'
+                  import assert from 'node:assert/strict';
+                  import { createHash } from 'node:crypto';
+                  import { readFile, writeFile } from 'node:fs/promises';
+                  const output = 'gamekit-clock-source/dist';
+                  const bytes = await readFile(output + '/multiplayer.js');
+                  const manifest = JSON.parse(await readFile(output + '/manifest.json', 'utf8'));
+                  assert.equal(createHash('sha256').update(bytes).digest('hex'),
+                      manifest.modules.find(({ file }) => file === 'multiplayer.js').sha256);
+                  await writeFile(process.env.RUNNER_TEMP + '/same-clock-soul/src/vendor/gamekit/multiplayer.js', bytes);
+                  CLOCK
+            - run: npx playwright install --with-deps chromium
+            - name: Compare independent authenticated Play rooms
+              env:
+                  WRANGLER_SEND_METRICS: 'false'
+                  MESH_LIVE_SUSTAIN: '1'
+                  MESH_LIVE_LEG_MS: ${{ matrix.leg }}
+                  MESH_LIVE_REVERSE: ${{ matrix.reverse }}
+              run: |
+                  cd "$RUNNER_TEMP/same-clock-soul"
+                  npx --yes wrangler@4.171.0 dev --ip 127.0.0.1 --port 8791 --var SOULMORI_BROWSER_MESH_PREVIEW:1 >"$RUNNER_TEMP/same-clock.log" 2>&1 &
+                  worker=$!
+                  trap 'kill "$worker" || true; tail -80 "$RUNNER_TEMP/same-clock.log"' EXIT
+                  for attempt in $(seq 1 90); do
+                      if curl --fail --silent http://127.0.0.1:8791/health; then break; fi
+                      sleep 1
+                  done
+                  curl --fail --silent http://127.0.0.1:8791/health
+                  node scripts/qa-topology-clock-sustained.mjs
