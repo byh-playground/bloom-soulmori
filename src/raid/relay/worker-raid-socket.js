@@ -1,6 +1,9 @@
 import { RAID_CHANNELS } from '../network-settings.js';
 
 const KIND = 'raid-browser-socket';
+// Preserve the existing IPC keys while isolating their names at this bridge.
+const PROVISIONAL_MESSAGE = 'mesh-provisional';
+const PROVISIONAL_SEND = 'publish-mesh';
 const LIMIT = RAID_CHANNELS.snapshotBytes * 2;
 const ENCODER = new TextEncoder();
 
@@ -14,7 +17,7 @@ class WorkerRaidSocket extends EventTarget {
     #send;
     #inFlight = 0;
     #state = 0;
-    meshEnabled = false;
+    supportsProvisional = false;
     meshClock = false;
     binaryType = 'arraybuffer';
 
@@ -40,7 +43,8 @@ class WorkerRaidSocket extends EventTarget {
     }
 
     publishProvisional(input) {
-        if (this.meshEnabled && this.#state === 1) this.#send('publish-mesh', { data: input });
+        if (this.supportsProvisional && this.#state === 1)
+            this.#send(PROVISIONAL_SEND, { data: input });
     }
 
     receive({ action, data, bytes, code, reason, meshEnabled, meshClock }) {
@@ -48,14 +52,14 @@ class WorkerRaidSocket extends EventTarget {
         switch (action) {
             case 'opened':
                 this.#state = 1;
-                this.meshEnabled = meshEnabled === true;
-                this.meshClock = this.meshEnabled && meshClock === true;
+                this.supportsProvisional = meshEnabled === true;
+                this.meshClock = this.supportsProvisional && meshClock === true;
                 break;
             case 'message':
                 this.dispatchEvent(new MessageEvent('message', { data }));
                 break;
-            case 'mesh-provisional':
-                if (this.meshEnabled)
+            case PROVISIONAL_MESSAGE:
+                if (this.supportsProvisional)
                     this.dispatchEvent(new MessageEvent('raid-provisional', { data }));
                 break;
             case 'written':
@@ -140,7 +144,7 @@ class WindowRaidSocketBridge {
             );
             if (socket.publishProvisional)
                 socket.addEventListener('raid-provisional', ({ data }) =>
-                    this.#emit(state, 'mesh-provisional', { data }),
+                    this.#emit(state, PROVISIONAL_MESSAGE, { data }),
                 );
             this.#emit(
                 state,
@@ -179,7 +183,7 @@ class WindowRaidSocketBridge {
             }
             return true;
         }
-        if (packet.action === 'publish-mesh') {
+        if (packet.action === PROVISIONAL_SEND) {
             state.socket?.publishProvisional?.(packet.data);
             return true;
         }

@@ -1,6 +1,7 @@
 const MESH = process.env.SOULMORI_QA_MESH_CUTOFF === '1';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { startLocalRelay } from '../server/local.js';
@@ -11,6 +12,7 @@ const RELAY = process.env.SOULMORI_QA_CUTOFF_RELAY ?? 'http://127.0.0.1:8791';
 assert.ok(!CLOCK || MESH, 'Authority clock cutoff must exercise Mesh');
 const NEGATIVE = process.env.SOULMORI_CUTOFF_CASE === 'missing-capsule';
 const REWARD = process.env.SOULMORI_CUTOFF_CASE === 'reward';
+const OWNER_WITNESS = process.env.SOULMORI_QA_OWNER_CLOSE_LOG;
 const SITE = await startLocalRelay({ port: 0 });
 const BROWSER = await chromium.launch({
     args: [
@@ -136,7 +138,6 @@ async function join(label) {
     const urls = [];
     const play = [];
     const outgoing = [];
-    const closes = [];
     page.on('websocket', (socket) => {
         if (
             new URL(socket.url()).searchParams.get('browserStar') !==
@@ -145,7 +146,6 @@ async function join(label) {
             return;
         urls.push(new URL(socket.url()));
         if (CLOCK) {
-            socket.on('close', () => closes.push(new URL(socket.url())));
             socket.on('framesent', ({ payload }) => {
                 if (typeof payload !== 'string') return;
                 try {
@@ -191,7 +191,7 @@ async function join(label) {
         meshClock: CLOCK,
     });
     await peer.open();
-    return { peer, page, control, urls, play, outgoing, closes };
+    return { peer, page, control, urls, play, outgoing };
 }
 
 async function storedLoot(page) {
@@ -317,14 +317,13 @@ try {
     assert.equal(outcome?.through, proof.through);
     assert.equal(outcome?.result, NEGATIVE ? 'failed-closed' : 'resumed', JSON.stringify(outcome));
     let original;
+    let ownerControl;
     if (CLOCK) {
         original = host.control.find(({ type }) => type === 'raid-star-participant')?.admission;
         assert.ok(original?.ticket && original.channel.startsWith('mesh-'));
         for (
             let n = 0;
-            n < 35 &&
-            (!host.closes.length ||
-                !guest.urls.some((url) => url.searchParams.get('ticket') === original.ticket));
+            n < 35 && !guest.urls.some((url) => url.searchParams.get('ticket') === original.ticket);
             n++
         ) {
             await delay(100);
@@ -345,7 +344,20 @@ try {
                 .some((type) => type === 'raid-star-mirror' || type === 'raid-star-started'),
             'Old owner published authority after cutoff',
         );
-        assert.ok(host.closes.length > 0, 'Old owner control connection did not close');
+        assert.ok(OWNER_WITNESS, 'Clock cutoff must use an independent server close witness');
+        for (let attempt = 0; attempt < 35 && !ownerControl; attempt++) {
+            const log = await readFile(OWNER_WITNESS, 'utf8');
+            ownerControl = log
+                .split('\n')
+                .flatMap((line) => {
+                    const match = line.match(/RAID_QA_ORIGINAL_OWNER_CLOSED (\{[^}]+\})/u);
+                    return match ? [JSON.parse(match[1])] : [];
+                })
+                .find((event) => event.epoch === proof.epoch && event.through === proof.through);
+            if (!ownerControl) await delay(100);
+        }
+        assert.ok(ownerControl, 'Original owner did not complete its server-side WebSocket close');
+        assert.ok(Number.isSafeInteger(ownerControl.code));
         if (NEGATIVE) assert.equal(outcome.snapshotHash, undefined);
         else assert.match(proof.snapshotHash, /^[0-9a-f]{64}$/);
     }
@@ -399,6 +411,7 @@ try {
             previousAuthorityClockOffers: clockOffers,
             normalHostProvisionalFrames: CLOCK ? 0 : null,
             oldControlFenced: CLOCK ? true : null,
+            oldControlNativeClose: ownerControl ?? null,
             finalSealProof: proof.through,
             snapshotHash: outcome.snapshotHash,
             sameTicketRetried: true,
