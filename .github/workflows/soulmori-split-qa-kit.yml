@@ -1,0 +1,49 @@
+name: Build ephemeral split-peer QA kit
+on:
+    push:
+        branches: [dot/soulmori-qa-split-peer]
+permissions:
+    contents: read
+jobs:
+    kit:
+        runs-on: ubuntu-latest
+        timeout-minutes: 6
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  repository: byh-playground/bloom-gamekit
+                  ref: 6d61b9b75dac5d00060801b8877baf79ccbf8a6d
+                  path: gamekit-clock-source
+                  persist-credentials: false
+            - run: |
+                  test "$(git -C gamekit-clock-source rev-parse HEAD)" = "6d61b9b75dac5d00060801b8877baf79ccbf8a6d"
+                  npm --prefix gamekit-clock-source ci
+                  npm --prefix gamekit-clock-source run build
+                  mkdir -p "$RUNNER_TEMP/split-qa-tree"
+                  git archive HEAD | tar -C "$RUNNER_TEMP/split-qa-tree" -xf -
+                  node --input-type=module <<'CLOCK'
+                  import assert from 'node:assert/strict';
+                  import { createHash } from 'node:crypto';
+                  import { readFile, writeFile } from 'node:fs/promises';
+                  const output = 'gamekit-clock-source/dist';
+                  const bytes = await readFile(output + '/multiplayer.js');
+                  const manifest = JSON.parse(await readFile(output + '/manifest.json', 'utf8'));
+                  const digest = createHash('sha256').update(bytes).digest('hex');
+                  assert.equal(digest,manifest.modules.find(({file})=>file==='multiplayer.js').sha256);
+                  await writeFile(process.env.RUNNER_TEMP + '/split-qa-tree/src/vendor/gamekit/multiplayer.js',bytes);
+                  await writeFile(process.env.RUNNER_TEMP + '/split-qa-tree/split-qa-build.json',JSON.stringify({gamekit:'6d61b9b75dac5d00060801b8877baf79ccbf8a6d',candidate:process.env.GITHUB_SHA,digest}));
+                  CLOCK
+                  node --check "$RUNNER_TEMP/split-qa-tree/scripts/qa-split-peer.mjs"
+                  tar czf "$RUNNER_TEMP/split-qa.tar.gz" -C "$RUNNER_TEMP/split-qa-tree" .
+            - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+              with:
+                  name: split-qa-kit
+                  path: ${{ runner.temp }}/split-qa.tar.gz
+                  retention-days: 1
