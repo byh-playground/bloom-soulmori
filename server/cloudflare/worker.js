@@ -16,7 +16,7 @@ import {
 const previewEnabled = (env) => env.SOULMORI_BROWSER_STAR_PREVIEW === '1';
 const meshPreviewEnabled = (env) => env.SOULMORI_BROWSER_MESH_PREVIEW === '1';
 const roomScope = (name, mode) =>
-    mode === 'star' ? 'browser-preview-' + name : mode === 'mesh' ? 'mesh-preview-' + name : name;
+    [RAID_COMPATIBILITY.protocol, RAID_COMPATIBILITY.version, mode, name].join(':');
 const previewHeaders = (mode) =>
     mode === 'wss' ? undefined : { 'x-raid-browser-preview': mode === 'mesh' ? 'mesh' : '1' };
 function internalRoomMode(request, env) {
