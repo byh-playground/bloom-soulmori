@@ -144,7 +144,7 @@ async function prepare(context, mesh) {
     if (SUSTAIN)
         await traceModule(context, 'start-projected-raid.js', (source, file) =>
             once(
-                DRAW_HOST
+                DRAW_HOST && !NATIVE_GPU
                     ? once(
                           once(
                               source,
