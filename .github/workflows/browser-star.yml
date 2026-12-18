@@ -49,3 +49,4 @@ jobs:
                   done
                   curl --fail --silent http://127.0.0.1:8791/health
                   node scripts/qa-browser-star-preview.mjs
+                  xvfb-run -a node scripts/qa-browser-star-visibility.mjs

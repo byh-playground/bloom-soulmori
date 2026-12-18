@@ -1,0 +1,225 @@
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromium } from 'playwright';
+import { startLocalRelay } from '../server/local.js';
+import { REGION_SEAL_FRAME } from '../src/vendor/gamekit/multiplayer.js';
+import { soulmoriPeer } from './qa-multiplayer-peer.mjs';
+
+const RELAY = 'http://127.0.0.1:8791';
+const ARGS = [
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--allow-loopback-in-peer-connection',
+    '--disable-features=WebRtcHideLocalIpsWithMdns',
+];
+const IGNORED = [
+    '--disable-background-timer-throttling',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding',
+];
+
+function observeRtc(sealFrame) {
+    const proto = RTCDataChannel.prototype;
+    const add = proto.addEventListener;
+    const send = proto.send;
+    const observed = new WeakSet();
+    const rows = [];
+    globalThis.__qaRtcSealTraffic = rows;
+    function record(data, kind) {
+        if (!(data instanceof ArrayBuffer || ArrayBuffer.isView(data))) return;
+        const bytes =
+            data instanceof ArrayBuffer
+                ? new Uint8Array(data)
+                : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+        // RTC relay header (5) + one versioned, fixed-size GameKit seal (15).
+        if (bytes.length !== 20 || bytes[0] !== 2 || bytes[5] !== sealFrame) return;
+        const wire = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        if (wire.getUint32(1) !== 15) return;
+        rows.push({ kind, to: wire.getUint32(14), at: performance.now() });
+    }
+    proto.send = function (data) {
+        const value = send.call(this, data);
+        record(data, 'send');
+        return value;
+    };
+    proto.addEventListener = function (type, listener, options) {
+        if (type === 'message' && !observed.has(this)) {
+            observed.add(this);
+            add.call(this, 'message', (event) => record(event.data, 'receive'));
+        }
+        return add.call(this, type, listener, options);
+    };
+}
+
+function gaps(values) {
+    const elapsed = values
+        .slice(1)
+        .map((time, i) => time - values[i])
+        .sort((a, b) => a - b);
+    return {
+        count: values.length,
+        p95Ms: elapsed.length ? Math.round(elapsed[Math.ceil(0.95 * elapsed.length) - 1]) : null,
+        maxMs: elapsed.length ? Math.round(elapsed.at(-1)) : null,
+    };
+}
+
+async function participant(site, label) {
+    const browser = await chromium.launch({
+        headless: false,
+        args: ARGS,
+        ignoreDefaultArgs: IGNORED,
+    });
+    try {
+        const context = await browser.newContext({
+            viewport: { width: 430, height: 530 },
+            serviceWorkers: 'block',
+        });
+        await context.addInitScript(observeRtc, REGION_SEAL_FRAME);
+        await context.route(
+            (url) => ['http:', 'https:'].includes(url.protocol) && url.hostname !== '127.0.0.1',
+            (route) => route.abort('blockedbyclient'),
+        );
+        const page = await context.newPage();
+        const signals = [];
+        page.on('websocket', (ws) => {
+            const watch =
+                (kind) =>
+                ({ payload }) => {
+                    if (typeof payload !== 'string') return;
+                    try {
+                        const { type } = JSON.parse(payload);
+                        if (typeof type === 'string' && type.startsWith('raid-star-')) {
+                            signals.push({ type, kind, at: performance.now() });
+                        }
+                    } catch {
+                        // Only preview signaling frames are relevant here.
+                    }
+                };
+            ws.on('framesent', watch('send'));
+            ws.on('framereceived', watch('receive'));
+        });
+        const peer = soulmoriPeer({
+            page,
+            label,
+            origin: site.url,
+            relay: RELAY,
+            networkOnly: true,
+            browserStarPreview: true,
+        });
+        await peer.open();
+        const cover = await context.newPage();
+        await page.bringToFront();
+        return { browser, page, cover, peer, signals };
+    } catch (error) {
+        await browser.close();
+        throw error;
+    }
+}
+
+async function sample(p) {
+    return p.page.evaluate(() => ({
+        visibility: document.visibilityState,
+        ready: Boolean(window.__soulmoriWorkerView?.ready ?? window.__soulmoriOnline?.ready),
+        rtcCount: globalThis.__qaRtcSealTraffic.length,
+        confirmedTick:
+            (window.__soulmoriWorkerView ?? window.__soulmoriOnline)?.confirmedTick ?? null,
+    }));
+}
+
+async function waitVisibility(participant, hidden) {
+    await (hidden ? participant.cover : participant.page).bringToFront();
+    await participant.page.waitForFunction(
+        (expected) => document.visibilityState === expected,
+        hidden ? 'hidden' : 'visible',
+        { polling: 100, timeout: 5000 },
+    );
+}
+
+async function stage(name, host, guest, hostHidden, guestHidden) {
+    await waitVisibility(host, hostHidden);
+    await waitVisibility(guest, guestHidden);
+    const before = await Promise.all([host, guest].map(sample));
+    assert.deepEqual(
+        before.map((p) => p.visibility),
+        [hostHidden ? 'hidden' : 'visible', guestHidden ? 'hidden' : 'visible'],
+    );
+    const boundary = performance.now();
+    const first = before[1].confirmedTick;
+    assert.ok(Number.isSafeInteger(first), 'Missing guest confirmed tick');
+    const movement = (guestHidden ? host : guest).peer.move().catch(() => null);
+    const changes = [];
+    const visibilities = new Set();
+    let prior = first;
+    for (let i = 0; i < 60; i++) {
+        await delay(150);
+        const [hostView, guestView] = await Promise.all([sample(host), sample(guest)]);
+        const tick = guestView.confirmedTick ?? prior;
+        visibilities.add(hostView.visibility + '/' + guestView.visibility);
+        if (tick > prior) changes.push(performance.now());
+        prior = tick;
+    }
+    const end = await Promise.all([host, guest].map(sample));
+    const trace = await Promise.all(
+        [host, guest].map((p, i) =>
+            p.page.evaluate(
+                (start) => globalThis.__qaRtcSealTraffic.slice(start),
+                before[i].rtcCount,
+            ),
+        ),
+    );
+    assert.deepEqual([...visibilities], [before.map((p) => p.visibility).join('/')]);
+    const route = (p, type) =>
+        p.signals.filter((row) => row.type === type && row.at >= boundary).map((row) => row.at);
+    const sent = trace[0].filter((r) => r.kind === 'send');
+    const received = trace[1].filter((r) => r.kind === 'receive');
+    const result = {
+        name,
+        ready: end.map((p) => p.ready),
+        visibility: [...visibilities],
+        hostSealGaps: gaps(sent.map((r) => r.at)),
+        guestReceiveGaps: gaps(received.map((r) => r.at)),
+        guestAppliedPollGaps: gaps(changes),
+        guestAppliedAdvanceTicks: prior - first,
+        leaseRenewGaps: gaps(route(host, 'raid-star-renew')),
+        leaseResponseGaps: gaps(route(host, 'raid-star-lease')),
+        fences: route(guest, 'raid-star-frozen').length,
+        foregroundMovement: await movement,
+    };
+    console.log(JSON.stringify(result));
+    return result;
+}
+
+const site = await startLocalRelay({ port: 0 });
+let host;
+let guest;
+try {
+    host = await participant(site.url, 'visibility host');
+    guest = await participant(site.url, 'visibility guest');
+    assert.ok(host.signals.some(({ type }) => type === 'raid-star-start-granted'));
+    assert.ok(guest.signals.some(({ type }) => type === 'raid-star-edge-open'));
+    const stages = [];
+    stages.push(await stage('foreground control', host, guest, false, false));
+    stages.push(await stage('guest tab hidden', host, guest, false, true));
+    stages.push(await stage('host tab hidden', host, guest, true, false));
+    assert.ok(stages[0].hostSealGaps.count > 50 && stages[0].guestReceiveGaps.count > 50);
+    assert.ok(stages[0].leaseRenewGaps.count > 1 && stages[0].leaseResponseGaps.count > 1);
+    const regression = stages
+        .slice(1)
+        .some((s) => s.fences > 0 || !s.ready.every(Boolean) || s.guestAppliedAdvanceTicks < 100);
+    console.log(
+        JSON.stringify({
+            hiddenTabContinuityRegression: regression,
+            minimized: 'not measured',
+            throttling: 'ordinary Chrome flags; 9s short exposure only',
+            applySamplingMs: 150,
+        }),
+    );
+    assert.equal(
+        regression,
+        false,
+        'Hidden tab stalled or fenced the raid; inspect separate host/guest telemetry above',
+    );
+} finally {
+    await Promise.all([host?.browser.close(), guest?.browser.close()]);
+    await site.close();
+}
