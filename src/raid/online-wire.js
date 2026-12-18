@@ -20,7 +20,7 @@ export function openRaidSocket(
     const url = new URL(healthUrl);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     url.pathname = url.pathname.replace(/\/health\/?$/, '/multiplayer');
-    url.search = new URLSearchParams({ tier: String(tier) }).toString();
+    url.search = new URLSearchParams({ tier: String(tier), browserStar: 'wss' }).toString();
     if (credentials) {
         url.searchParams.set('channel', credentials.channel);
         url.searchParams.set('ticket', credentials.ticket);
