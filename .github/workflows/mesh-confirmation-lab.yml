@@ -19,6 +19,9 @@ on:
             - src/raid/relay/worker-raid-socket.js
             - gamekit.lock.json
             - src/vendor/gamekit/multiplayer.js
+            - server/cloudflare/worker.js
+            - wrangler.toml
+            - scripts/smoke-relay.mjs
             - server/raid-mesh-identity.js
     workflow_dispatch:
 permissions:
@@ -178,6 +181,7 @@ jobs:
                       sleep 1
                   done
                   curl --fail --silent http://127.0.0.1:8791/health
+                  RELAY_HEALTH_URL=http://127.0.0.1:8791/health node scripts/smoke-relay.mjs
                   node scripts/qa-mesh-play.mjs
                   SOULMORI_QA_MESH_ASYMMETRIC=1 node scripts/qa-mesh-play.mjs
 
