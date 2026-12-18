@@ -84,6 +84,7 @@ export async function runNativeMesh({
     faults,
     memory = false,
     mode = 'fixture',
+    hostPreview = '40hz',
 }) {
     if (!['star', 'mesh'].includes(arm) || ![4, 8].includes(count))
         throw new Error('Invalid lab case');
@@ -113,6 +114,7 @@ export async function runNativeMesh({
     const timers = new Set();
     const accepted = new Map();
     const pendingRelay = [];
+    const pendingHostPreview = [];
     const outstanding = ids.map(() => new Map());
     const open = ids.map(() => new Map());
     const queues = ids.map(() => Promise.resolve());
@@ -184,6 +186,8 @@ export async function runNativeMesh({
                 authorityTick: host.nextTick,
             });
             pendingRelay.push(row);
+            if (hostPreview === 'accept') stage(0, from, row, row.order);
+            else if (hostPreview === '20hz') pendingHostPreview.push(row);
         });
         if (result !== 'accepted') throw new Error('Unplanned canonical rejection: ' + result);
     }
@@ -352,7 +356,8 @@ export async function runNativeMesh({
     let exportQueue = Promise.resolve();
     function forwardInputs() {
         if (!pendingRelay.length) return;
-        for (const row of pendingRelay) stage(0, row.playerIndex, row, row.order);
+        if (hostPreview === '40hz')
+            for (const row of pendingRelay) stage(0, row.playerIndex, row, row.order);
         if (arm === 'star') {
             const bytes = encodeRegionCommands(EPOCH, pendingRelay);
             for (let to = 1; to < count; to++) send(0, to, 'host-command', bytes);
@@ -363,6 +368,8 @@ export async function runNativeMesh({
     function seal() {
         const tick = host.nextTick;
         if (tick > END) return;
+        for (const row of pendingHostPreview) stage(0, row.playerIndex, row, row.order);
+        pendingHostPreview.length = 0;
         const packet = host.seal(tick + 1);
         sealed.set(tick, packet);
         event('seal', 0, { tick });
@@ -526,6 +533,7 @@ export async function runNativeMesh({
         ]);
         return {
             arm,
+            hostPreview,
             config: {
                 replay: mode === 'raid' ? 'headless-dungeon-01' : 'fixture-01',
                 seed: mode === 'raid' ? launchSeed : 2166136261,

@@ -9,6 +9,7 @@ on:
             - scripts/fixtures/mesh-*.mjs
             - test/mesh-seal.test.js
             - scripts/qa-mesh-play.mjs
+            - scripts/qa-mesh-host-phase.mjs
             - src/raid/relay/mesh-*.js
             - server/raid-mesh-identity.js
     workflow_dispatch:
@@ -93,3 +94,18 @@ jobs:
                   done
                   curl --fail --silent http://127.0.0.1:8791/health
                   node scripts/qa-mesh-play.mjs
+
+    host-local-phase:
+        runs-on: ubuntu-latest
+        timeout-minutes: 8
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: '26'
+                  package-manager-cache: false
+            - run: npm ci
+            - run: npx playwright install --with-deps chromium
+            - run: node scripts/qa-mesh-host-phase.mjs

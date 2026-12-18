@@ -76,3 +76,14 @@ export function cutoverCheckpointReply(id, world, exactTick) {
 export function expiredChannel({ channel }) {
     return isBrowserRaidChannel(channel) ? undefined : channel;
 }
+
+export function deliverOnlineRaidEmote({ senderId, packet }, localId, onEmote) {
+    if (!onEmote || typeof senderId !== 'string' || senderId === localId) return;
+    const bytes = decodeRaidEmote(packet);
+    if (!bytes) return;
+    try {
+        onEmote(senderId, bytes);
+    } catch {
+        // A failed HUD effect must not interrupt combat transport.
+    }
+}

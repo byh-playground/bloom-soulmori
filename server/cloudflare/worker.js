@@ -19,6 +19,24 @@ const roomScope = (name, mode) =>
     mode === 'star' ? 'browser-preview-' + name : mode === 'mesh' ? 'mesh-preview-' + name : name;
 const previewHeaders = (mode) =>
     mode === 'wss' ? undefined : { 'x-raid-browser-preview': mode === 'mesh' ? 'mesh' : '1' };
+function internalRoomMode(request, env) {
+    const header = request.headers.get('x-raid-browser-preview');
+    if (header === 'mesh' && meshPreviewEnabled(env)) return 'mesh';
+    if (header === '1' && previewEnabled(env)) return 'star';
+    return 'wss';
+}
+function externalRoomMode(url, env) {
+    const requested = url.searchParams.get('browserStar');
+    const channel = url.searchParams.get('channel');
+    const ticket = url.searchParams.get('ticket');
+    const preferred = requestedRaidTransport({ channel, ticket, requested });
+    if (preferred === 'mesh' && !meshPreviewEnabled(env))
+        return new Response('Mesh preview unavailable', { status: 503 });
+    if (preferred !== 'star' || previewEnabled(env)) return preferred;
+    if (requested === 'preview' || (channel && ticket))
+        return new Response('Browser relay unavailable', { status: 503 });
+    return 'wss';
+}
 const enabled = (env) => env.SOULMORI_ENABLED !== '0';
 const count = (env) =>
     Math.min(
@@ -103,13 +121,7 @@ export class SoulmoriRoom extends adapter.Room {
     async fetch(request) {
         const url = new URL(request.url);
         if (!enabled(this.env)) return new Response('Unavailable', { status: 503 });
-        const header = request.headers.get('x-raid-browser-preview');
-        const mode =
-            header === 'mesh' && meshPreviewEnabled(this.env)
-                ? 'mesh'
-                : header === '1' && previewEnabled(this.env)
-                  ? 'star'
-                  : 'wss';
+        const mode = internalRoomMode(request, this.env);
         const capacity = mode === 'wss' ? this.runtime.inspect() : this.getBrowserPreview(mode);
         if (url.pathname === '/occupancy' && request.method === 'POST') {
             return Response.json(await capacity.occupancy());
@@ -201,24 +213,8 @@ export default {
         const tier = Number(url.searchParams.get('tier'));
         if (!Number.isInteger(tier) || tier < 1 || tier > 6)
             return new Response('Invalid tier', { status: 400 });
-        const requested = url.searchParams.get('browserStar');
-        const channelParam = url.searchParams.get('channel');
-        const ticketParam = url.searchParams.get('ticket');
-        const preferred = requestedRaidTransport({
-            channel: channelParam,
-            ticket: ticketParam,
-            requested,
-        });
-        // Only legacy fresh Star preference falls back when its kill switch is off.
-        if (preferred === 'mesh' && !meshPreviewEnabled(env))
-            return new Response('Mesh preview unavailable', { status: 503 });
-        if (
-            preferred === 'star' &&
-            !previewEnabled(env) &&
-            (requested === 'preview' || (channelParam && ticketParam))
-        )
-            return new Response('Browser relay unavailable', { status: 503 });
-        const mode = preferred === 'star' && !previewEnabled(env) ? 'wss' : preferred;
+        const mode = externalRoomMode(url, env);
+        if (mode instanceof Response) return mode;
         const assignment = await resolveRoomAssignment(url, env, tier, mode);
         if (assignment instanceof Response) return assignment;
         const { channel, ticket, resume } = assignment;

@@ -21,38 +21,52 @@ function validBinding(data) {
  * Canonical simulation IDs are announced by the active confirmation owner after gameplay admission,
  * never by a direct RTC message. This authenticates identity, not a payload or a seal.
  */
-export function createRaidMeshIdentity({ authority, roomId, authSeat, socketForSeat, send }) {
-    let epoch = null;
-    const bindings = new Map();
-    function current() {
-        const owner = authority();
+class RaidMeshIdentity {
+    #authority;
+    #roomId;
+    #authSeat;
+    #socketForSeat;
+    #send;
+    #epoch = null;
+    #bindings = new Map();
+
+    constructor({ authority, roomId, authSeat, socketForSeat, send }) {
+        this.#authority = authority;
+        this.#roomId = roomId;
+        this.#authSeat = authSeat;
+        this.#socketForSeat = socketForSeat;
+        this.#send = send;
+    }
+    #current() {
+        const owner = this.#authority();
         if (
             !owner ||
-            owner.roomId !== roomId ||
+            owner.roomId !== this.#roomId ||
             !Number.isSafeInteger(owner.epoch) ||
             owner.epoch < 1 ||
-            (epoch !== null && owner.epoch < epoch)
+            (this.#epoch !== null && owner.epoch < this.#epoch)
         )
             return null;
-        if (owner.epoch !== epoch) {
-            bindings.clear();
-            epoch = owner.epoch;
+        if (owner.epoch !== this.#epoch) {
+            this.#bindings.clear();
+            this.#epoch = owner.epoch;
         }
         return owner;
     }
-    function bind(ownerSocket, packet) {
-        const active = current();
+    bind(ownerSocket, packet) {
+        const active = this.#current();
         if (
             !active ||
             active.socket !== ownerSocket ||
-            packet?.roomId !== roomId ||
-            packet.epoch !== epoch ||
+            packet?.roomId !== this.#roomId ||
+            packet.epoch !== this.#epoch ||
             !validBinding(packet.binding)
         )
             return false;
         const next = packet.binding;
-        if (authSeat(socketForSeat(next.controlSeat)) !== next.controlSeat) return false;
-        const old = bindings.get(next.controlSeat);
+        if (this.#authSeat(this.#socketForSeat(next.controlSeat)) !== next.controlSeat)
+            return false;
+        const old = this.#bindings.get(next.controlSeat);
         if (
             old &&
             (next.connection <= old.connection ||
@@ -60,14 +74,14 @@ export function createRaidMeshIdentity({ authority, roomId, authSeat, socketForS
                 next.index !== old.index)
         )
             return false;
-        for (const entry of bindings.values()) {
+        for (const entry of this.#bindings.values()) {
             if (
                 entry.controlSeat !== next.controlSeat &&
                 (entry.playerId === next.playerId || entry.index === next.index)
             )
                 return false;
         }
-        bindings.set(
+        this.#bindings.set(
             next.controlSeat,
             Object.freeze({
                 controlSeat: next.controlSeat,
@@ -80,23 +94,23 @@ export function createRaidMeshIdentity({ authority, roomId, authSeat, socketForS
         );
         return true;
     }
-    function signal(socket, packet) {
+    signal(socket, packet) {
         if (
-            !current() ||
-            packet?.roomId !== roomId ||
-            packet.epoch !== epoch ||
+            !this.#current() ||
+            packet?.roomId !== this.#roomId ||
+            packet.epoch !== this.#epoch ||
             !SIGNALS.has(packet.message?.type) ||
             !identifier(packet.to)
         )
             return false;
-        const from = authSeat(socket);
-        const a = bindings.get(from);
-        const b = bindings.get(packet.to);
+        const from = this.#authSeat(socket);
+        const a = this.#bindings.get(from);
+        const b = this.#bindings.get(packet.to);
         if (
             !a?.active ||
             !b?.active ||
             a === b ||
-            socketForSeat(from) !== socket ||
+            this.#socketForSeat(from) !== socket ||
             a.connection !== packet.fromConnection ||
             b.connection !== packet.toConnection ||
             (packet.message.type === 'offer' && a.index >= b.index) ||
@@ -104,12 +118,12 @@ export function createRaidMeshIdentity({ authority, roomId, authSeat, socketForS
             JSON.stringify(packet.message).length > SIGNAL_MAX
         )
             return false;
-        const target = socketForSeat(b.controlSeat);
-        if (!target || authSeat(target) !== b.controlSeat) return false;
-        return send(target, {
+        const target = this.#socketForSeat(b.controlSeat);
+        if (!target || this.#authSeat(target) !== b.controlSeat) return false;
+        return this.#send(target, {
             type: 'raid-mesh-signal',
-            roomId,
-            epoch,
+            roomId: this.#roomId,
+            epoch: this.#epoch,
             from: a.controlSeat,
             to: b.controlSeat,
             fromConnection: a.connection,
@@ -117,26 +131,25 @@ export function createRaidMeshIdentity({ authority, roomId, authSeat, socketForS
             message: packet.message,
         });
     }
-    function unbind(socket, connection) {
-        if (!current()) return false;
-        const seat = authSeat(socket);
-        const entry = bindings.get(seat);
-        if (!entry || entry.connection !== connection || socketForSeat(seat) !== socket)
+    unbind(socket, connection) {
+        if (!this.#current()) return false;
+        const seat = this.#authSeat(socket);
+        const entry = this.#bindings.get(seat);
+        if (!entry || entry.connection !== connection || this.#socketForSeat(seat) !== socket)
             return false;
-        // Keep the canonical room binding and generation floor until the epoch changes.
+        // Keep the canonical room binding and generation floor until the this.#epoch changes.
         // A released slot cannot be reassigned by an old signal or claim.
-        bindings.set(seat, Object.freeze({ ...entry, active: false }));
+        this.#bindings.set(seat, Object.freeze({ ...entry, active: false }));
         return true;
     }
-    return Object.freeze({
-        bind,
-        signal,
-        unbind,
-        snapshot: () =>
-            current()
-                ? [...bindings.values()]
-                      .filter((entry) => entry.active)
-                      .sort((a, b) => a.index - b.index)
-                : [],
-    });
+    snapshot() {
+        return this.#current()
+            ? [...this.#bindings.values()]
+                  .filter((entry) => entry.active)
+                  .sort((a, b) => a.index - b.index)
+            : [];
+    }
+}
+export function createRaidMeshIdentity(options) {
+    return new RaidMeshIdentity(options);
 }

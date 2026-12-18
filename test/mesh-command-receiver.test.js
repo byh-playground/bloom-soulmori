@@ -61,10 +61,12 @@ test('authenticated direct bytes enter only speculative input; only the host pro
 test('one recipient waits at the exact missing seal without blocking any other session', async () => {
     let resolve;
     const enrolled = [];
+    const entered = Promise.withResolvers();
     const a = setup((tick) => {
         enrolled.push(tick);
         return new Promise((done) => {
             resolve = done;
+            entered.resolve();
         });
     });
     const b = setup(() => assert.fail('Other recipient has exact bytes'));
@@ -74,6 +76,7 @@ test('one recipient waits at the exact missing seal without blocking any other s
     const waiting = a.adapter.seal(frame);
     const next = a.adapter.seal(await manifest(1, []));
     await b.adapter.seal(frame);
+    await entered.promise;
     assert.deepEqual(enrolled, [0]);
     assert.equal(a.replica.sealedThrough, 0);
     assert.equal(b.replica.sealedThrough, 1);

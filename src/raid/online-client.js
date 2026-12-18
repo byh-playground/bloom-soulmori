@@ -1,9 +1,12 @@
-import { createOnlineInput, createOnlineReplica } from './online-replica.js';
+import {
+    bindProvisionalRaidInput,
+    createOnlineInput,
+    createOnlineReplica,
+} from './online-replica.js';
 import { MultiplayerController, createRegionCommandInbox } from '../vendor/gamekit/multiplayer.js';
 import { classifyChannelClose, matchesMultiplayerVersion } from '../vendor/gamekit/transport.js';
 import { RaidJoinError, RaidSessionInvalidError } from './entry.js';
 import * as wire from './online-wire.js';
-import { validRaidCommand } from './simulation/participant.js';
 import { createRaidCheckpointCodec } from './checkpoint.js';
 import {
     RAID_NETWORK_SETTINGS,
@@ -223,20 +226,11 @@ class RaidConnection {
             RAID_CHANNELS.joinTimeoutMs,
         );
         current.addEventListener('message', (event) => this.#receive(current, event.data, resume));
-        current.addEventListener('raid-provisional', ({ data }) => {
-            if (
-                current !== this.#socket ||
-                !this.#replica ||
-                !this.#world ||
-                this.#closed ||
-                data?.epoch !== this.#replica.group.epoch ||
-                !validRaidCommand(data.payload)
-            )
-                return;
-            const playerId = this.#replica.playerIdAt(data.playerIndex);
-            if (playerId && playerId !== this.#localId)
-                this.#world.receiveAcceptedCommand({ ...data, playerId });
-        });
+        bindProvisionalRaidInput(
+            current,
+            () => !this.#closed && this.#socket === current && this.#world,
+            () => this.#localId,
+        );
         current.addEventListener('close', (event) => {
             if (this.#socket !== current || this.#closed) return;
             this.#lastClose = { code: event.code, reason: event.reason };
@@ -325,21 +319,8 @@ class RaidConnection {
         const packet = wire.cutoverCheckpointReply(id, this.#world, exactTick);
         if (packet) this.#control(packet);
     }
-    #receiveEmote({ senderId, packet }) {
-        if (
-            !this.#ready ||
-            !this.#onEmote ||
-            typeof senderId !== 'string' ||
-            senderId === this.#localId
-        )
-            return;
-        const bytes = wire.decodeRaidEmote(packet);
-        if (!bytes) return;
-        try {
-            (0, this.#onEmote)(senderId, bytes);
-        } catch {
-            // A failed HUD effect must not interrupt combat transport.
-        }
+    #receiveEmote(message) {
+        if (this.#ready) wire.deliverOnlineRaidEmote(message, this.#localId, this.#onEmote);
     }
     #visibilityChanged = () => {
         if (this.#closed || this.#visibility?.hidden || !this.#awaitingVisible) return;
