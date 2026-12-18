@@ -80,7 +80,7 @@ export async function prepareRaidCutover({
     };
 }
 
-function recoverPeers(capsule, seatSource, world, host) {
+function recoverPeers(capsule, seatSource, world, host, through) {
     const peers = new Map();
     const known = new Set(seatSource.entries.map(([ticket]) => ticket));
     for (const peer of capsule.peers) {

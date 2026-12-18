@@ -227,7 +227,12 @@ try {
         assert.equal(await guest.peer.seat(), guestSeat);
         assert.equal(resumed?.tick, proof.through);
         assert.equal(resumed?.hash, proof.snapshotHash);
-        assert.ok((await guest.peer.move()) > 0, 'Original seat cannot move after WSS handback');
+        if (REWARD) await checkSingleChest(guest);
+        else
+            assert.ok(
+                (await guest.peer.move()) > 0,
+                'Original seat cannot move after WSS handback',
+            );
     } else await delay(900);
     assert.equal(guest.urls.filter((url) => !url.searchParams.has('ticket')).length, 1);
     assert.ok(guest.urls.some((url) => url.searchParams.has('ticket')));
