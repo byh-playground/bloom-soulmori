@@ -504,11 +504,8 @@ try {
         browserErrors: errors.length,
         signalingCloses: ws.filter((row) => row.close).length,
         clockAdaptation: sameClock || mode === 'mesh',
-        graphics: nativeGpu
-            ? 'native-hardware-host'
-            : role === 'guest'
-              ? 'render-disabled'
-              : 'unverified-host',
+        graphics: nativeGpu ? 'native-hardware' : render ? 'unverified-renderer' : 'render-disabled',
+        exactCheckpoints: exact,
         clockScope: 'device-local monotonic; no cross-device one-way subtraction',
     });
     assert.deepEqual(errors, []);
