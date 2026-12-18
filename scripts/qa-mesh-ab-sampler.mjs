@@ -13,6 +13,7 @@ function summary(values) {
     return { n: sorted.length, p50: quantile(0.5), p95: quantile(0.95), p99: quantile(0.99), max: sorted.at(-1) ?? null };
 }
 const tuple = (...parts) => JSON.stringify(parts);
+const routeOf = (from, to, host) => from === host || to === host ? 'hostInvolved' : 'guestToGuest';
 function insist(ok, message) {
     if (!ok) throw Error(message);
 }
@@ -82,27 +83,38 @@ function metrics(run) {
     }
     const timing = {};
     const times = {};
+    const paths = {};
     const resolutionMs = clock.errorBoundMs ?? 0;
     for (const [kind, label] of Object.entries(labels)) {
         const isSeal = kind.startsWith('seal');
         const source = isSeal ? indexes.seal : indexes.dispatch;
         const pairs = new Map();
+        const pathPairs = { hostInvolved: new Map(), guestToGuest: new Map() };
+        const pathExpected = { hostInvolved: 0, guestToGuest: 0 };
         const observed = indexes[kind];
         for (const [key, start] of source) {
             for (const peer of peers) {
                 if (peer === start.peer) continue;
                 const pair = tuple(key, peer);
+                const route = routeOf(start.peer, peer, host);
+                pathExpected[route]++;
                 const end = observed.get(pair);
                 if (!end) continue;
                 let ms = end.at - start.at;
                 insist(ms >= -resolutionMs, 'Negative latency exceeds clock error: ' + pair);
                 if (ms < 0) ms = 0;
                 pairs.set(pair, ms);
+                pathPairs[route].set(pair, ms);
             }
         }
         const expected = source.size * (peers.length - 1);
         times[label] = pairs;
-        timing[label] = { ...summary([...pairs.values()]), expected, missing: expected - pairs.size };
+        paths[label] = pathPairs;
+        timing[label] = { ...summary([...pairs.values()]), expected, missing: expected - pairs.size,
+            byRoute: Object.fromEntries(Object.entries(pathPairs).map(([route, map]) => [route, {
+                ...summary([...map.values()]), expected: pathExpected[route], missing: pathExpected[route] - map.size,
+            }])),
+        };
     }
     const requiredHashes = config.hashTicks ?? [lastTick];
     insist(requiredHashes.length > 0, 'No hash checkpoints requested');
@@ -122,7 +134,7 @@ function metrics(run) {
         roomAppMbps: 0.008 * room / durationMs, hostAppMbps: 0.008 * bytesByPeer[host] / durationMs,
     };
     return {
-        timing, times, state, queue, rollbacks, tx, durationMs, resolutionMs,
+        timing, times, paths, state, queue, rollbacks, tx, durationMs, resolutionMs,
         sealCount: indexes.seal.size, accepted: stream(events),
         dispatch: [...indexes.dispatch.values()]
             .map(({ commandId, peer, tick, digest }) => ({ commandId, peer, tick, digest }))
@@ -144,12 +156,28 @@ export function compareMeshAndStar(star, mesh) {
         sameState: a.state.every(({ digest }) => digest !== null) && equal(a.state, b.state),
         completeSeals: a.sealCount === star.config.lastTick - star.config.firstTick + 1 && a.sealCount === b.sealCount,
     };
-    const pairedMeshMinusStarMs = Object.fromEntries(Object.keys(a.times).map((key) => {
-        const deltas = [...a.times[key]].filter(([id]) => b.times[key].has(id))
-            .map(([id, ms]) => b.times[key].get(id) - ms);
-        return [key, { ...summary(deltas), resolutionBoundMs: a.resolutionMs + b.resolutionMs }];
-    }));
-    const report = ({ times: _, dispatch, accepted, ...rest }) => ({ ...rest, dispatched: dispatch.length, accepted: accepted.length });
+    function comparePairs(starPairs, meshPairs, expected) {
+        const deltas = [...starPairs].filter(([id]) => meshPairs.has(id))
+            .map(([id, ms]) => meshPairs.get(id) - ms);
+        return {
+            ...summary(deltas),
+            coverage: {
+                expected, both: deltas.length, starOnly: starPairs.size - deltas.length,
+                meshOnly: meshPairs.size - deltas.length,
+                neither: Math.max(0, expected - (starPairs.size + meshPairs.size - deltas.length)),
+            },
+            resolutionBoundMs: a.resolutionMs + b.resolutionMs,
+        };
+    }
+    const pairedMeshMinusStarMs = Object.fromEntries(Object.keys(a.times).map((key) => [key, {
+        ...comparePairs(a.times[key], b.times[key], a.timing[key].expected),
+        byRoute: Object.fromEntries(Object.keys(a.paths[key]).map((route) => [route,
+            comparePairs(a.paths[key][route], b.paths[key][route], a.timing[key].byRoute[route].expected),
+        ])),
+    }]));
+    const report = ({ times: _, paths: _paths, dispatch, accepted, ...rest }) => ({
+        ...rest, dispatched: dispatch.length, accepted: accepted.length,
+    });
     return { promotableParity: Object.values(parity).every(Boolean), parity,
         star: report(a), mesh: report(b), pairedMeshMinusStarMs };
 }
