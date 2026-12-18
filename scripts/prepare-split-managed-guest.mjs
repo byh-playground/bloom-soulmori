@@ -255,9 +255,29 @@ Object.assign(box.style,{position:'fixed',top:'0',right:'0',zIndex:2147483647,po
 document.addEventListener('DOMContentLoaded',()=>document.body.append(box),{once:true});
 if(document.body)document.body.append(box);
 const Native=globalThis.RTCPeerConnection;
-const peers=[];
+const peers=[], signalTrace=[];
+const note=(data)=>{if(signalTrace.length===16)signalTrace.shift();signalTrace.push(data);};
+const payloadType=(data)=>{
+    if(typeof data!=='string')return 'binary';
+    try {const type=JSON.parse(data).type;return typeof type==='string'&&/^[a-z-]{1,45}$/.test(type)?type:'text';}
+    catch{return 'text';}
+};
+const WS=globalThis.WebSocket;
+globalThis.WebSocket=new Proxy(WS,{construct(target,args,newTarget){
+  const socket=Reflect.construct(target,args,newTarget);
+  note({stage:'wss-created'});
+  socket.addEventListener('open',()=>note({stage:'wss-open'}));
+  socket.addEventListener('error',()=>note({stage:'wss-error'}));
+  socket.addEventListener('close',({code})=>note({stage:'wss-close',code}));
+  socket.addEventListener('message',({data})=>note({stage:'wss-received',type:payloadType(data)}));
+  return socket;
+}});
 globalThis.RTCPeerConnection=new Proxy(Native,{construct(target,args,newTarget){
-  const pc=Reflect.construct(target,args,newTarget);peers.push(pc);return pc;
+  const pc=Reflect.construct(target,args,newTarget);peers.push(pc);
+  note({stage:'rtc-created'});
+  pc.addEventListener('iceconnectionstatechange',()=>note({stage:'ice-state',state:pc.iceConnectionState}));
+  pc.addEventListener('icecandidate',({candidate})=>note({stage:'local-candidate',type:candidate?.type??'end',protocol:candidate?.protocol??null}));
+  return pc;
 }});
 let session = null, last = null, activeAt = null, activeEnd = null;
 const rttSeries=[], sends=new Map(), applies=[], depth=[], replayMs=[], queues=[], seals=[], confirms=[];
@@ -338,7 +358,7 @@ async function refresh(){
     rtcRttMs:summarize(rttSeries), rtcRttAdjacentDeltaMs:summarize(interval(rttSeries).map(Math.abs)),
     networkCounters:{activeSampleSec:networkSpan,bytesPerSec:networkSpan?(lastNet.appBytes-firstNet.appBytes)/networkSpan:null,
       messagesPerSec:networkSpan?(lastNet.appMessages-firstNet.appMessages)/networkSpan:null},
-    renderer:'disabled',clock:'cloud device-local only'};
+    signaling:signalTrace,renderer:'disabled',clock:'cloud device-local only'};
   box.textContent=JSON.stringify(state);
 }
 setInterval(()=>void refresh(),500);
