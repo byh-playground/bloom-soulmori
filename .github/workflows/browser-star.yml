@@ -80,6 +80,7 @@ jobs:
                   npm ci
                   node --test modules/region-sync/tests/host-recovery.mjs modules/game-server/tests/channel-seat-recovery.mjs modules/game-server/tests/exact-room-cutover.mjs
                   npm run build
+                  echo 'add1a0cab71cd6eb3957b5274a3bf572f3ca8a85b8aff65a64aaf26382324307  dist/manifest.json' | sha256sum -c -
             - name: Verify graceful same-room cutover or deliberate no-proof closure
               env:
                   WRANGLER_SEND_METRICS: 'false'

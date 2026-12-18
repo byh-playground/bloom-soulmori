@@ -157,6 +157,10 @@ export function captureRaidCutover({
                 expires: peer.socket ? null : peer.expires,
             })),
     };
+    return waitForExactCheckpoint(donor, nonce, through, metadata);
+}
+
+function waitForExactCheckpoint(donor, nonce, through, metadata) {
     let accept;
     const capsule = new Promise((resolve) => {
         const id = nonce();
