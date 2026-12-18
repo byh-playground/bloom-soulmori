@@ -318,6 +318,7 @@ export class RaidBrowserPreview {
                 send(this.#owner.socket, { type: 'raid-star-guest-closed', guest: seat.id });
             return;
         }
+        if (!seat.started) this.#core.cancelReservation(seat.admission.ticket);
         if (this.#active) this.#control.fallbackBeforeStart();
         const mirroredThrough = this.#mirror?.freeze() ?? null;
         this.#first = null;
@@ -374,6 +375,7 @@ export class RaidBrowserPreview {
         const seats = this.#core.occupancy();
         if (!this.#active && this.#first) {
             // No WSS reducer may start while the exclusive browser offer is pending.
+            this.#core.cancelReservation(admission.ticket);
             socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Browser owner preparing');
             return;
         }
