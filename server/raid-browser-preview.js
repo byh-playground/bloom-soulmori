@@ -131,6 +131,18 @@ export class RaidBrowserPreview {
         for (const guest of this.#sockets.values()) guest.socket.close(1012, 'Browser owner ended');
     }
 
+    #bindSocket(seat) {
+        const { socket } = seat;
+        socket.addEventListener('message', ({ data }) => {
+            try {
+                this.#receive(seat, data);
+            } catch {
+                socket.close(1008, 'Invalid browser signaling');
+            }
+        });
+        socket.addEventListener('close', () => this.#closeSeat(seat));
+    }
+
     connect(socket, admission) {
         if (admission.resume) {
             if (!this.#active && !this.#first) return this.#core.connect(socket, admission);
@@ -164,14 +176,7 @@ export class RaidBrowserPreview {
         }
         const seat = { id: crypto.randomUUID(), socket, admission };
         this.#sockets.set(socket, seat);
-        socket.addEventListener('message', ({ data }) => {
-            try {
-                this.#receive(seat, data);
-            } catch {
-                socket.close(1008, 'Invalid browser signaling');
-            }
-        });
-        socket.addEventListener('close', () => this.#closeSeat(seat));
+        this.#bindSocket(seat);
         if (this.#active) {
             if (
                 !send(this.#owner.socket, {
