@@ -9,6 +9,7 @@ import { soulmoriPeer } from './qa-multiplayer-peer.mjs';
 const COUNT = Number(process.env.MESH_LIVE_AB_SEATS ?? 4);
 assert.ok([4, 8].includes(COUNT));
 const SEED = 271828;
+const RELAY = process.env.MESH_LIVE_RELAY ?? 'http://127.0.0.1:8791';
 const SITE = await startLocalRelay({ port: 0 });
 const browser = await chromium.launch({
     args: [
@@ -195,7 +196,7 @@ async function join(label, adapted) {
         page,
         label,
         origin: SITE.url,
-        relay: 'http://127.0.0.1:8791',
+        relay: RELAY,
         networkOnly: true,
         meshPreview: adapted,
         meshClock: adapted,
