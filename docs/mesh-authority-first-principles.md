@@ -1,6 +1,6 @@
 # Mesh preview: inputs are immediate, authority is singular
 
-This is a stacked experimental preview. No-query public Play stays browser Star. Only a local preview Worker started with SOULMORI_BROWSER_MESH_PREVIEW=1 and an explicit browserStar=mesh-preview query selects the separate mesh namespace. The clock proof also opts in to meshClock=1 and runs against the official vendored GameKit release. The public transport choice and deployment config remain untouched.
+Public Play without options uses Mesh and its authenticated authority clock on the official GameKit release. `browserStar=star` or `prefer` requests Star; `browserStar=wss` requests the Worker socket. The explicit `mesh-preview` path keeps a separate diagnostic clock switch for controlled tests only.
 
 ## Three clocks, three responsibilities
 
@@ -27,4 +27,6 @@ CI exercises official GameKit `v0.69.6` directly. The vendored byte hashes and e
 
 `browser-raid-carrier-route.js` selects the carrier for the fresh dial or the ticket namespace. The shared browser admission and authority lease path does not parse Mesh control, retain its roster, or choose its authority clock. Those live in the registered carrier. The authoritative relay keeps one tick owner; provisional forwarding, the canonical seal encoder, and provisional material at entry are capabilities of the attached port. The worker sideband's existing IPC wire names are preserved.
 
-This preview does not add a new public route or a new fallback. A fresh Star RTC start negotiation may retry on WSS before it gets a room; a forced Mesh preview never substitutes another room. If a direct guest-to-guest edge is absent but the authority link stays up, exact canonical repair on that link remains available. If the authority signaling socket ends before ICE or no owner RTC link can be established, guest-to-guest repair cannot provide an authority path. Existing same-ticket post-admission restoration still requires its exact frozen boundary.
+Only a fresh, unadmitted client moves from Mesh to Star, then to WSS, after a qualified control-path failure. A valid same-epoch owner-ended control signal before link-ready, or a qualified RTC answer plus failed/timed-out ICE with signaling still open, can trigger that path. An auth, version, bare 1012, wrong epoch, abort or issued ticket cannot trigger cross-room fallback. An admitted user may instead resume the exact same authority boundary using its original ticket; absent that proof, fail closed. Missing guest-to-guest edges still use targeted canonical repair while the owner link is live.
+
+`soulmori-raid-17` and v0.28.0 use isolated Worker directory/room scopes by protocol, version and carrier. Existing saves and checkpoints keep their formats; old room tickets are not migrated. Worker health and WebSocket smoke (default Mesh admission and explicit WSS hello/rejection/leave) must pass before publishing Pages. Native loopback and controlled impairment do not prove WAN, 30-seat Mesh coverage or real-device ICE success.
