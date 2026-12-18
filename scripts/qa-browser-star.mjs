@@ -16,7 +16,10 @@ try {
         const { createBrowserRaidRelay } = await import('/src/raid/relay/browser-raid-relay.js');
         const { RtcRelaySocket } = await import('/src/raid/relay/rtc-relay-socket.js');
         const { createRaidConnection } = await import('/src/raid/online-client.js');
+        const { createWorkerRaidSocketFactory, createWindowRaidSocketBridge } =
+            await import('/src/raid/relay/worker-raid-socket.js');
         const relay = createBrowserRaidRelay();
+        const bridges = [];
         const peers = [];
         const clients = [];
         const pumps = [];
@@ -58,17 +61,22 @@ try {
             const [owner, channel] = await pair();
             const inputs = new Map();
             let group, checkpointBytes;
+            const worker = createWorkerRaidSocketFactory((packet) =>
+                queueMicrotask(() => window.receive(packet)),
+            );
+            const window = createWindowRaidSocketBridge(
+                () => ({
+                    socket: new RtcRelaySocket(channel),
+                    start: () => relay.connect(owner, { ...relay.reserve(), channel: 'qa' }),
+                }),
+                (packet) => queueMicrotask(() => worker.receive(packet)),
+            );
+            bridges.push(window);
             const connection = createRaidConnection({
                 healthUrl: 'https://example.invalid/health',
                 tier: 1,
                 meta: {},
-                openSocket() {
-                    const socket = new RtcRelaySocket(channel);
-                    queueMicrotask(() =>
-                        relay.connect(owner, { ...relay.reserve(), channel: 'qa' }),
-                    );
-                    return socket;
-                },
+                openSocket: worker.openSocket,
                 onWelcome() {},
                 onStart(info) {
                     group = info.group.id;
@@ -124,6 +132,7 @@ try {
         } finally {
             for (const pump of pumps) clearInterval(pump);
             for (const connection of clients) connection.close();
+            for (const bridge of bridges) bridge.close();
             relay.close();
             for (const peer of peers) peer.close();
         }
