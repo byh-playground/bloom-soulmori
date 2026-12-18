@@ -10,6 +10,7 @@ assert.ok([4, 8].includes(COUNT));
 const SEED = 271828;
 const SUSTAIN = process.env.MESH_LIVE_SUSTAIN === '1';
 const COMBAT_GATE = process.env.MESH_LIVE_LOCK_COMBAT === '1';
+const DIVERGENCE_TRACE = process.env.MESH_LIVE_DIVERGENCE_TRACE === '1';
 const FIXED_FOREGROUND = process.env.MESH_LIVE_FIXED_FOREGROUND === '1';
 const DRAW_HOST = process.env.MESH_LIVE_RENDER === 'host';
 const NATIVE_GPU = process.env.MESH_LIVE_NATIVE_GPU === '1';
@@ -285,6 +286,22 @@ async function prepare(context, mesh) {
         `,
                 file,
             );
+        if (DIVERGENCE_TRACE)
+            source = once(
+                source,
+                'onEvent(event) {',
+                `
+        onConfirmed({ tick, commands }) {
+            const rows = commands.map(({ playerId, sequence, payload }) => [playerId, sequence, ...payload]);
+            // Log canonical identity and content, not timing/projection state.
+            let digest = 2166136261;
+            for (const c of JSON.stringify(rows)) digest = Math.imul(digest ^ c.charCodeAt(0), 16777619);
+            console.debug('MESHQA ' + JSON.stringify({kind:'confirmed-diagnostic',tick, digest: digest >>> 0, count:rows.length}));
+        },
+        onEvent(event) {
+        `,
+                file,
+            );
         const marker = 'membership: membership.get(tick) ?? [],\n                });';
         return once(
             source,
@@ -381,7 +398,24 @@ function canonical(value) {
     return JSON.stringify(value);
 }
 
-async function commonCheckpoint(peers) {
+function differingFields(a, b, path = [], out = []) {
+    if (out.length >= 20 || Object.is(a, b)) return out;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object') {
+        out.push({
+            field: path.join('.'),
+            a: typeof a === 'string' ? '<string>' : a,
+            b: typeof b === 'string' ? '<string>' : b,
+        });
+        return out;
+    }
+    if (Array.isArray(a) && Array.isArray(b) && a.length !== b.length) {
+        out.push({ field: [...path, 'length'].join('.'), a: a.length, b: b.length });
+    }
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)]))
+        differingFields(a[k], b[k], [...path, k], out);
+    return out;
+}
+async function commonCheckpoint(peers, gate) {
     for (let attempt = 0; attempt < 4; attempt++) {
         // Exact Worker snapshots can be on their configured checkpoint grid only.
         const head = Math.max(...(await Promise.all(peers.map(({ peer }) => peer.currentTick()))));
@@ -392,11 +426,24 @@ async function commonCheckpoint(peers) {
         const digests = captured.map(({ state }) =>
             createHash('sha256').update(canonical(state)).digest('hex'),
         );
-        assert.equal(
-            new Set(digests).size,
-            1,
-            'Live peers disagree at the same exact canonical boundary',
-        );
+        if (new Set(digests).size !== 1) {
+            const groups = peers.map(({ label, trace }, index) => ({
+                label,
+                digest: digests[index],
+                headPath: captured[index].state.dungeon?.route?.path,
+                changes: index ? differingFields(captured[0].state, captured[index].state) : [],
+                confirmedTail: trace.filter(
+                    (row) =>
+                        row.kind === 'confirmed-diagnostic' &&
+                        row.tick >= tick - 12 &&
+                        row.tick < tick,
+                ),
+            }));
+            console.error(
+                JSON.stringify({ kind: 'canonical-boundary-mismatch', gate, tick, groups }),
+            );
+            throw Error('Live peers disagree at the same exact canonical boundary after ' + gate);
+        }
         return { tick, snapshot: states[0], hash: digests[0] };
     }
     throw new Error('Missing common exact live checkpoint');
@@ -521,9 +568,9 @@ async function runLive(mesh) {
             peers.push(await join((mesh ? 'Mesh' : 'Star') + ' p' + i, mesh));
         const roster = peers.map(({ playerId }) => playerId);
         await Promise.all(peers.map(({ peer }) => peer.waitForRoster(roster)));
-        const warm = await commonCheckpoint(peers);
+        const warm = await commonCheckpoint(peers, 'matched warm roster');
         const sceneGate = COMBAT_GATE ? await enterSameCombat(peers) : null;
-        const start = COMBAT_GATE ? await commonCheckpoint(peers) : warm;
+        const start = COMBAT_GATE ? await commonCheckpoint(peers, 'verified chamber entry') : warm;
         if (COMBAT_GATE) {
             const current = JSON.parse(start.snapshot);
             assert.deepEqual(
@@ -652,7 +699,7 @@ async function runLive(mesh) {
             ),
         );
         const outgoing = networkCounts.map((row) => row.bytes);
-        const stop = await commonCheckpoint(peers);
+        const stop = await commonCheckpoint(peers, 'steady gameplay');
         const sum = (row) => Object.values(row).reduce((total, value) => total + value, 0);
         const authority = await peers[0].page.evaluate(
             () => globalThis.__qaLiveMeshAuthority ?? [],
