@@ -419,8 +419,10 @@ async function launchRaid() {
     try {
         const { mountRaid } = await import('./raid/mount-raid.js');
         const openBrowserRaidSocket =
-            activeRun?.mode === 'online' && query.get('browserStar') === 'preview'
-                ? (await import('./raid/relay/browser-star-preview.js')).openBrowserStarPreview
+            activeRun?.mode === 'online' &&
+            query.get('browserStar') !== 'wss' &&
+            typeof globalThis.RTCPeerConnection === 'function'
+                ? (await import('./raid/relay/browser-star-preview.js')).openPreferredRaidSocket
                 : undefined;
         await mountRaid({
             firstRaid: Boolean(activeRun && !save.data.clears.some(Boolean)),
