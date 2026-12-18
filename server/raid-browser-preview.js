@@ -143,6 +143,19 @@ export class RaidBrowserPreview {
         socket.addEventListener('close', () => this.#closeSeat(seat));
     }
 
+    #delegateGuest(seat) {
+        const { admission, socket } = seat;
+        if (
+            !send(this.#owner.socket, {
+                type: 'raid-star-participant',
+                epoch: this.#owner.epoch,
+                guest: seat.id,
+                admission,
+            })
+        )
+            socket.close(1012, 'Browser owner unavailable');
+    }
+
     connect(socket, admission) {
         if (admission.resume) {
             if (!this.#active && !this.#first) return this.#core.connect(socket, admission);
@@ -177,18 +190,7 @@ export class RaidBrowserPreview {
         const seat = { id: crypto.randomUUID(), socket, admission };
         this.#sockets.set(socket, seat);
         this.#bindSocket(seat);
-        if (this.#active) {
-            if (
-                !send(this.#owner.socket, {
-                    type: 'raid-star-participant',
-                    epoch: this.#owner.epoch,
-                    guest: seat.id,
-                    admission,
-                })
-            )
-                socket.close(1012, 'Browser owner unavailable');
-            return;
-        }
+        if (this.#active) return this.#delegateGuest(seat);
         this.#first = seat;
         if (!this.#control.offer(socket, crypto.randomUUID())) this.#fallback(seat);
         else setTimeout(() => this.#fallback(seat), 1700);
