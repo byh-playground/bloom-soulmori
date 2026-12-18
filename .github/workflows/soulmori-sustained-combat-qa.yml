@@ -14,8 +14,13 @@ jobs:
                 include:
                     - leg: 14
                       reverse: 0
+                      paint: none
                     - leg: 14
                       reverse: 1
+                      paint: none
+                    - leg: 14
+                      reverse: 0
+                      paint: host
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
               with:
@@ -55,6 +60,7 @@ jobs:
               env:
                   WRANGLER_SEND_METRICS: 'false'
                   MESH_LIVE_SUSTAIN: '1'
+                  MESH_LIVE_RENDER: ${{ matrix.paint }}
                   MESH_LIVE_LEG_MS: ${{ matrix.leg }}
                   MESH_LIVE_REVERSE: ${{ matrix.reverse }}
               run: |
