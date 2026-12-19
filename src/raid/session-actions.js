@@ -20,10 +20,12 @@ class RaidSessionActions {
         const ctx = this.#ctx;
         const from = ctx.routeNow();
         const request = ctx.pendingEntry;
-        const { mode } = await resolveRaidEntry({
-            healthUrl: ctx.healthUrl,
-            requireOnline: previousRun?.mode === 'online',
-        });
+        const { mode } = ctx.localOnly
+            ? { mode: 'local' }
+            : await resolveRaidEntry({
+                  healthUrl: ctx.healthUrl,
+                  requireOnline: previousRun?.mode === 'online',
+              });
         if (ctx.routeNow() !== from || ctx.pendingEntry !== request) return null;
         // Resume an unfinished local attempt only while no shared raid is available.
         if (mode === 'local' && previousRun?.mode === 'local' && previousRun.tier === tier)
@@ -65,7 +67,7 @@ class RaidSessionActions {
             const previousRun = ctx.current().run;
             const targetTier = tier ?? getStageProgress(ctx.current()).nextTier;
             const run =
-                previousRun?.tier === targetTier && previousRun.mode === 'online'
+                !ctx.localOnly && previousRun?.tier === targetTier && previousRun.mode === 'online'
                     ? previousRun
                     : await this.#prepareNewRaid(targetTier, previousRun);
             if (run && ctx.pendingEntry === request)

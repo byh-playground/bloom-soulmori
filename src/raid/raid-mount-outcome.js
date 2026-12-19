@@ -56,6 +56,7 @@ export function bindRaidOutcome({
         retryProductRaid: options.retryProductRaid,
         showStatus: options.showStatus,
         routeTo: options.routeTo,
+        returnToCommunity: options.returnToCommunity,
         appMode: options.appMode,
         readView: () => controls.view,
         readConfirmedLoot: dungeon.readConfirmedLoot,
