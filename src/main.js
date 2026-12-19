@@ -13,6 +13,7 @@ import { showRaidRecovery } from './ui/online-raid-ui.js';
 import { raidEntryHome, setEntryFeedback } from './ui/raid-entry-screen.js';
 import { VERSION } from './version.js';
 import { RAID_COMPATIBILITY } from './raid/network-settings.js';
+import { openCommunitySession } from './community/session.js';
 import { createProgressSave } from './progression/storage.js';
 import {
     LOOT,
@@ -27,7 +28,14 @@ const query = new URLSearchParams(location.search);
 const preview = query.get('preview') === '1';
 const artLab = !preview && ['R1', 'R2', 'R3', 'R4'].includes(query.get('scene'));
 const laboratory = preview || artLab;
-const guestProfile = laboratory ? null : createGuestProfile({ gameCode: 'soulmori', locale: 'ko' });
+const community = laboratory ? null : await openCommunitySession();
+const guestProfile = laboratory
+    ? null
+    : createGuestProfile({
+          gameCode: community ? 'soulmori-community' : 'soulmori',
+          locale: 'ko',
+          ...(community ? { storage: sessionStorage } : {}),
+      });
 const healthMeta = document.querySelector('meta[name="soulmori-multiplayer-health"]');
 const localRelay = ['localhost', '127.0.0.1'].includes(location.hostname)
     ? query.get('relay')
@@ -81,8 +89,9 @@ let save = null,
     changedElsewhere = false;
 if (!laboratory) {
     try {
-        save = createProgressSave(seedNow);
+        save = createProgressSave(seedNow, community?.adapter);
         await save.load();
+        if (community) window.addEventListener('pagehide', () => save.dispose(), { once: true });
         save.onExternalChange(() => {
             changedElsewhere = true;
             if (appMode === 'menu') {
@@ -102,7 +111,12 @@ if (laboratory) {
     }
 } else if (save && !saveFailure) {
     const match = raidRoute(routeNow());
-    if (match && save.data.run && String(save.data.run.id) === match[1]) {
+    if (
+        match &&
+        save.data.run &&
+        String(save.data.run.id) === match[1] &&
+        (!community || save.data.run.mode === 'local')
+    ) {
         activeRun = structuredClone(save.data.run);
         appMode = 'raid';
         document.body.classList.add('product-raid');
@@ -258,7 +272,10 @@ function renderMenu() {
             totalClears: p.clears.reduce((total, count) => total + count, 0),
             canForge: hasFusionMaterials(p),
             blocked: changedElsewhere,
+            community: Boolean(community),
         });
+        if (community)
+            shellContent.querySelector('[data-community-return]').onclick = community.requestReturn;
         if (pendingEntry) setEntryFeedback(shellContent, true);
         syncInstallButton();
         syncDemo();
@@ -297,6 +314,7 @@ const {
     completeProductRaid,
 } = createRaidSessionActions({
     healthUrl,
+    localOnly: Boolean(community),
     routeNow,
     routeTo,
     loadingEl,
@@ -444,6 +462,7 @@ async function launchRaid() {
             preview,
             appMode,
             routeTo,
+            returnToCommunity: community?.requestReturn,
             completeProductRaid,
             abandonDisconnectedRaid,
             saveFieldLoot,
@@ -465,6 +484,7 @@ async function launchRaid() {
     }
 }
 
+community?.ready();
 try {
     if (appMode !== 'menu') await launchRaid();
 } catch (error) {
@@ -477,7 +497,7 @@ try {
             loadingEl,
             error instanceof RaidJoinError ? error.message : '게임 실행 오류: ' + error.message,
             true,
-            () => routeTo('/'),
+            community?.requestReturn ?? (() => routeTo('/')),
             activeRun?.mode === 'online' && error instanceof RaidJoinError
                 ? abandonDisconnectedRaid
                 : undefined,

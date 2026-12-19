@@ -214,6 +214,7 @@ function bindRaidExit(
         appMode,
         rehearsal,
         routeTo,
+        returnToCommunity,
         raid,
         resetInputs,
         readView,
@@ -229,15 +230,17 @@ function bindRaidExit(
 ) {
     exitRaid.hidden = appMode !== 'raid' && !rehearsal;
     if (rehearsal) document.body.classList.add('product-raid');
+    if (returnToCommunity) exitRaid.setAttribute('aria-label', '마을로 돌아가기');
     exitRaid.onclick = async () => {
         if (rehearsal) return routeTo('/', true);
         const facts = readFacts();
         if (facts.outcome !== 'playing' || reward.isWriting()) return;
         resetInputs();
-        const question =
-            facts.phase === 'eliminated'
-                ? '관전을 끝내고 나갈까요? 이미 주운 장비는 남아요.'
-                : '던전을 나갈까요? 이미 주운 장비는 남아요.';
+        const question = returnToCommunity
+            ? '연습을 끝내고 마을로 돌아갈까요?'
+            : facts.phase === 'eliminated'
+              ? '관전을 끝내고 나갈까요? 이미 주운 장비는 남아요.'
+              : '던전을 나갈까요? 이미 주운 장비는 남아요.';
         if (!confirm(question)) {
             readView().focus({ preventScroll: true });
             return;
@@ -252,7 +255,8 @@ function bindRaidExit(
             });
             await beforeVoluntaryLeave?.();
             readOnline()?.close();
-            routeTo('/', true);
+            if (returnToCommunity) returnToCommunity();
+            else routeTo('/', true);
         } catch (e) {
             if (raid && !readOnline()) raid.status = 'playing';
             showStatus(e.message, true);
