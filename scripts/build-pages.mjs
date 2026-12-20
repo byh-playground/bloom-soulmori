@@ -49,6 +49,9 @@ rmSync('_site', { recursive: true, force: true });
 mkdirSync('_site', { recursive: true });
 const publishFiles = ['index.html', 'src', 'manifest.webmanifest', 'sw.js', 'pwa'];
 for (const file of publishFiles) cpSync(file, '_site/' + file, { recursive: true });
+for (const file of ['manifest.json', 'building.tmj', 'soul.tsj', 'tiles0.png']) {
+    cpSync('community/' + file, '_site/community/' + file);
+}
 await packageRaidWorker('_site', lock);
 writeFileSync('_site/.nojekyll', '');
 writeFileSync(
