@@ -1,15 +1,13 @@
-# Community v1 단독 연습
+# Community 건물과 단독 연습
 
-## 별빛 광장 건물 편집
+## 별빛 광장의 입체 신전
 
-소울모리는 `community/manifest.json`에 규격 버전, 게임 ID, 표시명과 건물 맵 경로를 제공합니다. Community가 광장 내 배치와 상호작용을 담당합니다. 게임 진입점은 기존 `/bloom-soulmori/`입니다.
+광장은 소울모리의 `community/hd.json`에서 규격 버전 2와 게임 ID, 이름, 건물 파일명을 읽습니다. `building.json`이 입체 면과 출입구를 제공하고, `building.png`는 각 면의 픽셀 재질을 담습니다. 광장 배치와 카메라, 투영, 조명은 Community가 관리합니다.
 
-Tiled에서 `community/building.tmj`를 엽니다. 16픽셀 정사각 타일을 쓰는 5열 6행의 유한 직교 맵입니다. 외부 타일셋 `soul.tsj`는 같은 폴더의 `tiles0.png`를 참조합니다.
-
-- `Walls`와 `Overhead`는 각각 벽과 주민 앞에 그릴 지붕을 담는 최상위 타일 레이어입니다.
-- `Events`는 편집 화면에서 숨긴 오브젝트 레이어입니다. 편집할 때 눈 아이콘을 켜고 `Block`으로 통행을 막을 영역을, `Door`로 문 앞의 진입 영역을 지정합니다. 두 직사각형은 맵 왼쪽 위를 기준으로 배치합니다.
-
-`npm run build:pages`는 매니페스트와 맵, 타일셋, 시트를 `_site/community/`에 복사합니다. 파일명을 바꾸면 참조 경로와 `scripts/build-pages.mjs`의 게시 목록을 함께 변경합니다.
+- `scripts/build-community.mjs`의 재질과 면을 수정한 뒤 저장소 루트에서 `node scripts/build-community.mjs`를 실행합니다. 산출물 두 파일도 함께 저장합니다.
+- 건물 북서쪽 지면이 원점입니다. x는 동쪽, y는 남쪽, z는 높이입니다. 바닥은 120×48이고 남쪽 문 앞의 진입 영역은 [48, 48, 24, 24]입니다.
+- 면의 정점은 텍스처의 좌상·우상·우하·좌하 순서입니다. UV는 시트 안의 x, y, 너비, 높이이며 단위는 픽셀입니다. 창과 보석 등에는 발광 강도 `light`를 지정합니다.
+- `npm run build:pages`로 `_site/community/`를 확인합니다. 기존 공개 광장의 교체가 완료될 때까지 이전 맵 파일도 게시합니다. HD 광장은 이전 맵으로 전환하지 않습니다.
 
 ## 단독 연습과 복귀
 
