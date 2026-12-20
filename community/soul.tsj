@@ -1,0 +1,14 @@
+{
+  "type": "tileset",
+  "version": "1.10",
+  "name": "Soul",
+  "tilewidth": 16,
+  "tileheight": 16,
+  "columns": 19,
+  "tilecount": 19,
+  "image": "tiles0.png",
+  "imagewidth": 304,
+  "imageheight": 16,
+  "margin": 0,
+  "spacing": 0
+}
