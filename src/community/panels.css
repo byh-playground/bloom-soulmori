@@ -86,21 +86,34 @@
     display: block;
     width: 100%;
 }
-@media (max-height: 560px), (max-width: 410px) {
+/* One scroll owner per embedded panel. Wheel and touch events over an empty
+   bag or a short forge list must still move the containing page. */
+.shrine-panel .app-content.gear-route {
+    overflow: auto;
+    scroll-padding-block: 8px 88px;
+}
+.shrine-panel :is(.gear-page, .forge-page) {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+}
+.shrine-panel :is(.gear-bag-scroll, .forge-list, .forge-panel) {
+    overflow: visible;
+    max-height: none;
+    overscroll-behavior: auto;
+}
+.shrine-panel :is(.gear-footer, .forge-footer) {
+    display: grid;
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: #101c2b;
+}
+@media (max-height: 320px) {
+    .shrine-panel :is(.gear-footer, .forge-footer) {
+        position: static;
+    }
     .shrine-panel .app-content.gear-route {
-        overflow: auto;
-    }
-    .shrine-panel .gear-page {
-        display: flex;
-        flex-direction: column;
-        height: auto;
-    }
-    .shrine-panel .gear-bag-scroll {
-        max-height: 36dvh;
-    }
-    .shrine-panel .gear-footer {
-        position: sticky;
-        bottom: 0;
-        z-index: 1;
+        scroll-padding-bottom: 8px;
     }
 }

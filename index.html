@@ -30,6 +30,16 @@
             name="soulmori-multiplayer-health"
             content="https://bloom-soulmori-gamekit.byh-playground.workers.dev/health"
         />
+        <script type="importmap">
+            {
+                "imports": {
+                    "three": "./src/vendor/three/three.module.js"
+                }
+            }
+        </script>
+
+        <link rel="modulepreload" href="./src/main.js" />
+        <link rel="modulepreload" href="./src/vendor/gamekit/transport.js" />
         <link rel="stylesheet" href="./src/style.css" />
         <link rel="stylesheet" href="./src/ui/rewards.css" />
         <link rel="stylesheet" href="./src/ui/archer-picker.css" />
@@ -363,16 +373,17 @@
             <a href="?debug=1&amp;scene=motion">모션 검수</a>
         </nav>
         <div id="art-scene-name" hidden></div>
-        <script type="importmap">
-            {
-                "imports": {
-                    "three": "./src/vendor/three/three.module.js"
-                }
-            }
-        </script>
-
         <script type="module">
             const params = new URLSearchParams(location.search);
+            if (
+                import.meta.resolve &&
+                (location.hash.startsWith('#/raid/') || params.get('preview') === '1')
+            ) {
+                const link = document.createElement('link');
+                link.rel = 'modulepreload';
+                link.href = import.meta.resolve('./src/raid/mount-raid.js');
+                document.head.append(link);
+            }
             if (params.get('debug') === '1' && params.get('scene') === 'motion') {
                 const loading = document.getElementById('loading');
                 document.body.replaceChildren(loading);
