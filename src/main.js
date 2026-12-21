@@ -412,11 +412,11 @@ async function onlineSocket() {
 }
 
 async function launchRaid(partyRun) {
+    const locked = community?.mode || activeRun?.privateChannel;
     if (activeRun?.mode === 'online') {
         if (activeRun.version !== RAID_COMPATIBILITY.version) {
-            if (community?.mode) throw new RaidJoinError('진행 중인 도전의 버전이 다릅니다.');
-            await replaceActiveOnlineRun();
-            return;
+            if (locked) throw new RaidJoinError('진행 중인 도전의 버전이 다릅니다.');
+            return replaceActiveOnlineRun();
         }
         if (!healthUrl) throw new RaidJoinError('온라인 서버 설정을 확인하지 못했어요.');
     }
@@ -458,7 +458,7 @@ async function launchRaid(partyRun) {
             },
         });
     } catch (error) {
-        if (community?.mode || !(error instanceof RaidSessionInvalidError)) throw error;
+        if (locked || !(error instanceof RaidSessionInvalidError)) throw error;
         await replaceActiveOnlineRun(error.channel);
     }
 }
@@ -475,7 +475,7 @@ try {
         const ticket = partyRun ? partyRun.run : await startAttempt();
         if (!ticket || community.signal.aborted)
             throw new RaidJoinError('레이드 입장이 취소되었어요.');
-        activeRun = structuredClone(ticket);
+        activeRun = partyRun ? ticket : structuredClone(ticket);
         appMode = 'raid';
         dungeonTier = activeRun.tier;
         history.replaceState(null, '', '#/raid/' + activeRun.id);

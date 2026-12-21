@@ -40,6 +40,7 @@ export const RAID_NETWORK_SETTINGS = Object.freeze({
 
 export const RAID_CHANNELS = Object.freeze({
     maxChannels: 2,
+    maxPartySize: 20,
     reconnectMs: 30000,
     reservationMs: 12000,
     joinTimeoutMs: 18000,

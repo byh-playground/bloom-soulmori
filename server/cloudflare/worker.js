@@ -9,6 +9,7 @@ import { RAID_RELAY_CLOCK } from '../../src/raid/relay/relay-clock.js';
 import { createRaidRelay } from '../../src/raid/relay/relay-core.js';
 import {
     browserRaidChannel,
+    isPrivateRaidChannel,
     raidTransportKind,
     raidRoomId,
     requestedRaidTransport,
@@ -79,7 +80,13 @@ export class SoulmoriRoom extends adapter.Room {
     partyLobby;
     connectParty(socket) {
         this.partyLobby ??= createPartyLobby({
-            assign: (tier) => this.directory(tier, 'mesh').assign({ partySize: 2 }),
+            assign: async (tier, partySize) => {
+                // This room is never registered in the public tier directory.
+                const channelId = 'private-' + tier + '-' + crypto.randomUUID();
+                const lease = await this.roomRequest(channelId, 'reserve', { partySize }, 'mesh');
+                if (!lease || lease.tickets?.length !== partySize) return { status: 'unavailable' };
+                return { status: 'assigned', route: { channelId }, ...lease };
+            },
             cancel: (_tier, lease) =>
                 this.roomRequest(lease.route.channelId, 'cancel-party', lease, 'mesh'),
         });
@@ -104,7 +111,8 @@ export class SoulmoriRoom extends adapter.Room {
 
     async roomRequest(channelId, endpoint, options = {}, mode = 'wss') {
         const url = new URL('https://internal/' + endpoint);
-        if (options.partySize === 2) url.searchParams.set('party', '2');
+        if (options.partySize !== undefined)
+            url.searchParams.set('party', String(options.partySize));
         if (options.emptyBattle) url.searchParams.set('emptyBattle', '1');
         if (options.playingOnly) url.searchParams.set('playingOnly', '1');
         const response = await stub(this.env, roomScope(channelId, mode)).fetch(url, {
@@ -142,7 +150,9 @@ export class SoulmoriRoom extends adapter.Room {
             return Response.json(
                 await capacity.reserve({
                     partySize:
-                        mode === 'mesh' && url.searchParams.get('party') === '2' ? 2 : undefined,
+                        mode === 'mesh' && url.searchParams.has('party')
+                            ? Number(url.searchParams.get('party'))
+                            : undefined,
                     emptyBattle: url.searchParams.get('emptyBattle') === '1',
                     playingOnly: url.searchParams.get('playingOnly') === '1',
                 }),
@@ -205,14 +215,19 @@ async function resolveRoomAssignment(url, env, tier, mode) {
             !dest ||
             !code ||
             code.length > 256 ||
-            !raidRoomNames(tier, count(env)).some((id) => browserRaidChannel(id, 'mesh') === dest)
+            !isPrivateRaidChannel(dest, tier)
         )
             return new Response('Invalid party admission', { status: 400 });
         return { channel: dest, ticket: code, resume: false, party: true };
     }
+    if (Boolean(channel) !== Boolean(ticket))
+        return new Response('Incomplete credentials', { status: 400 });
     const resume = Boolean(channel && ticket);
     if (resume) {
-        if (!raidRoomNames(tier, count(env)).includes(raidRoomId(channel))) {
+        if (
+            !isPrivateRaidChannel(channel, tier) &&
+            !raidRoomNames(tier, count(env)).includes(raidRoomId(channel))
+        ) {
             const [client, server] = Object.values(new WebSocketPair());
             server.accept();
             server.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'Unknown channel');

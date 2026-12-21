@@ -54,6 +54,7 @@ export async function openParty({ healthUrl, party, maxTier, signal, onAbort }) 
         ...RAID_COMPATIBILITY,
         key: party.key,
         slot: party.slot,
+        size: party.size,
         maxTier,
     });
     if (!Number.isInteger(tier) || tier < 1 || tier > maxTier) {

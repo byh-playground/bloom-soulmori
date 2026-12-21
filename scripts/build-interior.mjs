@@ -286,6 +286,8 @@ try {
             Buffer.from(result[name].split(',')[1], 'base64'),
         );
     }
+    // The host draws the ready glyph according to each visitor's current state.
+    pads.push({ id: 'ready', x: 480, y: 270, radius: 31, color: '#70e3a0' });
     const interior = {
         version: 1,
         bounds: { left: 284, right: 676, top: 133, bottom: 460 },

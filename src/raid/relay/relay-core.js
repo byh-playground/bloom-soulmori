@@ -1,4 +1,9 @@
-import { createRaidRelayFacade, raidSeatOptions, setupRaidCommandJournal } from './relay-facade.js';
+import {
+    createRaidRelayFacade,
+    raidSeatOptions,
+    setupRaidCommandJournal,
+    validRaidPartySize,
+} from './relay-facade.js';
 import {
     MultiplayerController,
     encodeRegionCommands,
@@ -367,11 +372,8 @@ class RaidRelayRoom {
     cancelReservation(ticket) {
         return this.#cutoff === null && this.#seats.cancel(ticket);
     }
-    cancelParty(tickets) {
-        return this.#cutoff === null ? this.#seats.cancelParty(tickets) : 0;
-    }
     reserve({ emptyBattle = false, playingOnly = false, partySize } = {}) {
-        if (partySize !== undefined && partySize !== 2) return null;
+        if (partySize !== undefined && !validRaidPartySize(partySize)) return null;
         if (
             this.#cutoff !== null ||
             (emptyBattle && this.#host) ||

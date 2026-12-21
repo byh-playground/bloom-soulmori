@@ -1,3 +1,4 @@
+import { isPrivateRaidChannel } from '../raid/relay/raid-transport-route.js';
 import { openParty } from '../party.js';
 import { beginProgressionRun, getStageProgress } from '../progression/model.js';
 import { RaidJoinError } from '../raid/entry.js';
@@ -23,7 +24,13 @@ export async function preparePartyRun({ community, healthUrl, profile, mutate })
         return {
             run,
             signal,
-            reserve: () => rendezvous.reserve(),
+            async reserve() {
+                const seat = await rendezvous.reserve();
+                if (!isPrivateRaidChannel(seat.channel, run.tier))
+                    throw new RaidJoinError('파티 전용 채널을 확인하지 못했어요.');
+                run.privateChannel = seat.channel;
+                return seat;
+            },
             abort: (error) => controller.abort(error),
             async commit() {
                 signal.throwIfAborted();
@@ -33,7 +40,9 @@ export async function preparePartyRun({ community, healthUrl, profile, mutate })
                     signal.throwIfAborted();
                     if (data.run || data.nextRun !== profile.nextRun || data.seed !== profile.seed)
                         throw new RaidJoinError('도전 기록이 변경됐어요.');
-                    return beginProgressionRun(data, run.tier, 'online');
+                    return beginProgressionRun(data, run.tier, 'online', {
+                        privateChannel: run.privateChannel,
+                    });
                 });
             },
             close: () => rendezvous.close(),

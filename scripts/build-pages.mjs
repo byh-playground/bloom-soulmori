@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { VERSION, GAMEKIT_VERSION } from '../src/version.js';
-import { RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
+import { selectRoomProfile } from '../src/vendor/gamekit/game-server.js';
+import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
 import { communityActions } from '../src/community/session.js';
 import { sdkVersion, validAction } from '../src/vendor/community/bridge.js';
 import { packageRaidWorker } from './build-raid-worker.mjs';
@@ -59,7 +60,8 @@ if (
     declared.size !== communityActions.length ||
     pads.size !== room.pads.length ||
     !pads.has('exit') ||
-    pads.size !== declared.size + 1 ||
+    !pads.has('ready') ||
+    pads.size !== declared.size + 2 ||
     !communityActions.every(
         ({ id, surface, party }) =>
             catalog.actions.find((a) => a.id === id)?.party === party &&
@@ -69,6 +71,42 @@ if (
     )
 )
     throw Error('The Community SDK, game actions and shrine pads must agree');
+
+const individual = selectRoomProfile(catalog.rooms, 1);
+const group = selectRoomProfile(catalog.rooms, 2);
+const panels = communityActions.filter((a) => a.surface === 'panel');
+if (
+    catalog.rooms.length !== 2 ||
+    !individual ||
+    individual.actions.length !== declared.size ||
+    !individual.actions.every((id) => declared.has(id)) ||
+    !group?.actions.includes('ready') ||
+    group.maxPlayers !== RAID_CHANNELS.maxPartySize ||
+    group.actions.length !== panels.length + 1 ||
+    !panels.every(({ id }) => group.actions.includes(id)) ||
+    !communityActions.some((a) => a.id === group.startAction && a.party && a.surface === 'game')
+)
+    throw Error('Shrine room profiles must offer individual actions or one shared raid');
+
+const ready = room.pads.find((pad) => pad.id === 'ready');
+const { left, right, top, bottom } = room.bounds;
+if (
+    !(ready.radius > 0) ||
+    !(
+        ready.x - ready.radius >= left &&
+        ready.x + ready.radius <= right &&
+        ready.y - ready.radius >= top &&
+        ready.y + ready.radius <= bottom
+    ) ||
+    Math.hypot(ready.x - room.spawn[0], ready.y - room.spawn[1]) <= ready.radius ||
+    room.pads.some(
+        (pad) =>
+            pad !== ready &&
+            (group.actions.includes(pad.id) || pad.id === 'exit') &&
+            Math.hypot(ready.x - pad.x, ready.y - pad.y) <= ready.radius + pad.radius,
+    )
+)
+    throw Error('Ready pad must be walkable, clear of the spawn and other group pads');
 
 // Only the newly built artifacts belong in this generated Pages tree.
 rmSync('_site', { recursive: true, force: true });

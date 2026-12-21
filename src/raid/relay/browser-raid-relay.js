@@ -52,11 +52,12 @@ export function createBrowserRaidRelay({
             if (!Number.isSafeInteger(packet.id) || packet.id < 1) return null;
             let value;
             if (packet.kind === 'occupancy') value = room.occupancy();
-            else if (packet.kind === 'cancelParty')
-                value = room.cancelParty(packet.options.tickets);
             else if (packet.kind === 'reserve' || packet.kind === 'reserveParty')
                 value = room.reserve({
-                    partySize: packet.kind === 'reserveParty' ? 2 : undefined,
+                    partySize:
+                        packet.kind === 'reserveParty'
+                            ? (packet.options?.partySize ?? 0)
+                            : undefined,
                     emptyBattle: packet.options?.emptyBattle === true,
                     playingOnly: packet.options?.playingOnly === true,
                 });

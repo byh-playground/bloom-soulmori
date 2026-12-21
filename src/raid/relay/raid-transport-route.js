@@ -2,6 +2,18 @@
 const STAR_PREFIX = 'rtc-';
 const MESH_PREFIX = 'mesh-';
 
+export function isPrivateRaidChannel(channel, tier) {
+    if (typeof channel !== 'string' || !Number.isInteger(tier) || tier < 1 || tier > 6)
+        return false;
+    const prefix = MESH_PREFIX + 'private-' + tier + '-';
+    return (
+        channel.startsWith(prefix) &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(
+            channel.slice(prefix.length),
+        )
+    );
+}
+
 export function raidTransportKind(channel) {
     if (typeof channel !== 'string') return 'wss';
     if (channel.startsWith(STAR_PREFIX)) return 'star';

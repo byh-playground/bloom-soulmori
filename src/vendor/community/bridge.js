@@ -20,7 +20,12 @@ function supportsParty(actions, action, surface, party) {
     return (
         surface === 'game' &&
         validId(party?.key) &&
-        (party.slot === 0 || party.slot === 1) &&
+        Number.isInteger(party.size) &&
+        party.size >= 2 &&
+        party.size <= 20 &&
+        Number.isInteger(party.slot) &&
+        party.slot >= 0 &&
+        party.slot < party.size &&
         actions.some(
             (item) => item.id === action && item.surface === surface && item.party === true,
         )
@@ -228,7 +233,9 @@ function createActivation(data, send, release) {
         action,
         surface,
         fail,
-        ...(data.party ? { party: { key: data.party.key, slot: data.party.slot } } : {}),
+        ...(data.party
+            ? { party: { key: data.party.key, slot: data.party.slot, size: data.party.size } }
+            : {}),
         signal: controller.signal,
         onClose(handler) {
             if (typeof handler !== 'function') throw TypeError('Expected a close handler');

@@ -1,4 +1,5 @@
 import { SeededPRNG } from '../vendor/gamekit/deterministic.js';
+import { isPrivateRaidChannel } from '../raid/relay/raid-transport-route.js';
 import { RAID_COMPATIBILITY } from '../raid/network-settings.js';
 import { normalizeLook } from './looks.js';
 
@@ -181,6 +182,8 @@ function validatePendingRun(p) {
             Object.keys(p.run.loadout).length === Object.keys(SLOT).length &&
             (p.run.mode === undefined || ['local', 'online'].includes(p.run.mode)),
     );
+    if (p.run.privateChannel !== undefined)
+        ok(p.run.mode === 'online' && isPrivateRaidChannel(p.run.privateChannel, p.run.tier));
     for (const k of Object.keys(SLOT)) {
         ok(
             JSON.stringify(p.run.loadout[k]) === JSON.stringify(itemOf(p, p.equipped[k]) ?? null),
@@ -263,9 +266,15 @@ function beginProgressionRun(p, requestedTier, mode, previous) {
     if (requestedTier > nextTier) throw Error('앞선 스테이지를 먼저 정복해 주세요.');
     return beginRun(p, requestedTier ?? nextTier, mode, previous);
 }
-function beginRun(p, tier, mode = 'local', { id, channel } = {}) {
+function beginRun(p, tier, mode = 'local', { id, channel, privateChannel } = {}) {
     if (!['local', 'online'].includes(mode)) throw Error('잘못된 실행 환경');
     if (!Number.isInteger(tier) || tier < 1 || tier > LOOT.tiers) throw Error('잘못된 던전 단계');
+    if (
+        privateChannel !== undefined &&
+        (mode !== 'online' || !isPrivateRaidChannel(privateChannel, tier))
+    )
+        throw Error('잘못된 파티 전용 채널');
+    if (p.run?.privateChannel) throw Error('진행 중인 파티 도전을 먼저 종료해 주세요.');
     if (id === undefined) requireMenu(p);
     else if (p.run?.id !== id) throw Error('도전이 변경됐어요. 메인에서 다시 시작해 주세요.');
     const rng = new SeededPRNG(p.seed);
@@ -282,7 +291,8 @@ function beginRun(p, tier, mode = 'local', { id, channel } = {}) {
     };
     if (mode === 'online') {
         p.run.version = RAID_COMPATIBILITY.version;
-        if (channel) p.run.previousChannel = channel;
+        if (privateChannel) p.run.privateChannel = privateChannel;
+        else if (channel) p.run.previousChannel = channel;
     }
     return p.run;
 }

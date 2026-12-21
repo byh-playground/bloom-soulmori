@@ -39,7 +39,7 @@ export class RaidBrowserPreview {
         this.#handoff = handoff;
         this.#meshEnabled = mesh;
         this.#core = core;
-        this.#parties = new RaidPartyLeases(core, () => this.#control, this.#admissions);
+        this.#parties = new RaidPartyLeases(core);
         this.#resetBrowserAuthority();
     }
 
@@ -261,54 +261,61 @@ export class RaidBrowserPreview {
             },
             { once: true },
         );
-        if (party.sockets.size !== 2) return;
-        const [first, second] = party.sockets.values();
+        if (party.sockets.size !== party.tickets.length) return;
         if ([...party.sockets.values()].some((s) => s.socket.readyState !== 1))
             return void this.#parties.abort(party);
-        if (party.cold) {
-            this.#core.cancelReservation(second.admission.ticket);
-            this.#sockets.set(first.socket, first);
-            this.#bindSocket(first);
-            this.#first = first;
-            if (!this.#control.offer(first.socket, crypto.randomUUID()))
-                void this.#parties.abort(party);
-            return;
-        }
-        if (!this.#control.cutoverOwner()) return void this.#parties.abort(party);
-        for (const member of [first, second]) {
-            this.#sockets.set(member.socket, member);
-            this.#bindSocket(member);
-            this.#delegateGuest(member);
-        }
+        // The member at slot zero owns the room regardless of network arrival order.
+        const first = party.sockets.get(party.tickets[0]);
+        for (const ticket of party.tickets.slice(1)) this.#core.cancelReservation(ticket);
+        this.#sockets.set(first.socket, first);
+        this.#bindSocket(first);
+        this.#first = first;
+        if (!this.#control.offer(first.socket, crypto.randomUUID())) this.#parties.abort(party);
     }
 
-    async #admitCompanion(party) {
-        // The offer has been granted and its owner opens its local seat first.
-        // Its guest must receive a new owner ticket, never the old core ticket.
+    async #admitCompanions(party) {
+        // The browser's own seat is already reserved. All companions need fresh
+        // tickets from that browser's seat table, in the original slot order.
         try {
-            const grant = await party.control.request('reserve', {});
-            if (!grant || this.#parties.cold !== party || this.#control !== party.control) {
-                if (grant) await party.control.request('cancelParty', { tickets: [grant.ticket] });
+            const guests = party.tickets.slice(1);
+            const grant =
+                guests.length === 1
+                    ? await party.control.request('reserve', {})
+                    : await party.control.request('reserveParty', { partySize: guests.length });
+            if (
+                !grant ||
+                this.#parties.get(party.tickets[0]) !== party ||
+                this.#control !== party.control
+            )
                 return void this.#parties.abort(party);
+            const tickets = guests.length === 1 ? [grant.ticket] : grant.tickets;
+            for (const [index, ticket] of guests.entries()) {
+                const seat = party.sockets.get(ticket);
+                if (!seat.party || seat.socket.readyState !== 1)
+                    return void this.#parties.abort(party);
+                seat.admission = { ...seat.admission, ticket: tickets[index] };
+                this.#sockets.set(seat.socket, seat);
+                this.#bindSocket(seat);
+                this.#delegateGuest(seat);
             }
-            const [, second] = party.sockets.values();
-            this.#parties.cold = null;
-            second.admission = { ...second.admission, ticket: grant.ticket };
-            this.#sockets.set(second.socket, second);
-            this.#bindSocket(second);
-            this.#delegateGuest(second);
         } catch {
-            await this.#parties.abort(party);
+            this.#parties.abort(party);
         }
     }
 
     async reserve(options) {
-        if (this.#parties.cold) return null;
+        if (this.#parties.exclusive) return null;
         if (options?.partySize !== undefined) {
-            if (!this.#meshEnabled || options.partySize !== 2 || this.#replacement || this.#leaving)
+            if (
+                !this.#meshEnabled ||
+                this.#replacement ||
+                this.#leaving ||
+                this.#active ||
+                this.#first ||
+                this.#core.occupancy().occupied
+            )
                 return null;
-            if (!this.#active && (this.#first || this.#core.occupancy().occupied)) return null;
-            return this.#parties.reserve(options, !this.#active);
+            return this.#parties.reserve(options, this.#control);
         }
         const control = this.#control;
         const admission = this.#active
@@ -398,13 +405,9 @@ export class RaidBrowserPreview {
             if (message.type === 'raid-star-started') {
                 seat.started = true;
                 seat.epoch = message.epoch;
-                if (
-                    seat.party?.cold &&
-                    seat.party === this.#parties.cold &&
-                    !seat.party.delegating
-                ) {
+                if (seat.party && !seat.party.delegating) {
                     seat.party.delegating = true;
-                    void this.#admitCompanion(seat.party);
+                    void this.#admitCompanions(seat.party);
                 }
             }
         }
@@ -482,8 +485,8 @@ export class RaidBrowserPreview {
 
     connect(socket, admission) {
         if (admission.party) return this.#joinParty(socket, admission);
-        if (this.#parties.cold || this.#parties.get(admission.ticket)) {
-            socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Party admission pending');
+        if (this.#parties.exclusive && !admission.resume) {
+            socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Private raid');
             return;
         }
         if (this.#replacement) return this.#replacement.connect(socket, admission);

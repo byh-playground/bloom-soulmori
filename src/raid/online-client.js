@@ -39,6 +39,7 @@ class RaidConnection {
     #reconnecting = false;
     #retryUsed = false;
     #canReassign;
+    #privateChannel;
     #lastTickReceivedAt = null;
     #activation = Infinity;
     #joiningAt = null;
@@ -72,7 +73,7 @@ class RaidConnection {
         tier,
         meta,
         resumeCredentials,
-        partyAdmission = false,
+        privateChannel,
         previousChannel,
         onWelcome,
         onCredentials = () => {},
@@ -117,7 +118,8 @@ class RaidConnection {
         this.#checkpointCodec = createRaidCheckpointCodec(onCheckpoint);
         this.#credentials = resumeCredentials;
         // A reserved party seat must never trigger a fresh individual placement.
-        this.#canReassign = !partyAdmission;
+        this.#privateChannel = privateChannel;
+        this.#canReassign = !privateChannel;
         this.#visibility?.addEventListener('visibilitychange', this.#visibilityChanged);
     }
     #control(message) {
@@ -309,10 +311,10 @@ class RaidConnection {
         else if (message.type === 'pong') this.#rttMs = wire.observeRaidPong(message, this.#timing);
     }
     #welcome(message) {
-        if (!matchesMultiplayerVersion(RAID_COMPATIBILITY, message)) {
-            this.#fail(RAID_VERSION_MISMATCH);
-            return;
-        }
+        if (!matchesMultiplayerVersion(RAID_COMPATIBILITY, message))
+            return this.#fail(RAID_VERSION_MISMATCH);
+        if (this.#privateChannel && (message.channel !== this.#privateChannel || !message.ticket))
+            return this.#fail('예약한 파티 채널과 일치하지 않아요.');
         this.#localId = message.playerId;
         this.#credentials = { channel: message.channel, ticket: message.ticket };
         (0, this.#onWelcome)(this.#localId);

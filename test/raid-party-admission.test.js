@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RaidBrowserPreview } from '../server/raid-browser-preview.js';
-import { createRaidDirectory } from '../server/raid-directory.js';
 import { createRaidRelay } from '../src/raid/relay/relay-core.js';
 import { createBrowserRaidRelay } from '../src/raid/relay/browser-raid-relay.js';
 
@@ -22,115 +21,136 @@ class ControlSocket extends EventTarget {
     }
 }
 
-test('a pair skips the last single seat, waits for both sockets and enters the same browser-owned room', async () => {
-    const almostFull = createRaidRelay();
-    const cold = createRaidRelay();
-    const gateway = new RaidBrowserPreview(cold, { mesh: true });
-    const rooms = new Map([
-        ['raid-1-0', almostFull],
-        ['raid-1-1', gateway],
-    ]);
-    const directory = createRaidDirectory({
-        tier: 1,
-        count: 2,
-        inspect: (id) => rooms.get(id).occupancy(),
-        reserve: (id, options) => rooms.get(id).reserve(options),
-    });
-    for (let i = 0; i < 29; i++) assert.ok(almostFull.reserve());
-    const join = async () => {
-        const assignment = await directory.assign({ partySize: 2 });
-        assert.equal(assignment.route.channelId, 'raid-1-1');
-        assert.equal(almostFull.occupancy().occupied, 29);
-        const [a, b] = assignment.tickets;
-        const connect = (ticket) => {
-            const socket = new ControlSocket();
-            gateway.connect(socket, {
-                channel: 'mesh-raid-1-1',
-                ticket,
-                resume: false,
-                party: true,
-            });
-            return socket;
-        };
-        const host = connect(a);
-        assert.deepEqual(host.packets, []);
-        assert.equal(await gateway.reserve(), null);
-        return { host, other: () => connect(b), tickets: assignment.tickets };
+async function prepare(size) {
+    const core = createRaidRelay();
+    const gateway = new RaidBrowserPreview(core, { mesh: true });
+    const { tickets } = await gateway.reserve({ partySize: size });
+    const connect = (ticket, party = true) => {
+        const socket = new ControlSocket();
+        gateway.connect(socket, { channel: 'mesh-private-1-test', ticket, resume: false, party });
+        return socket;
     };
-    const canceled = await join();
-    assert.ok(await gateway.cancelParty(canceled.tickets));
-    assert.equal(canceled.host.readyState, 3);
-    assert.equal(canceled.other().readyState, 3);
-    assert.equal(cold.occupancy().occupied, 0);
-    const { host, other, tickets } = await join();
-    const guest = other();
+    const sockets = tickets.map(() => null);
+    for (let i = size - 1; i > 0; i--) {
+        sockets[i] = connect(tickets[i]);
+        assert.deepEqual(sockets[i].packets, []);
+    }
+    assert.equal(connect(tickets[1]).readyState, 3);
+    assert.equal(connect('unknown').readyState, 3);
+    assert.equal(connect(tickets[0], false).readyState, 3);
+    assert.equal(await gateway.reserve(), null);
+    sockets[0] = connect(tickets[0]);
+    const host = sockets[0];
     const offer = host.packets.at(-1);
     assert.equal(offer.type, 'raid-star-offer');
     const { epoch, groupId } = offer;
     const browser = createBrowserRaidRelay({ groupId, epoch });
+    host.respond({ ...offer, type: 'raid-star-ready', requestId: 1 });
+    host.respond({ type: 'raid-star-started', epoch });
+    const local = browser.reserve();
+    const request = host.packets.findLast((packet) => packet.type === 'raid-star-seat');
+    const reply = browser.seatRequest(request);
+    return {
+        gateway,
+        host,
+        offer,
+        sockets,
+        tickets,
+        connect,
+        reply,
+        browser,
+        local,
+        core,
+        close() {
+            for (const s of sockets) s.close();
+            browser.close();
+            core.close();
+        },
+    };
+}
+
+for (const size of [2, 3, 20]) {
+    test(
+        'private raid binds all ' +
+            size +
+            ' players with the slot-zero owner even on reverse arrival',
+        async () => {
+            const {
+                gateway,
+                host,
+                offer,
+                sockets,
+                tickets,
+                connect,
+                reply,
+                browser,
+                local,
+                close,
+            } = await prepare(size);
+            try {
+                host.respond(reply);
+                await Promise.resolve();
+                const guests = host.packets.filter((p) => p.type === 'raid-star-participant');
+                assert.equal(guests.length, size - 1);
+                assert.equal(browser.occupancy().occupied, size);
+                assert.equal(
+                    new Set([local.ticket, ...guests.map((p) => p.admission.ticket)]).size,
+                    size,
+                );
+                const { epoch, groupId } = offer;
+                for (const { guest, admission } of guests) {
+                    assert.ok(!tickets.includes(admission.ticket));
+                    host.respond({ type: 'raid-star-edge-open', guest, epoch });
+                }
+                const controls = [offer.host, ...guests.map((p) => p.guest)];
+                for (const [index, controlSeat] of controls.entries()) {
+                    host.respond({
+                        type: 'raid-mesh-bind',
+                        epoch,
+                        roomId: groupId,
+                        binding: {
+                            controlSeat,
+                            playerId: 'p' + index,
+                            index,
+                            connection: 1,
+                            activeAt: 1,
+                        },
+                    });
+                }
+                assert.equal(await gateway.cancelParty(tickets), false);
+                assert.equal(await gateway.reserve({ partySize: 2 }), null);
+                assert.equal(await gateway.reserve(), null);
+                assert.equal(connect(tickets[0]).readyState, 3);
+                sockets.at(-1).close();
+                assert.equal(host.readyState, 1);
+            } finally {
+                close();
+            }
+        },
+    );
+}
+
+test('a private guest leaving during the owner grant cancels every initial participant', async () => {
+    const { host, reply, sockets, core, close } = await prepare(3);
     try {
-        host.respond({ ...offer, type: 'raid-star-ready', requestId: 1 });
-        host.respond({ type: 'raid-star-started', epoch });
-        const local = browser.reserve();
-        const reply = () =>
-            host.respond(
-                browser.seatRequest(
-                    host.packets.findLast((packet) => packet.type === 'raid-star-seat'),
-                ),
-            );
-        reply();
+        sockets[2].close();
+        host.respond(reply);
         await Promise.resolve();
-        const participant = host.packets.at(-1);
-        assert.equal(participant.type, 'raid-star-participant');
-        assert.ok(!tickets.includes(participant.admission.ticket));
-        assert.notEqual(local.ticket, participant.admission.ticket);
-        assert.equal(browser.occupancy().occupied, 2);
-        const grant = gateway.reserve({ partySize: 2 });
-        reply();
-        const another = await grant;
-        assert.equal(another.tickets.length, 2);
-        assert.equal(browser.occupancy().occupied, 4);
-        const cancel = gateway.cancelParty(another.tickets);
-        reply();
-        assert.ok(await cancel);
-        assert.equal(browser.occupancy().occupied, 2);
-        // An admitted public pair must be independent of a failed arrival from another pair.
-        const pending = gateway.reserve({ partySize: 2 });
-        reply();
-        const fresh = await pending;
-        const visitors = fresh.tickets.map((ticket) => {
-            const socket = new ControlSocket();
-            gateway.connect(socket, { ticket, channel: 'mesh-raid-1-1', party: true });
-            return socket;
-        });
-        assert.deepEqual(
-            host.packets.slice(-2).map((p) => p.admission.ticket),
-            fresh.tickets,
-        );
-        visitors[1].close();
-        assert.equal(visitors[0].readyState, 3);
-        assert.equal(host.readyState, 1);
-        assert.equal(guest.readyState, 1);
-        reply();
-        await Promise.resolve();
-        assert.equal(browser.occupancy().occupied, 2);
-        host.respond({ type: 'raid-star-edge-open', guest: participant.guest, epoch });
-        for (const [index, controlSeat] of [offer.host, participant.guest].entries()) {
-            host.respond({
-                type: 'raid-mesh-bind',
-                epoch,
-                roomId: groupId,
-                binding: { controlSeat, playerId: 'p' + index, index, connection: 1, activeAt: 1 },
-            });
-        }
-        assert.equal(await gateway.cancelParty(tickets), false);
-        guest.close();
-        assert.equal(host.readyState, 1);
+        assert.ok(sockets.every((s) => s.readyState === 3));
+        assert.ok(!host.packets.some((p) => p.type === 'raid-star-participant'));
+        assert.equal(core.occupancy().occupied, 0);
     } finally {
-        host.close();
-        guest.close();
-        browser.close();
-        cold.close();
-        almostFull.close();
+        close();
     }
+});
+
+test('a partial reservation set cannot cancel the private group', async () => {
+    const core = createRaidRelay();
+    const gateway = new RaidBrowserPreview(core, { mesh: true });
+    assert.equal(await gateway.reserve({ partySize: 21 }), null);
+    const { tickets } = await gateway.reserve({ partySize: 3 });
+    assert.equal(await gateway.cancelParty(tickets.slice(1)), false);
+    assert.equal(await gateway.cancelParty(tickets), true);
+    assert.equal(core.occupancy().occupied, 0);
+    core.close();
 });
