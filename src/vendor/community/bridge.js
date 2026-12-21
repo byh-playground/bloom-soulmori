@@ -1,4 +1,4 @@
-import { createCommunityDuel } from './community.generated.js';
+import { createCommunityDuel, openCommunityShowcase } from './community.generated.js';
 // One document advertises its capabilities before any game action runs.
 // A boot ID belongs to the document; each activation gets its own launch ID.
 export const sdkVersion = 3;
@@ -296,6 +296,29 @@ function createActivation(data, send, release) {
     };
 }
 
+// The release graph stamps this one HTML dependency with its URL and integrity.
+// The browser fetches it without evaluation. Activation imports that exact URL.
+function gameEntry() {
+    const entries = document.head.querySelectorAll('link[data-community-entry]');
+    const entry = entries[0];
+    if (
+        entries.length !== 1 ||
+        entry.rel !== 'modulepreload' ||
+        !entry.getAttribute('href')?.trim() ||
+        entry.hasAttribute('media') ||
+        entry.crossOrigin === 'use-credentials'
+    )
+        throw Error('Expected one unconditional Community modulepreload');
+    const url = new URL(entry.href);
+    if (url.origin !== location.origin || !/\.m?js$/u.test(url.pathname) || url.hash)
+        throw Error('Invalid Community game module');
+    return url.href;
+}
+
+export function importCommunityGame() {
+    return import(gameEntry());
+}
+
 // Standby has no activation timeout: a player can stay in the hall indefinitely.
 export function joinCommunity({ actions, prepare, activate }) {
     if (
@@ -359,7 +382,10 @@ export function joinCommunity({ actions, prepare, activate }) {
             if (data.type === 'prepare' && !preparing) {
                 preparing = true;
                 Promise.resolve()
-                    .then(() => prepare?.(listeners.signal))
+                    .then(() => {
+                        gameEntry();
+                        return prepare?.(listeners.signal);
+                    })
                     .then(
                         () => {
                             prepared = true;
@@ -391,20 +417,24 @@ export function joinCommunity({ actions, prepare, activate }) {
     return { dispose };
 }
 
-// Single-use full-screen games defer startup until the pad is activated.
-// Panels that share a document use joinCommunity directly.
-export async function bootCommunityGame({ actions, load }) {
+// The isolated showcase can be reopened before the single-use game starts.
+// Games with their own panel lifecycle use joinCommunity directly.
+export async function bootCommunityGame({ actions, load, showcase }) {
     if (typeof load !== 'function') throw TypeError('Expected a game loader');
-    if (!wantsCommunity()) return load(null);
+    if (!wantsCommunity()) return load(null, importCommunityGame);
     if (!Array.isArray(actions) || actions.some((action) => action.surface !== 'game'))
         throw Error('Game activations only');
+    if (!showcase || typeof showcase.ready !== 'function')
+        throw Error('Missing Community showcase');
     let started = false;
     return joinCommunity({
-        actions,
+        actions: [{ id: 'showcase', surface: 'panel' }, ...actions],
         async activate(connection) {
             if (started) throw Error('This game document has already started');
+            if (connection.action === 'showcase')
+                return openCommunityShowcase(connection, showcase);
             started = true;
-            await load(connection);
+            await load(connection, importCommunityGame);
         },
     });
 }
