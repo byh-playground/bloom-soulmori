@@ -64,7 +64,14 @@ export function renderCommunityPanel({ community, shellContent, menuShowcase, pr
     const home = document.getElementById('app-home');
     home.hidden = path !== '/forge';
     home.textContent = '장비로';
-    if (community.action === 'equipment') return false;
+    if (community.action === 'equipment') {
+        // Preserve list position on item changes, but open a new page at its heading.
+        if (shellContent.dataset.gearPage !== path) {
+            shellContent.scrollTop = 0;
+            shellContent.dataset.gearPage = path;
+        }
+        return false;
+    }
     shellContent.className = 'app-content';
     const showcase = community.action === 'showcase';
     document.getElementById('app-title').textContent = showcase ? '쇼케이스' : '도움말';
