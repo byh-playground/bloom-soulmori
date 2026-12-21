@@ -18,6 +18,8 @@ class RaidSessionActions {
 
     async #prepareNewRaid(tier, previousRun, previousChannel) {
         const ctx = this.#ctx;
+        if (previousRun?.privateChannel)
+            throw new RaidJoinError('진행 중인 파티 도전을 먼저 종료해 주세요.');
         const from = ctx.routeNow();
         const request = ctx.pendingEntry;
         const { mode } =
@@ -80,7 +82,7 @@ class RaidSessionActions {
         if (!usesInlineStatus) ctx.showStatus('레이드에 연결하는 중…', true);
         try {
             const previousRun = ctx.current().run;
-            if (this.#resumeCommunityRun(previousRun)) {
+            if (this.#resumeCommunityRun(previousRun) || previousRun?.privateChannel) {
                 if (direct) return previousRun;
                 ctx.routeTo('/raid/' + previousRun.id, true);
                 return;

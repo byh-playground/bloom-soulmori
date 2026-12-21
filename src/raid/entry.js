@@ -20,6 +20,19 @@ function raidSessionKey(runId) {
 }
 
 export function loadRaidSession(run, healthUrl) {
+    const session = readSession(run, healthUrl);
+    if (
+        run.privateChannel &&
+        (run.version !== RAID_COMPATIBILITY.version ||
+            session?.channel !== run.privateChannel ||
+            !session.ticket)
+    )
+        throw new RaidJoinError(
+            '기존 파티 채널에 다시 연결할 수 없어요. 도전을 종료한 뒤 새로 시작해 주세요.',
+        );
+    return session;
+}
+function readSession(run, healthUrl) {
     try {
         const session = JSON.parse(sessionStorage.getItem(raidSessionKey(run.id)));
         if (

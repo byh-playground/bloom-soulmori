@@ -24,7 +24,6 @@ export function createRaidRelayFacade(room) {
         },
         occupancy: () => room.occupancy(),
         reserve: (options) => room.reserve(options),
-        cancelParty: (tickets) => room.cancelParty(tickets),
         cancelReservation: (ticket) => room.cancelReservation(ticket),
         connect: (socket, admission) => room.connect(socket, admission),
         pulse: (due) => room.pulse(due),
@@ -44,6 +43,10 @@ export function setupRaidCommandJournal(host, callbacks) {
         maxBytes: RAID_CHANNELS.snapshotBytes,
     });
     return { relay, journal };
+}
+
+export function validRaidPartySize(size) {
+    return Number.isInteger(size) && size >= 2 && size <= RAID_CHANNELS.maxPartySize;
 }
 
 export function raidSeatOptions(capacity, now, token) {

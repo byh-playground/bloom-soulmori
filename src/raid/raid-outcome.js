@@ -144,9 +144,11 @@ function createRaidRewards(options, readSettlement, readFacts) {
                     ? `루팅한 장비 ${r.items.length}개 · 저장 완료`
                     : '전투 결과 저장 완료 · 루팅한 장비 없음';
             }
-            document.getElementById('retry-raid').textContent = resultRaidAction(
-                facts.outcome,
-            ).label;
+            document.getElementById('retry-raid').textContent = options.activeRun?.privateChannel
+                ? options.returnToCommunity
+                    ? '대기방으로 돌아가기'
+                    : '메인으로'
+                : resultRaidAction(facts.outcome).label;
             rewardSaved = true;
             for (const id of ['retry-raid', 'result-gear', 'result-home'])
                 document.getElementById(id).disabled = false;
@@ -177,7 +179,7 @@ function createRaidRewards(options, readSettlement, readFacts) {
 }
 
 function bindResultButtons(
-    { activeRun, readOnline, retryProductRaid, showStatus, routeTo },
+    { activeRun, readOnline, retryProductRaid, showStatus, routeTo, onlineConfig },
     reward,
     settlement,
     readFacts,
@@ -188,12 +190,19 @@ function bindResultButtons(
             if (activeRun) {
                 if (!reward.isSaved()) return;
                 readOnline()?.close();
+                if (activeRun.privateChannel) return routeTo('/', true);
                 await retryProductRaid((settlement.result ?? readFacts()).outcome);
             } else location.reload();
         } catch (e) {
             showStatus(e.message, true);
         }
     };
+    // The result buttons bind before the private seat has been assigned.
+    if (onlineConfig?.partyRun || activeRun?.privateChannel) {
+        document.getElementById('result-gear').hidden = true;
+        document.getElementById('result-home').hidden = true;
+        return;
+    }
     document.getElementById('result-gear').onclick = () => {
         if (!activeRun || reward.isSaved()) {
             readOnline()?.close();

@@ -1,7 +1,7 @@
-import { RAID_COMPATIBILITY } from '../../src/raid/network-settings.js';
+import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../../src/raid/network-settings.js';
 import { browserRaidChannel } from '../../src/raid/relay/raid-transport-route.js';
 
-// Both game documents must finish warmup before the short-lived seat lease starts.
+// All game documents must finish warmup before the short-lived seat lease starts.
 // The rendezvous key is an ephemeral capability, never a player or a room ID.
 export function createPartyLobby({ assign, cancel }) {
     const trips = new Map();
@@ -20,21 +20,26 @@ export function createPartyLobby({ assign, cancel }) {
                     throw Error('Invalid party frame');
                 const packet = JSON.parse(data);
                 if (participant) return participant.receive(packet);
-                const { key, slot, maxTier, version, protocol } = packet;
+                const { key, slot, size, maxTier, version, protocol } = packet;
                 if (
                     packet.type !== 'join' ||
                     version !== RAID_COMPATIBILITY.version ||
                     protocol !== RAID_COMPATIBILITY.protocol ||
                     typeof key !== 'string' ||
                     !/^[a-f0-9-]{36}$/i.test(key) ||
-                    ![0, 1].includes(slot) ||
+                    !Number.isInteger(size) ||
+                    size < 2 ||
+                    size > RAID_CHANNELS.maxPartySize ||
+                    !Number.isInteger(slot) ||
+                    slot < 0 ||
+                    slot >= size ||
                     !Number.isInteger(maxTier) ||
                     maxTier < 1 ||
                     maxTier > 6
                 )
                     throw Error('Invalid party hello');
                 clearTimeout(deadline);
-                if (!trips.has(key)) trips.set(key, createTrip(key, trips, assign, cancel));
+                if (!trips.has(key)) trips.set(key, createTrip(key, size, trips, assign, cancel));
                 participant = trips.get(key).add(socket, packet);
                 if (!participant) socket.close(1008, 'Party slot unavailable');
             } catch {
@@ -45,7 +50,7 @@ export function createPartyLobby({ assign, cancel }) {
     };
 }
 
-function createTrip(key, trips, assign, cancel) {
+function createTrip(key, size, trips, assign, cancel) {
     const players = new Map();
     let phase = 'joining',
         tier,
@@ -63,16 +68,16 @@ function createTrip(key, trips, assign, cancel) {
             socket.close(1000, 'Party rendezvous finished');
         }
     }
-    function both(predicate) {
-        return players.size === 2 && [...players.values()].every(predicate);
+    function everyone(predicate) {
+        return players.size === size && [...players.values()].every(predicate);
     }
     async function reserve() {
         phase = 'reserving';
-        const result = await assign(tier);
+        const result = await assign(tier, size);
         if (result.status !== 'assigned') return finish(false);
         if (phase === 'closed') return cancel(tier, result);
         lease = result;
-        if (!both((p) => p.socket.readyState === 1)) return finish(false);
+        if (!everyone((p) => p.socket.readyState === 1)) return finish(false);
         phase = 'admitting';
         const channel = browserRaidChannel(result.route.channelId, 'mesh');
         for (const [slot, p] of players) {
@@ -82,12 +87,12 @@ function createTrip(key, trips, assign, cancel) {
         }
     }
     return {
-        add(socket, { slot, maxTier }) {
-            if (phase !== 'joining' || players.has(slot)) return null;
+        add(socket, { slot, maxTier, size: expected }) {
+            if (phase !== 'joining' || expected !== size || players.has(slot)) return null;
             const member = { socket, maxTier };
             players.set(slot, member);
-            if (players.size === 2) {
-                tier = Math.min(players.get(0).maxTier, players.get(1).maxTier);
+            if (players.size === size) {
+                tier = Math.min(...Array.from(players.values(), (p) => p.maxTier));
                 phase = 'warming';
                 for (const p of players.values())
                     p.socket.send(JSON.stringify({ type: 'tier', tier }));
@@ -98,14 +103,14 @@ function createTrip(key, trips, assign, cancel) {
                     if (phase === 'closed') return;
                     if (phase === 'warming' && message.type === 'ready' && !member.ready) {
                         member.ready = true;
-                        if (both((p) => p.ready)) void reserve().catch(() => finish(false));
+                        if (everyone((p) => p.ready)) void reserve().catch(() => finish(false));
                     } else if (
                         phase === 'admitting' &&
                         message.type === 'admitted' &&
                         !member.admitted
                     ) {
                         member.admitted = true;
-                        if (both((p) => p.admitted)) finish(true);
+                        if (everyone((p) => p.admitted)) finish(true);
                     } else finish(false);
                 },
             };

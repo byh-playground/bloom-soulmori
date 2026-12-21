@@ -21,7 +21,7 @@ Host-origin inputs are also immediate. Guests do not forward anyone else's input
 
 The earlier #118 A/B uses a same-page Chromium cohort with preplanned dispatch phase and authentic WebRTC edges. Early/late source slots and the independently scheduled frame phase can change speculative performance; that benchmark is not the live app's dynamic target policy. No displayed-frame latency, real-link RTT, 30-seat, mobile/background, or native GPU claim follows. Loopback fixture estimates do not prove one-way path asymmetry. The GameKit timing estimator treats midpoint timing as advisory and bounds staleness/jitter; do not infer a host's true per-leg delay from RTT alone.
 
-CI exercises official GameKit `v0.69.8` directly. The vendored byte hashes and exact distribution/source revisions are in `gamekit.lock.json`; the Pages build verifies all consumed hashes before native tests. No source overlay or gameplay-version change is needed. There is no normal end-user fallback from missing clock code to another authority.
+CI exercises official GameKit `v0.69.9` directly. The vendored byte hashes and exact distribution/source revisions are in `gamekit.lock.json`; the Pages build verifies all consumed hashes before native tests. No source overlay or gameplay-version change is needed. There is no normal end-user fallback from missing clock code to another authority.
 
 ## 공통 모듈과 레이드의 책임
 

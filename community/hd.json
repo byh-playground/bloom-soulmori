@@ -27,5 +27,27 @@
             "party": true,
             "surface": "game"
         }
+    ],
+    "rooms": [
+        {
+            "minPlayers": 1,
+            "maxPlayers": 1,
+            "actions": [
+                "showcase",
+                "equipment",
+                "solo",
+                "multi"
+            ]
+        },
+        {
+            "minPlayers": 2,
+            "maxPlayers": 20,
+            "actions": [
+                "showcase",
+                "equipment",
+                "ready"
+            ],
+            "startAction": "multi"
+        }
     ]
 }

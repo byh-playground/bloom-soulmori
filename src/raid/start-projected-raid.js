@@ -318,7 +318,7 @@ function workerInit(options) {
         dungeonTier,
         connection: {
             healthUrl,
-            partyAdmission: Boolean(options.onlineConfig.partyRun),
+            privateChannel: activeRun.privateChannel,
             useWindowCarrier: typeof options.onlineConfig.openBrowserRaidSocket === 'function',
             tier: dungeonTier,
             meta: {

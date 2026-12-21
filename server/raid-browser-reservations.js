@@ -1,14 +1,13 @@
 const PENDING = 64;
-const OPS = new Set(['reserve', 'occupancy', 'reserveParty', 'cancelParty']);
+const OPS = new Set(['reserve', 'occupancy', 'reserveParty']);
 
-function safeReply(kind, value) {
-    if (kind === 'cancelParty') return Number.isInteger(value) && value >= 0 && value <= 2;
+function safeReply(kind, value, partySize) {
     if (kind === 'reserveParty')
         return (
             value === null ||
             (Array.isArray(value?.tickets) &&
-                value.tickets.length === 2 &&
-                new Set(value.tickets).size === 2 &&
+                value.tickets.length === partySize &&
+                new Set(value.tickets).size === partySize &&
                 value.tickets.every((ticket) =>
                     safeReply('reserve', { ticket, expiresAt: value.expiresAt }),
                 ))
@@ -64,6 +63,7 @@ export class RaidBrowserReservations {
                 socket: owner.socket,
                 epoch: owner.epoch,
                 kind,
+                partySize: options?.partySize,
                 resolve,
                 reject,
                 timer,
@@ -95,7 +95,7 @@ export class RaidBrowserReservations {
             request.socket !== owner.socket ||
             request.epoch !== owner.epoch ||
             packet.epoch !== owner.epoch ||
-            !safeReply(request.kind, packet.value)
+            !safeReply(request.kind, packet.value, request.partySize)
         )
             return false;
         this.#settle(packet.id, (current) => current.resolve(packet.value));
