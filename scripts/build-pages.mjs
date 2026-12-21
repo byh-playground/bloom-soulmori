@@ -3,6 +3,8 @@ import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync 
 import { createHash } from 'node:crypto';
 import { VERSION, GAMEKIT_VERSION } from '../src/version.js';
 import { RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
+import { communityActions } from '../src/community/session.js';
+import { sdkVersion, validAction } from '../src/vendor/community/bridge.js';
 import { packageRaidWorker } from './build-raid-worker.mjs';
 
 if (RAID_COMPATIBILITY.version !== VERSION)
@@ -44,6 +46,27 @@ for (const [directory, entries] of [
         if (digest !== sha256) throw Error('GameKit hash does not match: ' + file);
     }
 }
+// A published pad must select a capability that the running document actually offers.
+const catalog = JSON.parse(readFileSync('community/hd.json', 'utf8'));
+const room = JSON.parse(readFileSync('community/interior.json', 'utf8'));
+const pads = new Set(room.pads.map((p) => p.id));
+const declared = new Map(catalog.actions.map((a) => [a.id, a.surface]));
+if (
+    catalog.version !== 3 ||
+    catalog.sdk !== sdkVersion ||
+    room.version !== 1 ||
+    declared.size !== catalog.actions.length ||
+    declared.size !== communityActions.length ||
+    pads.size !== room.pads.length ||
+    !pads.has('exit') ||
+    pads.size !== declared.size + 1 ||
+    !communityActions.every(
+        ({ id, surface }) =>
+            validAction(id, surface) && declared.get(id) === surface && pads.has(id),
+    )
+)
+    throw Error('The Community SDK, game actions and shrine pads must agree');
+
 // Only the newly built artifacts belong in this generated Pages tree.
 rmSync('_site', { recursive: true, force: true });
 mkdirSync('_site', { recursive: true });
@@ -57,6 +80,10 @@ for (const file of [
     'hd.json',
     'building.json',
     'building.png',
+    'interior.json',
+    'floor.png',
+    'hall.png',
+    'icons.png',
 ]) {
     cpSync('community/' + file, '_site/community/' + file);
 }

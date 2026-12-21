@@ -215,6 +215,10 @@ export function bossPortrait(tier) {
     return `<svg viewBox="0 0 24 22" shape-rendering="crispEdges" aria-hidden="true">${pair}</svg>`;
 }
 
+export function raidStill(tier, look) {
+    return `raid-entry${tier === 1 ? '' : '-' + tier}${look === 'feather' ? '' : '-' + look}.webp`;
+}
+
 export function raidEntryHome({
     look,
     guest,
@@ -224,10 +228,9 @@ export function raidEntryHome({
     totalClears,
     canForge,
     blocked,
-    community,
 }) {
     const archer = LOOKS.find((entry) => entry.id === normalizeLook(look));
-    const still = `raid-entry${nextTier === 1 ? '' : '-' + nextTier}${archer.id === 'feather' ? '' : '-' + archer.id}.webp`;
+    const still = raidStill(nextTier, archer.id);
     const caption = completed ? '최종 보스' : '다음 보스';
     const stages =
         nextTier > 1
@@ -263,12 +266,11 @@ export function raidEntryHome({
         <span class="entry-sr-only" data-entry-live role="status" aria-atomic="true"></span>
         ${!totalClears ? '<p class="raid-first-tip" id="raid-first-tip"><span class="keys">WASD 이동 · Space 대시</span><span class="touch">스틱 이동 · 대시 버튼</span> · 다가가면 자동 사격</p>' : ''}
         <div class="home-footer">
-            <span class="home-version">${community ? '연습 · 별도 기록' : 'v' + version}</span>
+            <span class="home-version">v${version}</span>
             <nav class="home-tools" aria-label="보조 메뉴">
                 ${canForge ? '<button type="button" data-nav="/forge">계승 강화</button>' : ''}
                 <button type="button" data-install-app hidden>앱 설치</button>
-                ${community ? '<button type="button" data-community-return>← 마을로</button>' : ''}
-                ${community ? '' : '<details class="home-more"><summary aria-label="게임 정보">더보기</summary><div><a href="?scene=R3">그래픽 실험실</a></div></details>'}
+                <details class="home-more"><summary aria-label="게임 정보">더보기</summary><div><a href="?scene=R3">그래픽 실험실</a></div></details>
             </nav>
         </div>
     </section>`;

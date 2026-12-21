@@ -119,7 +119,10 @@ class BrowserStarPreview {
         this.#owner.close();
         this.#carrier?.close();
         for (const guest of this.#guests.values()) guest.abort.abort();
-        this.#connected?.close(1012, 'Preview control closed');
+        // A direct relay welcome reuses the control WebSocket. Close it once
+        // below; 1012 is reserved and cannot be sent by a browser WebSocket.
+        if (this.#connected !== this.#control)
+            this.#connected?.close(1012, 'Preview control closed');
         this.#guestAbort?.abort();
         this.#control.close();
         if (!this.#done) {
