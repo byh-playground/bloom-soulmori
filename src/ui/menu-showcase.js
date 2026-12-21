@@ -1,23 +1,31 @@
 export function createMenuShowcase({ routeNow, hasPendingEntry, isDisabled }) {
     let demoFrame = null;
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    function notice(state, cue) {
+        document
+            .getElementById('home-hero')
+            ?.dispatchEvent(new CustomEvent('demo-state', { detail: { state, cue } }));
+    }
     function syncDemo() {
         if (demoFrame) {
             demoFrame.remove();
             demoFrame = null;
         }
+        const hero = document.getElementById('home-hero');
+        if (!hero) return;
         if (
             routeNow() !== '/' ||
             hasPendingEntry() ||
             document.hidden ||
             isDisabled() ||
-            reducedMotion.matches
+            hero.dataset.play === 'off' ||
+            (reducedMotion.matches && hero.dataset.play !== 'on')
         )
-            return;
-        const hero = document.getElementById('home-hero');
-        if (!hero) return;
+            return notice('still');
+        notice('loading');
         const u = new URL(location.href);
         u.search = '?preview=1&clean=1';
+        if (hero.hasAttribute('data-guided')) u.searchParams.set('guide', '1');
         u.searchParams.set('tier', hero.dataset.tier);
         u.searchParams.set('look', hero.dataset.look);
         u.hash = '';
@@ -41,14 +49,25 @@ export function createMenuShowcase({ routeNow, hasPendingEntry, isDisabled }) {
         },
         bind() {
             window.addEventListener('message', (event) => {
-                if (!demoFrame || event.source !== demoFrame.contentWindow) return;
-                if (event.data?.type === 'soulmori-demo-ready')
+                if (
+                    !demoFrame ||
+                    event.source !== demoFrame.contentWindow ||
+                    event.origin !== location.origin
+                )
+                    return;
+                const type = event.data?.type;
+                if (type === 'soulmori-demo-ready') {
                     demoFrame.style.visibility = 'visible';
-                else if (event.data?.type === 'soulmori-demo-loading')
+                    notice('playing');
+                } else if (type === 'soulmori-demo-cue') {
+                    notice('cue', event.data.cue);
+                } else if (type === 'soulmori-demo-loading') {
                     demoFrame.style.visibility = 'hidden';
-                else if (event.data?.type === 'soulmori-demo-failed') {
+                    notice('loading');
+                } else if (type === 'soulmori-demo-failed') {
                     demoFrame.remove();
                     demoFrame = null;
+                    notice('failed');
                 }
             });
             document.addEventListener('visibilitychange', syncDemo);

@@ -7,18 +7,13 @@
     "interior": "interior.json",
     "actions": [
         {
-            "id": "help",
-            "name": "도움말",
+            "id": "showcase",
+            "name": "쇼케이스",
             "surface": "panel"
         },
         {
             "id": "equipment",
             "name": "장비 관리",
-            "surface": "panel"
-        },
-        {
-            "id": "showcase",
-            "name": "쇼케이스",
             "surface": "panel"
         },
         {

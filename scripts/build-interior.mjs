@@ -5,61 +5,12 @@ import { chromium } from 'playwright';
 import { SeededPRNG } from '../src/vendor/gamekit/deterministic.js';
 
 const pads = [
-    {
-        id: 'help',
-        x: 350,
-        y: 180,
-        radius: 31,
-        icon: [0, 0, 24, 24],
-        color: '#79d9ee',
-        symbol: 'book',
-    },
-    {
-        id: 'equipment',
-        x: 480,
-        y: 180,
-        radius: 31,
-        icon: [24, 0, 24, 24],
-        color: '#ffbc57',
-        symbol: 'armor',
-    },
-    {
-        id: 'showcase',
-        x: 610,
-        y: 180,
-        radius: 31,
-        icon: [48, 0, 24, 24],
-        color: '#ea9fef',
-        symbol: 'star',
-    },
-    {
-        id: 'solo',
-        x: 382,
-        y: 300,
-        radius: 31,
-        icon: [72, 0, 24, 24],
-        color: '#70e3a0',
-        symbol: 'sword',
-    },
-    {
-        id: 'multi',
-        x: 578,
-        y: 300,
-        radius: 31,
-        icon: [96, 0, 24, 24],
-        color: '#a6afff',
-        symbol: 'group',
-    },
-    {
-        id: 'exit',
-        x: 480,
-        y: 430,
-        radius: 31,
-        icon: [120, 0, 24, 24],
-        color: '#ffdfa0',
-        symbol: 'exit',
-    },
-];
+    { id: 'showcase', x: 382, y: 180, color: '#ea9fef', symbol: 'star' },
+    { id: 'equipment', x: 578, y: 180, color: '#ffbc57', symbol: 'armor' },
+    { id: 'solo', x: 382, y: 300, color: '#70e3a0', symbol: 'sword' },
+    { id: 'multi', x: 578, y: 300, color: '#a6afff', symbol: 'group' },
+    { id: 'exit', x: 480, y: 430, color: '#ffdfa0', symbol: 'exit' },
+].map((pad, index) => ({ ...pad, radius: 31, icon: [index * 24, 0, 24, 24] }));
 const rng = new SeededPRNG(782);
 const random = Array.from({ length: 18 * 16 * 9 }, () => rng.nextUint32());
 const browser = await chromium.launch();
@@ -68,20 +19,6 @@ try {
     const result = await page.evaluate(
         ({ pads, random }) => {
             const symbols = {
-                book: [
-                    '............',
-                    '.wwww..wwww.',
-                    'whhhhwwhhhhw',
-                    'whhhhwwhhhhw',
-                    'whhbbwwbbhhw',
-                    'whhhhwwhhhhw',
-                    'whbbbwwbbbhw',
-                    'whhhhwwhhhhw',
-                    'wwwwhwwhwwww',
-                    'bbbbwwwwbbbb',
-                    '....bbbb....',
-                    '............',
-                ],
                 star: [
                     '.....ww.....',
                     '.....wy.....',

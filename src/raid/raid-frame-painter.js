@@ -47,7 +47,43 @@ export function createRaidArrowPainter({
     return renderFlyingArrows;
 }
 
+// The shrine narrates rendered combat. No timer runs in the host, so a
+// stalled preview or a paused tab cannot advance its captions.
+function sceneCue(boss, player, arrows, units, last) {
+    if (boss.state === 'DOWN' && last !== 'down') return 'down';
+    if (last === 'intro' && arrows.length) return 'bow';
+    if (boss.action?.phase === 'WINDUP') {
+        const cue = boss.action.volley?.length ? 'volley' : 'danger';
+        if (last !== cue) return cue;
+    }
+    if (last !== 'dash' && player.dashRemaining > 0) return 'dash';
+    if (last !== 'team' && units.some((unit) => unit.isUserSoul && unit.hp > 0)) return 'team';
+    if (last !== 'bow' && arrows.length) return 'bow';
+    return null;
+}
+
+function previewCues() {
+    let lastTick = 0;
+    let last = '';
+    function show(tick, cue) {
+        lastTick = tick;
+        last = cue;
+        parent.postMessage({ type: 'soulmori-demo-cue', cue }, location.origin);
+    }
+    return (tick, boss, player, arrows, units) => {
+        const elapsed = (tick - lastTick) / RUNTIME.tickRate;
+        if (!last || elapsed < 0) return show(tick, 'intro');
+        if (elapsed < 2.6) return;
+        if (boss.state === 'DEAD') return;
+        const next = sceneCue(boss, player, arrows, units, last);
+        if (next) show(tick, next);
+        else if (elapsed >= 4) show(tick, last === 'goal' ? 'intro' : 'goal');
+    };
+}
+
 export function createRaidFramePainter({
+    boss,
+    guidedPreview,
     clock,
     actorFrame,
     readPlayer,
@@ -69,6 +105,7 @@ export function createRaidFramePainter({
     registry,
     bossRoot,
 }) {
+    const narrate = guidedPreview ? previewCues() : null;
     let demoAnnounced = false;
     let lastStatsAt = -1000;
     function renderRaid({
@@ -92,6 +129,7 @@ export function createRaidFramePainter({
             demoAnnounced = true;
             if (parent !== window) parent.postMessage({ type: 'soulmori-demo-ready' }, '*');
         }
+        narrate?.(clock.simTick, boss, readPlayer(), arrows, units);
         if (debug && frameTimeMs - lastStatsAt >= 500) {
             lastStatsAt = frameTimeMs;
             const boss = bossPresentation.getStats();

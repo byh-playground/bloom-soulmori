@@ -28,6 +28,7 @@ import {
 
 const query = new URLSearchParams(location.search);
 const preview = query.get('preview') === '1';
+const guidedPreview = preview && parent !== window && query.get('guide') === '1';
 const artLab = !preview && ['R1', 'R2', 'R3', 'R4'].includes(query.get('scene'));
 const laboratory = preview || artLab;
 const community = laboratory ? null : await openCommunitySession();
@@ -449,6 +450,7 @@ async function launchRaid() {
                     ? { healthUrl, guest: guestProfile.get(), openBrowserRaidSocket }
                     : null,
             preview,
+            guidedPreview,
             appMode,
             routeTo,
             returnToCommunity: community?.requestReturn,
