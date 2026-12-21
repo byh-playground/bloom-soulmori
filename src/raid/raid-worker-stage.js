@@ -243,14 +243,14 @@ function createProjectedOverlays({ markers, visual, actorView, hud }) {
         }
         trail?.draw(player, localRoll, now);
     }
-    function overlay(player, camera, localSeat) {
+    function overlay(player, camera, localSeat, returning) {
         const { units } = visual.actors;
         const { players, wisps } = actorView;
         const { owners } = markers.soulOwners;
         drawNames(players, localSeat, owners, camera);
         markers.soulOwners.drawDrops(wisps, camera, hud.isPlaying());
         markers.drawSoulTimers?.(units, player, camera, hud.isPlaying(), owners);
-        markers.drawMainSouls?.(players, player, camera, hud.isPlaying(), owners, () => false);
+        markers.drawMainSouls?.(players, player, camera, hud.isPlaying(), owners, returning);
     }
     return { decorate, overlay, restore: roll.restore };
 }
@@ -321,7 +321,7 @@ function renderProjectedFrame({
             encounter.deathFx.restore();
         }
         markers.pointToPlayer(view, false, 0);
-        overlays.overlay(player, view, seat());
+        overlays.overlay(player, view, seat(), encounter.deathFx.returning);
         foundation.emotes?.draw(view);
         drawLootIcons(loot, view, hud.isPlaying());
     };
