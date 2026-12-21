@@ -1,4 +1,4 @@
-import { createNavigation, routeNow, raidRoute, openPanelRoute } from './ui/navigation.js';
+import { createNavigation, routeNow, raidRoute } from './ui/navigation.js';
 import { createMenuShowcase } from './ui/menu-showcase.js';
 import { createRaidSessionActions } from './raid/session-actions.js';
 import { mountMenuActions } from './ui/menu-actions.js';
@@ -14,7 +14,7 @@ import { showRaidRecovery } from './ui/online-raid-ui.js';
 import { raidEntryHome, setEntryFeedback } from './ui/raid-entry-screen.js';
 import { VERSION } from './version.js';
 import { RAID_COMPATIBILITY } from './raid/network-settings.js';
-import { renderCommunityPanel } from './community/panels.js';
+import { openPanel } from './community/panel-session.js';
 import { openCommunitySession } from './community/session.js';
 import { createProgressSave } from './progression/storage.js';
 import {
@@ -31,8 +31,7 @@ const preview = query.get('preview') === '1';
 const guidedPreview = preview && parent !== window && query.get('guide') === '1';
 const artLab = !preview && ['R1', 'R2', 'R3', 'R4'].includes(query.get('scene'));
 const laboratory = preview || artLab;
-const community = laboratory ? null : await openCommunitySession();
-const panel = community?.surface === 'panel';
+const community = laboratory ? null : await openCommunitySession(openPanel);
 const guestProfile = laboratory ? null : createGuestProfile({ gameCode: 'soulmori', locale: 'ko' });
 const healthMeta = document.querySelector('meta[name="soulmori-multiplayer-health"]');
 const localRelay = ['localhost', '127.0.0.1'].includes(location.hostname)
@@ -43,7 +42,6 @@ function guestLabel() {
     const { nickname, displayId } = guestProfile.get();
     return nickname + (formatGuestDisplayTag(displayId) ?? '');
 }
-if (panel) openPanelRoute(community.action);
 const homeRoutes = new Set(['/', '/dungeons', '/equipment', '/forge', '/result']);
 const seedNow = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const loadingEl = document.getElementById('loading');
@@ -87,8 +85,8 @@ let save = null,
 if (!laboratory) {
     try {
         save = createProgressSave(seedNow);
+        if (community) community.onDeactivate(() => save.dispose());
         await save.load();
-        if (community) window.addEventListener('pagehide', () => save.dispose(), { once: true });
         save.onExternalChange(() => {
             changedElsewhere = true;
             if (appMode === 'menu') {
@@ -126,17 +124,12 @@ if (laboratory) {
     }
 }
 const directEntry = Boolean(community?.mode && routeNow() === '/');
-const launchProfile = computeProfile(
-    activeRun?.loadout ?? getLoadout(defaultProfile(1)),
-    laboratory ? query.get('look') : activeRun?.look,
-);
 // Only isolated demos and R4 rehearsals accept a URL tier. Product raids use their ticket.
 const requestedTier = query.get('tier');
 const validTier = /^[1-9]\d*$/.test(requestedTier) && Number(requestedTier) <= LOOT.tiers;
 const rehearsal = artLab && query.get('scene') === 'R4' && validTier;
-const dungeonTier =
+let dungeonTier =
     activeRun?.tier || ((preview || rehearsal) && validTier ? Number(requestedTier) : 1);
-const launchSeed = activeRun?.seed ?? 1209;
 
 let menuState = {
     tier: null,
@@ -148,16 +141,10 @@ let menuState = {
     forgeResult: null,
     rewardSelectionApplied: null,
 };
-let closingPanel = false;
 let busy = false,
     pendingEntry = null,
     statusTimer = 0,
     dialogReturnFocus = null;
-if (panel)
-    community.onClose(() => {
-        if (busy) closingPanel = true;
-        else community.requestReturn();
-    });
 function showStatus(text, persistent = false) {
     shellStatus.textContent = text;
     shellStatus.hidden = false;
@@ -167,7 +154,7 @@ function showStatus(text, persistent = false) {
 const { routeTo, focusMenuHeading } = createNavigation({
     community,
     laboratory,
-    appMode,
+    appMode: directEntry ? 'raid' : appMode,
     renderMenu,
     shellContent,
 });
@@ -198,14 +185,9 @@ async function mutate(fn) {
             result = fn(p);
             if (result === null) return false;
         });
-        if (closingPanel) community.requestReturn();
         return result;
-    } catch (error) {
-        if (closingPanel) community.fail('장비 변경을 저장하지 못했어요. 다시 확인해 주세요.');
-        throw error;
     } finally {
         busy = false;
-        closingPanel = false;
     }
 }
 function setMenuVisible() {
@@ -251,8 +233,6 @@ function renderMenu() {
     shellContent.className =
         'app-content' +
         (path === '/' ? ' home' : ['/equipment', '/forge'].includes(path) ? ' gear-route' : '');
-    if (panel && renderCommunityPanel({ community, shellContent, menuShowcase, profile: p, path }))
-        return;
     if (path === '/') {
         shellContent.innerHTML = raidEntryHome({
             look: p.look,
@@ -379,8 +359,7 @@ const menuActions = {
 const reloadingForIsolation =
     pwa && appMode === 'menu' && save && !saveFailure && (await preparePwaIsolationReload())?.();
 if (appMode === 'menu' && !reloadingForIsolation && !directEntry) {
-    document.getElementById('app-home').onclick = () =>
-        routeTo(panel && routeNow() === '/forge' ? '/equipment' : '/');
+    document.getElementById('app-home').onclick = () => routeTo('/');
     mountMenuActions(menuActions);
     menuShowcase.bind();
     renderMenu();
@@ -389,7 +368,9 @@ if (appMode === 'menu' && !reloadingForIsolation && !directEntry) {
 if (!laboratory && !reloadingForIsolation) {
     gearDialog.addEventListener('close', () => dialogReturnFocus?.focus({ preventScroll: true }));
     const rewardRoot =
-        appMode === 'raid' ? document.getElementById('raid-reward-items') : shellContent;
+        appMode === 'raid' || directEntry
+            ? document.getElementById('raid-reward-items')
+            : shellContent;
     rewardRoot.addEventListener('click', (event) => {
         const tile = event.target.closest('[data-reward]');
         if (tile && !busy && !pendingEntry) showRewardComparison(tile, menuActions);
@@ -421,6 +402,14 @@ async function retryProductRaid(outcome) {
     await startAttempt(resultRaidAction(outcome).tier);
 }
 
+async function onlineSocket() {
+    return activeRun?.mode === 'online' &&
+        query.get('browserStar') !== 'wss' &&
+        typeof globalThis.RTCPeerConnection === 'function'
+        ? (await import('./raid/relay/browser-star-preview.js')).openPreferredRaidSocket
+        : undefined;
+}
+
 async function launchRaid() {
     if (activeRun?.mode === 'online') {
         if (activeRun.version !== RAID_COMPATIBILITY.version) {
@@ -432,17 +421,15 @@ async function launchRaid() {
     }
     try {
         const { mountRaid } = await import('./raid/mount-raid.js');
-        const openBrowserRaidSocket =
-            activeRun?.mode === 'online' &&
-            query.get('browserStar') !== 'wss' &&
-            typeof globalThis.RTCPeerConnection === 'function'
-                ? (await import('./raid/relay/browser-star-preview.js')).openPreferredRaidSocket
-                : undefined;
+        const openBrowserRaidSocket = await onlineSocket();
         await mountRaid({
             firstRaid: Boolean(activeRun && !save.data.clears.some(Boolean)),
             rehearsal,
-            launchSeed,
-            launchProfile,
+            launchSeed: activeRun?.seed ?? 1209,
+            launchProfile: computeProfile(
+                activeRun?.loadout ?? getLoadout(defaultProfile(1)),
+                laboratory ? query.get('look') : activeRun?.look,
+            ),
             dungeonTier,
             activeRun,
             onlineConfig:
@@ -479,13 +466,19 @@ try {
     if (directEntry) {
         if (!save || saveFailure)
             throw new RaidJoinError('저장 데이터를 열 수 없습니다. 기존 기록은 유지됩니다.');
+        loadingEl.hidden = false;
         loadingEl.textContent = '레이드에 연결하는 중…';
-        await startAttempt();
-        // The raid document gets its own boot ID after navigation.
-    } else {
-        if (appMode !== 'menu') await launchRaid();
-        community?.ready();
+        const ticket = await startAttempt();
+        if (!ticket || community.signal.aborted)
+            throw new RaidJoinError('레이드 입장이 취소되었어요.');
+        activeRun = structuredClone(ticket);
+        appMode = 'raid';
+        dungeonTier = activeRun.tier;
+        history.replaceState(null, '', '#/raid/' + activeRun.id);
+        document.body.classList.add('product-raid');
     }
+    if (appMode !== 'menu') await launchRaid();
+    community?.ready();
 } catch (error) {
     if (!(error instanceof RaidJoinError)) console.error(error);
     if (preview) {

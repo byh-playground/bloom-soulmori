@@ -13,19 +13,23 @@ import { gearComparison, statsStrip, fusionStatRows } from './menu-gear-views.js
 
 export function mountMenuActions(ctx) {
     const { shellContent, showStatus } = ctx;
-    shellContent.addEventListener('click', async (event) => {
-        const button = event.target.closest('button');
-        if (!button || button.disabled || ctx.busy || ctx.pendingEntry) return;
-        try {
-            await (handleUtilities(button, ctx) ||
-                handleRaidNavigation(button, ctx) ||
-                handleEquipment(button, ctx) ||
-                handleForge(button, ctx));
-        } catch (error) {
-            showStatus(error.message, true);
-        }
-    });
-    bindGuestDialog(ctx);
+    shellContent.addEventListener(
+        'click',
+        async (event) => {
+            const button = event.target.closest('button');
+            if (!button || button.disabled || ctx.busy || ctx.pendingEntry) return;
+            try {
+                await (handleUtilities(button, ctx) ||
+                    handleRaidNavigation(button, ctx) ||
+                    handleEquipment(button, ctx) ||
+                    handleForge(button, ctx));
+            } catch (error) {
+                showStatus(error.message, true);
+            }
+        },
+        { signal: ctx.signal },
+    );
+    if (ctx.guestProfile) bindGuestDialog(ctx);
     bindForgeDialog(ctx);
 }
 async function installAppButton(button, pwa, appleMobile, syncInstallButton) {
@@ -263,26 +267,31 @@ function bindGuestDialog(ctx) {
 function bindForgeDialog(ctx) {
     const { mutate, menuState, shellContent, renderMenu, showStatus } = ctx;
     const dialog = document.getElementById('forge-confirm');
-    dialog.querySelector('[data-cancel]').onclick = () => dialog.close();
-    dialog.addEventListener('close', () => ctx.dialogReturnFocus?.focus());
-    dialog.querySelector('[data-commit]').onclick = async () => {
-        if (ctx.busy) return;
-        const button = dialog.querySelector('[data-commit]');
-        button.disabled = true;
-        try {
-            const rows = await mutate((p) => fuseItem(p, menuState.main, menuState.donor));
-            dialog.close();
-            menuState.forgeResult = rows;
-            menuState.donor = null;
-            menuState.donorPage = 0;
-            renderMenu();
-            shellContent.querySelector('.forge-result')?.focus({ preventScroll: true });
-            showStatus('합성 완료 · 재료 1개 소모');
-        } catch (e) {
-            dialog.close();
-            showStatus(e.message, true);
-        } finally {
-            button.disabled = false;
-        }
-    };
+    const options = { signal: ctx.signal };
+    dialog.querySelector('[data-cancel]').addEventListener('click', () => dialog.close(), options);
+    dialog.addEventListener('close', () => ctx.dialogReturnFocus?.focus(), options);
+    dialog.querySelector('[data-commit]').addEventListener(
+        'click',
+        async () => {
+            if (ctx.busy) return;
+            const button = dialog.querySelector('[data-commit]');
+            button.disabled = true;
+            try {
+                const rows = await mutate((p) => fuseItem(p, menuState.main, menuState.donor));
+                dialog.close();
+                menuState.forgeResult = rows;
+                menuState.donor = null;
+                menuState.donorPage = 0;
+                renderMenu();
+                shellContent.querySelector('.forge-result')?.focus({ preventScroll: true });
+                showStatus('합성 완료 · 재료 1개 소모');
+            } catch (e) {
+                dialog.close();
+                showStatus(e.message, true);
+            } finally {
+                button.disabled = false;
+            }
+        },
+        options,
+    );
 }

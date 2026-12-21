@@ -1,5 +1,6 @@
-// Same-origin game SDK. The host validates both the catalog and the running client.
-export const sdkVersion = 2;
+// One document advertises its capabilities before any game action runs.
+// A boot ID belongs to the document; each activation gets its own launch ID.
+export const sdkVersion = 3;
 const channel = 'bloom.community.lifecycle';
 const handshakeMs = 12000;
 const startupMs = 45000;
@@ -12,26 +13,32 @@ export const validAction = (id, surface) =>
     /^[a-z][a-z0-9-]{0,47}$/.test(id) &&
     id !== 'exit' &&
     ['game', 'panel'].includes(surface);
+const supports = (list, id, surface) =>
+    Array.isArray(list) && list.some((item) => item?.id === id && item.surface === surface);
+
 export function communityEntry(entryUrl) {
     const url = new URL(entryUrl);
     url.searchParams.set('bloomCommunity', String(sdkVersion));
     return url.href;
 }
 
-export function hostCommunityGame({ frame, origin, action, surface, onState, onReturn }) {
-    if (!validAction(action, surface)) throw Error('Invalid Community action');
-    const launchId = crypto.randomUUID();
+export function hostCommunityGame({ frame, origin, onState, onReturn }) {
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
-    let state, bootId, timer, pulse, lastResponse;
+    let state, detail, bootId, actions, timer, pulse, lastResponse, launch;
+    let requested = false;
     const retired = new Set();
     function send(type, fields = {}) {
-        frame.contentWindow?.postMessage(packet(type, { bootId, launchId, ...fields }), origin);
+        frame.contentWindow?.postMessage(
+            packet(type, { bootId, launchId: launch?.launchId, ...fields }),
+            origin,
+        );
     }
-    function transition(next, detail) {
+    function transition(next, message) {
         clearTimeout(timer);
         clearInterval(pulse);
         state = next;
+        detail = message;
         if (state === 'ready') {
             lastResponse = performance.now();
             pulse = setInterval(() => {
@@ -44,33 +51,45 @@ export function hostCommunityGame({ frame, origin, action, surface, onState, onR
             timer = setTimeout(() => transition('unresponsive'), heartbeatMs);
         } else if (state === 'closing') {
             timer = setTimeout(() => transition('delayed'), closeMs);
-        } else if (state === 'connecting' || state === 'starting') {
+        } else if (['connecting', 'preparing', 'starting'].includes(state)) {
             timer = setTimeout(
                 () => transition('failed', '연결 시간이 초과됐어요.'),
                 state === 'starting' ? startupMs : handshakeMs,
             );
         }
-        if (next !== 'closed') onState(next, detail);
+        if (next !== 'closed') onState(next, message);
     }
-    function close() {
-        transition('closed');
-        listeners.abort();
+    function prepare() {
+        requested = true;
+        if (state === 'preloaded') {
+            transition('preparing');
+            send('prepare');
+        }
     }
-    function negotiate(data) {
-        if (retired.has(data.bootId) || bootId === data.bootId) return;
-        if (state === 'closing' || state === 'delayed') return;
-        if (bootId) retired.add(bootId);
-        bootId = data.bootId;
-        const supported =
-            Array.isArray(data.actions) &&
-            data.actions.some((item) => item?.id === action && item.surface === surface);
-        if (!supported) {
-            send('reject');
+    function start() {
+        if (!launch || state !== 'standby') return;
+        if (!supports(actions, launch.action, launch.surface)) {
             transition('failed', '게임이 이 기능을 지원하지 않아요. 마을을 새로고침해 주세요.');
             return;
         }
         transition('starting');
-        send('context', { action, surface });
+        send('context', launch);
+    }
+    function retire() {
+        if (bootId) retired.add(bootId);
+        bootId = null;
+        actions = null;
+    }
+    function onBoot(data) {
+        if (retired.has(data.bootId) || bootId === data.bootId || state === 'failed') return;
+        if (data.version !== sdkVersion)
+            return transition('failed', '게임과 마을의 SDK 버전이 달라요.');
+        if (['closing', 'delayed'].includes(state)) return;
+        retire();
+        bootId = data.bootId;
+        actions = data.actions;
+        transition('preloaded');
+        if (requested) prepare();
     }
     globalThis.addEventListener(
         'message',
@@ -82,23 +101,23 @@ export function hostCommunityGame({ frame, origin, action, surface, onState, onR
                 !validId(data.bootId)
             )
                 return;
-            if (data.type === 'ready') {
-                if (state === 'failed') return;
-                if (data.version !== sdkVersion)
-                    transition('failed', '게임과 마을의 SDK 버전이 달라요.');
-                else negotiate(data);
+            if (data.type === 'ready') return onBoot(data);
+            if (data.version !== sdkVersion || data.bootId !== bootId) return;
+            if (state === 'preparing' && data.type === 'standby') {
+                transition('standby');
+                start();
                 return;
             }
-            if (
-                !bootId ||
-                data.version !== sdkVersion ||
-                data.bootId !== bootId ||
-                data.launchId !== launchId
-            )
+            if (data.type === 'failed' && state === 'preparing' && !data.launchId) {
+                transition('failed', '게임 리소스를 준비하지 못했어요.');
                 return;
+            }
+            if (!launch || data.launchId !== launch.launchId) return;
             if (data.type === 'return') {
-                close();
-                onReturn();
+                const action = launch;
+                launch = null;
+                transition('standby');
+                onReturn(action);
                 return;
             }
             if (state === 'failed') return;
@@ -110,8 +129,7 @@ export function hostCommunityGame({ frame, origin, action, surface, onState, onR
             } else if (data.type === 'connected' && state === 'starting') {
                 transition('ready');
             } else if (data.type === 'navigating' && (state === 'ready' || state === 'starting')) {
-                retired.add(bootId);
-                bootId = null;
+                retire();
                 transition('connecting');
             } else if (
                 data.type === 'pong' &&
@@ -132,8 +150,17 @@ export function hostCommunityGame({ frame, origin, action, surface, onState, onR
     );
     transition('connecting');
     return {
+        prepare,
+        activate(action, surface) {
+            if (launch || state === 'closed' || !validAction(action, surface))
+                throw Error('Invalid Community activation');
+            launch = { action, surface, launchId: crypto.randomUUID() };
+            prepare();
+            if (state === 'standby') start();
+            else onState(state, detail);
+        },
         requestClose() {
-            if (state !== 'ready' || surface !== 'panel') return;
+            if (state !== 'ready' || launch?.surface !== 'panel') return;
             transition('closing');
             send('close');
         },
@@ -141,7 +168,11 @@ export function hostCommunityGame({ frame, origin, action, surface, onState, onR
             if (state === 'delayed') transition('closing');
             if (state === 'unresponsive') transition('checking');
         },
-        close,
+        close() {
+            if (bootId) send('dispose');
+            transition('closed');
+            listeners.abort();
+        },
     };
 }
 
@@ -149,121 +180,150 @@ export function wantsCommunity(search = location.search) {
     return globalThis.parent !== globalThis && new URLSearchParams(search).has('bloomCommunity');
 }
 
-function connection(target, origin, bootId, { launchId, action, surface }) {
-    const listeners = new AbortController();
-    const options = { signal: listeners.signal };
+function createActivation(data, send, release) {
+    const { launchId, action, surface } = data;
+    const controller = new AbortController();
     let handleClose,
+        cleanup,
         closing = false,
         ready = false;
-    function send(type, fields = {}) {
-        if (!listeners.signal.aborted)
-            target.postMessage(packet(type, { bootId, launchId, ...fields }), origin);
+    function notify(type, fields) {
+        if (!controller.signal.aborted) send(type, { launchId, ...fields });
     }
     function fail(message) {
-        send('failed', { message });
+        notify('failed', { message });
     }
-    globalThis.addEventListener(
-        'message',
-        (event) => {
-            const m = event.data;
-            if (
-                event.source !== target ||
-                event.origin !== origin ||
-                m?.channel !== channel ||
-                m.version !== sdkVersion ||
-                m.launchId !== launchId ||
-                m.bootId !== bootId
-            )
-                return;
-            if (m.type === 'ping') send('pong');
-            if (m.type === 'close' && surface === 'panel' && ready && !closing) {
-                closing = true;
-                Promise.resolve()
-                    .then(handleClose)
-                    .catch(() => fail('저장하지 못했어요. 변경 사항을 확인해 주세요.'));
-            }
-        },
-        options,
-    );
-    globalThis.addEventListener(
-        'pagehide',
-        () => {
-            send('navigating');
-            listeners.abort();
-        },
-        options,
-    );
-    return {
+    async function deactivate(returning) {
+        if (controller.signal.aborted) return;
+        controller.abort();
+        try {
+            await cleanup?.();
+            release();
+            if (returning) send('return', { launchId });
+        } catch {
+            send('failed', { launchId, message: '화면을 정리하지 못했어요.' });
+        }
+    }
+    const connection = {
         launchId,
         action,
         surface,
         fail,
+        signal: controller.signal,
         onClose(handler) {
             if (typeof handler !== 'function') throw TypeError('Expected a close handler');
             handleClose = handler;
+        },
+        onDeactivate(handler) {
+            if (typeof handler !== 'function' || cleanup)
+                throw TypeError('Expected one cleanup handler');
+            cleanup = handler;
         },
         ready() {
             if (ready) return;
             if (surface === 'panel' && !handleClose)
                 return fail('패널 닫기 처리가 등록되지 않았어요.');
             ready = true;
-            send('connected');
+            notify('connected');
         },
-        requestReturn() {
-            send('return');
-            listeners.abort();
+        requestReturn: () => deactivate(true),
+    };
+    return {
+        connection,
+        dispose: () => deactivate(false),
+        receive(type) {
+            if (type === 'ping') notify('pong');
+            if (type === 'close' && surface === 'panel' && ready && !closing) {
+                closing = true;
+                Promise.resolve()
+                    .then(handleClose)
+                    .catch(() => fail('저장하지 못했어요. 변경 사항을 확인해 주세요.'));
+            }
         },
     };
 }
 
-export function joinCommunity({ actions }) {
+// Standby has no activation timeout: a player can stay in the hall indefinitely.
+export function joinCommunity({ actions, prepare, activate }) {
     if (
+        typeof activate !== 'function' ||
         !Array.isArray(actions) ||
         !actions.length ||
         !actions.every((a) => validAction(a?.id, a?.surface))
     )
-        throw Error('Invalid capabilities');
+        throw Error('Invalid Community client');
     const target = globalThis.parent,
         origin = location.origin,
         bootId = crypto.randomUUID();
-    return new Promise((resolve, reject) => {
-        const listeners = new AbortController();
-        const timer = setTimeout(() => {
-            listeners.abort();
-            reject(Error('Community 응답을 받지 못했어요.'));
-        }, handshakeMs);
-        globalThis.addEventListener(
-            'message',
-            ({ origin: sender, source, data }) => {
-                if (
-                    source !== target ||
-                    sender !== origin ||
-                    data?.channel !== channel ||
-                    data.bootId !== bootId
-                )
-                    return;
-                if (data.type !== 'context' && data.type !== 'reject') return;
-                clearTimeout(timer);
-                listeners.abort();
-                if (
-                    data.type === 'reject' ||
-                    data.version !== sdkVersion ||
-                    !validId(data.launchId) ||
-                    !actions.some((a) => a.id === data.action && a.surface === data.surface)
-                ) {
-                    reject(Error('지원하지 않는 커뮤니티 입장 요청입니다.'));
-                    return;
-                }
-                resolve(connection(target, origin, bootId, data));
-            },
-            { signal: listeners.signal },
-        );
-        target.postMessage(
-            packet('ready', {
-                bootId,
-                actions: actions.map(({ id, surface }) => ({ id, surface })),
-            }),
-            origin,
-        );
-    });
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    let prepared = false,
+        preparing = false,
+        active;
+    const retired = new Set();
+    function send(type, fields = {}) {
+        if (!listeners.signal.aborted)
+            target.postMessage(packet(type, { bootId, ...fields }), origin);
+    }
+    function dispose() {
+        listeners.abort();
+        void active?.dispose();
+    }
+    async function start(data) {
+        if (!prepared || active || !validId(data.launchId) || retired.has(data.launchId)) return;
+        if (!supports(actions, data.action, data.surface)) {
+            send('failed', { launchId: data.launchId, message: '지원하지 않는 기능입니다.' });
+            return;
+        }
+        retired.add(data.launchId);
+        const instance = createActivation(data, send, () => {
+            active = null;
+        });
+        active = instance;
+        try {
+            await activate(instance.connection);
+        } catch (error) {
+            console.error(error);
+            instance.connection.fail('게임을 열지 못했어요.');
+        }
+    }
+    globalThis.addEventListener(
+        'message',
+        ({ origin: sender, source, data }) => {
+            if (
+                source !== target ||
+                sender !== origin ||
+                data?.channel !== channel ||
+                data.version !== sdkVersion ||
+                data.bootId !== bootId
+            )
+                return;
+            if (data.type === 'dispose') return dispose();
+            if (data.type === 'prepare' && !preparing) {
+                preparing = true;
+                Promise.resolve()
+                    .then(() => prepare?.(listeners.signal))
+                    .then(
+                        () => {
+                            prepared = true;
+                            send('standby');
+                        },
+                        () => send('failed'),
+                    );
+            } else if (data.type === 'context') void start(data);
+            else if (active && data.launchId === active.connection.launchId)
+                active.receive(data.type);
+        },
+        options,
+    );
+    globalThis.addEventListener(
+        'pagehide',
+        () => {
+            if (active) send('navigating', { launchId: active.connection.launchId });
+            dispose();
+        },
+        options,
+    );
+    send('ready', { actions: actions.map(({ id, surface }) => ({ id, surface })) });
+    return { dispose };
 }
