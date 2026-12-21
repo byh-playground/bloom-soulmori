@@ -2,16 +2,20 @@
 
 ## 별빛 광장의 입체 신전
 
-광장은 소울모리의 `community/hd.json`에서 규격 버전 2와 게임 ID, 이름, 건물 파일명을 읽습니다. `building.json`이 입체 면과 출입구를 제공하고, `building.png`는 각 면의 픽셀 재질을 담습니다. 광장 배치와 카메라, 투영, 조명은 Community가 관리합니다.
+광장은 소울모리의 `community/hd.json`에서 규격 버전 3, SDK 버전 2, 게임 ID, 이름, 건물과 실내 파일명을 읽습니다. `building.json`이 입체 면과 출입구를 제공하고, `building.png`는 각 면의 픽셀 재질을 담습니다. 광장 배치와 카메라, 투영, 조명은 Community가 관리합니다.
 
 - `scripts/build-community.mjs`의 재질과 면을 수정한 뒤 저장소 루트에서 `node scripts/build-community.mjs`를 실행합니다. 산출물 두 파일도 함께 저장합니다.
 - 건물 북서쪽 지면이 원점입니다. x는 동쪽, y는 남쪽, z는 높이입니다. 바닥은 168×67.2이고 남쪽 문 앞의 진입 영역은 [67.2, 67.2, 33.6, 33.6]입니다.
 - 면의 정점은 텍스처의 좌상·우상·우하·좌하 순서입니다. UV는 시트 안의 x, y, 너비, 높이이며 단위는 픽셀입니다. 창과 보석 등에는 발광 강도 `light`를 지정합니다.
 - `npm run build:pages`로 `_site/community/`를 확인합니다. 기존 공개 광장의 교체가 완료될 때까지 이전 맵 파일도 게시합니다. HD 광장은 이전 맵으로 전환하지 않습니다.
 
+## 실내 리소스
+
+실내는 `scripts/build-interior.mjs`에서 편집합니다. 저장소 루트에서 `npx playwright install chromium` 후 `node scripts/build-interior.mjs`로 `community/interior.json`과 `floor.png`, `hall.png`, `icons.png`를 재생성하고 함께 커밋합니다. 빌드 서버에서는 생성한 파일을 복사합니다.
+
 ## 신전에서 열기
 
-`community/hd.json`의 `actions`에 소울모리가 제공하는 장판의 ID, 이름, 표시 방식, 아이콘과 색을 지정합니다. Community는 같은 출처의 게임 문서를 열고 SDK로 선택한 동작과 표시 방식을 전달합니다. 각 문서의 boot ID와 현재 launch ID, 메시지 출처, 발신 창과 버전이 일치해야 합니다. 게임이 직접 열린 경우에는 기존 홈을 표시합니다.
+`community/hd.json`의 `actions`에 소울모리가 제공하는 장판의 ID, 이름, 표시 방식을 지정합니다. 실제 실행 가능한 조합은 `src/community/session.js`에서 등록합니다. 장판의 위치, 크기, 색상과 아이콘은 실내 파일이 소유합니다. Community는 같은 출처의 게임 문서를 열고 SDK로 선택한 동작과 표시 방식을 전달합니다. 각 문서의 boot ID와 현재 launch ID, 메시지 출처, 발신 창과 버전이 일치해야 합니다. 게임이 직접 열린 경우에는 기존 홈을 표시합니다.
 
 - `panel`의 `equipment`, `help`, `showcase`는 각각 실제 장비 관리와 합성, 도움말, 전투 시연입니다. 패널 닫기 요청이 저장과 겹치면 성공적으로 저장한 뒤 복귀합니다.
 - `game`의 `solo`는 로컬로 시작합니다. `multi`는 독립 앱과 같은 온라인 연결과 매칭을 사용합니다. 서버가 없거나 버전이 맞지 않으면 오류를 표시하고, 로컬 전투를 생성하지 않습니다.

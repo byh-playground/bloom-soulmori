@@ -1,12 +1,16 @@
 import { joinCommunity, wantsCommunity } from '../vendor/community/bridge.js';
 
+export const communityActions = [
+    { id: 'help', surface: 'panel' },
+    { id: 'equipment', surface: 'panel' },
+    { id: 'showcase', surface: 'panel' },
+    { id: 'solo', surface: 'game', mode: 'local' },
+    { id: 'multi', surface: 'game', mode: 'online' },
+];
+
 export async function openCommunitySession() {
     if (!wantsCommunity()) return null;
-    const connection = await joinCommunity();
-    const { action, surface } = connection;
-    const mode = action === 'solo' ? 'local' : action === 'multi' ? 'online' : null;
-    if (surface === 'game' && mode) return { ...connection, mode };
-    if (surface === 'panel' && ['equipment', 'help', 'showcase'].includes(action))
-        return { ...connection, mode: null };
-    throw Error('지원하지 않는 마을 입장 요청입니다.');
+    const connection = await joinCommunity({ actions: communityActions });
+    const entry = communityActions.find(({ id }) => id === connection.action);
+    return { ...connection, mode: entry.mode ?? null };
 }

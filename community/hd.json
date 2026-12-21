@@ -1,43 +1,35 @@
 {
-    "version": 2,
+    "version": 3,
+    "sdk": 2,
     "id": "soulmori",
     "name": "소울모리",
     "building": "building.json",
+    "interior": "interior.json",
     "actions": [
         {
             "id": "help",
             "name": "도움말",
-            "surface": "panel",
-            "icon": "book",
-            "color": "#79d9ee"
+            "surface": "panel"
         },
         {
             "id": "equipment",
             "name": "장비 관리",
-            "surface": "panel",
-            "icon": "armor",
-            "color": "#ffbc57"
+            "surface": "panel"
         },
         {
             "id": "showcase",
             "name": "쇼케이스",
-            "surface": "panel",
-            "icon": "star",
-            "color": "#ea9fef"
+            "surface": "panel"
         },
         {
             "id": "solo",
             "name": "싱글 플레이",
-            "surface": "game",
-            "icon": "sword",
-            "color": "#70e3a0"
+            "surface": "game"
         },
         {
             "id": "multi",
             "name": "멀티 플레이",
-            "surface": "game",
-            "icon": "group",
-            "color": "#a6afff"
+            "surface": "game"
         }
     ]
 }

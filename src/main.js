@@ -199,6 +199,9 @@ async function mutate(fn) {
         });
         if (closingPanel) community.requestReturn();
         return result;
+    } catch (error) {
+        if (closingPanel) community.fail('장비 변경을 저장하지 못했어요. 다시 확인해 주세요.');
+        throw error;
     } finally {
         busy = false;
         closingPanel = false;
@@ -470,14 +473,17 @@ async function launchRaid() {
     }
 }
 
-community?.ready();
 try {
     if (directEntry) {
         if (!save || saveFailure)
             throw new RaidJoinError('저장 데이터를 열 수 없습니다. 기존 기록은 유지됩니다.');
         loadingEl.textContent = '레이드에 연결하는 중…';
         await startAttempt();
-    } else if (appMode !== 'menu') await launchRaid();
+        // The raid document gets its own boot ID after navigation.
+    } else {
+        if (appMode !== 'menu') await launchRaid();
+        community?.ready();
+    }
 } catch (error) {
     if (!(error instanceof RaidJoinError)) console.error(error);
     if (preview) {
@@ -493,7 +499,9 @@ try {
                 ? abandonDisconnectedRaid
                 : undefined,
         );
-        if (community)
+        if (community) {
             loadingEl.querySelector('[data-recovery-back]').textContent = '마을로 돌아가기';
+            community.ready();
+        }
     }
 }
