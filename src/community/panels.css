@@ -1,0 +1,106 @@
+.shrine-panel .app-head {
+    min-height: 48px;
+    padding: 6px 14px;
+}
+.shrine-panel .app-head > div {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+}
+.shrine-panel .app-head p {
+    font-size: 10px;
+    letter-spacing: 0.12em;
+}
+.shrine-panel #app-home[hidden] {
+    display: none;
+}
+.shrine-panel .app-content:not(.gear-route) {
+    padding: 14px;
+}
+.shrine-guide,
+.shrine-showcase {
+    display: grid;
+    gap: 14px;
+    font-size: 14px;
+    line-height: 1.55;
+    word-break: keep-all;
+}
+.shrine-guide h2,
+.shrine-showcase h2 {
+    font-size: 17px;
+}
+.shrine-guide h3 {
+    color: #ffdfa1;
+    font-size: 15px;
+    margin-bottom: 3px;
+}
+.shrine-guide p,
+.shrine-keys dd {
+    color: #d2e0ef;
+}
+.shrine-intro,
+.shrine-stage {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.shrine-intro img {
+    image-rendering: pixelated;
+    object-fit: contain;
+}
+.shrine-keys {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 8px 14px;
+    padding: 12px;
+    background: #101f32;
+    border-radius: 8px;
+    font-size: 13px;
+}
+.shrine-keys dt,
+.shrine-stage span {
+    color: #9cebdc;
+    font-weight: 750;
+}
+.shrine-keys dd {
+    margin: 0;
+}
+.shrine-showcase .hero {
+    height: clamp(160px, 47dvh, 340px);
+    border-radius: 10px;
+}
+.shrine-showcase .hero::before {
+    display: none;
+}
+.shrine-bosses {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 5px;
+}
+#app-shell .shrine-bosses button {
+    min-width: 0;
+    padding: 4px;
+    min-height: 44px;
+}
+.shrine-bosses svg {
+    display: block;
+    width: 100%;
+}
+@media (max-height: 560px), (max-width: 410px) {
+    .shrine-panel .app-content.gear-route {
+        overflow: auto;
+    }
+    .shrine-panel .gear-page {
+        display: flex;
+        flex-direction: column;
+        height: auto;
+    }
+    .shrine-panel .gear-bag-scroll {
+        max-height: 36dvh;
+    }
+    .shrine-panel .gear-footer {
+        position: sticky;
+        bottom: 0;
+        z-index: 1;
+    }
+}

@@ -1,4 +1,4 @@
-import { resolveRaidEntry, removeRaidSession } from './entry.js';
+import { resolveRaidEntry, removeRaidSession, RaidJoinError } from './entry.js';
 import {
     beginProgressionRun,
     getStageProgress,
@@ -20,12 +20,13 @@ class RaidSessionActions {
         const ctx = this.#ctx;
         const from = ctx.routeNow();
         const request = ctx.pendingEntry;
-        const { mode } = ctx.localOnly
-            ? { mode: 'local' }
-            : await resolveRaidEntry({
-                  healthUrl: ctx.healthUrl,
-                  requireOnline: previousRun?.mode === 'online',
-              });
+        const { mode } =
+            ctx.entryMode === 'local'
+                ? { mode: 'local' }
+                : await resolveRaidEntry({
+                      healthUrl: ctx.healthUrl,
+                      requireOnline: ctx.entryMode === 'online' || previousRun?.mode === 'online',
+                  });
         if (ctx.routeNow() !== from || ctx.pendingEntry !== request) return null;
         // Resume an unfinished local attempt only while no shared raid is available.
         if (mode === 'local' && previousRun?.mode === 'local' && previousRun.tier === tier)
@@ -65,13 +66,24 @@ class RaidSessionActions {
         if (!usesInlineStatus) ctx.showStatus('레이드에 연결하는 중…', true);
         try {
             const previousRun = ctx.current().run;
+            // A room pad chooses a mode, never a replacement for a pending run.
+            if (ctx.entryMode && previousRun) {
+                if (ctx.entryMode !== (previousRun.mode ?? 'local')) {
+                    const pad = previousRun.mode === 'online' ? '멀티 플레이' : '싱글 플레이';
+                    throw new RaidJoinError(
+                        '진행 중인 도전이 있어요. ' + pad + ' 장판에서 이어서 플레이해 주세요.',
+                    );
+                }
+                ctx.routeTo('/raid/' + previousRun.id, true);
+                return;
+            }
             const targetTier = tier ?? getStageProgress(ctx.current()).nextTier;
             const run =
-                !ctx.localOnly && previousRun?.tier === targetTier && previousRun.mode === 'online'
+                previousRun?.tier === targetTier && previousRun.mode === 'online'
                     ? previousRun
                     : await this.#prepareNewRaid(targetTier, previousRun);
             if (run && ctx.pendingEntry === request)
-                ctx.routeTo('/raid/' + run.id, ctx.appMode === 'raid');
+                ctx.routeTo('/raid/' + run.id, Boolean(ctx.entryMode) || ctx.appMode === 'raid');
         } catch (error) {
             if (ctx.pendingEntry === request) throw error;
         } finally {

@@ -1,4 +1,4 @@
-// Community v1 single-player lifecycle. Keep host and embedded client on this contract.
+// Community v1 action lifecycle. Keep host and embedded client on this contract.
 const channel = 'bloom.community.lifecycle';
 const version = 1;
 const idPattern = /^[0-9a-f-]{36}$/i;
@@ -12,7 +12,13 @@ export function communityEntry(entryUrl) {
     return url.href;
 }
 
-export function hostCommunityGame({ frame, origin, onState, onReturn }) {
+const validAction = (action, surface) =>
+    typeof action === 'string' &&
+    /^[a-z][a-z0-9-]{0,47}$/.test(action) &&
+    ['panel', 'game'].includes(surface);
+
+export function hostCommunityGame({ frame, origin, action, surface, onState, onReturn }) {
+    if (!validAction(action, surface)) throw new Error('Invalid Community action');
     const launchId = crypto.randomUUID();
     const listeners = new AbortController();
     let bootId = null;
@@ -39,7 +45,10 @@ export function hostCommunityGame({ frame, origin, onState, onReturn }) {
                     bootId = data.bootId;
                     if (state === 'ready') wait();
                 }
-                source.postMessage(packet('context', { bootId, launchId }), origin);
+                source.postMessage(
+                    packet('context', { bootId, launchId, action, surface }),
+                    origin,
+                );
                 return;
             }
             if (data.bootId !== bootId || data.launchId !== launchId) return;
@@ -56,6 +65,10 @@ export function hostCommunityGame({ frame, origin, onState, onReturn }) {
     );
     wait();
     return {
+        requestClose() {
+            if (state === 'ready' && surface === 'panel')
+                frame.contentWindow.postMessage(packet('close', { bootId, launchId }), origin);
+        },
         close() {
             state = 'closed';
             clearTimeout(timer);
@@ -94,23 +107,55 @@ export function joinCommunity() {
                     return;
                 clearTimeout(timer);
                 listeners.abort();
-                const { launchId } = data;
+                const { launchId, action, surface } = data;
+                if (!validAction(action, surface)) {
+                    reject(new Error('지원하지 않는 커뮤니티 입장 요청입니다.'));
+                    return;
+                }
                 const send = (type) =>
                     target.postMessage(packet(type, { bootId, launchId }), origin);
                 let returned = false;
+                let handleClose;
+                const life = new AbortController();
+                if (surface === 'panel')
+                    globalThis.addEventListener(
+                        'message',
+                        (event) => {
+                            const message = event.data;
+                            if (
+                                event.source === target &&
+                                event.origin === origin &&
+                                message?.channel === channel &&
+                                message.version === version &&
+                                message.type === 'close' &&
+                                message.launchId === launchId &&
+                                message.bootId === bootId &&
+                                !returned
+                            )
+                                handleClose?.();
+                        },
+                        { signal: life.signal },
+                    );
                 globalThis.addEventListener(
                     'pagehide',
                     () => {
+                        life.abort();
                         if (!returned) send('navigating');
                     },
                     { once: true },
                 );
                 resolve({
                     launchId,
+                    action,
+                    surface,
+                    onClose(handler) {
+                        handleClose = handler;
+                    },
                     ready: () => send('connected'),
                     requestReturn() {
                         if (returned) return;
                         returned = true;
+                        life.abort();
                         send('return');
                     },
                 });

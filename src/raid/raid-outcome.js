@@ -237,7 +237,7 @@ function bindRaidExit(
         if (facts.outcome !== 'playing' || reward.isWriting()) return;
         resetInputs();
         const question = returnToCommunity
-            ? '연습을 끝내고 마을로 돌아갈까요?'
+            ? '던전을 나가고 마을로 돌아갈까요? 이미 주운 장비는 남아요.'
             : facts.phase === 'eliminated'
               ? '관전을 끝내고 나갈까요? 이미 주운 장비는 남아요.'
               : '던전을 나갈까요? 이미 주운 장비는 남아요.';
