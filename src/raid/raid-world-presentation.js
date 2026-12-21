@@ -185,7 +185,6 @@ class RaidWorldPresentation {
             units,
             drawMainSouls,
             players,
-            deathFx,
         } = this.#view;
         if (view !== normalView) archerPresentation.render(actorFrame.units, view);
         artLandscape.update(timeMs / 1000);
@@ -206,14 +205,7 @@ class RaidWorldPresentation {
         if (!preview && !referenceArt)
             soulOwners.drawDrops(soulWisps, view, raid.status === 'playing');
         drawSoulTimers?.(units, player, view, raid.status === 'playing', soulOwners.owners);
-        drawMainSouls?.(
-            players,
-            player,
-            view,
-            raid.status === 'playing',
-            soulOwners.owners,
-            deathFx.returning,
-        );
+        drawMainSouls?.(players, player, view, raid.status === 'playing', soulOwners.owners);
     }
 
     #bowCue = { charging: false, release: 0, strength: 0 };

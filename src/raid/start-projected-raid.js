@@ -1,3 +1,4 @@
+import { applyLifeFeedback } from './projected-life.js';
 import { prepareAdmission } from './projected-admission.js';
 import { createWindowRaidSocketBridge } from './relay/worker-raid-socket.js';
 import * as THREE from '../vendor/three/three.module.js';
@@ -86,6 +87,7 @@ function installWorkerPainting(host, stage, state, badge, emitFeedback) {
                 now,
             );
             if (sample) {
+                state.frameEpoch = state.epoch;
                 state.confirmedTick = sample.confirmedTick;
                 clock.simTick = sample.tick;
                 clock.simTimeMs = time.tickToMs(sample.tick);
@@ -94,12 +96,12 @@ function installWorkerPainting(host, stage, state, badge, emitFeedback) {
         const presentationFrame = actorView.interpolate(now);
         for (let i = 0; i < state.pendingFeedback.length;) {
             const effect = state.pendingFeedback[i];
-            if (state.epoch === effect.epoch && effect.tick > clock.simTick) {
+            if (state.frameEpoch !== state.epoch || effect.tick > clock.simTick) {
                 i++;
                 continue;
             }
             state.pendingFeedback.splice(i, 1);
-            if (state.epoch === effect.epoch) emitFeedback(effect);
+            emitFeedback(effect);
         }
         if (paint.accept(now)) {
             state.drawCount = (state.drawCount ?? 0) + 1;
@@ -127,22 +129,10 @@ function receiveProjectedFeedback(event, stage, foundation) {
             if (node) visual.flashMesh(node, duration);
             break;
         }
-        case 'fall': {
-            const unit = actorView.archer(data[0]);
-            if (unit)
-                encounter.deathFx.fall(
-                    unit,
-                    new THREE.Vector3(...data[1]),
-                    visual.actors.units,
-                    actorView.wisps,
-                );
+        case 'fall':
+        case 'rescue':
+            applyLifeFeedback(event, stage);
             break;
-        }
-        case 'rescue': {
-            const unit = actorView.archer(data[0]);
-            if (unit) encounter.deathFx.rescue(unit, data[1]);
-            break;
-        }
         default:
             receiveFx(event, visual, foundation);
     }
@@ -197,6 +187,7 @@ function changeScene(event, { actorView, state, bossView, painting }) {
             bossView.reset();
             painting.clearRoomEffects();
         }
+        state.pendingFeedback.length = 0;
         state.epoch = event.epoch;
         state.roomKey = event.roomKey;
     }

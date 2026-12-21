@@ -77,6 +77,7 @@ function makePlayerIndicator({
 // Markers own their DOM and timing. Read ports follow the current player after restore.
 export function createRaidMarkers({
     scene,
+    deathFx,
     showPointer,
     readPlayer,
     readRaidStatus,
@@ -86,7 +87,9 @@ export function createRaidMarkers({
     const labels = document.getElementById('multiplayer-labels');
     const soulOwners = createSoulOwners(labels, new THREE.Vector3());
     const drawSoulTimers = showPointer ? createSoulTimers(labels, new THREE.Vector3()) : null;
-    const drawMainSouls = showPointer ? createMainSouls(document.body, new THREE.Vector3()) : null;
+    const drawMainSouls = showPointer
+        ? createMainSouls(document.body, new THREE.Vector3(), deathFx.returning)
+        : null;
     const pointer = makePointer(labels, showPointer);
     return {
         playerRing,

@@ -143,7 +143,7 @@ function showRescueBeacon(beacon, pool, count, visible, frame, point, body, owne
     const x = Math.round(((1 + point.x) * width) / 2);
     const y = Math.round(((1 - point.y) * height) / 2);
     const progress = body.participant.rescueProgress;
-    const forming = Boolean(returning?.has(body.id));
+    const forming = returning.has(body.id);
     beacon.node.classList.toggle('returning', forming);
     const clearance = flagClearance(forming, near, progress, h);
     const raise = flagOffset(pool, count, x, y, Math.min(clearance, Math.max(0, y - 68)));
@@ -208,12 +208,13 @@ function createRescueEdge(layer) {
     };
 }
 
-export function createMainSouls(layer, point) {
+export function createMainSouls(layer, point, returning) {
+    if (!(returning instanceof Set)) throw new TypeError('Expected the returning soul ID set');
     const pool = [];
     const frame = {};
     const paintEdge = createRescueEdge(layer);
     let visible = 0;
-    return function draw(players, player, camera, playing, owners, returning) {
+    return function draw(players, player, camera, playing, owners) {
         frame.width = window.innerWidth;
         frame.height = window.innerHeight;
         frame.canHelp = !player.offline && player.participant.phase === 'alive';

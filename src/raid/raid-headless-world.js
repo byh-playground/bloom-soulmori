@@ -124,8 +124,12 @@ function createHeadlessEncounter({ dungeonTier, launchSeed, form, twins, emit })
             creature: form !== 'storm' ? {} : null,
             deathFx: {
                 fall: (unit, direction) =>
-                    emit('fall', [unit.id, [direction.x, direction.y, direction.z]]),
-                rescue: (unit, tick) => emit('rescue', [unit.id, tick]),
+                    emit('fall', [
+                        unit.id,
+                        [direction.x, direction.y, direction.z],
+                        unit.deathTick,
+                    ]),
+                rescue: (unit, tick) => emit('rescue', [unit.id, tick, unit.deathTick]),
             },
             WIND_SEGMENTS: 0,
         },
