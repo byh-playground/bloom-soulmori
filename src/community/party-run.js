@@ -1,5 +1,6 @@
 import { isPrivateRaidChannel } from '../raid/relay/raid-transport-route.js';
-import { openParty } from '../party.js';
+import { openParty } from '../vendor/community/community.generated.js';
+import { RAID_COMPATIBILITY } from '../raid/network-settings.js';
 import { beginProgressionRun, getStageProgress } from '../progression/model.js';
 import { RaidJoinError } from '../raid/entry.js';
 
@@ -11,16 +12,21 @@ export async function preparePartyRun({ community, healthUrl, profile, mutate })
         throw new RaidJoinError('파티 레이드에 연결할 수 없어요.');
     const controller = new AbortController();
     const signal = AbortSignal.any([community.signal, controller.signal]);
+    const maxTier = getStageProgress(profile).nextTier;
     const rendezvous = await openParty({
+        ...RAID_COMPATIBILITY,
         healthUrl,
         party: community.party,
-        maxTier: getStageProgress(profile).nextTier,
+        meta: maxTier,
         signal,
         onAbort: (error) => controller.abort(error),
     });
     try {
         signal.throwIfAborted();
-        const run = beginProgressionRun(structuredClone(profile), rendezvous.tier, 'online');
+        const tier = rendezvous.negotiated;
+        if (!Number.isInteger(tier) || tier < 1 || tier > maxTier)
+            throw new RaidJoinError('파티의 도전 단계를 확인하지 못했어요.');
+        const run = beginProgressionRun(structuredClone(profile), tier, 'online');
         return {
             run,
             signal,

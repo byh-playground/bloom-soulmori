@@ -12,8 +12,8 @@ on:
             - scripts/qa-raid-rejoin.mjs
             - server/raid-browser-preview.js
             - server/raid-party-leases.js
-            - server/cloudflare/party.js
-            - src/party.js
+            - src/vendor/community/bridge.js
+            - src/vendor/community/community.generated.js
             - src/community/party-run.js
             - scripts/qa-party.mjs
             - src/raid/session-actions.js

@@ -69,6 +69,7 @@ jobs:
                 src/raid/relay/relay-wire.js
                 src/raid/relay/relay-clock.js
                 src/vendor/gamekit
+                src/vendor/community/community.generated.js
                 src/raid/network-settings.js
                 src/version.js
         secrets:
