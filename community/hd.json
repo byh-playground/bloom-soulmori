@@ -1,6 +1,6 @@
 {
     "version": 3,
-    "sdk": 2,
+    "sdk": 3,
     "id": "soulmori",
     "name": "소울모리",
     "building": "building.json",

@@ -64,13 +64,13 @@ class RaidSessionActions {
                 '진행 중인 도전이 있어요. ' + pad + ' 장판에서 이어서 플레이해 주세요.',
             );
         }
-        ctx.routeTo('/raid/' + previousRun.id, true);
         return true;
     }
 
     async startAttempt(tier) {
         const ctx = this.#ctx;
         if (ctx.pendingEntry) return;
+        const direct = ctx.entryMode && ctx.appMode === 'menu' && ctx.routeNow() === '/';
         const request = Symbol('raid-entry');
         ctx.pendingEntry = request;
         const hadDemo = ctx.hasDemo;
@@ -80,14 +80,19 @@ class RaidSessionActions {
         if (!usesInlineStatus) ctx.showStatus('레이드에 연결하는 중…', true);
         try {
             const previousRun = ctx.current().run;
-            if (this.#resumeCommunityRun(previousRun)) return;
+            if (this.#resumeCommunityRun(previousRun)) {
+                if (direct) return previousRun;
+                ctx.routeTo('/raid/' + previousRun.id, true);
+                return;
+            }
             const targetTier = tier ?? getStageProgress(ctx.current()).nextTier;
             const run =
                 previousRun?.tier === targetTier && previousRun.mode === 'online'
                     ? previousRun
                     : await this.#prepareNewRaid(targetTier, previousRun);
-            if (run && ctx.pendingEntry === request)
-                ctx.routeTo('/raid/' + run.id, Boolean(ctx.entryMode) || ctx.appMode === 'raid');
+            if (!run || ctx.pendingEntry !== request) return;
+            if (direct) return run;
+            ctx.routeTo('/raid/' + run.id, Boolean(ctx.entryMode) || ctx.appMode === 'raid');
         } catch (error) {
             if (ctx.pendingEntry === request) throw error;
         } finally {
