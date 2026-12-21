@@ -14,6 +14,7 @@ import { showRaidRecovery } from './ui/online-raid-ui.js';
 import { raidEntryHome, setEntryFeedback } from './ui/raid-entry-screen.js';
 import { VERSION } from './version.js';
 import { RAID_COMPATIBILITY } from './raid/network-settings.js';
+import { preparePartyRun } from './community/party-run.js';
 import { openPanel } from './community/panel-session.js';
 import { openCommunitySession } from './community/session.js';
 import { createProgressSave } from './progression/storage.js';
@@ -410,7 +411,7 @@ async function onlineSocket() {
         : undefined;
 }
 
-async function launchRaid() {
+async function launchRaid(partyRun) {
     if (activeRun?.mode === 'online') {
         if (activeRun.version !== RAID_COMPATIBILITY.version) {
             if (community?.mode) throw new RaidJoinError('진행 중인 도전의 버전이 다릅니다.');
@@ -434,7 +435,7 @@ async function launchRaid() {
             activeRun,
             onlineConfig:
                 activeRun?.mode === 'online'
-                    ? { healthUrl, guest: guestProfile.get(), openBrowserRaidSocket }
+                    ? { healthUrl, guest: guestProfile.get(), openBrowserRaidSocket, partyRun }
                     : null,
             preview,
             guidedPreview,
@@ -462,13 +463,16 @@ async function launchRaid() {
     }
 }
 
+let partyRun;
 try {
     if (directEntry) {
         if (!save || saveFailure)
             throw new RaidJoinError('저장 데이터를 열 수 없습니다. 기존 기록은 유지됩니다.');
         loadingEl.hidden = false;
         loadingEl.textContent = '레이드에 연결하는 중…';
-        const ticket = await startAttempt();
+        if (community.party)
+            partyRun = await preparePartyRun({ community, healthUrl, profile: current(), mutate });
+        const ticket = partyRun ? partyRun.run : await startAttempt();
         if (!ticket || community.signal.aborted)
             throw new RaidJoinError('레이드 입장이 취소되었어요.');
         activeRun = structuredClone(ticket);
@@ -477,11 +481,14 @@ try {
         history.replaceState(null, '', '#/raid/' + activeRun.id);
         document.body.classList.add('product-raid');
     }
-    if (appMode !== 'menu') await launchRaid();
+    if (appMode !== 'menu') await launchRaid(partyRun);
     community?.ready();
 } catch (error) {
     if (!(error instanceof RaidJoinError)) console.error(error);
-    if (preview) {
+    if (community?.party) {
+        partyRun?.close();
+        await community.requestReturn();
+    } else if (preview) {
         if (parent !== window) parent.postMessage({ type: 'soulmori-demo-failed' }, '*');
     } else {
         loadingEl.hidden = false;

@@ -13,13 +13,16 @@ const OWNER_MESSAGES = new Set([
     'raid-star-cutoff-request',
 ]);
 
-function previewUrl({ healthUrl, tier, previousChannel, credentials }, mode) {
+function previewUrl({ healthUrl, tier, previousChannel, credentials, partySeat }, mode) {
     const url = new URL(healthUrl);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     url.pathname = url.pathname.replace(/\/health\/?$/u, '/multiplayer');
     url.search = new URLSearchParams({ tier: String(tier) }).toString();
     if (mode) url.searchParams.set('browserStar', mode);
-    if (credentials) {
+    if (partySeat) {
+        url.searchParams.set('partyChannel', partySeat.channel);
+        url.searchParams.set('partyTicket', partySeat.ticket);
+    } else if (credentials) {
         url.searchParams.set('channel', credentials.channel);
         url.searchParams.set('ticket', credentials.ticket);
     } else if (previousChannel) url.searchParams.set('previous', previousChannel);
@@ -347,6 +350,10 @@ function openCarrier(options, signal, descriptor, query) {
 
 export async function openPreferredRaidSocket(options, signal) {
     const query = new URLSearchParams(globalThis.location?.search);
+    if (options.partySeat) {
+        const mesh = new URLSearchParams({ browserStar: 'mesh' });
+        return openCarrier(options, signal, selectBrowserRaidCarrier(null, mesh), mesh);
+    }
     let carrier = selectBrowserRaidCarrier(options.credentials, query);
     for (;;) {
         try {

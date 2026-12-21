@@ -24,6 +24,7 @@
         {
             "id": "multi",
             "name": "멀티 플레이",
+            "party": true,
             "surface": "game"
         }
     ]

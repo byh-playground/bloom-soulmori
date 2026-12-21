@@ -4,7 +4,7 @@ export const communityActions = [
     { id: 'equipment', surface: 'panel' },
     { id: 'showcase', surface: 'panel' },
     { id: 'solo', surface: 'game', mode: 'local' },
-    { id: 'multi', surface: 'game', mode: 'online' },
+    { id: 'multi', surface: 'game', mode: 'online', party: true },
 ];
 
 function prepare() {
@@ -27,6 +27,10 @@ export function openCommunitySession(openPanel) {
             async activate(connection) {
                 if (connection.surface === 'panel') return openPanel(connection);
                 const { mode } = communityActions.find(({ id }) => id === connection.action);
+                if (connection.party && (mode !== 'online' || location.hash)) {
+                    await connection.requestReturn();
+                    return;
+                }
                 startGame({ ...connection, mode });
             },
         });

@@ -4,7 +4,6 @@ import {
     encodeRegionCommands,
     encodeRegionCommandSeal,
 } from '../../vendor/gamekit/multiplayer.js';
-import { tickTime } from '../../vendor/gamekit/deterministic.js';
 import * as gameServer from '../../vendor/gamekit/game-server.js';
 import {
     CHANNEL_JOIN_CLOSE_CODES,
@@ -14,9 +13,6 @@ import {
     RAID_NETWORK_SETTINGS,
     RAID_SEQUENCE_STRIDE,
     RAID_CHANNELS,
-    RAID_COMBAT_TPS,
-    RAID_LIMIT_MS,
-    RAID_LOOT_GRACE_MS,
     RAID_COMPATIBILITY,
     RAID_JOIN_LEAD_TICKS,
 } from '../network-settings.js';
@@ -42,11 +38,7 @@ import {
     handleRaidHello,
     sendRaidWelcome,
 } from './relay-wire.js';
-const limitTicks = tickTime({ tickRate: RAID_COMBAT_TPS }).ceilTicks(RAID_LIMIT_MS);
-
-const roundEndTicks = tickTime({ tickRate: RAID_COMBAT_TPS }).ceilTicks(
-    RAID_LIMIT_MS + RAID_LOOT_GRACE_MS,
-);
+import { limitTicks, roundEndTicks } from './relay-facade.js';
 
 // Input-only room. Seats and ordered admission/commands share a single owner.
 class RaidRelayRoom {
@@ -375,16 +367,21 @@ class RaidRelayRoom {
     cancelReservation(ticket) {
         return this.#cutoff === null && this.#seats.cancel(ticket);
     }
-    reserve({ emptyBattle = false, playingOnly = false } = {}) {
+    cancelParty(tickets) {
+        return this.#cutoff === null ? this.#seats.cancelParty(tickets) : 0;
+    }
+    reserve({ emptyBattle = false, playingOnly = false, partySize } = {}) {
+        if (partySize !== undefined && partySize !== 2) return null;
         if (
             this.#cutoff !== null ||
             (emptyBattle && this.#host) ||
             (playingOnly && !this.#host) ||
             this.#joinClosed() ||
-            this.#admissions.length >= this.#network.settings.inputLimits.maxPlayers - 1
+            this.#admissions.length + (partySize ?? 1) >
+                this.#network.settings.inputLimits.maxPlayers - 1
         )
             return null;
-        return this.#seats.reserve();
+        return partySize ? this.#seats.reserveParty(partySize) : this.#seats.reserve();
     }
     connect(socket, admission) {
         if (this.#cutoff !== null) return socket.close(1012, 'Raid authority paused');
