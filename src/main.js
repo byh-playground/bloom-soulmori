@@ -1,3 +1,4 @@
+import { importCommunityGame } from './vendor/community/bridge.js';
 import { createNavigation, routeNow, raidRoute } from './ui/navigation.js';
 import { createMenuShowcase } from './ui/menu-showcase.js';
 import { createRaidSessionActions } from './raid/session-actions.js';
@@ -421,7 +422,7 @@ async function launchRaid(partyRun) {
         if (!healthUrl) throw new RaidJoinError('온라인 서버 설정을 확인하지 못했어요.');
     }
     try {
-        const { mountRaid } = await import('./raid/mount-raid.js');
+        const { mountRaid } = await importCommunityGame();
         const openBrowserRaidSocket = await onlineSocket();
         await mountRaid({
             firstRaid: Boolean(activeRun && !save.data.clears.some(Boolean)),

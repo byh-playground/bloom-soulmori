@@ -42,7 +42,17 @@ export async function packageRaidWorker(out, lock) {
         worker,
     });
     await bundleBrowser(out);
-    await buildPwaRelease({ html: resolve(out, 'index.html'), out, check: false });
+    const html = resolve(out, 'index.html');
+    await buildPwaRelease({ html, out, check: false });
+    const release = await readFile(html, 'utf8');
+    const entries = release.match(/<link\b[^>]*\bdata-community-entry\b[^>]*>/gu) ?? [];
+    if (
+        entries.length !== 1 ||
+        !entries[0].includes('rel="modulepreload"') ||
+        !/href="\.\/src\/app\/mount-raid\.js\?release=[a-f0-9]{24}"/u.test(entries[0]) ||
+        !entries[0].includes('integrity="sha256-')
+    )
+        throw Error('Expected one pinned Community raid modulepreload');
 }
 
 async function bundleBrowser(out) {

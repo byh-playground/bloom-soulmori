@@ -7,15 +7,6 @@ export const communityActions = [
     { id: 'multi', surface: 'game', mode: 'online', party: true },
 ];
 
-function prepare() {
-    if (!import.meta.resolve) return;
-    const entry = document.querySelector('meta[name="soulmori-raid-module"]').content;
-    const link = document.createElement('link');
-    link.rel = 'modulepreload';
-    link.href = import.meta.resolve(new URL(entry, document.baseURI).href);
-    document.head.append(link);
-}
-
 // Panels reuse this document. Only a game activation releases the one-shot
 // raid bootstrap; the host replaces that document when the game returns.
 export function openCommunitySession(openPanel) {
@@ -23,7 +14,6 @@ export function openCommunitySession(openPanel) {
     return new Promise((startGame) => {
         joinCommunity({
             actions: communityActions,
-            prepare,
             async activate(connection) {
                 if (connection.surface === 'panel') return openPanel(connection);
                 const { mode } = communityActions.find(({ id }) => id === connection.action);

@@ -7,7 +7,6 @@
             content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover"
         />
         <title>소울모리 · Soulmori</title>
-        <meta name="soulmori-raid-module" content="./src/raid/mount-raid.js" />
         <!-- bloom-pwa:start -->
         <link rel="manifest" href="manifest.webmanifest" />
         <meta name="theme-color" content="#182b26" />
@@ -40,6 +39,7 @@
         </script>
 
         <link rel="modulepreload" href="./src/main.js" />
+        <link rel="modulepreload" data-community-entry href="./src/raid/mount-raid.js" />
         <link rel="modulepreload" href="./src/vendor/gamekit/transport.js" />
         <link rel="stylesheet" href="./src/style.css" />
         <link rel="stylesheet" href="./src/ui/rewards.css" />
@@ -376,15 +376,6 @@
         <div id="art-scene-name" hidden></div>
         <script type="module">
             const params = new URLSearchParams(location.search);
-            if (
-                import.meta.resolve &&
-                (location.hash.startsWith('#/raid/') || params.get('preview') === '1')
-            ) {
-                const link = document.createElement('link');
-                link.rel = 'modulepreload';
-                link.href = import.meta.resolve('./src/raid/mount-raid.js');
-                document.head.append(link);
-            }
             if (params.get('debug') === '1' && params.get('scene') === 'motion') {
                 const loading = document.getElementById('loading');
                 document.body.replaceChildren(loading);
