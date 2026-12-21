@@ -1,6 +1,7 @@
 import { createRaidRelay } from './relay-core.js';
 import { RAID_RELAY_CLOCK } from './relay-clock.js';
-import { RtcRelaySocket } from './rtc-relay-socket.js';
+import { RtcRelaySocket } from '../../vendor/gamekit/transport.js';
+import { RAID_CHANNELS } from '../network-settings.js';
 
 // A room owner with already established data channels. Membership and seals use
 // the same GameKit room path as the WebSocket owner, not the render or sim clock.
@@ -68,7 +69,7 @@ export function createBrowserRaidRelay({
         },
         connect(channel, admission) {
             if (channel.readyState !== 'open') throw new Error('Raid relay channel must be open');
-            connectSocket(new RtcRelaySocket(channel), admission);
+            connectSocket(new RtcRelaySocket(channel, RAID_CHANNELS.snapshotBytes), admission);
         },
         pauseForCutover(options) {
             if (!allowed()) return null;

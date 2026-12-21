@@ -12,6 +12,7 @@ import {
 } from '../../vendor/gamekit/transport.js';
 import {
     RAID_NETWORK_SETTINGS,
+    RAID_SEQUENCE_STRIDE,
     RAID_CHANNELS,
     RAID_COMBAT_TPS,
     RAID_LIMIT_MS,
@@ -420,7 +421,7 @@ class RaidRelayRoom {
         // and cooldown intact for players who stayed connected.
         peer.emoteReceived = 0;
         peer.connection = seat.connection;
-        peer.sequenceBase = ++this.#generation * 1000000000;
+        peer.sequenceBase = ++this.#generation * RAID_SEQUENCE_STRIDE;
         peer.streaming = false;
         peer.expires = this.#now() + RAID_CHANNELS.joinTimeoutMs;
         bindRaidSocket(socket, peer, seat.connection, {

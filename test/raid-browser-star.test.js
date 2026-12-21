@@ -3,7 +3,8 @@ import { setTimeout } from 'node:timers/promises';
 import test from 'node:test';
 import { createRaidConnection } from '../src/raid/online-client.js';
 import { createBrowserRaidRelay } from '../src/raid/relay/browser-raid-relay.js';
-import { RtcRelaySocket } from '../src/raid/relay/rtc-relay-socket.js';
+import { RtcRelaySocket } from '../src/vendor/gamekit/transport.js';
+import { RAID_CHANNELS } from '../src/raid/network-settings.js';
 
 class OrderedChannel extends EventTarget {
     ordered = true;
@@ -60,7 +61,7 @@ test('browser-owned room uses the production client and seals even without input
             meta: {},
             openSocket() {
                 const [owner, client] = OrderedChannel.pair();
-                const socket = new RtcRelaySocket(client);
+                const socket = new RtcRelaySocket(client, RAID_CHANNELS.snapshotBytes);
                 queueMicrotask(() => {
                     const request = { type: 'raid-star-seat', epoch: 1, id: 1, kind: 'reserve' };
                     assert.equal(relay.seatRequest({ ...request, epoch: 0 }), null);

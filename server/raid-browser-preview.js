@@ -1,8 +1,7 @@
-import { createRaidMeshIdentity } from './raid-mesh-identity.js';
 import { RaidRamSealMirror } from './raid-ram-seal-mirror.js';
 import { RaidBrowserStarControl } from './raid-browser-star-control.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
-import { ExactRoomCutover } from '../src/vendor/gamekit/game-server.js';
+import { createMeshIdentity, ExactRoomCutover } from '../src/vendor/gamekit/game-server.js';
 import { RAID_CHANNELS } from '../src/raid/network-settings.js';
 import { createRaidRelay } from '../src/raid/relay/relay-core.js';
 import { RAID_RELAY_CLOCK } from '../src/raid/relay/relay-clock.js';
@@ -84,7 +83,8 @@ export class RaidBrowserPreview {
 
     #activateMesh({ groupId, epoch }) {
         this.#meshScope = { roomId: groupId, epoch };
-        this.#meshIdentity = createRaidMeshIdentity({
+        this.#meshIdentity = createMeshIdentity({
+            signalType: 'raid-mesh-signal',
             authority: () => this.#control.cutoverOwner(),
             roomId: groupId,
             authSeat: (socket) => {

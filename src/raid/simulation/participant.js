@@ -1,4 +1,4 @@
-import { RAID_EDGE, isRaidMoving } from '../network-settings.js';
+import { RAID_COMMAND_BYTES, RAID_EDGE, isRaidMoving } from '../network-settings.js';
 import { DUNGEON, time } from './rules.js';
 import { normalizeLook } from '../../progression/looks.js';
 
@@ -150,7 +150,7 @@ export class RaidParticipant {
 export function validRaidCommand(payload) {
     return (
         payload instanceof Uint8Array &&
-        payload.length === 3 &&
+        payload.length === RAID_COMMAND_BYTES &&
         payload[0] &&
         payload[1] &&
         payload[2] <= RAID_EDGE.resonance &&

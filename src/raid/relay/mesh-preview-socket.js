@@ -1,13 +1,16 @@
-import { MESH_CANONICAL_TAG } from './mesh-host-command-port.js';
-import { MeshCommandReceiver } from './mesh-command-receiver.js';
-import { readMeshDirect } from './mesh-preview-fleet.js';
+import { MESH_CANONICAL_TAG, MeshCommandReceiver } from '../../vendor/gamekit/multiplayer.js';
+import { readMeshDirect } from '../../vendor/gamekit/transport.js';
+import { RAID_COMMAND_BYTES } from '../network-settings.js';
+import { validRaidCommand } from '../simulation/participant.js';
+
+const DIRECT_CODEC = { payloadBytes: RAID_COMMAND_BYTES, validPayload: validRaidCommand };
 
 const REQUEST_DEADLINE_MS = 800;
 
 function isExactPayload(row) {
     return (
         Array.isArray(row) &&
-        row.length === 3 &&
+        row.length === RAID_COMMAND_BYTES &&
         row.every((value) => Number.isInteger(value) && value >= 0 && value <= 255)
     );
 }
@@ -92,6 +95,8 @@ export class MeshPreviewSocket extends EventTarget {
             )
                 return;
             this.#receiver = new MeshCommandReceiver({
+                payloadBytes: RAID_COMMAND_BYTES,
+                validCommand: validRaidCommand,
                 epoch: packet.epoch,
                 startTick: packet.boundary,
                 readBinding: (binding) => binding, // All senders are locally scoped by authenticated roster edges.
@@ -156,7 +161,7 @@ export class MeshPreviewSocket extends EventTarget {
                     .catch(() => this.close(1012, 'Unproven mesh seal'));
             return true;
         }
-        const direct = readMeshDirect(frame);
+        const direct = readMeshDirect(frame, DIRECT_CODEC);
         if (direct) {
             if (this.#owner) this.trustDirect(this.#owner, direct);
             return true;

@@ -117,26 +117,13 @@ async function join(label, meshPreview = true, repairVictim = false) {
         await context.route('**/src/raid/relay/mesh-preview-socket.js', async (route) => {
             const response = await route.fetch();
             const text = await response.text();
-            const direct = 'if (direct) {';
             const exact = 'this.#meshControl(JSON.parse(data));';
-            assert.ok(text.includes(direct) && text.includes(exact));
+            assert.ok(text.includes(exact));
             await route.fulfill({
                 response,
-                body: text
-                    .replace(
-                        direct,
-                        direct +
-                            `
-                if (globalThis.__qaLoseOneMeshDirect) {
-                    globalThis.__qaLoseOneMeshDirect = false;
-                    globalThis.__qaMeshDirectDropped = (globalThis.__qaMeshDirectDropped ?? 0) + 1;
-                    return;
-                }
-            `,
-                    )
-                    .replace(
-                        exact,
-                        `
+                body: text.replace(
+                    exact,
+                    `
                 const packet = JSON.parse(data);
                 if (packet.type === 'raid-mesh-exact' && globalThis.__qaMeshDirectDropped && !globalThis.__qaMeshExactBuffered) {
                     globalThis.__qaMeshExactBuffered = true;
@@ -146,25 +133,6 @@ async function join(label, meshPreview = true, repairVictim = false) {
                     }, 420);
                 } else this.#meshControl(packet);
             `,
-                    ),
-            });
-        });
-        await context.route('**/src/raid/relay/mesh-preview-fleet.js', async (route) => {
-            const response = await route.fetch();
-            const source = await response.text();
-            const direct = 'if (payload) this.#receiveDirect(vertex.binding, payload);';
-            assert.ok(source.includes(direct));
-            await route.fulfill({
-                response,
-                body: source.replace(
-                    direct,
-                    `
-                if (payload && globalThis.__qaLoseOneMeshDirect) {
-                    globalThis.__qaLoseOneMeshDirect = false;
-                    globalThis.__qaMeshDirectDropped = (globalThis.__qaMeshDirectDropped ?? 0) + 1;
-                    return;
-                }
-                ` + direct,
                 ),
             });
         });
@@ -177,11 +145,20 @@ async function join(label, meshPreview = true, repairVictim = false) {
         RTCDataChannel.prototype.addEventListener = function (kind, listener, options) {
             if (kind === 'message' && !bound.has(this)) {
                 bound.add(this);
-                native.call(this, 'message', ({ data }) => {
+                native.call(this, 'message', (event) => {
+                    const { data } = event;
                     if (!(data instanceof ArrayBuffer)) return;
                     const bytes = new Uint8Array(data);
                     if (bytes[0] !== 2 || bytes.length < 6) return; // RtcRelaySocket binary envelope.
-                    if (bytes[5] === 250) counts.direct++;
+                    if (bytes[5] === 250) {
+                        counts.direct++;
+                        if (globalThis.__qaLoseOneMeshDirect) {
+                            globalThis.__qaLoseOneMeshDirect = false;
+                            globalThis.__qaMeshDirectDropped =
+                                (globalThis.__qaMeshDirectDropped ?? 0) + 1;
+                            event.stopImmediatePropagation();
+                        }
+                    }
                     if (bytes[5] === 251) counts.manifest++;
                     if (bytes[5] === 252 || bytes[5] === 253) counts.provisionalStarFrames++;
                 });

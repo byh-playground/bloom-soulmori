@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createRaidMeshIdentity } from '../server/raid-mesh-identity.js';
+import { createMeshIdentity } from '../src/vendor/gamekit/game-server.js';
 
 function setup() {
     const sockets = new Map(['owner', 'one', 'two'].map((seat) => [seat, {}]));
@@ -8,7 +8,8 @@ function setup() {
     let current = { socket: sockets.get('owner'), roomId, epoch: 7 };
     const delivery = [];
     const authSeat = (socket) => [...sockets].find(([, bound]) => bound === socket)?.[0];
-    const identity = createRaidMeshIdentity({
+    const identity = createMeshIdentity({
+        signalType: 'raid-mesh-signal',
         authority: () => current,
         roomId,
         authSeat,

@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     createRegionCommandInbox,
+    encodeMeshCommandManifest,
+    MeshCommandReceiver,
     createRegionInputReplica,
 } from '../src/vendor/gamekit/multiplayer.js';
-import { encodeMeshCommandManifest } from '../src/raid/relay/mesh-command-wire.js';
-import { MeshCommandReceiver } from '../src/raid/relay/mesh-command-receiver.js';
+import { RAID_COMMAND_BYTES } from '../src/raid/network-settings.js';
+import { validRaidCommand } from '../src/raid/simulation/participant.js';
 
 const epoch = 7;
 const group = {
@@ -29,6 +31,8 @@ function setup(requestExact) {
     });
     const inbox = createRegionCommandInbox({ replica });
     const adapter = new MeshCommandReceiver({
+        payloadBytes: RAID_COMMAND_BYTES,
+        validCommand: validRaidCommand,
         epoch,
         startTick: 0,
         readBinding: (connection) =>
@@ -40,7 +44,8 @@ function setup(requestExact) {
     return { replica, adapter, provisional, observed };
 }
 const command = { playerIndex: 1, sequence: 30_000_000_042, payload: good };
-const manifest = (tick, rows) => encodeMeshCommandManifest({ epoch, tick, rows });
+const manifest = (tick, rows) =>
+    encodeMeshCommandManifest({ payloadBytes: RAID_COMMAND_BYTES, epoch, tick, rows });
 
 test('authenticated direct bytes enter only speculative input; only the host provides GameKit sealing', async () => {
     const { replica, adapter, provisional, observed } = setup(() =>
