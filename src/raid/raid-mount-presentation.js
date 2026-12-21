@@ -157,6 +157,8 @@ export function createLocalRaidLoop({
     Object.assign(
         presentation,
         createRaidFramePainter({
+            boss: encounter.boss,
+            guidedPreview: options.guidedPreview,
             clock: population.clock,
             actorFrame: presentation.actorFrame,
             readPlayer: () => population.player,

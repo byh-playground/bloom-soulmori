@@ -10,7 +10,8 @@ import { BOSS_FLASH_INTENSITY } from './raid-mount-shared.js';
 // Creates graphics resources and visual-only feedback before the world is populated.
 
 export function prepareRaidVisuals({ foundation, options, visual }) {
-    visual.zoomLevel = 22;
+    // Keep the archer and boss readable inside the shrine's small demonstration.
+    visual.zoomLevel = options.guidedPreview ? 14 : 22;
     visual.stage = createRaidStage(THREE, visual.zoomLevel, options.appMode, options.preview);
     ({
         scene: visual.scene,
