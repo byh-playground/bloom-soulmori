@@ -130,7 +130,10 @@ async function prepare() {
         game.step(1);
         return { id: soul.id, phase: inspect().phase, assets: assets() };
     }
+    const rescueSteps = time.ceilTicks(DUNGEON.rescueMs);
+    const fullProgress = time.ceilTicks(DUNGEON.rescueDecayMs);
     window.rescueTest = {
+        halfSteps: rescueSteps / 2,
         slam,
         game,
         codec,
@@ -147,6 +150,8 @@ async function prepare() {
         wipe: time.ceilTicks(2600),
         timeout: time.ceilTicks(1800),
         cap: DUNGEON.maxRevives,
+        fullProgress,
+        progressPerStep: fullProgress / rescueSteps,
         protection: time.start(950),
     };
 }
@@ -288,11 +293,11 @@ async function checkRescue(page, rules) {
     const half = await page.evaluate(() => {
         const test = window.rescueTest;
         test.moveHelpers(true);
-        test.game.step(30);
+        test.game.step(test.halfSteps);
         test.half = test.codec.save();
         return test.inspect();
     });
-    assert.equal(half.progress, 300, 'two helpers must not double the rate');
+    assert.equal(half.progress, rules.fullProgress / 2, 'two helpers must not double the rate');
     assert.equal(await page.locator('#rescue-percent').textContent(), '50%');
     const ghost = page.locator('.main-soul[data-owner="mine"]:not([hidden])');
     assert.ok(await ghost.locator('.main-soul-flag').isVisible());
@@ -330,7 +335,7 @@ async function checkRescue(page, rules) {
         game.step(10);
         return inspect();
     });
-    assert.equal(offline.progress, 290);
+    assert.equal(offline.progress, half.progress - 10);
     assert.equal(offline.status, 'playing');
     assert.ok(await page.locator('#spectator-next').isHidden());
     const result = await page.evaluate(() => {
@@ -340,21 +345,21 @@ async function checkRescue(page, rules) {
         game.step(10);
         const decay = inspect().progress;
         moveHelpers(true);
-        game.step(31);
+        game.step(window.rescueTest.halfSteps + 1);
         const resumed = inspect();
         const replay = () => {
             game.restore(codec.load(half));
-            game.step(29);
+            game.step(window.rescueTest.halfSteps - 1);
             const penultimate = inspect();
             game.step(1);
             return { penultimate, returned: inspect() };
         };
         return { decay, resumed, first: replay(), again: replay() };
     });
-    assert.equal(result.decay, 290);
+    assert.equal(result.decay, half.progress - 10);
     assert.equal(result.resumed.phase, 'alive');
     assert.deepEqual(result.again, result.first);
-    assert.equal(result.first.penultimate.progress, 590);
+    assert.equal(result.first.penultimate.progress, rules.fullProgress - rules.progressPerStep);
     assert.equal(result.first.penultimate.phase, 'eliminated');
     const returned = result.first.returned;
     assert.equal(returned.phase, 'alive');
@@ -384,12 +389,12 @@ async function checkRescue(page, rules) {
                 return { protectedHp, history, dead, waiting: inspect() };
             }
             moveHelpers(true);
-            game.step(30);
+            game.step(window.rescueTest.halfSteps);
             const saved = codec.save();
-            game.step(30);
+            game.step(window.rescueTest.halfSteps);
             const rescued = inspect();
             game.restore(codec.load(saved));
-            game.step(30);
+            game.step(window.rescueTest.halfSteps);
             return { protectedHp, history, dead, rescued, replay: inspect() };
         }, rescueAgain);
         assert.equal(cycle.protectedHp, returned.maxHp);
