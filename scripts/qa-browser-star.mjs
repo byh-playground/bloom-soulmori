@@ -34,7 +34,8 @@ try {
         const { BrowserRaidOwner } = await import('/src/raid/relay/browser-raid-owner.js');
         const { RaidBrowserStarControl } =
             await import('/_fixtures/owner/raid-browser-star-control.js');
-        const { openRaidRtcPeer } = await import('/src/raid/relay/raid-rtc-peer.js');
+        const { RAID_CHANNELS } = await import('/src/raid/network-settings.js');
+        const { openMeshRtcPeer } = await import('/src/vendor/gamekit/transport.js');
         const { createRaidConnection } = await import('/src/raid/online-client.js');
         const { createWorkerRaidSocketFactory, createWindowRaidSocketBridge } =
             await import('/src/raid/relay/worker-raid-socket.js');
@@ -88,7 +89,9 @@ try {
             const guestId = 'guest-' + ++nextGuest;
             bySeat.set(guestId, {});
             function signaler(id, remoteId, initiator) {
-                return openRaidRtcPeer({
+                return openMeshRtcPeer({
+                    signalType: 'raid-star-signal',
+                    snapshotBytes: RAID_CHANNELS.snapshotBytes,
                     id,
                     epoch: 1,
                     remoteId,

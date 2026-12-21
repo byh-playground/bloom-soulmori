@@ -8,8 +8,8 @@ import {
     encodeRegionCommands,
     encodeRegionCommandSeal,
 } from '../../src/vendor/gamekit/multiplayer.js';
-import { RAID_NETWORK_SETTINGS } from '../../src/raid/network-settings.js';
-import { openRaidRtcPeer } from '../../src/raid/relay/raid-rtc-peer.js';
+import { RAID_NETWORK_SETTINGS, RAID_CHANNELS } from '../../src/raid/network-settings.js';
+import { openMeshRtcPeer } from '../../src/vendor/gamekit/transport.js';
 import { commandId, encodeMeshSeal, readMeshSeal, rebuildMeshSeal } from './mesh-seal.mjs';
 
 const EPOCH = 3;
@@ -47,7 +47,9 @@ function inputFrom(bytes) {
 async function rtcLink(onMessage, onError, left, right, sockets, peers) {
     const listener = new Map();
     const bind = (from, to, initiator) =>
-        openRaidRtcPeer({
+        openMeshRtcPeer({
+            signalType: 'raid-star-signal',
+            snapshotBytes: RAID_CHANNELS.snapshotBytes,
             id: String(from),
             epoch: EPOCH,
             remoteId: String(to),

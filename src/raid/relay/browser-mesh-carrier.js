@@ -1,5 +1,8 @@
-import { createMeshHostCommandPort } from './mesh-host-command-port.js';
-import { MeshPreviewFleet } from './mesh-preview-fleet.js';
+import { createMeshHostCommandPort } from '../../vendor/gamekit/multiplayer.js';
+import { MeshPeerFleet } from '../../vendor/gamekit/transport.js';
+import { RAID_CHANNELS, RAID_COMMAND_BYTES, RAID_SEQUENCE_STRIDE } from '../network-settings.js';
+import { validRaidCommand } from '../simulation/participant.js';
+import { sendRaidMessage } from './relay-wire.js';
 import { MeshPreviewSocket } from './mesh-preview-socket.js';
 import { RAID_MESH_CLOCK } from './relay-clock.js';
 
@@ -8,13 +11,21 @@ export function createBrowserMeshCarrier({ send, localhost, broadcastToGuests, q
     const seats = new WeakMap();
     let decorated;
     let roster;
-    const fleet = new MeshPreviewFleet({
+    const fleet = new MeshPeerFleet({
         send,
-        localhost,
+        rtcConfig: localhost ? { iceServers: [] } : undefined,
+        signalType: 'raid-mesh-signal',
+        snapshotBytes: RAID_CHANNELS.snapshotBytes,
+        payloadBytes: RAID_COMMAND_BYTES,
+        validPayload: validRaidCommand,
         hostSend: broadcastToGuests,
         receiveDirect: (binding, input) => decorated?.trustDirect(binding, input),
     });
     const commandPort = createMeshHostCommandPort({
+        payloadBytes: RAID_COMMAND_BYTES,
+        messagePrefix: 'raid-mesh',
+        sendLocal: sendRaidMessage,
+        connectionOf: (peer) => peer.sequenceBase / RAID_SEQUENCE_STRIDE,
         onSeat(socket, { group, playerId, playerIndex, activeAt, connection }) {
             const controlSeat = seats.get(socket);
             if (!controlSeat) return;

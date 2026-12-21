@@ -1,5 +1,6 @@
 import { BrowserRaidOwner } from './browser-raid-owner.js';
-import { openRaidRtcPeer } from './raid-rtc-peer.js';
+import { openMeshRtcPeer } from '../../vendor/gamekit/transport.js';
+import { RAID_CHANNELS } from '../network-settings.js';
 import { nextFreshRaidCarrier, selectBrowserRaidCarrier } from './browser-raid-carrier-route.js';
 
 class RtcAdmissionStartError extends Error {}
@@ -179,7 +180,9 @@ class BrowserStarPreview {
     #dial(role, packet, signal) {
         const host = role === 'host';
         const local = ['127.0.0.1', 'localhost'].includes(this.#url.hostname);
-        return openRaidRtcPeer({
+        return openMeshRtcPeer({
+            signalType: 'raid-star-signal',
+            snapshotBytes: RAID_CHANNELS.snapshotBytes,
             id: host ? packet.host : packet.guest,
             epoch: packet.epoch,
             remoteId: host ? packet.guest : packet.host,

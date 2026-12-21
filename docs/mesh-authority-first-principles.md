@@ -21,7 +21,11 @@ Host-origin inputs are also immediate. Guests do not forward anyone else's input
 
 The earlier #118 A/B uses a same-page Chromium cohort with preplanned dispatch phase and authentic WebRTC edges. Early/late source slots and the independently scheduled frame phase can change speculative performance; that benchmark is not the live app's dynamic target policy. No displayed-frame latency, real-link RTT, 30-seat, mobile/background, or native GPU claim follows. Loopback fixture estimates do not prove one-way path asymmetry. The GameKit timing estimator treats midpoint timing as advisory and bounds staleness/jitter; do not infer a host's true per-leg delay from RTT alone.
 
-CI exercises official GameKit `v0.69.6` directly. The vendored byte hashes and exact distribution/source revisions are in `gamekit.lock.json`; the Pages build verifies all consumed hashes before native tests. No source overlay or gameplay-version change is needed. There is no normal end-user fallback from missing clock code to another authority.
+CI exercises official GameKit `v0.69.7` directly. The vendored byte hashes and exact distribution/source revisions are in `gamekit.lock.json`; the Pages build verifies all consumed hashes before native tests. No source overlay or gameplay-version change is needed. There is no normal end-user fallback from missing clock code to another authority.
+
+## 공통 모듈과 레이드의 책임
+
+GameKit `transport`의 `openMeshRtcPeer`와 `MeshPeerFleet`가 호스트 연결과 게스트 사이의 직접 전송을 담당한다. 서버는 `game-server.createMeshIdentity`로 제어 소켓에 연결된 좌석과 세대를 검사한다. `multiplayer.createMeshHostCommandPort`와 `MeshCommandReceiver`가 확정 목록을 주고받고 누락된 명령을 복구한다. 레이드는 3바이트 입력 검증, 신호 이름, 좌석 연결 번호, 복구 요청 시한을 소유한다. 기존 프로토콜과 게임 버전은 유지한다.
 
 ## Adapter seam
 
