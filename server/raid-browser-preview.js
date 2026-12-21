@@ -1,3 +1,4 @@
+import { RaidPartyLeases } from './raid-party-leases.js';
 import { RaidRamSealMirror } from './raid-ram-seal-mirror.js';
 import { RaidBrowserStarControl } from './raid-browser-star-control.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
@@ -19,6 +20,7 @@ const send = (socket, value) => {
 export class RaidBrowserPreview {
     #core;
     #admissions = new Map();
+    #parties;
     #sockets = new Map();
     #control;
     #owner = null;
@@ -37,10 +39,12 @@ export class RaidBrowserPreview {
         this.#handoff = handoff;
         this.#meshEnabled = mesh;
         this.#core = core;
+        this.#parties = new RaidPartyLeases(core, () => this.#control, this.#admissions);
         this.#resetBrowserAuthority();
     }
 
     #resetBrowserAuthority() {
+        this.#parties.reset();
         this.#admissions.clear();
         this.#active = this.#leaving = false;
         this.#owner = this.#first = this.#mirror = this.#meshIdentity = this.#meshScope = null;
@@ -112,7 +116,13 @@ export class RaidBrowserPreview {
     #meshReceive(seat, message) {
         if (!this.#meshIdentity) return false;
         if (message.type === 'raid-mesh-bind') {
-            if (this.#meshIdentity.bind(seat.socket, message)) this.#meshRoster();
+            if (this.#meshIdentity.bind(seat.socket, message)) {
+                this.#meshRoster();
+                const bound = [...this.#sockets.values()].find(
+                    (entry) => entry.id === message.binding.controlSeat,
+                );
+                if (bound?.party) this.#parties.bound(bound);
+            }
             return true;
         }
         if (message.type === 'raid-mesh-signal') {
@@ -224,7 +234,82 @@ export class RaidBrowserPreview {
         });
     }
 
+    async cancelParty(tickets) {
+        return this.#parties.cancel(tickets);
+    }
+
+    #joinParty(socket, admission) {
+        const party = this.#parties.get(admission.ticket);
+        if (
+            !party ||
+            party.expiresAt <= Date.now() ||
+            party.sockets.has(admission.ticket) ||
+            party.control !== this.#control ||
+            this.#replacement ||
+            this.#leaving ||
+            admission.resume
+        ) {
+            socket.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'Invalid party reservation');
+            return;
+        }
+        const seat = { id: crypto.randomUUID(), socket, admission, party };
+        party.sockets.set(admission.ticket, seat);
+        socket.addEventListener(
+            'close',
+            () => {
+                if (seat.party) void this.#parties.abort(seat.party);
+            },
+            { once: true },
+        );
+        if (party.sockets.size !== 2) return;
+        const [first, second] = party.sockets.values();
+        if ([...party.sockets.values()].some((s) => s.socket.readyState !== 1))
+            return void this.#parties.abort(party);
+        if (party.cold) {
+            this.#core.cancelReservation(second.admission.ticket);
+            this.#sockets.set(first.socket, first);
+            this.#bindSocket(first);
+            this.#first = first;
+            if (!this.#control.offer(first.socket, crypto.randomUUID()))
+                void this.#parties.abort(party);
+            return;
+        }
+        if (!this.#control.cutoverOwner()) return void this.#parties.abort(party);
+        for (const member of [first, second]) {
+            this.#sockets.set(member.socket, member);
+            this.#bindSocket(member);
+            this.#delegateGuest(member);
+        }
+    }
+
+    async #admitCompanion(party) {
+        // The offer has been granted and its owner opens its local seat first.
+        // Its guest must receive a new owner ticket, never the old core ticket.
+        try {
+            const grant = await party.control.request('reserve', {});
+            if (!grant || this.#parties.cold !== party || this.#control !== party.control) {
+                if (grant) await party.control.request('cancelParty', { tickets: [grant.ticket] });
+                return void this.#parties.abort(party);
+            }
+            const [, second] = party.sockets.values();
+            this.#parties.cold = null;
+            second.admission = { ...second.admission, ticket: grant.ticket };
+            this.#sockets.set(second.socket, second);
+            this.#bindSocket(second);
+            this.#delegateGuest(second);
+        } catch {
+            await this.#parties.abort(party);
+        }
+    }
+
     async reserve(options) {
+        if (this.#parties.cold) return null;
+        if (options?.partySize !== undefined) {
+            if (!this.#meshEnabled || options.partySize !== 2 || this.#replacement || this.#leaving)
+                return null;
+            if (!this.#active && (this.#first || this.#core.occupancy().occupied)) return null;
+            return this.#parties.reserve(options, !this.#active);
+        }
         const control = this.#control;
         const admission = this.#active
             ? await (this.#replacement?.reserve(options) ??
@@ -249,6 +334,7 @@ export class RaidBrowserPreview {
 
     #fallback(seat) {
         if (seat.started || this.#first !== seat) return;
+        if (seat.party) return void this.#parties.abort(seat.party);
         this.#control.disconnect(seat.socket);
         if (this.#active && this.#control.fallbackBeforeStart() === null) {
             seat.socket.close(1012, 'Browser authority unavailable');
@@ -303,11 +389,23 @@ export class RaidBrowserPreview {
             this.#mirror?.append(message);
             return;
         }
+        this.#handleAuthority(seat, message);
+    }
+
+    #handleAuthority(seat, message) {
         if (this.#control.receive(seat.socket, message)) {
             if (message.type === 'raid-star-ready') this.#owner = seat;
             if (message.type === 'raid-star-started') {
                 seat.started = true;
                 seat.epoch = message.epoch;
+                if (
+                    seat.party?.cold &&
+                    seat.party === this.#parties.cold &&
+                    !seat.party.delegating
+                ) {
+                    seat.party.delegating = true;
+                    void this.#admitCompanion(seat.party);
+                }
             }
         }
     }
@@ -383,6 +481,11 @@ export class RaidBrowserPreview {
     }
 
     connect(socket, admission) {
+        if (admission.party) return this.#joinParty(socket, admission);
+        if (this.#parties.cold || this.#parties.get(admission.ticket)) {
+            socket.close(CHANNEL_JOIN_CLOSE_CODES.retryLater, 'Party admission pending');
+            return;
+        }
         if (this.#replacement) return this.#replacement.connect(socket, admission);
         if (admission.resume) {
             if (!this.#active && !this.#first) return this.#core.connect(socket, admission);
@@ -391,6 +494,10 @@ export class RaidBrowserPreview {
             socket.close(1012, 'Browser preview recovery not available');
             return;
         }
+        this.#connectSingle(socket, admission);
+    }
+
+    #connectSingle(socket, admission) {
         const issued = this.#admissions.get(admission.ticket);
         if (!issued || issued.expiresAt <= Date.now()) {
             socket.close(

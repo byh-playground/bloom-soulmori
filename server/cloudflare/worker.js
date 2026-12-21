@@ -1,3 +1,4 @@
+import { createPartyLobby } from './party.js';
 import { RaidBrowserPreview } from '../raid-browser-preview.js';
 import { DurableObject } from 'cloudflare:workers';
 import { createCloudflareRelayAdapter } from '../../src/vendor/gamekit/game-server-cloudflare.js';
@@ -75,6 +76,15 @@ const adapter = createCloudflareRelayAdapter({
 export class SoulmoriRoom extends adapter.Room {
     directories = new Map();
     previewGateway;
+    partyLobby;
+    connectParty(socket) {
+        this.partyLobby ??= createPartyLobby({
+            assign: (tier) => this.directory(tier, 'mesh').assign({ partySize: 2 }),
+            cancel: (_tier, lease) =>
+                this.roomRequest(lease.route.channelId, 'cancel-party', lease, 'mesh'),
+        });
+        this.partyLobby(socket);
+    }
 
     getBrowserPreview(mode) {
         this.previewGateway ??= new RaidBrowserPreview(
@@ -94,11 +104,13 @@ export class SoulmoriRoom extends adapter.Room {
 
     async roomRequest(channelId, endpoint, options = {}, mode = 'wss') {
         const url = new URL('https://internal/' + endpoint);
+        if (options.partySize === 2) url.searchParams.set('party', '2');
         if (options.emptyBattle) url.searchParams.set('emptyBattle', '1');
         if (options.playingOnly) url.searchParams.set('playingOnly', '1');
         const response = await stub(this.env, roomScope(channelId, mode)).fetch(url, {
             method: 'POST',
             headers: previewHeaders(mode),
+            body: endpoint === 'cancel-party' ? JSON.stringify(options.tickets) : undefined,
             signal: AbortSignal.timeout(1500),
         });
         if (!response.ok) throw Error('Channel unavailable');
@@ -119,29 +131,47 @@ export class SoulmoriRoom extends adapter.Room {
         }
         return this.directories.get(tier);
     }
-    async fetch(request) {
-        const url = new URL(request.url);
-        if (!enabled(this.env)) return new Response('Unavailable', { status: 503 });
-        const mode = internalRoomMode(request, this.env);
-        const capacity = mode === 'wss' ? this.runtime.inspect() : this.getBrowserPreview(mode);
-        if (url.pathname === '/occupancy' && request.method === 'POST') {
+    async handleCapacity(url, mode, capacity, request) {
+        if (url.pathname === '/cancel-party' && mode === 'mesh') {
+            return Response.json(await capacity.cancelParty(await request.json()));
+        }
+        if (url.pathname === '/occupancy') {
             return Response.json(await capacity.occupancy());
         }
-        if (url.pathname === '/reserve' && request.method === 'POST') {
+        if (url.pathname === '/reserve') {
             return Response.json(
                 await capacity.reserve({
+                    partySize:
+                        mode === 'mesh' && url.searchParams.get('party') === '2' ? 2 : undefined,
                     emptyBattle: url.searchParams.get('emptyBattle') === '1',
                     playingOnly: url.searchParams.get('playingOnly') === '1',
                 }),
             );
         }
-        if (url.pathname === '/assign' && request.method === 'POST') {
+        if (url.pathname === '/assign') {
             return Response.json(
                 await this.directory(Number(url.searchParams.get('tier')), mode).assign({
                     previousChannelId: url.searchParams.get('previous') ?? undefined,
                 }),
             );
         }
+        return new Response('Not found', { status: 404 });
+    }
+    async fetch(request) {
+        const url = new URL(request.url);
+        if (!enabled(this.env)) return new Response('Unavailable', { status: 503 });
+        const mode = internalRoomMode(request, this.env);
+        if (
+            url.pathname === '/party' &&
+            request.headers.get('Upgrade')?.toLowerCase() === 'websocket'
+        ) {
+            const [client, server] = Object.values(new WebSocketPair());
+            server.accept();
+            this.connectParty(server);
+            return new Response(null, { status: 101, webSocket: client });
+        }
+        const capacity = mode === 'wss' ? this.runtime.inspect() : this.getBrowserPreview(mode);
+        if (request.method === 'POST') return this.handleCapacity(url, mode, capacity, request);
         if (url.pathname !== '/multiplayer') return super.fetch(request);
         if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')
             return new Response('WebSocket required', { status: 426 });
@@ -152,6 +182,7 @@ export class SoulmoriRoom extends adapter.Room {
         admission.set(server, {
             ticket: request.headers.get('x-raid-ticket'),
             channel: request.headers.get('x-raid-channel'),
+            party: request.headers.get('x-raid-party') === '1',
             resume: request.headers.get('x-raid-resume') === '1',
         });
         if (mode !== 'wss') capacity.connect(server, admission.get(server));
@@ -164,6 +195,21 @@ export class SoulmoriRoom extends adapter.Room {
 async function resolveRoomAssignment(url, env, tier, mode) {
     const channel = url.searchParams.get('channel');
     const ticket = url.searchParams.get('ticket');
+    if (url.searchParams.has('partyChannel') || url.searchParams.has('partyTicket')) {
+        const dest = url.searchParams.get('partyChannel'),
+            code = url.searchParams.get('partyTicket');
+        if (
+            channel ||
+            ticket ||
+            mode !== 'mesh' ||
+            !dest ||
+            !code ||
+            code.length > 256 ||
+            !raidRoomNames(tier, count(env)).some((id) => browserRaidChannel(id, 'mesh') === dest)
+        )
+            return new Response('Invalid party admission', { status: 400 });
+        return { channel: dest, ticket: code, resume: false, party: true };
+    }
     const resume = Boolean(channel && ticket);
     if (resume) {
         if (!raidRoomNames(tier, count(env)).includes(raidRoomId(channel))) {
@@ -206,6 +252,15 @@ export default {
                 headers: { 'access-control-allow-origin': '*', 'cache-control': 'no-store' },
             });
         }
+        if (
+            url.pathname === '/party' &&
+            request.method === 'GET' &&
+            enabled(env) &&
+            meshPreviewEnabled(env) &&
+            request.headers.get('Upgrade')?.toLowerCase() === 'websocket'
+        ) {
+            return stub(env, roomScope('party-lobby', 'mesh')).fetch(request);
+        }
         if (url.pathname !== '/multiplayer' || request.method !== 'GET')
             return new Response('Not found', { status: 404 });
         if (!enabled(env)) return new Response('Unavailable', { status: 503 });
@@ -220,6 +275,7 @@ export default {
         if (assignment instanceof Response) return assignment;
         const { channel, ticket, resume } = assignment;
         const headers = new Headers(request.headers);
+        headers.set('x-raid-party', assignment.party ? '1' : '0');
         headers.set('x-raid-ticket', ticket);
         headers.set('x-raid-resume', resume ? '1' : '0');
         headers.set('x-raid-channel', channel);

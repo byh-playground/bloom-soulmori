@@ -1,3 +1,4 @@
+import { prepareAdmission } from './projected-admission.js';
 import { createWindowRaidSocketBridge } from './relay/worker-raid-socket.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { FramePacer } from '../vendor/gamekit/simloop.js';
@@ -310,13 +311,14 @@ function bindProjectedControls({ options, visual, foundation, hud, send, emotes 
 function workerInit(options) {
     const { activeRun, launchSeed, launchProfile, dungeonTier } = options;
     const { healthUrl, guest } = options.onlineConfig;
-    const previous = loadRaidSession(activeRun, healthUrl);
+    const previous = options.onlineConfig.partyRun ? null : loadRaidSession(activeRun, healthUrl);
     return {
         launchSeed,
         launchProfile,
         dungeonTier,
         connection: {
             healthUrl,
+            partyAdmission: Boolean(options.onlineConfig.partyRun),
             useWindowCarrier: typeof options.onlineConfig.openBrowserRaidSocket === 'function',
             tier: dungeonTier,
             meta: {
@@ -329,15 +331,6 @@ function workerInit(options) {
             previousChannel: previous?.channel ?? activeRun.previousChannel,
         },
     };
-}
-
-function deferredAdmission() {
-    let resolve, reject;
-    const promise = new Promise((accept, fail) => {
-        resolve = accept;
-        reject = fail;
-    });
-    return { promise, resolve, reject };
 }
 
 function visualDebugAllowed(params) {
@@ -373,7 +366,7 @@ async function wireHost({
     workerUrls,
     createSimulationHost,
 }) {
-    const admitted = deferredAdmission();
+    const admission = await prepareAdmission(options.onlineConfig);
     const diagnostic = visualDebugAllowed(stage.visual.paramsArt);
     let onDebug, bridge;
     const onEvent = createEventConsumer({
@@ -383,8 +376,8 @@ async function wireHost({
         controls,
         result,
         state,
-        connected: admitted.resolve,
-        fail: admitted.reject,
+        connected: admission.connected,
+        fail: admission.fail,
         emotes,
         badge,
     });
@@ -393,7 +386,7 @@ async function wireHost({
         frameBytes: RAID_FRAME_BYTES,
         init: { ...workerInit(options), diagnostic },
         onError(error) {
-            if (!state.ready) return admitted.reject(error);
+            if (!state.ready) return admission.fail(error);
             close();
             foundation.loading.hidden = false;
             showRaidRecovery(
@@ -406,18 +399,15 @@ async function wireHost({
         },
         onEvent(event) {
             if (bridge?.receive(event)) return;
+            if (admission.hold(event)) return;
             onEvent(event);
             onDebug?.(event);
         },
     });
-    if (typeof options.onlineConfig.openBrowserRaidSocket === 'function') {
-        bridge = createWindowRaidSocketBridge(
-            options.onlineConfig.openBrowserRaidSocket,
-            (packet) => host.send(packet),
-        );
-    }
+    if (admission.openSocket)
+        bridge = createWindowRaidSocketBridge(admission.openSocket, (packet) => host.send(packet));
     onDebug = createRaidWorkerDebug({ host, stage, state, enabled: diagnostic });
-    return { host, bridge, admitted: admitted.promise };
+    return { host, bridge, admitted: admission.finish(onEvent) };
 }
 
 // The same launcher works with shared, transferable and inline SimulationHost.

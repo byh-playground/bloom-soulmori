@@ -16,6 +16,17 @@ export const validAction = (id, surface) =>
 const supports = (list, id, surface) =>
     Array.isArray(list) && list.some((item) => item?.id === id && item.surface === surface);
 
+function supportsParty(actions, action, surface, party) {
+    return (
+        surface === 'game' &&
+        validId(party?.key) &&
+        (party.slot === 0 || party.slot === 1) &&
+        actions.some(
+            (item) => item.id === action && item.surface === surface && item.party === true,
+        )
+    );
+}
+
 export function communityEntry(entryUrl) {
     const url = new URL(entryUrl);
     url.searchParams.set('bloomCommunity', String(sdkVersion));
@@ -68,7 +79,10 @@ export function hostCommunityGame({ frame, origin, onState, onReturn }) {
     }
     function start() {
         if (!launch || state !== 'standby') return;
-        if (!supports(actions, launch.action, launch.surface)) {
+        if (
+            !supports(actions, launch.action, launch.surface) ||
+            (launch.party && !supportsParty(actions, launch.action, launch.surface, launch.party))
+        ) {
             transition('failed', '게임이 이 기능을 지원하지 않아요. 마을을 새로고침해 주세요.');
             return;
         }
@@ -151,10 +165,15 @@ export function hostCommunityGame({ frame, origin, onState, onReturn }) {
     transition('connecting');
     return {
         prepare,
-        activate(action, surface) {
+        activate(action, surface, party) {
             if (launch || state === 'closed' || !validAction(action, surface))
                 throw Error('Invalid Community activation');
-            launch = { action, surface, launchId: crypto.randomUUID() };
+            launch = {
+                action,
+                surface,
+                launchId: crypto.randomUUID(),
+                ...(party === undefined ? {} : { party }),
+            };
             prepare();
             if (state === 'standby') start();
             else onState(state, detail);
@@ -209,6 +228,7 @@ function createActivation(data, send, release) {
         action,
         surface,
         fail,
+        ...(data.party ? { party: { key: data.party.key, slot: data.party.slot } } : {}),
         signal: controller.signal,
         onClose(handler) {
             if (typeof handler !== 'function') throw TypeError('Expected a close handler');
@@ -271,7 +291,11 @@ export function joinCommunity({ actions, prepare, activate }) {
     }
     async function start(data) {
         if (!prepared || active || !validId(data.launchId) || retired.has(data.launchId)) return;
-        if (!supports(actions, data.action, data.surface)) {
+        if (
+            !supports(actions, data.action, data.surface) ||
+            (data.party !== undefined &&
+                !supportsParty(actions, data.action, data.surface, data.party))
+        ) {
             send('failed', { launchId: data.launchId, message: '지원하지 않는 기능입니다.' });
             return;
         }
@@ -324,6 +348,12 @@ export function joinCommunity({ actions, prepare, activate }) {
         },
         options,
     );
-    send('ready', { actions: actions.map(({ id, surface }) => ({ id, surface })) });
+    send('ready', {
+        actions: actions.map(({ id, surface, party }) => ({
+            id,
+            surface,
+            ...(party === true ? { party: true } : {}),
+        })),
+    });
     return { dispose };
 }

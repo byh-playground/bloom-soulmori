@@ -56,6 +56,7 @@ jobs:
             server_paths: |
                 server/cloudflare
                 server/raid-directory.js
+                server/raid-party-leases.js
                 server/raid-browser-preview.js
                 server/raid-browser-star-control.js
                 server/raid-browser-reservations.js

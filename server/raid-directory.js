@@ -30,6 +30,10 @@ export function createRaidDirectory({ tier, count, inspect, reserve }) {
                 if (room.unavailable) throw Error('Channel unavailable');
                 return reserve(id, { playingOnly: room.playing > 0 });
             },
+            reserveParty(id, partySize) {
+                if (room.unavailable) throw Error('Channel unavailable');
+                return reserve(id, { playingOnly: room.playing > 0, partySize });
+            },
             reserveIfReset(id) {
                 return reserve(id, { emptyBattle: true });
             },

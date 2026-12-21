@@ -1,7 +1,18 @@
 const PENDING = 64;
-const OPS = new Set(['reserve', 'occupancy']);
+const OPS = new Set(['reserve', 'occupancy', 'reserveParty', 'cancelParty']);
 
 function safeReply(kind, value) {
+    if (kind === 'cancelParty') return Number.isInteger(value) && value >= 0 && value <= 2;
+    if (kind === 'reserveParty')
+        return (
+            value === null ||
+            (Array.isArray(value?.tickets) &&
+                value.tickets.length === 2 &&
+                new Set(value.tickets).size === 2 &&
+                value.tickets.every((ticket) =>
+                    safeReply('reserve', { ticket, expiresAt: value.expiresAt }),
+                ))
+        );
     if (kind === 'reserve')
         return (
             value === null ||

@@ -38,7 +38,7 @@ class RaidConnection {
     #closed = false;
     #reconnecting = false;
     #retryUsed = false;
-    #reassigned = false;
+    #canReassign;
     #lastTickReceivedAt = null;
     #activation = Infinity;
     #joiningAt = null;
@@ -72,6 +72,7 @@ class RaidConnection {
         tier,
         meta,
         resumeCredentials,
+        partyAdmission = false,
         previousChannel,
         onWelcome,
         onCredentials = () => {},
@@ -115,6 +116,8 @@ class RaidConnection {
         });
         this.#checkpointCodec = createRaidCheckpointCodec(onCheckpoint);
         this.#credentials = resumeCredentials;
+        // A reserved party seat must never trigger a fresh individual placement.
+        this.#canReassign = !partyAdmission;
         this.#visibility?.addEventListener('visibilitychange', this.#visibilityChanged);
     }
     #control(message) {
@@ -262,10 +265,10 @@ class RaidConnection {
         if (
             !resume &&
             !this.#replica &&
-            !this.#reassigned &&
+            this.#canReassign &&
             (outcome === 'retry-later' || outcome === 'invalid-session')
         ) {
-            this.#reassigned = true;
+            this.#canReassign = false;
             this.#credentials = null;
             this.#state('참가할 레이드를 다시 찾고 있어요…');
             this.#retryTimer = setTimeout(() => this.#open(false), 150);

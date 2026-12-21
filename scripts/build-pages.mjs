@@ -61,8 +61,11 @@ if (
     !pads.has('exit') ||
     pads.size !== declared.size + 1 ||
     !communityActions.every(
-        ({ id, surface }) =>
-            validAction(id, surface) && declared.get(id) === surface && pads.has(id),
+        ({ id, surface, party }) =>
+            catalog.actions.find((a) => a.id === id)?.party === party &&
+            validAction(id, surface) &&
+            declared.get(id) === surface &&
+            pads.has(id),
     )
 )
     throw Error('The Community SDK, game actions and shrine pads must agree');

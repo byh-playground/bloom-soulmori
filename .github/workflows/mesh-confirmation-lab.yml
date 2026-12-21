@@ -11,6 +11,11 @@ on:
             - scripts/qa-mesh-play.mjs
             - scripts/qa-raid-rejoin.mjs
             - server/raid-browser-preview.js
+            - server/raid-party-leases.js
+            - server/cloudflare/party.js
+            - src/party.js
+            - src/community/party-run.js
+            - scripts/qa-party.mjs
             - src/raid/session-actions.js
             - src/ui/online-raid-ui.js
             - scripts/qa-mesh-host-phase.mjs
@@ -111,6 +116,7 @@ jobs:
                   curl --fail --silent http://127.0.0.1:8791/health
                   node scripts/qa-raid-rejoin.mjs
                   node scripts/qa-mesh-play.mjs
+                  SOULMORI_PARTY_NETWORK_ONLY=1 node scripts/qa-party.mjs
 
     host-local-phase:
         runs-on: ubuntu-latest

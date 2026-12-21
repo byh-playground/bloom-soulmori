@@ -2,7 +2,19 @@ import {
     createRegionInputRelay,
     createRegionBatchJournal,
 } from '../../vendor/gamekit/multiplayer.js';
-import { RAID_CHANNELS } from '../network-settings.js';
+import { tickTime } from '../../vendor/gamekit/deterministic.js';
+import {
+    RAID_CHANNELS,
+    RAID_COMBAT_TPS,
+    RAID_LIMIT_MS,
+    RAID_LOOT_GRACE_MS,
+} from '../network-settings.js';
+
+export const limitTicks = tickTime({ tickRate: RAID_COMBAT_TPS }).ceilTicks(RAID_LIMIT_MS);
+
+export const roundEndTicks = tickTime({ tickRate: RAID_COMBAT_TPS }).ceilTicks(
+    RAID_LIMIT_MS + RAID_LOOT_GRACE_MS,
+);
 
 // Local and Workers adapters spread this facade and override only connect.
 export function createRaidRelayFacade(room) {
@@ -12,6 +24,7 @@ export function createRaidRelayFacade(room) {
         },
         occupancy: () => room.occupancy(),
         reserve: (options) => room.reserve(options),
+        cancelParty: (tickets) => room.cancelParty(tickets),
         cancelReservation: (ticket) => room.cancelReservation(ticket),
         connect: (socket, admission) => room.connect(socket, admission),
         pulse: (due) => room.pulse(due),
