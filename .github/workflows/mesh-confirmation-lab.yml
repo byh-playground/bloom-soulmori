@@ -116,7 +116,7 @@ jobs:
                   curl --fail --silent http://127.0.0.1:8791/health
                   node scripts/qa-raid-rejoin.mjs
                   node scripts/qa-mesh-play.mjs
-                  node scripts/qa-party.mjs
+                  SOULMORI_PARTY_NETWORK_ONLY=1 node scripts/qa-party.mjs
 
     host-local-phase:
         runs-on: ubuntu-latest

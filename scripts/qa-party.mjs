@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { isolateMixedRendering } from './qa-multiplayer-paint.mjs';
+import { RAID_SNAPSHOT_INTERVAL_TICKS as interval } from '../src/raid/network-settings.js';
 import { chromium } from 'playwright';
 import { startLocalRelay } from '../server/local.js';
 
@@ -53,6 +55,10 @@ async function member(tier, occupied = false) {
             body: '<!doctype html><body style="margin:0"></body>',
         }),
     );
+    const checkPaint =
+        process.env.SOULMORI_PARTY_NETWORK_ONLY === '1'
+            ? await isolateMixedRendering(page, site.url)
+            : null;
     await page.goto(shell);
     await page.evaluate(
         async ({ tier, occupied, relay }) => {
@@ -94,6 +100,7 @@ async function member(tier, occupied = false) {
     return {
         page,
         initial,
+        checkPaint,
         channels,
         activate: (key, slot) =>
             page.evaluate((party) => window.bridge.activate('multi', 'game', party), { key, slot }),
@@ -147,6 +154,7 @@ async function play(existing = []) {
     const key = randomUUID();
     await Promise.all(pair.map((peer, slot) => peer.activate(key, slot)));
     await Promise.all(pair.map((peer) => peer.expect('ready')));
+    for (const member of pair) member.checkPaint?.();
     const [a, b] = pair;
     assert.equal(a.channels.length, 1);
     assert.match(a.channels[0], /^mesh-raid-2-/);
@@ -177,14 +185,15 @@ async function play(existing = []) {
     for (let attempt = 0; attempt < 4; attempt++) {
         const now = await Promise.all(
             members.map(({ page }) =>
-                page.evaluate(
-                    () =>
-                        document.querySelector('iframe').contentWindow.__soulmoriWorkerView
-                            .confirmedTick,
-                ),
+                page.evaluate(() => {
+                    const view =
+                        document.querySelector('iframe').contentWindow.__soulmoriWorkerView;
+                    return Math.max(view.tick, view.confirmedTick);
+                }),
             ),
         );
-        const target = Math.max(...now) + 30;
+        // Confirmed checkpoints are retained only at the shared rollback cadence.
+        const target = (Math.ceil(Math.max(...now) / interval) + 15 + attempt * 4) * interval;
         const rosters = await Promise.all(
             members.map(({ page }) =>
                 page.evaluate(async (tick) => {
@@ -195,6 +204,7 @@ async function play(existing = []) {
                 }, target),
             ),
         );
+        console.log('Requested confirmed boundary', target, 'captured', rosters.map(Boolean));
         for (const roster of rosters) if (roster) assert.deepEqual(roster, ids);
         if (rosters.every(Boolean)) {
             tick = target;
