@@ -194,7 +194,12 @@ function box(x, y, z, w, d, h, mat, ends = mat) {
     );
 }
 box(0, 0, 0, 120, 48, 54, wall, side);
-for (const x of [0, 35, 81, 116]) box(x, -1, 0, 4, 50, 53, wood);
+// Separate front and rear posts. A full-depth outer post would cover the
+// side wall with another face at exactly the same depth.
+for (const x of [-1, 35, 81, 117]) {
+    box(x, -1, 0, 4, 4, 53, wood);
+    box(x, 45, 0, 4, 4, 53, wood);
+}
 for (const x of [17, 103]) {
     front(x - 8, 49, 14, 16, 26, windowPane, 0.54);
     front(x + 8, -1, 14, -16, 26, windowPane, 0.44);
@@ -215,13 +220,15 @@ for (const x of [-0.5, 120.5]) {
     );
 }
 front(42, 49, 0, 36, 42, entrance, 0.25);
+// Sink the backs of the jambs and steps into the wall. The lower tread
+// also extends under each stone plinth to avoid coincident side faces.
 for (const x of [38, 77]) {
-    box(x, 48, 0, 5, 4, 37, wood);
+    box(x, 46, 0, 5, 6, 37, wood);
     box(x - 1, 47, 0, 7, 6, 7, stone);
     box(x - 1, 47, 36, 7, 6, 4, gold);
 }
-box(43, 48, 0, 34, 7, 2, stone);
-box(46, 48, 2, 28, 5, 2, stone);
+box(42, 45, 0, 36, 10, 2, stone);
+box(46, 46, 2, 28, 7, 2, stone);
 box(-7, -7, 51, 134, 62, 5, fascia);
 face(
     [
