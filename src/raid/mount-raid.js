@@ -91,6 +91,7 @@ function setupRaidRoster({
     createLocalParticipant({ options, population });
     return createRaidMarkers({
         scene: visual.scene,
+        deathFx: encounter.deathFx,
         showPointer: !options.preview && !visual.referenceArt,
         readPlayer: () => population.player,
         readRaidStatus: () => encounter.raid.status,

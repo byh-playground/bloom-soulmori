@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { applyLifeFeedback } from '../src/raid/projected-life.js';
 import assert from 'node:assert/strict';
 import { SLOT, validateRaidLoadout } from '../src/progression/model.js';
 import { ROOM_EDGE, SIDES } from '../src/dungeon/simulation/route.js';
@@ -6,7 +7,7 @@ import { DT } from '../src/raid/simulation/rules.js';
 import { createRaidHeadlessWorld } from '../src/raid/raid-headless-world.js';
 import { createConfirmedRaidSettlement, readRaidResultFacts } from '../src/raid/settlement.js';
 
-function combatProjection(replay) {
+function combatProjection(replay, observe) {
     const loadout = Object.fromEntries(Object.keys(SLOT).map((slot) => [slot, null]));
     const effects = [];
     const world = createRaidHeadlessWorld(
@@ -30,6 +31,7 @@ function combatProjection(replay) {
     body.hp = 42;
     for (let tick = 1; tick < 180; tick++) {
         world.tick([], { tick, membership: [], resimulating: replay });
+        observe?.(body, effects);
     }
     return { effects, world };
 }
@@ -45,6 +47,46 @@ test('real raid hits and death produce stable view events, not checkpoint transf
     const fall = effects.find(({ kind }) => kind === 'fall');
     assert.equal(fall?.data[0], world.readLocal().id);
     assert.equal(fall?.data[1].length, 3);
+});
+
+test('skipped frames cannot apply an older fall after revival or during a later life', () => {
+    let fall,
+        revived = false;
+    const calls = [];
+    combatProjection(false, (unit, effects) => {
+        if (revived) return;
+        const stage = {
+            actorView: { archer: (id) => (id === unit.id ? unit : null), wisps: [] },
+            visual: { actors: { units: [unit] } },
+            encounter: {
+                deathFx: {
+                    fall: (body) => calls.push(['fall', body.deathOrigin.clone()]),
+                    rescue: (body) => calls.push(['rescue', body.deathTick]),
+                },
+            },
+        };
+        if (!fall) {
+            fall = effects.find((event) => event.kind === 'fall');
+            if (!fall) return;
+            assert.equal(fall.data[2], unit.deathTick);
+            applyLifeFeedback(fall, stage);
+            assert.equal(calls.length, 1);
+            const stale = { kind: 'fall', data: [unit.id, fall.data[1], unit.deathTick - 1] };
+            applyLifeFeedback(stale, stage);
+            applyLifeFeedback(
+                { kind: 'rescue', data: [unit.id, unit.deathTick + 1, unit.deathTick] },
+                stage,
+            );
+            assert.equal(calls.length, 1);
+        } else if (unit.hp > 0) {
+            assert.equal(unit.deathOrigin, null);
+            assert.equal(unit.deathTick, fall.data[2]);
+            applyLifeFeedback(fall, stage);
+            assert.equal(calls.length, 1);
+            revived = true;
+        }
+    });
+    assert.ok(revived);
 });
 
 test('the projected result retains actual confirmed loot and displays once after the exclusive seal', () => {

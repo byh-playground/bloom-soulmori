@@ -197,10 +197,11 @@ function bindProjectedScene(visual, stuckArrows) {
     };
 }
 
-function makeProjectedMarkers({ scene, readPlayer, hud, clock }) {
+function makeProjectedMarkers({ scene, readPlayer, hud, clock, deathFx }) {
     return createRaidMarkers({
         scene,
         showPointer: true,
+        deathFx,
         readPlayer,
         readRaidStatus: () => (hud.isPlaying() ? 'playing' : 'finished'),
         readSimTimeMs: () => clock.simTimeMs,
@@ -243,14 +244,14 @@ function createProjectedOverlays({ markers, visual, actorView, hud }) {
         }
         trail?.draw(player, localRoll, now);
     }
-    function overlay(player, camera, localSeat, returning) {
+    function overlay(player, camera, localSeat) {
         const { units } = visual.actors;
         const { players, wisps } = actorView;
         const { owners } = markers.soulOwners;
         drawNames(players, localSeat, owners, camera);
         markers.soulOwners.drawDrops(wisps, camera, hud.isPlaying());
         markers.drawSoulTimers?.(units, player, camera, hud.isPlaying(), owners);
-        markers.drawMainSouls?.(players, player, camera, hud.isPlaying(), owners, returning);
+        markers.drawMainSouls?.(players, player, camera, hud.isPlaying(), owners);
     }
     return { decorate, overlay, restore: roll.restore };
 }
@@ -321,7 +322,7 @@ function renderProjectedFrame({
             encounter.deathFx.restore();
         }
         markers.pointToPlayer(view, false, 0);
-        overlays.overlay(player, view, seat(), encounter.deathFx.returning);
+        overlays.overlay(player, view, seat());
         foundation.emotes?.draw(view);
         drawLootIcons(loot, view, hud.isPlaying());
     };
@@ -358,7 +359,13 @@ function createWorkerPainting({
 }) {
     const { scene, camera } = visual;
     const loot = { revision: -1, drops: [] };
-    const markers = makeProjectedMarkers({ scene, readPlayer, hud, clock });
+    const markers = makeProjectedMarkers({
+        scene,
+        readPlayer,
+        hud,
+        clock,
+        deathFx: encounter.deathFx,
+    });
     const actorFrame = {
         units: visual.actors.units,
         archer: visual.archerPresentation,
