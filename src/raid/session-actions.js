@@ -54,6 +54,20 @@ class RaidSessionActions {
         if (hadDemo && ctx.routeNow() === '/') ctx.syncDemo();
     }
 
+    #resumeCommunityRun(previousRun) {
+        const ctx = this.#ctx;
+        // A room pad chooses a mode, never a replacement for a pending run.
+        if (!ctx.entryMode || !previousRun) return false;
+        if (ctx.entryMode !== (previousRun.mode ?? 'local')) {
+            const pad = previousRun.mode === 'online' ? '멀티 플레이' : '싱글 플레이';
+            throw new RaidJoinError(
+                '진행 중인 도전이 있어요. ' + pad + ' 장판에서 이어서 플레이해 주세요.',
+            );
+        }
+        ctx.routeTo('/raid/' + previousRun.id, true);
+        return true;
+    }
+
     async startAttempt(tier) {
         const ctx = this.#ctx;
         if (ctx.pendingEntry) return;
@@ -66,17 +80,7 @@ class RaidSessionActions {
         if (!usesInlineStatus) ctx.showStatus('레이드에 연결하는 중…', true);
         try {
             const previousRun = ctx.current().run;
-            // A room pad chooses a mode, never a replacement for a pending run.
-            if (ctx.entryMode && previousRun) {
-                if (ctx.entryMode !== (previousRun.mode ?? 'local')) {
-                    const pad = previousRun.mode === 'online' ? '멀티 플레이' : '싱글 플레이';
-                    throw new RaidJoinError(
-                        '진행 중인 도전이 있어요. ' + pad + ' 장판에서 이어서 플레이해 주세요.',
-                    );
-                }
-                ctx.routeTo('/raid/' + previousRun.id, true);
-                return;
-            }
+            if (this.#resumeCommunityRun(previousRun)) return;
             const targetTier = tier ?? getStageProgress(ctx.current()).nextTier;
             const run =
                 previousRun?.tier === targetTier && previousRun.mode === 'online'

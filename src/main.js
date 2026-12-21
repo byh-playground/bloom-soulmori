@@ -1,3 +1,4 @@
+import { createNavigation, routeNow, raidRoute, openPanelRoute } from './ui/navigation.js';
 import { createMenuShowcase } from './ui/menu-showcase.js';
 import { createRaidSessionActions } from './raid/session-actions.js';
 import { mountMenuActions } from './ui/menu-actions.js';
@@ -41,17 +42,7 @@ function guestLabel() {
     const { nickname, displayId } = guestProfile.get();
     return nickname + (formatGuestDisplayTag(displayId) ?? '');
 }
-const routeNow = () => location.hash.slice(1) || '/';
-if (panel) {
-    const path =
-        community.action === 'equipment'
-            ? routeNow() === '/forge'
-                ? '/forge'
-                : '/equipment'
-            : '/';
-    history.replaceState(null, '', '#' + path);
-}
-const raidRoute = (r) => /^\/raid\/([1-9]\d*)$/.exec(r);
+if (panel) openPanelRoute(community.action);
 const homeRoutes = new Set(['/', '/dungeons', '/equipment', '/forge', '/result']);
 const seedNow = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const loadingEl = document.getElementById('loading');
@@ -172,35 +163,13 @@ function showStatus(text, persistent = false) {
     clearTimeout(statusTimer);
     if (!persistent) statusTimer = setTimeout(() => (shellStatus.hidden = true), 3000);
 }
-function routeTo(path, replace = false, state = null) {
-    if (path === '/' && (panel || community?.mode)) return community.requestReturn();
-    if (panel && !['/equipment', '/forge'].includes(path)) return;
-    if (laboratory) {
-        const u = new URL(location.href);
-        u.search = '';
-        u.hash = path;
-        location.href = u.href;
-        return;
-    }
-    if (routeNow() === path) {
-        if (appMode === 'menu') renderMenu();
-        return;
-    }
-    if (replace) {
-        history.replaceState(state, '', '#' + path);
-        if (appMode === 'menu' && !raidRoute(path)) renderMenu();
-        else location.reload();
-    } else if (state && appMode === 'menu') {
-        history.pushState(state, '', '#' + path);
-        renderMenu();
-        focusMenuHeading(path);
-    } else location.hash = path;
-}
-function focusMenuHeading(path) {
-    if (path === '/') shellContent.querySelector('.main-play')?.focus();
-    else if (path === '/dungeons') document.getElementById('replay-title')?.focus();
-    else document.getElementById('app-title')?.focus();
-}
+const { routeTo, focusMenuHeading } = createNavigation({
+    community,
+    laboratory,
+    appMode,
+    renderMenu,
+    shellContent,
+});
 function gearOrigin() {
     const id = history.state?.raidResultId;
     return id && id === current().lastResult?.id ? { raidResultId: id } : null;
