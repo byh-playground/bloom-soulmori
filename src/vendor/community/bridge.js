@@ -1,3 +1,4 @@
+import { createCommunityDuel } from './community.generated.js';
 // One document advertises its capabilities before any game action runs.
 // A boot ID belongs to the document; each activation gets its own launch ID.
 export const sdkVersion = 3;
@@ -38,7 +39,7 @@ export function communityEntry(entryUrl) {
     return url.href;
 }
 
-export function hostCommunityGame({ frame, origin, onState, onReturn }) {
+export function hostCommunityGame({ frame, origin, onState, onReturn, onSignal }) {
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
     let state, detail, bootId, actions, timer, pulse, lastResponse, launch;
@@ -132,6 +133,10 @@ export function hostCommunityGame({ frame, origin, onState, onReturn }) {
                 return;
             }
             if (!launch || data.launchId !== launch.launchId) return;
+            if (data.type === 'game-signal' && launch.party?.size === 2) {
+                onSignal?.(data.packet, launch.party);
+                return;
+            }
             if (data.type === 'return') {
                 const action = launch;
                 launch = null;
@@ -183,6 +188,10 @@ export function hostCommunityGame({ frame, origin, onState, onReturn }) {
             if (state === 'standby') start();
             else onState(state, detail);
         },
+        signal(packet) {
+            if (launch?.party?.size === 2 && (state === 'starting' || state === 'ready'))
+                send('game-signal', { packet });
+        },
         requestClose() {
             if (state !== 'ready' || launch?.surface !== 'panel') return;
             transition('closing');
@@ -228,7 +237,20 @@ function createActivation(data, send, release) {
             send('failed', { launchId, message: '화면을 정리하지 못했어요.' });
         }
     }
+    const signals = new Set();
     const connection = {
+        duel() {
+            return createCommunityDuel(connection);
+        },
+        sendSignal(packet) {
+            if (controller.signal.aborted || data.party?.size !== 2) return false;
+            notify('game-signal', { packet });
+            return true;
+        },
+        onSignal(listener) {
+            signals.add(listener);
+            return () => signals.delete(listener);
+        },
         launchId,
         action,
         surface,
@@ -258,7 +280,11 @@ function createActivation(data, send, release) {
     return {
         connection,
         dispose: () => deactivate(false),
-        receive(type) {
+        receive(type, packet) {
+            if (type === 'game-signal' && data.party?.size === 2 && !controller.signal.aborted) {
+                for (const listener of signals) listener(packet);
+                return;
+            }
             if (type === 'ping') notify('pong');
             if (type === 'close' && surface === 'panel' && ready && !closing) {
                 closing = true;
@@ -343,7 +369,7 @@ export function joinCommunity({ actions, prepare, activate }) {
                     );
             } else if (data.type === 'context') void start(data);
             else if (active && data.launchId === active.connection.launchId)
-                active.receive(data.type);
+                active.receive(data.type, data.packet);
         },
         options,
     );
@@ -363,4 +389,22 @@ export function joinCommunity({ actions, prepare, activate }) {
         })),
     });
     return { dispose };
+}
+
+// Single-use full-screen games defer startup until the pad is activated.
+// Panels that share a document use joinCommunity directly.
+export async function bootCommunityGame({ actions, load }) {
+    if (typeof load !== 'function') throw TypeError('Expected a game loader');
+    if (!wantsCommunity()) return load(null);
+    if (!Array.isArray(actions) || actions.some((action) => action.surface !== 'game'))
+        throw Error('Game activations only');
+    let started = false;
+    return joinCommunity({
+        actions,
+        async activate(connection) {
+            if (started) throw Error('This game document has already started');
+            started = true;
+            await load(connection);
+        },
+    });
 }

@@ -47,6 +47,18 @@ for (const [directory, entries] of [
         if (digest !== sha256) throw Error('GameKit hash does not match: ' + file);
     }
 }
+const sdk = JSON.parse(readFileSync('src/vendor/community/sdk.lock.json', 'utf8'));
+if (
+    sdk.sdk !== sdkVersion ||
+    sdk.gamekit.tag !== GAMEKIT_VERSION ||
+    sdk.gamekit.distCommit !== lock.distCommit
+)
+    throw Error('Community SDK and GameKit pin disagree');
+for (const file of ['bridge.js', 'community.generated.js']) {
+    const bytes = readFileSync('src/vendor/community/' + file);
+    if (createHash('sha256').update(bytes).digest('hex') !== sdk.files[file])
+        throw Error('Community SDK hash does not match: ' + file);
+}
 // A published pad must select a capability that the running document actually offers.
 const catalog = JSON.parse(readFileSync('community/hd.json', 'utf8'));
 const room = JSON.parse(readFileSync('community/interior.json', 'utf8'));

@@ -1,4 +1,4 @@
-import { createPartyLobby } from './party.js';
+import { createPartyLobby } from '../../src/vendor/community/community.generated.js';
 import { RaidBrowserPreview } from '../raid-browser-preview.js';
 import { DurableObject } from 'cloudflare:workers';
 import { createCloudflareRelayAdapter } from '../../src/vendor/gamekit/game-server-cloudflare.js';
@@ -15,6 +15,7 @@ import {
     requestedRaidTransport,
 } from '../../src/raid/relay/raid-transport-route.js';
 
+const validTier = (tier) => Number.isInteger(tier) && tier >= 1 && tier <= 6;
 const previewEnabled = (env) => env.SOULMORI_BROWSER_STAR_PREVIEW === '1';
 const meshPreviewEnabled = (env) => env.SOULMORI_BROWSER_MESH_PREVIEW === '1';
 const roomScope = (name, mode) =>
@@ -80,15 +81,23 @@ export class SoulmoriRoom extends adapter.Room {
     partyLobby;
     connectParty(socket) {
         this.partyLobby ??= createPartyLobby({
+            ...RAID_COMPATIBILITY,
+            maxPartySize: RAID_CHANNELS.maxPartySize,
+            validateMeta: validTier,
+            negotiate: (tiers) => Math.min(...tiers),
             assign: async (tier, partySize) => {
                 // This room is never registered in the public tier directory.
                 const channelId = 'private-' + tier + '-' + crypto.randomUUID();
                 const lease = await this.roomRequest(channelId, 'reserve', { partySize }, 'mesh');
                 if (!lease || lease.tickets?.length !== partySize) return { status: 'unavailable' };
-                return { status: 'assigned', route: { channelId }, ...lease };
+                return {
+                    ...lease,
+                    status: 'assigned',
+                    channel: browserRaidChannel(channelId, 'mesh'),
+                };
             },
             cancel: (_tier, lease) =>
-                this.roomRequest(lease.route.channelId, 'cancel-party', lease, 'mesh'),
+                this.roomRequest(raidRoomId(lease.channel), 'cancel-party', lease, 'mesh'),
         });
         this.partyLobby(socket);
     }
@@ -282,8 +291,7 @@ export default {
         if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')
             return new Response('WebSocket required', { status: 426 });
         const tier = Number(url.searchParams.get('tier'));
-        if (!Number.isInteger(tier) || tier < 1 || tier > 6)
-            return new Response('Invalid tier', { status: 400 });
+        if (!validTier(tier)) return new Response('Invalid tier', { status: 400 });
         const mode = externalRoomMode(url, env);
         if (mode instanceof Response) return mode;
         const assignment = await resolveRoomAssignment(url, env, tier, mode);
