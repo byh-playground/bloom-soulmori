@@ -138,8 +138,14 @@ writeFileSync(
 
 // +x east, +y south, +z up. UV order is top left, top right, bottom right, bottom left.
 const faces = [];
+// Author in texture pixels and convert the entire model, including collision, to world units.
+const world = (pixels) => Number((pixels * 1.4).toFixed(5));
 function face(points, uv, light = 0) {
-    faces.push({ points, uv, ...(light ? { light } : {}) });
+    faces.push({
+        points: points.map((point) => point.map(world)),
+        uv,
+        ...(light ? { light } : {}),
+    });
 }
 function front(x, y, z, w, h, uv, light) {
     face(
@@ -264,9 +270,9 @@ writeFileSync(
     'community/building.json',
     JSON.stringify({
         texture: 'building.png',
-        width: 120,
-        depth: 48,
-        door: [48, 48, 24, 24],
+        width: world(120),
+        depth: world(48),
+        door: [48, 48, 24, 24].map(world),
         faces,
     }) + '\n',
 );
