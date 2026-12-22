@@ -3,6 +3,7 @@ import { ART, ART_STYLE } from './diorama.js';
 import { time } from './simulation/rules.js';
 import { RaidJoinError } from './entry.js';
 import { installRaidCapture } from '../debug/raid-capture.js';
+import { bindShowcasePause } from '../vendor/community/bridge.js';
 
 function composeReferenceScene(
     THREE,
@@ -145,7 +146,25 @@ async function launchRaidPlay(options) {
             throw new RaidJoinError(error.message, { cause: error });
         }
     } else if (manualTest) installRaidCapture(options);
-    else loop.start();
+    else startOfflineLoop(loop, options.preview);
+}
+
+// The showcase host may keep the preloaded demo paused until it is revealed.
+// Binding after start lets an already-paused host stop the loop synchronously,
+// before its first frame; resuming restarts it and the GameKit loop resets
+// its timing, so no large dt accrues. Paint one frame if pausing before the
+// first render, so the demo still reports showcase-ready while paused.
+function startOfflineLoop(loop, preview) {
+    loop.start();
+    if (!preview) return;
+    bindShowcasePause({
+        pause() {
+            loop.stop();
+            if (document.documentElement.dataset.showcaseReady !== '1')
+                loop.render(performance.now());
+        },
+        resume: () => loop.start(),
+    });
 }
 
 function showInitializationError({ loading, preview, routeTo }, error) {

@@ -1,8 +1,8 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "version": "v0.69.17",
-    "sourceCommit": "030910c87897e62ab7264729251b894579ae3e28",
-    "distCommit": "389f7d5e6043a695ddd958ee777aadb71b91a2ed",
+    "version": "v0.69.19",
+    "sourceCommit": "b82da51f9eb6fb4c54cb933bbad6364c2f26dc3f",
+    "distCommit": "6ebb563485251252cea7b0385c4d23035cb7baf6",
     "modules": {
         "audio": {
             "file": "audio.js",
