@@ -29,7 +29,6 @@ export function openCommunitySession(openPanel) {
                         en: 'A soul archer remains where you fall and keeps firing. Walk over fallen souls to recover them.',
                     },
                 ],
-                ready: (win) => win.document.documentElement.dataset.demoReady === 'true',
             },
             async activate(connection) {
                 if (connection.surface === 'panel') return openPanel(connection);
