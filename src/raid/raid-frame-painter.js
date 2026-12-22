@@ -127,7 +127,7 @@ export function createRaidFramePainter({
         stats.end();
         if (preview && !demoAnnounced) {
             demoAnnounced = true;
-            document.documentElement.dataset.demoReady = 'true';
+            document.documentElement.dataset.showcaseReady = '1';
             if (parent !== window) parent.postMessage({ type: 'soulmori-demo-ready' }, '*');
         }
         narrate?.(clock.simTick, boss, readPlayer(), arrows, units);

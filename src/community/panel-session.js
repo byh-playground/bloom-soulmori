@@ -1,7 +1,6 @@
 import { createGuestProfile, formatGuestDisplayTag } from '../vendor/gamekit/transport.js';
 import { createProgressSave } from '../progression/storage.js';
 import { renderEquipmentMenu, renderForgeMenu } from '../ui/menu-equipment-pages.js';
-import { createMenuShowcase } from '../ui/menu-showcase.js';
 import { mountMenuActions } from '../ui/menu-actions.js';
 import { routeNow, openPanelRoute } from '../ui/navigation.js';
 import { renderCommunityPanel } from './panels.js';
@@ -22,7 +21,7 @@ function equipmentController(community, save, content, showStatus) {
         const forge = path === '/forge';
         document.getElementById('app-title').textContent = forge ? '장비 합성' : '장비';
         content.className = 'app-content gear-route';
-        renderCommunityPanel({ community, shellContent: content, path });
+        renderCommunityPanel({ shellContent: content, path });
         if (forge) renderForgeMenu(content, save.data, state, '', changed);
         else renderEquipmentMenu(content, save.data, state, null, nickname, '', changed);
     }
@@ -88,11 +87,6 @@ export async function openPanel(community) {
     const shell = document.getElementById('app-shell');
     const content = document.getElementById('app-content');
     const status = document.getElementById('app-status');
-    const demo = createMenuShowcase({
-        routeNow,
-        hasPendingEntry: () => false,
-        isDisabled: () => false,
-    });
     let timer;
     function showStatus(text, persistent = false) {
         if (signal.aborted) return;
@@ -103,7 +97,6 @@ export async function openPanel(community) {
     }
     community.onDeactivate(() => {
         clearTimeout(timer);
-        demo.clear();
         for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
         document.activeElement?.blur();
         content.replaceChildren();
@@ -120,17 +113,8 @@ export async function openPanel(community) {
     document.body.classList.add('menu-mode');
     shell.hidden = false;
     document.getElementById('loading').hidden = true;
-    if (community.action === 'equipment') equipmentController(community, save, content, showStatus);
-    else {
-        community.onClose(community.requestReturn);
-        demo.bind(signal);
-        renderCommunityPanel({
-            community,
-            shellContent: content,
-            menuShowcase: demo,
-            profile: save.data,
-            path: routeNow(),
-        });
-    }
+    // Equipment is the only panel action activated in this document; the
+    // showcase action is handled inside the SDK and never reaches here.
+    equipmentController(community, save, content, showStatus);
     community.ready();
 }
