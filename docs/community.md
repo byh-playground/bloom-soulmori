@@ -40,4 +40,4 @@ SDK 소비본은 `src/vendor/community/bridge.js`입니다. [BLOOM Community](ht
 
 장비·합성 패널의 세로 스크롤은 `#app-content`에서 처리합니다. 보관함과 합성 목록 위에서 시작한 스와이프도 같은 본문을 이동합니다. 짧은 창에서는 하단 작업 버튼을 본문과 함께 스크롤해 목록을 가리지 않습니다.
 
-`npm run build:pages`는 브라우저 진입 파일을 `_site/src/app`에 생성합니다. 메뉴와 전투 모듈을 분리하고 보스와 온라인 전송 코드는 필요할 때 불러옵니다. Three.js, 공통 SDK와 해시가 고정된 Worker 경로는 유지합니다. 개발용 원본은 기존처럼 ESM으로 실행됩니다. 배포 검수는 `_site`로 진행합니다.
+`npm run build:pages`는 브라우저 진입 파일을 GameKit 공통 빌드로 `_site/gamekit-app`에 생성합니다. 메뉴와 전투 모듈을 분리하고 보스와 온라인 전송 코드는 필요할 때 불러옵니다. Three.js, 공통 SDK와 해시가 고정된 Worker 경로는 유지합니다. 개발용 원본은 기존처럼 ESM으로 실행됩니다. 배포 검수는 `_site`로 진행합니다.

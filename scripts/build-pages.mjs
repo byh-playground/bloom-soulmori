@@ -54,7 +54,7 @@ if (
     sdk.gamekit.distCommit !== lock.distCommit
 )
     throw Error('Community SDK and GameKit pin disagree');
-for (const file of ['bridge.js', 'community.generated.js']) {
+for (const file of ['bridge.js', 'community.generated.js', 'browser-loader.js']) {
     const bytes = readFileSync('src/vendor/community/' + file);
     if (createHash('sha256').update(bytes).digest('hex') !== sdk.files[file])
         throw Error('Community SDK hash does not match: ' + file);
