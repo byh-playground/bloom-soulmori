@@ -64,17 +64,19 @@ const catalog = JSON.parse(readFileSync('community/hd.json', 'utf8'));
 const room = JSON.parse(readFileSync('community/interior.json', 'utf8'));
 const pads = new Set(room.pads.map((p) => p.id));
 const declared = new Map(catalog.actions.map((a) => [a.id, a.surface]));
+// The SDK advertises the showcase panel itself; the game declares the rest.
+const offered = [{ id: 'showcase', surface: 'panel' }, ...communityActions];
 if (
     catalog.version !== 3 ||
     catalog.sdk !== sdkVersion ||
     room.version !== 1 ||
     declared.size !== catalog.actions.length ||
-    declared.size !== communityActions.length ||
+    declared.size !== offered.length ||
     pads.size !== room.pads.length ||
     !pads.has('exit') ||
     !pads.has('ready') ||
     pads.size !== declared.size + 2 ||
-    !communityActions.every(
+    !offered.every(
         ({ id, surface, party }) =>
             catalog.actions.find((a) => a.id === id)?.party === party &&
             validAction(id, surface) &&
@@ -86,7 +88,7 @@ if (
 
 const individual = selectRoomProfile(catalog.rooms, 1);
 const group = selectRoomProfile(catalog.rooms, 2);
-const panels = communityActions.filter((a) => a.surface === 'panel');
+const panels = offered.filter((a) => a.surface === 'panel');
 if (
     catalog.rooms.length !== 2 ||
     !individual ||
