@@ -1,8 +1,8 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "version": "v0.71.0",
-    "sourceCommit": "ab597617b529b61e8442ba1e9410e39016f63c6e",
-    "distCommit": "2e802e421fad99d8e8aa28a44685d078c313becf",
+    "version": "v0.74.0",
+    "sourceCommit": "cd5e14a04cde77d4adb49ee746455aab949da198",
+    "distCommit": "3f44007cd696ad207b4f31e05f2bb0e53efbe5a3",
     "modules": {
         "audio": {
             "file": "audio.js",
@@ -14,7 +14,7 @@
         },
         "input": {
             "file": "input.js",
-            "sha256": "53bbd42847f98041c2a1ca5ca07f943a46b7a08d854df4c87eef6875d24f3eaa"
+            "sha256": "7cc493422795042cf504b4a30004d947c4ef972040645b3b1660242aedcb4e76"
         },
         "deterministic": {
             "file": "deterministic.js",
@@ -38,7 +38,7 @@
         },
         "multiplayer": {
             "file": "multiplayer.js",
-            "sha256": "bbfb5ce3ab588234f966a7eadf7b689e102fe7d9088610d017bd43a0f8fb2f72"
+            "sha256": "89e8f228d133b268493d36be41a2b29c619486a24c837c2d30f1a604ce3436f6"
         },
         "game-server": {
             "file": "game-server.js",
@@ -67,6 +67,14 @@
         "simulation-host-worker": {
             "file": "simulation-host-worker.js",
             "sha256": "3c02962c933f83d21c74cb93a35757b6e3c1b9f2da65604569458e2ce60668d3"
+        },
+        "kinematics": {
+            "file": "kinematics.js",
+            "sha256": "102882cc9f197e6e0d2df508cc5aa1a7ed59eb9b71b38ebdc72b5107cdb2dbe8"
+        },
+        "procedural-motion": {
+            "file": "procedural-motion.js",
+            "sha256": "7f650dd56126618215e50068b8f94f4a1dda6c7e878cd2c8d2b7839025d9a370"
         }
     },
     "tools": {

@@ -1,3 +1,4 @@
+import { angleDelta } from '../vendor/gamekit/input.js';
 import { chargeProgress } from './simulation/expedition.js';
 
 // Instanced animals use a detached skeleton. Other bones inherit the world transform.
@@ -33,8 +34,7 @@ export function twinPose(pose, second) {
 
 const limit = (x, max) => Math.max(-max, Math.min(x, max));
 function turn(from, to) {
-    const delta = to - from;
-    return from + limit(Math.atan2(Math.sin(delta), Math.cos(delta)), 0.6);
+    return from + limit(angleDelta(to, from), 0.6);
 }
 
 // Key by simulation tick so replaying a prediction overwrites the previous history.

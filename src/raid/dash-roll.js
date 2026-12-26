@@ -1,3 +1,4 @@
+import { angleDelta } from '../vendor/gamekit/input.js';
 import { InstanceLayer } from '../vendor/gamekit/three-kit.js';
 import {
     applyRaidRenderPose,
@@ -69,9 +70,8 @@ export function createDashRollPresentation() {
             // Foot movement and the first shot still use the normal simulation pose.
             if (!roll && unit.recoilAnim <= 0.1) {
                 const dashYaw = Math.atan2(unit.dashDirection.x, unit.dashDirection.z);
-                const delta = root.rotation.y - dashYaw;
                 const turn = 1 - recovered * recovered * (3 - 2 * recovered);
-                root.rotation.y -= Math.atan2(Math.sin(delta), Math.cos(delta)) * turn;
+                root.rotation.y -= angleDelta(root.rotation.y, dashYaw) * turn;
             }
 
             const { angle, sx, sy, sz, pivot, tuck } = sampleDashRoll(
