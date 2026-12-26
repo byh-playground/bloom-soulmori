@@ -93,3 +93,34 @@ test('the drill reaches the floor at the 38% slam hit and holds through active',
     assert.ok(impact.y > 0.3 && impact.y < 0.4);
     assert.deepEqual(drill('ACTIVE', 1), impact);
 });
+
+test('storm chase alternates anchored boots without overwriting checkpoint rotation', () => {
+    for (const fps of [20, 60, 120]) {
+        const { boss, sample } = fixture();
+        const speed = createCombatRules(6).bossMoveSpeed * 1.12;
+        const steps = [0, 0];
+        boss.leftLeg.rotation.x = 0.18;
+        let previous = sample({ seconds: 0 });
+        for (let i = 1; i <= fps * 2; i++) {
+            boss.root.position.z = (speed * i) / fps;
+            const frame = sample({ seconds: i / fps });
+            for (const [index, key] of ['legL', 'legR'].entries()) {
+                const before = previous[key],
+                    now = frame[key];
+                if (before.y > 0.550001) continue;
+                if (now.y > 0.550001) steps[index]++;
+                else assert.ok(now.distanceTo(before) < 1e-6);
+            }
+            assert.equal(boss.leftLeg.rotation.x, 0.18);
+            previous = frame;
+        }
+        assert.ok(Math.min(...steps) > 1 && Math.abs(steps[0] - steps[1]) <= 1);
+        boss.root.position.z = -10;
+        const landed = sample({ seconds: 1 });
+        assert.equal(landed.legL.z, -10);
+        assert.equal(landed.legR.z, -10);
+        const idle = sample({ seconds: 2 });
+        assert.deepEqual(idle.legL, landed.legL);
+        assert.deepEqual(idle.legR, landed.legR);
+    }
+});

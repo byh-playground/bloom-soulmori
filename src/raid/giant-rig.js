@@ -1,3 +1,5 @@
+import { createGiantGait } from './giant-gait.js';
+
 function ease(value) {
     const t = Math.max(0, Math.min(1, value));
     return t * t * (3 - 2 * t);
@@ -29,7 +31,9 @@ function buildGiantLegs(THREE, boss, bossPresentation, marbleDark, marbleLight) 
         knee.position.y = -1.2;
         const boot = bossPresentation.makePart(1.65, 1.1, 2.0, marbleLight);
         boot.position.set(0, -1.75, 0.2);
-        leg.add(thigh, knee, boot);
+        const shin = bossPresentation.makePart(1.04, 1.24, 1.04, marbleDark);
+        shin.position.y = -1.45;
+        leg.add(thigh, shin, knee, boot);
         return leg;
     }
     boss.leftLeg = buildColossusLeg(-1.35);
@@ -215,13 +219,12 @@ function poseGiantLimbs(
             0.45 * contact +
             0.61 * slump,
     );
-    boss.leftLeg.rotation.x = 0.32 * walk - 0.23 * flight;
-    boss.rightLeg.rotation.x = -0.32 * walk + 0.36 * flight;
     boss.drillBit.rotation.y = 7 * seconds + 2.6 * lift + 1.2 * wave;
 }
 
 function createGiantMotion(boss, form) {
     const pose = {};
+    const gait = form === 'storm' ? createGiantGait(boss) : null;
     return function animate({
         seconds = 0,
         kind,
@@ -273,6 +276,7 @@ function createGiantMotion(boss, form) {
         pose.seconds = seconds;
         poseGiantTorso(boss, pose);
         poseGiantLimbs(boss, pose);
+        gait(pose);
     };
 }
 
