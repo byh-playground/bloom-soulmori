@@ -68,6 +68,7 @@ jobs:
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.1
               with:
                   node-version: '26'
+                  check-latest: true
                   package-manager-cache: false
             - run: npm ci
             - run: node --test test/mesh-seal.test.js
@@ -98,6 +99,7 @@ jobs:
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: '26'
+                  check-latest: true
                   package-manager-cache: false
             - run: npm ci
             - run: node --test test/raid-mesh-identity.test.js test/mesh-command-wire.test.js test/mesh-command-receiver.test.js
@@ -128,6 +130,7 @@ jobs:
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: '26'
+                  check-latest: true
                   package-manager-cache: false
             - run: npm ci
             - run: npx playwright install --with-deps chromium
@@ -147,6 +150,7 @@ jobs:
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: '26'
+                  check-latest: true
                   package-manager-cache: false
             - run: npm ci
             - run: npx playwright install --with-deps chromium
@@ -177,6 +181,7 @@ jobs:
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: '26'
+                  check-latest: true
                   package-manager-cache: false
             - run: npm ci && npm run check && npm run lint:bloom && npm run build:pages
             - run: npx playwright install --with-deps chromium
