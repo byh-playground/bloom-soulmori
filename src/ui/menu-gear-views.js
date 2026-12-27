@@ -300,16 +300,3 @@ export class GearMenuView {
     </section>`;
     }
 }
-
-// Closed-module migration adapters: callers still use these named functions until integration.
-export const rewardTileFor = GearMenuView.rewardTileFor;
-export const statsStrip = GearMenuView.statsStrip;
-export const slotStrip = GearMenuView.slotStrip;
-export const gearOverview = GearMenuView.gearOverview;
-export const forgeMaterials = GearMenuView.forgeMaterials;
-export const fusionStatRows = GearMenuView.fusionStatRows;
-export const gearComparison = GearMenuView.gearComparison;
-export const hasFusionMaterials = GearForgeAvailability.hasFusionMaterials;
-export const gearActions = GearMenuView.gearActions;
-export const gearSelection = GearMenuView.gearSelection;
-export const gearInventory = GearMenuView.gearInventory;

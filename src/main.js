@@ -7,7 +7,7 @@ import { showRewardComparison } from './ui/menu-reward-dialog.js';
 import { escapeHTML } from './ui/html-text.js';
 import { renderStageMenu, renderResultMenu } from './ui/menu-raid-pages.js';
 import { renderEquipmentMenu, renderForgeMenu } from './ui/menu-equipment-pages.js';
-import { rewardTileFor, hasFusionMaterials } from './ui/menu-gear-views.js';
+import { GearForgeAvailability, GearMenuView } from './ui/menu-gear-views.js';
 import { preparePwaIsolationReload, registerPwa } from './vendor/gamekit/pwa.js';
 import { createGuestProfile, formatGuestDisplayTag } from './vendor/gamekit/transport.js';
 import { RaidJoinError, RaidSessionInvalidError } from './raid/entry.js';
@@ -191,7 +191,7 @@ function setMenuVisible() {
     loadingEl.hidden = true;
 }
 function rewardTile(item) {
-    return rewardTileFor(current(), item);
+    return GearMenuView.rewardTileFor(current(), item);
 }
 const menuShowcase = createMenuShowcase({
     routeNow,
@@ -236,7 +236,7 @@ function renderMenu() {
             nextTier,
             completed,
             totalClears: p.clears.reduce((total, count) => total + count, 0),
-            canForge: hasFusionMaterials(p),
+            canForge: GearForgeAvailability.hasFusionMaterials(p),
             blocked: changedElsewhere,
         });
         if (pendingEntry) setEntryFeedback(shellContent, true);

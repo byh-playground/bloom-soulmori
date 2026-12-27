@@ -273,10 +273,3 @@ export class MainSoulMarkers {
         this.#edge.paint(frame);
     }
 }
-
-// Temporary compatibility for closed callers pending integration.
-export const prepareRescueMarker = RescueBeacon.prepareRescueMarker;
-export function createMainSouls(layer, point, returning) {
-    const marks = new MainSoulMarkers(layer, point, returning);
-    return marks.draw.bind(marks);
-}

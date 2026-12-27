@@ -855,21 +855,21 @@ src/ui/html-text.js,escapeHTML,domain-or-adapter-review,review,
 src/ui/loot-icons.js,waitForBadgePaint,constructor-adapter,interop,Promise resolving browser paint events; not a game-state owner.
 src/ui/loot-icons.js,selectSlot,domain-or-adapter-review,review,
 src/ui/loot-icons.js,createLootIcons,closure-api,review,
-src/ui/main-souls.js,createBeacon,factory-review,review,
-src/ui/main-souls.js,prepareRescueMarker,domain-or-adapter-review,review,
-src/ui/main-souls.js,flagOffset,domain-or-adapter-review,review,
-src/ui/main-souls.js,createEdgeHint,factory-review,review,
-src/ui/main-souls.js,layoutBeacon,domain-or-adapter-review,review,
-src/ui/main-souls.js,rescueTitle,domain-or-adapter-review,review,
-src/ui/main-souls.js,updateRescueBadge,domain-or-adapter-review,review,
-src/ui/main-souls.js,rescueDistance,domain-or-adapter-review,review,
-src/ui/main-souls.js,measureRescueRadius,domain-or-adapter-review,review,
-src/ui/main-souls.js,flagClearance,domain-or-adapter-review,review,
-src/ui/main-souls.js,showRescueBeacon,domain-or-adapter-review,review,
-src/ui/main-souls.js,recordEdgeCandidate,domain-or-adapter-review,review,
-src/ui/main-souls.js,projectRescue,domain-or-adapter-review,review,
-src/ui/main-souls.js,createRescueEdge,closure-api,review,
-src/ui/main-souls.js,createMainSouls,closure-api,review,
+src/ui/main-souls.js,createBeacon,factory-review,instance-owner,RescueBeacon.createBeacon creates live DOM owner; exact startup allocation remains
+src/ui/main-souls.js,prepareRescueMarker,domain-or-adapter-review,static-domain,RescueBeacon.prepareRescueMarker startup samples owner DOM
+src/ui/main-souls.js,flagOffset,domain-or-adapter-review,instance-owner,MainSoulMarkers.#flagOffset reads own pool via RescueBeacon.overlaps
+src/ui/main-souls.js,createEdgeHint,factory-review,instance-owner,RescueEdge.createEdgeHint creates only own lazy directional DOM
+src/ui/main-souls.js,layoutBeacon,domain-or-adapter-review,instance-owner,RescueBeacon.layout owns cached geometry
+src/ui/main-souls.js,rescueTitle,domain-or-adapter-review,static-domain,MainSoulMarkers.#rescueTitle stateless label
+src/ui/main-souls.js,updateRescueBadge,domain-or-adapter-review,instance-owner,RescueBeacon.update owns own cached text/progress
+src/ui/main-souls.js,rescueDistance,domain-or-adapter-review,static-domain,MainSoulMarkers.#rescueDistance stateless planar metric
+src/ui/main-souls.js,measureRescueRadius,domain-or-adapter-review,instance-owner,MainSoulMarkers.#measureRescueRadius writes own frame scratch
+src/ui/main-souls.js,flagClearance,domain-or-adapter-review,static-domain,MainSoulMarkers.#flagClearance stateless geometry
+src/ui/main-souls.js,showRescueBeacon,domain-or-adapter-review,instance-owner,MainSoulMarkers.#showRescueBeacon composes owner methods
+src/ui/main-souls.js,recordEdgeCandidate,domain-or-adapter-review,instance-owner,MainSoulMarkers.#recordEdgeCandidate owns frame scratch
+src/ui/main-souls.js,projectRescue,domain-or-adapter-review,instance-owner,MainSoulMarkers.#projectRescue owns camera point
+src/ui/main-souls.js,createRescueEdge,closure-api,instance-owner,RescueEdge.paint owns lazy edge DOM and last pose
+src/ui/main-souls.js,createMainSouls,closure-api,instance-owner,MainSoulMarkers.draw owns per-raid marker pool; transitional adapter removable after consumer migration
 src/ui/menu-actions.js,mountMenuActions,factory-review,review,
 src/ui/menu-actions.js,installAppButton,factory-review,review,
 src/ui/menu-actions.js,commitGearSelection,domain-or-adapter-review,review,
@@ -888,24 +888,24 @@ src/ui/menu-equipment-pages.js,renderMaterialChoices,domain-or-adapter-review,re
 src/ui/menu-equipment-pages.js,renderForgeOutcome,domain-or-adapter-review,review,
 src/ui/menu-equipment-pages.js,forgeButtonLabel,domain-or-adapter-review,review,
 src/ui/menu-equipment-pages.js,renderForgeMenu,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,statText,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,itemTile,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,rewardTileFor,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,statsStrip,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,slotButton,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,slotStrip,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,gearOverview,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,forgeMaterials,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,fusionStatRows,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,gearItemSummary,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,gearComparisonStats,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,gearDeltaRows,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,gearComparison,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,hasFusionMaterials,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,gearActionHint,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,gearActions,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,gearSelection,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,gearInventory,domain-or-adapter-review,review,
+src/ui/menu-gear-views.js,statText,domain-or-adapter-review,static-domain,GearMenuView.statText stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,itemTile,domain-or-adapter-review,static-domain,GearMenuView.itemTile stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,rewardTileFor,domain-or-adapter-review,static-domain,GearMenuView.rewardTileFor stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,statsStrip,domain-or-adapter-review,static-domain,GearMenuView.statsStrip stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,slotButton,domain-or-adapter-review,static-domain,GearMenuView.slotButton stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,slotStrip,domain-or-adapter-review,static-domain,GearMenuView.slotStrip stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearOverview,domain-or-adapter-review,static-domain,GearMenuView.gearOverview stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,forgeMaterials,domain-or-adapter-review,static-domain,GearMenuView.forgeMaterials stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,fusionStatRows,domain-or-adapter-review,static-domain,GearMenuView.fusionStatRows stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearItemSummary,domain-or-adapter-review,static-domain,GearMenuView.gearItemSummary stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearComparisonStats,domain-or-adapter-review,static-domain,GearStatPreview.gearComparisonStats stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearDeltaRows,domain-or-adapter-review,static-domain,GearMenuView.gearDeltaRows stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearComparison,domain-or-adapter-review,static-domain,GearMenuView.gearComparison stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,hasFusionMaterials,domain-or-adapter-review,static-domain,GearForgeAvailability.hasFusionMaterials stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearActionHint,domain-or-adapter-review,static-domain,GearForgeAvailability.gearActionHint stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearActions,domain-or-adapter-review,static-domain,GearMenuView.gearActions stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearSelection,domain-or-adapter-review,static-domain,GearMenuView.gearSelection stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearInventory,domain-or-adapter-review,static-domain,GearMenuView.gearInventory stateless gear domain calculation or markup (no progression mutation)
 src/ui/menu-raid-pages.js,renderStageMenu,domain-or-adapter-review,review,
 src/ui/menu-raid-pages.js,renderResultMenu,domain-or-adapter-review,review,
 src/ui/menu-reward-dialog.js,showRewardComparison,domain-or-adapter-review,review,

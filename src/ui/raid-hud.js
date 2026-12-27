@@ -1,7 +1,7 @@
 import { DUNGEON } from '../raid/simulation/rules.js';
 import { bossForTier } from '../raid/boss-roster.js';
 import { createBossHud, prepareBossCall } from './raid-boss-hud.js';
-import { prepareRescueMarker } from './main-souls.js';
+import { RescueBeacon } from './main-souls.js';
 
 // Browser compositing and WebGL have separate first-use costs. Submit the
 // fill, hit and timer layers underneath the loader before starting the socket.
@@ -14,7 +14,7 @@ export async function prepareRaidOverlay(loading) {
     samples.innerHTML = `<div class="comic-pop boss-hit-pop">0123456789</div>
         <div class="comic-pop">본체 복귀!</div>
         <div class="soul-timer" data-tone="mine" data-owner="◆"><i></i></div>`;
-    prepareRescueMarker(samples);
+    RescueBeacon.prepareRescueMarker(samples);
     document.body.append(samples);
     const result = document.getElementById('raid-result');
     const previous = hud.inert;
