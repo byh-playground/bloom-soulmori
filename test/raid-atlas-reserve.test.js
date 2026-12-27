@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createActorTiles } from '../src/raid/actor-pixel-tiles.js';
+import { ActorTiles, ActorAtlasState } from '../src/raid/actor-pixel-tiles.js';
 
 class Vec {
     set(x, y) {
@@ -29,14 +29,16 @@ function harness(maxTextureSize = 4096) {
     );
     for (const key of ['worldDepth', 'offset', 'worldBlock', 'actorBlock', 'tileSize'])
         uniforms[key] = { value: null };
-    const atlas = createActorTiles(
+    const state = new ActorAtlasState();
+    state.markInitialized();
+    const atlas = new ActorTiles(
         { Vector3: Vec },
         { capabilities: { maxTextureSize } },
         96,
         uniforms,
         { setSize: (...size) => sizes.push(size) },
         2,
-        { initialized: true },
+        state,
         32,
     );
     const camera = {

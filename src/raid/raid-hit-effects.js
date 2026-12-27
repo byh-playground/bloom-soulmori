@@ -1,44 +1,66 @@
 import { ObjectPool } from '../vendor/gamekit/object-pool.js';
 
-function createDebrisBatch(THREE, scene, boxGeo) {
-    const debrisPool = [];
-    const DEBRIS_CAPACITY = 170;
-    const debrisObjects = new ObjectPool(
-        () => ({
-            pos: new THREE.Vector3(),
-            vel: new THREE.Vector3(),
-            rotation: new THREE.Vector3(),
-            spin: new THREE.Vector3(),
-            color: new THREE.Color(),
-            size: 0,
-            life: 0,
-        }),
-        null,
-        DEBRIS_CAPACITY,
-    );
-    const debrisBatch = new THREE.InstancedMesh(
-        boxGeo,
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.58, metalness: 0.08 }),
-        DEBRIS_CAPACITY,
-    );
-    const debrisTransform = new THREE.Object3D();
-    debrisBatch.castShadow = true;
-    debrisBatch.receiveShadow = false;
-    debrisBatch.frustumCulled = false;
-    // Allocate and warm the instance-color variant before play.
-    for (let i = 0; i < DEBRIS_CAPACITY; i++) debrisBatch.setColorAt(i, new THREE.Color(0xffffff));
-    debrisTransform.scale.setScalar(0);
-    debrisTransform.updateMatrix();
-    debrisBatch.setMatrixAt(0, debrisTransform.matrix);
-    debrisBatch.count = 1;
-    scene.add(debrisBatch);
-    return { debrisPool, DEBRIS_CAPACITY, debrisObjects, debrisBatch, debrisTransform };
-}
+class RaidDebris {
+    #pool;
+    #capacity;
+    #objects;
+    #batch;
+    #transform;
+    #isReplaying;
+    constructor(THREE, scene, boxGeo, isReplaying) {
+        const { debrisPool, DEBRIS_CAPACITY, debrisObjects, debrisBatch, debrisTransform } =
+            RaidDebris.createDebrisBatch(THREE, scene, boxGeo);
+        this.#pool = debrisPool;
+        this.#capacity = DEBRIS_CAPACITY;
+        this.#objects = debrisObjects;
+        this.#batch = debrisBatch;
+        this.#transform = debrisTransform;
+        this.#isReplaying = isReplaying;
+    }
+    get debrisBatch() {
+        return this.#batch;
+    }
+    static createDebrisBatch(THREE, scene, boxGeo) {
+        const debrisPool = [];
+        const DEBRIS_CAPACITY = 170;
+        const debrisObjects = new ObjectPool(
+            () => ({
+                pos: new THREE.Vector3(),
+                vel: new THREE.Vector3(),
+                rotation: new THREE.Vector3(),
+                spin: new THREE.Vector3(),
+                color: new THREE.Color(),
+                size: 0,
+                life: 0,
+            }),
+            null,
+            DEBRIS_CAPACITY,
+        );
+        const debrisBatch = new THREE.InstancedMesh(
+            boxGeo,
+            new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.58, metalness: 0.08 }),
+            DEBRIS_CAPACITY,
+        );
+        const debrisTransform = new THREE.Object3D();
+        debrisBatch.castShadow = true;
+        debrisBatch.receiveShadow = false;
+        debrisBatch.frustumCulled = false;
+        // Allocate and warm the instance-color variant before play.
+        for (let i = 0; i < DEBRIS_CAPACITY; i++)
+            debrisBatch.setColorAt(i, new THREE.Color(0xffffff));
+        debrisTransform.scale.setScalar(0);
+        debrisTransform.updateMatrix();
+        debrisBatch.setMatrixAt(0, debrisTransform.matrix);
+        debrisBatch.count = 1;
+        scene.add(debrisBatch);
+        return { debrisPool, DEBRIS_CAPACITY, debrisObjects, debrisBatch, debrisTransform };
+    }
 
-function createDebrisEffects(THREE, scene, boxGeo, isReplaying) {
-    const { debrisPool, DEBRIS_CAPACITY, debrisObjects, debrisBatch, debrisTransform } =
-        createDebrisBatch(THREE, scene, boxGeo);
-    function spawnDebris(pos, color, count = 6, force = 8) {
+    spawnDebris(pos, color, count = 6, force = 8) {
+        const debrisPool = this.#pool,
+            DEBRIS_CAPACITY = this.#capacity,
+            debrisObjects = this.#objects,
+            isReplaying = this.#isReplaying;
         if (isReplaying()) return;
         const available = Math.min(count, Math.max(0, DEBRIS_CAPACITY - debrisPool.length));
         for (let i = 0; i < available; i++) {
@@ -60,7 +82,10 @@ function createDebrisEffects(THREE, scene, boxGeo, isReplaying) {
             debrisPool.push(p);
         }
     }
-    function syncDebrisBatch() {
+    #syncDebrisBatch() {
+        const debrisPool = this.#pool,
+            debrisTransform = this.#transform,
+            debrisBatch = this.#batch;
         for (let i = 0; i < debrisPool.length; i++) {
             const p = debrisPool[i];
             debrisTransform.position.copy(p.pos);
@@ -76,7 +101,9 @@ function createDebrisEffects(THREE, scene, boxGeo, isReplaying) {
         debrisBatch.instanceColor.needsUpdate = true;
     }
 
-    function advance(dt) {
+    advance(dt) {
+        const debrisPool = this.#pool,
+            debrisObjects = this.#objects;
         for (let i = debrisPool.length - 1; i >= 0; i--) {
             const p = debrisPool[i];
             p.life -= dt;
@@ -94,18 +121,31 @@ function createDebrisEffects(THREE, scene, boxGeo, isReplaying) {
                 debrisObjects.release(p);
             }
         }
-        syncDebrisBatch();
+        this.#syncDebrisBatch();
     }
-    function clear() {
-        for (const debris of debrisPool.splice(0)) debrisObjects.release(debris);
-        syncDebrisBatch();
+    clear() {
+        for (const debris of this.#pool.splice(0)) this.#objects.release(debris);
+        this.#syncDebrisBatch();
     }
-    return { debrisBatch, spawnDebris, advance, clear };
 }
 
-function createImpactGround(scene, effects, cue, isReplaying) {
-    const shockwaves = [];
-    function spawnShockwaveRing(pos, maxRadius = 6.5, color = 0x38bdf8) {
+class RaidImpactGround {
+    #scene;
+    #effects;
+    #cue;
+    #isReplaying;
+    #shockwaves = [];
+    constructor(scene, effects, cue, isReplaying) {
+        this.#scene = scene;
+        this.#effects = effects;
+        this.#cue = cue;
+        this.#isReplaying = isReplaying;
+    }
+    spawnShockwaveRing(pos, maxRadius = 6.5, color = 0x38bdf8) {
+        const scene = this.#scene,
+            effects = this.#effects,
+            shockwaves = this.#shockwaves,
+            isReplaying = this.#isReplaying;
         if (isReplaying()) return;
         const ring = effects.makeGround('shockwave', color, 0.9);
         ring.rotation.x = -Math.PI / 2;
@@ -116,7 +156,12 @@ function createImpactGround(scene, effects, cue, isReplaying) {
 
     // The impact flash covers the exact damaging disk at the hit tick; the
     // expanding ring is secondary feedback, not a second damage event.
-    function spawnBossImpact(point, radius, color) {
+    spawnBossImpact(point, radius, color) {
+        const scene = this.#scene,
+            effects = this.#effects,
+            shockwaves = this.#shockwaves,
+            isReplaying = this.#isReplaying,
+            cue = this.#cue;
         cue('slam');
         if (isReplaying()) return;
         const disk = effects.makeGround('bossDisk', color, 0.26);
@@ -133,7 +178,9 @@ function createImpactGround(scene, effects, cue, isReplaying) {
         shockwaves.push({ mesh: ring, age: 0, maxAge: 0.42, maxRadius: radius, kind: 'bossRing' });
     }
 
-    function advance(dt) {
+    advance(dt) {
+        const shockwaves = this.#shockwaves,
+            effects = this.#effects;
         for (let i = shockwaves.length - 1; i >= 0; i--) {
             const sw = shockwaves[i];
             sw.age += dt;
@@ -155,15 +202,26 @@ function createImpactGround(scene, effects, cue, isReplaying) {
             }
         }
     }
-    function clear() {
-        for (const effect of shockwaves.splice(0)) effects.removeGround(effect.mesh);
+    clear() {
+        for (const effect of this.#shockwaves.splice(0)) this.#effects.removeGround(effect.mesh);
     }
-    return { spawnShockwaveRing, spawnBossImpact, advance, clear };
 }
 
-function createMeshFlashes(isReplaying, flashIntensity) {
-    const flashing = new Set();
-    function flashMesh(mesh, duration = 0.08) {
+class RaidMeshFlashes {
+    #isReplaying;
+    #flashIntensity;
+    #flashing = new Set();
+    constructor(isReplaying, flashIntensity) {
+        this.#isReplaying = isReplaying;
+        this.#flashIntensity = flashIntensity;
+    }
+    get flashing() {
+        return this.#flashing;
+    }
+    flashMesh(mesh, duration = 0.08) {
+        const isReplaying = this.#isReplaying,
+            flashIntensity = this.#flashIntensity,
+            flashing = this.#flashing;
         if (isReplaying()) return;
         if (!mesh || !mesh.material) return;
         if (mesh.userData.origEmissive === undefined) {
@@ -176,7 +234,8 @@ function createMeshFlashes(isReplaying, flashIntensity) {
         flashing.add(mesh);
     }
 
-    function advance(dt) {
+    advance(dt) {
+        const flashing = this.#flashing;
         for (const mesh of flashing) {
             mesh.userData.flashTimer -= dt;
             if (mesh.userData.flashTimer <= 0) {
@@ -186,7 +245,8 @@ function createMeshFlashes(isReplaying, flashIntensity) {
             }
         }
     }
-    function clear() {
+    clear() {
+        const flashing = this.#flashing;
         for (const mesh of flashing) {
             mesh.userData.flashTimer = 0;
             mesh.material.emissive.setHex(mesh.userData.origEmissive);
@@ -194,64 +254,92 @@ function createMeshFlashes(isReplaying, flashIntensity) {
         }
         flashing.clear();
     }
-    return { flashing, flashMesh, advance, clear };
 }
 
-export function createRaidHitEffects(
-    THREE,
-    { scene, boxGeo, effects, cue, isReplaying, flashIntensity },
-) {
-    const debris = createDebrisEffects(THREE, scene, boxGeo, isReplaying);
-    const ground = createImpactGround(scene, effects, cue, isReplaying);
-    const flashes = createMeshFlashes(isReplaying, flashIntensity);
-    return {
-        debrisBatch: debris.debrisBatch,
-        spawnDebris: debris.spawnDebris,
-        spawnShockwaveRing: ground.spawnShockwaveRing,
-        spawnBossImpact: ground.spawnBossImpact,
-        flashMesh: flashes.flashMesh,
-        flashing: flashes.flashing,
-        advance(dt) {
-            if (isReplaying()) return;
-            debris.advance(dt);
-            ground.advance(dt);
-            flashes.advance(dt);
-        },
-        clearGround: ground.clear,
-        clearDebris: debris.clear,
-        clearFlashes: flashes.clear,
-    };
-}
-
-export function createRaidScreenEffects(camera, isReplaying, isReduced) {
-    let hurtFlash = 0;
-    let screenShake = 0;
-    function triggerShake(val) {
-        if (isReplaying() || isReduced()) return;
-        screenShake = Math.min(1.4, Math.max(screenShake, val));
+export class RaidHitEffects {
+    #debris;
+    #ground;
+    #flashes;
+    #isReplaying;
+    constructor(THREE, { scene, boxGeo, effects, cue, isReplaying, flashIntensity }) {
+        this.#debris = new RaidDebris(THREE, scene, boxGeo, isReplaying);
+        this.#ground = new RaidImpactGround(scene, effects, cue, isReplaying);
+        this.#flashes = new RaidMeshFlashes(isReplaying, flashIntensity);
+        this.#isReplaying = isReplaying;
     }
-
-    return {
-        get hurtFlash() {
-            return hurtFlash;
-        },
-        set hurtFlash(value) {
-            hurtFlash = value;
-        },
-        triggerShake,
-        decayHurt(dt) {
-            hurtFlash = Math.max(0, hurtFlash - dt * 3.5);
-            document.getElementById('hurt-overlay').style.opacity = hurtFlash;
-        },
-        applyShake(dt) {
-            if (screenShake > 0) {
-                camera.position.x += (Math.random() - 0.5) * screenShake * 0.32;
-                camera.position.y += (Math.random() - 0.5) * screenShake * 0.32;
-                screenShake = Math.max(0, screenShake - dt * 4);
-            }
-        },
-        clear() {
-            hurtFlash = screenShake = 0;
-        },
-    };
+    get debrisBatch() {
+        return this.#debris.debrisBatch;
+    }
+    get flashing() {
+        return this.#flashes.flashing;
+    }
+    spawnDebris(...args) {
+        return this.#debris.spawnDebris(...args);
+    }
+    spawnShockwaveRing(...args) {
+        return this.#ground.spawnShockwaveRing(...args);
+    }
+    spawnBossImpact(...args) {
+        return this.#ground.spawnBossImpact(...args);
+    }
+    flashMesh(...args) {
+        return this.#flashes.flashMesh(...args);
+    }
+    advance(dt) {
+        if (this.#isReplaying()) return;
+        this.#debris.advance(dt);
+        this.#ground.advance(dt);
+        this.#flashes.advance(dt);
+    }
+    clearGround() {
+        this.#ground.clear();
+    }
+    clearDebris() {
+        this.#debris.clear();
+    }
+    clearFlashes() {
+        this.#flashes.clear();
+    }
+}
+export class RaidScreenEffects {
+    #hurtFlash = 0;
+    #screenShake = 0;
+    #camera;
+    #isReplaying;
+    #isReduced;
+    constructor(camera, isReplaying, isReduced) {
+        this.#camera = camera;
+        this.#isReplaying = isReplaying;
+        this.#isReduced = isReduced;
+    }
+    triggerShake(val) {
+        if (this.#isReplaying() || this.#isReduced()) return;
+        this.#screenShake = Math.min(1.4, Math.max(this.#screenShake, val));
+    }
+    get hurtFlash() {
+        return this.#hurtFlash;
+    }
+    set hurtFlash(value) {
+        this.#hurtFlash = value;
+    }
+    decayHurt(dt) {
+        this.#hurtFlash = Math.max(0, this.#hurtFlash - dt * 3.5);
+        document.getElementById('hurt-overlay').style.opacity = this.#hurtFlash;
+    }
+    applyShake(dt) {
+        if (this.#screenShake > 0) {
+            this.#camera.position.x += (Math.random() - 0.5) * this.#screenShake * 0.32;
+            this.#camera.position.y += (Math.random() - 0.5) * this.#screenShake * 0.32;
+            this.#screenShake = Math.max(0, this.#screenShake - dt * 4);
+        }
+    }
+    clear() {
+        this.#hurtFlash = this.#screenShake = 0;
+    }
+}
+export function createRaidHitEffects(...args) {
+    return new RaidHitEffects(...args);
+}
+export function createRaidScreenEffects(...args) {
+    return new RaidScreenEffects(...args);
 }

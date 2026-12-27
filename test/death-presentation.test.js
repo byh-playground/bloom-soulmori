@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { ArcherOutfit } from '../src/raid/archer-looks.js';
-import { createDeathTumble } from '../src/raid/death-tumble.js';
-import { createDeathPresentation, resultDelay } from '../src/raid/death-presentation.js';
+import { DeathTumble } from '../src/raid/death-tumble.js';
+import { DeathPresentation, resultDelay } from '../src/raid/death-presentation.js';
 import { captureRaidRenderPose } from '../src/raid/render-presentation.js';
 
 function archer(look) {
@@ -22,7 +22,7 @@ function archer(look) {
 }
 
 test('three archer tumbles can rewind without changing the live pose', () => {
-    const tumble = createDeathTumble(THREE);
+    const tumble = new DeathTumble(THREE);
     for (const look of ['feather', 'sprout', 'bunny']) {
         const u = archer(look);
         const pose = () =>
@@ -51,7 +51,7 @@ test('a final fall keeps copied positions from active and fallen souls only for 
         rightArmPivot: new THREE.Group(),
     };
     const camera = new THREE.OrthographicCamera();
-    const fx = createDeathPresentation(THREE, scene, camera, new THREE.Vector3(29, 30, 29), boss);
+    const fx = new DeathPresentation(THREE, scene, camera, new THREE.Vector3(29, 30, 29), boss);
     const u = {
         ...archer('bunny'),
         hp: 0,

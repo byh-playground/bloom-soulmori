@@ -1,5 +1,5 @@
-import { createDeathTumble } from './death-tumble.js';
-import { createSoulReturn } from './soul-return.js';
+import { DeathTumble } from './death-tumble.js';
+import { SoulReturn } from './soul-return.js';
 import { captureRaidRenderPose, applyRaidRenderPose } from './render-presentation.js';
 import { DUNGEON, time } from './simulation/rules.js';
 
@@ -226,8 +226,8 @@ export class DeathPresentation {
     #camera;
     constructor(THREE, scene, camera, camOffset, boss) {
         this.#display = new DeathReturnDisplay(
-            createSoulReturn(THREE, scene),
-            createDeathTumble(THREE),
+            new SoulReturn(THREE, scene),
+            new DeathTumble(THREE),
             this.#samples,
         );
         this.#victory = new BossVictoryPose(boss);

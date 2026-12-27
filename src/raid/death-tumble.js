@@ -236,6 +236,3 @@ export class DeathTumble {
         this.#applied.length = 0;
     }
 }
-export function createDeathTumble(THREE) {
-    return new DeathTumble(THREE);
-}
