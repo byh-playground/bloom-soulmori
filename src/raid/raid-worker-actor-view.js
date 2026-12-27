@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three/three.module.js';
-import { createWorkerPoseInterpolation } from './raid-worker-interpolator.js';
+import { WorkerPoseInterpolation } from './raid-worker-interpolator.js';
 import { DT } from './simulation/rules.js';
 import { DungeonMobRig } from '../dungeon/mob-art.js';
 import { DungeonRoomArt } from '../dungeon/room-art.js';
@@ -397,17 +397,14 @@ export class RaidWorkerActorView {
     #arrows;
     #wisps;
     constructor(visual) {
-        const interpolate = createWorkerPoseInterpolation(DT * 1000);
+        const interpolate = new WorkerPoseInterpolation(DT * 1000);
+        const sample = interpolate.sample.bind(interpolate);
         this.#interpolator = interpolate;
-        this.#archers = new ProjectedArchers(
-            visual.actors,
-            interpolate.sample,
-            (id) => id === this.#local,
-        );
-        this.#dungeon = new ProjectedDungeon(visual, interpolate.sample);
+        this.#archers = new ProjectedArchers(visual.actors, sample, (id) => id === this.#local);
+        this.#dungeon = new ProjectedDungeon(visual, sample);
         const readActor = (id) => this.#archers.read(id);
-        this.#arrows = new ProjectedArrows(readActor, interpolate.sample);
-        this.#wisps = new ProjectedWisps(visual, readActor, interpolate.sample);
+        this.#arrows = new ProjectedArrows(readActor, sample);
+        this.#wisps = new ProjectedWisps(visual, readActor, sample);
     }
     setScene(info) {
         const interpolate = this.#interpolator,
@@ -490,8 +487,4 @@ export class RaidWorkerActorView {
     archer(id) {
         return this.#archers.read(id);
     }
-}
-export const applyPose = ProjectedPose.apply;
-export function createRaidWorkerActorView(visual) {
-    return new RaidWorkerActorView(visual);
 }

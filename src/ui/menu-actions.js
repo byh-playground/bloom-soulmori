@@ -304,6 +304,3 @@ export class MenuActions {
         }
     }
 }
-export function mountMenuActions(ctx) {
-    new MenuActions(ctx);
-}

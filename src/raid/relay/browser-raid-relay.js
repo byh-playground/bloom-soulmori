@@ -1,4 +1,4 @@
-import { createRaidRelay } from './relay-core.js';
+import { RaidRelayRoom } from './relay-core.js';
 import { RAID_RELAY_CLOCK } from './relay-clock.js';
 import { RtcRelaySocket } from '../../vendor/gamekit/transport.js';
 import { RAID_CHANNELS } from '../network-settings.js';
@@ -21,7 +21,7 @@ export class BrowserRaidRelay {
     } = {}) {
         this.#permit = permit;
         this.#epoch = epoch;
-        this.#room = createRaidRelay({
+        this.#room = new RaidRelayRoom({
             ...options,
             clock,
             createGroup: (playerId) => ({
@@ -89,7 +89,4 @@ export class BrowserRaidRelay {
         this.#deadline.stop();
         return cutoff;
     }
-}
-export function createBrowserRaidRelay(options) {
-    return new BrowserRaidRelay(options);
 }

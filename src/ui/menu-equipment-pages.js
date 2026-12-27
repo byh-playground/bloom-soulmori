@@ -144,9 +144,3 @@ export class EquipmentMenuPages {
         }
     }
 }
-export function renderEquipmentMenu(shell, p, menuState, ...args) {
-    return new EquipmentMenuPages(shell, menuState).renderEquipmentMenu(p, ...args);
-}
-export function renderForgeMenu(shell, p, menuState, ...args) {
-    return new EquipmentMenuPages(shell, menuState).renderForgeMenu(p, ...args);
-}

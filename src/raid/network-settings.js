@@ -5,7 +5,6 @@ import { tickTime } from '../vendor/gamekit/deterministic.js';
 export const RAID_COMMAND_BYTES = 3;
 export const RAID_SEQUENCE_STRIDE = 1_000_000_000;
 export const RAID_EDGE = Object.freeze({ roll: 1, resonance: 2 });
-export const isRaidMoving = (input) => input[0] !== 128 || input[1] !== 128;
 
 export const RAID_COMBAT_TPS = 20;
 export const RAID_LIMIT_MS = 10 * 60 * 1000;

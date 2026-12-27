@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RaidTransportRoute } from '../src/raid/relay/raid-transport-route.js';
 import { RaidCarrierPolicy } from '../src/raid/relay/browser-raid-carrier-route.js';
-import { createBrowserRaidRelay } from '../src/raid/relay/browser-raid-relay.js';
+import { BrowserRaidRelay } from '../src/raid/relay/browser-raid-relay.js';
 
 test('fresh advertisement and existing tickets use distinct transport route rules', () => {
     const room = 'raid-1-0';
@@ -25,7 +25,7 @@ test('fresh advertisement and existing tickets use distinct transport route rule
 });
 
 test('an unused RTC reservation frees occupancy without creating a player', () => {
-    const room = createBrowserRaidRelay();
+    const room = new BrowserRaidRelay();
     try {
         const lease = room.reserve();
         assert.ok(lease);

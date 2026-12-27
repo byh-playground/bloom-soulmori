@@ -7,8 +7,10 @@ const bosses = [
     { form: 'storm', name: '폭풍의 각성 거수', phases: ['폭풍 갑주', '코어 폭주'] },
 ];
 
-export function bossForTier(tier) {
-    const boss = bosses[tier - 1];
-    if (!boss) throw new RangeError(`알 수 없는 보스 단계 ${tier}`);
-    return boss;
+export class BossRoster {
+    static forTier(tier) {
+        const boss = bosses[tier - 1];
+        if (!boss) throw new RangeError(`알 수 없는 보스 단계 ${tier}`);
+        return boss;
+    }
 }

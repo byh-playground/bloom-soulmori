@@ -1,20 +1,13 @@
+import { BossStageVisibility } from './boss-stage-visibility.js';
 import { PresentedDungeonEncounter } from '../dungeon/encounter.js';
 import { FieldLoot } from '../dungeon/loot.js';
-import { createLootMarkers } from '../dungeon/loot-markers.js';
+import { LootMarkers } from '../dungeon/loot-markers.js';
 import { EncounterTelegraph } from './expedition-presentation.js';
-import { createRaidBossTargets } from './simulation/raid-boss-targets.js';
+import { RaidBossTargets } from './simulation/raid-boss-targets.js';
 import { RaidLootConfirmation } from './raid-loot-confirmation.js';
 import { LootBadges } from '../ui/loot-icons.js';
 import { EmbeddedArrowBatch } from './arrow-presentation.js';
 import * as THREE from 'three';
-
-function createBossVisibility({ dungeon, boss, twin, bossCoreLight }) {
-    return function syncDungeonBoss() {
-        if (!dungeon) return;
-        bossCoreLight.visible = boss.root.visible = !dungeon.active;
-        if (twin) twin.root.visible = !dungeon.active;
-    };
-}
 
 export class RaidDungeonMount {
     prepareDungeon({ encounter, foundation, options, population, visual }) {
@@ -34,7 +27,7 @@ export class RaidDungeonMount {
             ? new FieldLoot(options.launchSeed, options.dungeonTier)
             : null;
         dungeon.drawLootMarkers = dungeon.fieldLoot
-            ? createLootMarkers(THREE, visual.scene, foundation.preload)
+            ? LootMarkers.prepare(THREE, visual.scene, foundation.preload)
             : null;
         dungeon.drawLootIcons = dungeon.fieldLoot
             ? LootBadges.createLootIcons(
@@ -49,20 +42,19 @@ export class RaidDungeonMount {
             readPlayerId: () => population.player.id,
             save: options.saveFieldLoot,
         });
-        Object.assign(
-            dungeon,
-            createRaidBossTargets({
-                boss: encounter.boss,
-                twins: foundation.twins,
-                planarDistance: encounter.planarDistance,
-            }),
-        );
-        dungeon.syncDungeonBoss = createBossVisibility({
-            dungeon: dungeon.dungeon,
+        const targets = new RaidBossTargets({
             boss: encounter.boss,
-            twin: encounter.twin,
-            bossCoreLight: visual.bossCoreLight,
+            twins: foundation.twins,
+            planarDistance: encounter.planarDistance,
         });
+        dungeon.secondBoar = targets.secondBoar.bind(targets);
+        dungeon.nearestBody = targets.nearestBody.bind(targets);
+        this.syncDungeonBoss = new BossStageVisibility(
+            dungeon.dungeon,
+            encounter.boss,
+            encounter.twin,
+            visual.bossCoreLight,
+        ).sync;
         dungeon.roomNotice = dungeon.dungeon && document.getElementById('expedition-room');
     }
     bindDungeonRender({ attacks, encounter, foundation, visual }) {

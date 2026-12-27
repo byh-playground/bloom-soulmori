@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from '../src/vendor/three/three.module.js';
 import { BASE } from '../src/progression/model.js';
-import { bossForTier } from '../src/raid/boss-roster.js';
+import { BossRoster } from '../src/raid/boss-roster.js';
 import { ExpeditionContact, ExpeditionTactics } from '../src/raid/simulation/expedition.js';
 import { time, RaidCombatRules } from '../src/raid/simulation/rules.js';
 import { CastVariation } from '../src/raid/simulation/pattern-variants.js';
@@ -137,7 +137,7 @@ test('the final encounter reuses the bell wave and wyvern dive and lightning tim
 
 test('new encounter rotations use telegraphed patterns with unscaled base damage', () => {
     for (let tier = 2; tier <= 6; tier++) {
-        const { form } = bossForTier(tier);
+        const { form } = BossRoster.forTier(tier);
         const { bossPatterns } = midpointRules(tier);
         for (const close of [false, true]) {
             for (const enraged of [false, true]) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from '../src/vendor/three/three.module.js';
 import { RaidCombatRules } from '../src/raid/simulation/rules.js';
-import { bossForTier } from '../src/raid/boss-roster.js';
+import { BossRoster } from '../src/raid/boss-roster.js';
 import { CastVariation } from '../src/raid/simulation/pattern-variants.js';
 import { ExpeditionTactics, ExpeditionContact } from '../src/raid/simulation/expedition.js';
 import { VolleyPattern } from '../src/raid/simulation/volley.js';
@@ -18,7 +18,11 @@ function cast(tier, roll = 0.5, point = new Vector3(0, 0, 4), secondaryPoint = n
         yaw: 0,
         pattern: CastVariation.resolvePattern(rules.bossPatterns.BOLT, roll),
     };
-    action.volley = VolleyPattern.createVolley(bossForTier(tier).form, action, rules.arenaEdge);
+    action.volley = VolleyPattern.createVolley(
+        BossRoster.forTier(tier).form,
+        action,
+        rules.arenaEdge,
+    );
     return action;
 }
 
@@ -26,7 +30,7 @@ test('all expedition rotations include an aimed attack; charges have a ranged fo
     for (let tier = 2; tier <= 6; tier++)
         for (const close of [true, false])
             for (const enraged of [true, false]) {
-                const form = bossForTier(tier).form;
+                const form = BossRoster.forTier(tier).form;
                 const sequence = Array.from({ length: 8 }, (_, i) =>
                     ExpeditionTactics.expeditionPattern(form, i, close, enraged),
                 );

@@ -3,11 +3,11 @@ import * as THREE from '../vendor/three/three.module.js';
 import { RaidWorkerActorView, ProjectedPose } from './raid-worker-actor-view.js';
 import { RaidVisualMount } from './raid-mount-visual.js';
 import { RaidEncounterMount } from './raid-mount-encounter.js';
-import { createBossVolleyWarnings } from './raid-volley-ports.js';
+import { BossVolleyWarnings } from './raid-volley-ports.js';
 import { VolleyVisuals } from './volley-visuals.js';
 import { EncounterTelegraph } from './expedition-presentation.js';
 import { RaidMarkers } from './raid-mount-markers.js';
-import { createLootMarkers } from '../dungeon/loot-markers.js';
+import { LootMarkers } from '../dungeon/loot-markers.js';
 import { LootBadges } from '../ui/loot-icons.js';
 import { RaidPresentationStep } from './raid-combat-presentation.js';
 import { EmbeddedArrowBatch, ArrowPresentation } from './arrow-presentation.js';
@@ -17,7 +17,7 @@ import { RaidArcherFactory } from './raid-archer-authority.js';
 import { RaidSceneResources } from './raid-scene-resources.js';
 import { RaidWorkerHudView } from './raid-worker-hud-view.js';
 import { BossMotion } from './boss-motion.js';
-import { createBossSweepPresentation } from './raid-sweep-presentation.js';
+import { BossSweepPresentation } from './raid-sweep-presentation.js';
 import { DT, time } from './simulation/rules.js';
 import { RAID_POSE } from './raid-worker-frame.js';
 import { ProjectedOverlays, ProjectedFramePainter } from './raid-projected-overlays.js';
@@ -64,7 +64,7 @@ class ProjectedBossView {
     constructor({ visual, foundation, encounter }) {
         const { scene, reducedMotion } = visual;
         const volleyPainter = new VolleyVisuals(THREE, scene, foundation.form);
-        const drawVolley = createBossVolleyWarnings({
+        const drawVolleyOwner = new BossVolleyWarnings({
             raid: encounter.raid,
             reducedMotion,
             preview: false,
@@ -72,7 +72,8 @@ class ProjectedBossView {
             scene,
             drawShots: volleyPainter.draw.bind(volleyPainter),
         });
-        const sweep = createBossSweepPresentation({
+        const drawVolley = drawVolleyOwner.drawVolley.bind(drawVolleyOwner);
+        const sweep = new BossSweepPresentation({
             boss: encounter.boss,
             sweepWind: encounter.sweepWind,
             windVertices: encounter.windVertices,
@@ -209,7 +210,7 @@ class ProjectedStageResources {
     }
 
     static createDropDisplay(scene, foundation) {
-        const drawLoot = createLootMarkers(THREE, scene, foundation.preload);
+        const drawLoot = LootMarkers.prepare(THREE, scene, foundation.preload);
         const drawLootIcons = LootBadges.createLootIcons(
             document.getElementById('loot-labels'),
             new THREE.Vector3(),

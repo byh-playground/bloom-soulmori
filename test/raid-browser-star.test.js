@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { setTimeout } from 'node:timers/promises';
 import test from 'node:test';
 import { RaidConnection } from '../src/raid/online-client.js';
-import { createBrowserRaidRelay } from '../src/raid/relay/browser-raid-relay.js';
+import { BrowserRaidRelay } from '../src/raid/relay/browser-raid-relay.js';
 import { RtcRelaySocket } from '../src/vendor/gamekit/transport.js';
 import { RAID_CHANNELS } from '../src/raid/network-settings.js';
 
@@ -45,7 +45,7 @@ async function until(read, reason) {
 
 test('browser-owned room uses the production client and seals even without inputs', async () => {
     let allowed = true;
-    const relay = createBrowserRaidRelay({
+    const relay = new BrowserRaidRelay({
         groupId: 'browser-room',
         epoch: 1,
         permit: () => allowed,

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RaidBrowserPreview } from '../server/raid-browser-preview.js';
-import { createRaidRelay } from '../src/raid/relay/relay-core.js';
-import { createBrowserRaidRelay } from '../src/raid/relay/browser-raid-relay.js';
+import { RaidRelayRoom } from '../src/raid/relay/relay-core.js';
+import { BrowserRaidRelay } from '../src/raid/relay/browser-raid-relay.js';
 
 class ControlSocket extends EventTarget {
     readyState = 1;
@@ -22,7 +22,7 @@ class ControlSocket extends EventTarget {
 }
 
 async function prepare(size) {
-    const core = createRaidRelay();
+    const core = new RaidRelayRoom();
     const gateway = new RaidBrowserPreview(core, { mesh: true });
     const { tickets } = await gateway.reserve({ partySize: size });
     const connect = (ticket, party = true) => {
@@ -44,7 +44,7 @@ async function prepare(size) {
     const offer = host.packets.at(-1);
     assert.equal(offer.type, 'raid-star-offer');
     const { epoch, groupId } = offer;
-    const browser = createBrowserRaidRelay({ groupId, epoch });
+    const browser = new BrowserRaidRelay({ groupId, epoch });
     host.respond({ ...offer, type: 'raid-star-ready', requestId: 1 });
     host.respond({ type: 'raid-star-started', epoch });
     const local = browser.reserve();
@@ -145,7 +145,7 @@ test('a private guest leaving during the owner grant cancels every initial parti
 });
 
 test('a partial reservation set cannot cancel the private group', async () => {
-    const core = createRaidRelay();
+    const core = new RaidRelayRoom();
     const gateway = new RaidBrowserPreview(core, { mesh: true });
     assert.equal(await gateway.reserve({ partySize: 21 }), null);
     const { tickets } = await gateway.reserve({ partySize: 3 });

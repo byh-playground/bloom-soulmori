@@ -2,6 +2,26 @@ import { createGameMetrics, GameReplayRecorder } from '../vendor/gamekit/metrics
 import { VERSION } from '../version.js';
 import { RaidJournal } from './raid-journal.js';
 
+class SoloRaidRecording {
+    #journal;
+    #world;
+    #close;
+    constructor(journal, world, close) {
+        this.#journal = journal;
+        this.#world = world;
+        this.#close = close;
+    }
+    record(commands) {
+        if (!this.#journal) return;
+        const tick = this.#world.clock.simTick - 1;
+        this.#journal.observe(tick, commands, [], this.#world);
+        const result = this.#journal.confirm(tick + 1);
+        if (result) {
+            this.#journal = null;
+            void this.#close(result);
+        }
+    }
+}
 export class RaidUsage {
     #metrics;
     #recorder;
@@ -92,22 +112,14 @@ export class RaidUsage {
         this.#begin({ mode: 'solo', seed });
         if (!this.#recorder) return null;
         const { matchId } = this.#recorder;
-        let journal = new RaidJournal({
+        const journal = new RaidJournal({
             ...options,
             mode: 'solo',
             seed,
             matchId,
             freshLoot: options.activeRun.freshLoot,
         });
-        return (commands) => {
-            if (!journal) return;
-            const tick = world.clock.simTick - 1;
-            journal.observe(tick, commands, [], world);
-            const result = journal.confirm(tick + 1);
-            if (result) {
-                journal = null;
-                void this.#close(result);
-            }
-        };
+        const recording = new SoloRaidRecording(journal, world, this.#close.bind(this));
+        return recording.record.bind(recording);
     }
 }

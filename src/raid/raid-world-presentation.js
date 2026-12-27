@@ -1,23 +1,24 @@
 import { BossMotion, BossRigProbeReader } from './boss-motion.js';
-import { resultDelay } from './death-presentation.js';
+import { DeathTiming } from './death-presentation.js';
 import { DASH_ROLL_RECOVERY_MS } from './dash-roll.js';
-import { captureRaidRenderPose, applyRaidRenderPose } from './render-presentation.js';
+import { RaidRenderPose } from './render-presentation.js';
 import { time } from './simulation/rules.js';
 
-const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
-
 export class RaidWorldPresentation {
+    static #unitIntensity(value) {
+        return Math.max(0, Math.min(1, value));
+    }
     static finaleElapsed(ending, { onlineConfig, finaleStarted, raid }) {
         return !ending
             ? 0
             : onlineConfig
               ? Math.max(0, performance.now() - finaleStarted)
-              : time.elapsedMs(raid.resultClock, resultDelay(ending));
+              : time.elapsedMs(raid.resultClock, DeathTiming.resultDelay(ending));
     }
 
     static paintFinaleFade(ending, endMs, { finale, onlineConfig, hurtFlash }) {
         if (!ending) return;
-        const fade = clamp(endMs / resultDelay(ending), 0, 1);
+        const fade = RaidWorldPresentation.#unitIntensity(endMs / DeathTiming.resultDelay(ending));
         finale.style.setProperty('--fade', String(0.13 + 0.85 * fade ** 3));
         if (ending === 'timeout')
             finale.firstElementChild.style.opacity = String(
@@ -81,7 +82,7 @@ export class RaidWorldPresentation {
         }
         const hitMesh = boss.phase2 ? boss.coreMesh : chestMain;
         pose.flash = flashing.has(hitMesh)
-            ? clamp(hitMesh.userData.flashTimer / 0.065, 0, 1)
+            ? RaidWorldPresentation.#unitIntensity(hitMesh.userData.flashTimer / 0.065)
             : correctedFlash;
         pose.seconds += endMs / 1000;
         // Combat ticks stop at the result, but the collapse still has to finish.
@@ -245,7 +246,9 @@ export class RaidWorldPresentation {
         const charging = player.shotCount === (player.specialty?.every ?? scatterEvery) - 1;
         const release = player.lastShotScatter ? player.recoilAnim : 0;
         const draw = charging
-            ? clamp(player.shotCharge / time.start(player.attackIntervalMs), 0, 1)
+            ? RaidWorldPresentation.#unitIntensity(
+                  player.shotCharge / time.start(player.attackIntervalMs),
+              )
             : 0;
         const strength = reduced ? Number(charging) : Math.max(draw, release);
         playerRing.material.color.setHex(charging ? 0xffdf4c : release ? 0xfffbe5 : 0x43f9ff);
@@ -292,7 +295,7 @@ export class RaidWorldPresentation {
         const arrowHeight = arrow.scale.y;
         const glow = arrow.material.emissiveIntensity;
         try {
-            for (const item of renderBackups) captureRaidRenderPose(item.pose, item.node);
+            for (const item of renderBackups) RaidRenderPose.capture(item.pose, item.node);
             this.#applyBossFrame(ending, motionTick, endMs, triumph);
             arrow.scale.x *= 1 + strength * 2;
             arrow.scale.y *= 1 + strength * 2;
@@ -310,7 +313,7 @@ export class RaidWorldPresentation {
             this.#paintWorldAndHud(view, normalView, charging, release, timeMs);
         } finally {
             this.#restoreResonancePose();
-            for (const item of renderBackups) applyRaidRenderPose(item.node, item.pose);
+            for (const item of renderBackups) RaidRenderPose.apply(item.node, item.pose);
             deathFx.restore();
             arrow.scale.x = arrowWidth;
             arrow.scale.y = arrowHeight;

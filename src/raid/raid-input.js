@@ -1,5 +1,5 @@
 import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
-import { RAID_EDGE, isRaidMoving } from './network-settings.js';
+import { RAID_EDGE } from './network-settings.js';
 import { createMultiplayerInputBridge } from '../vendor/gamekit/multiplayer.js';
 
 const AXIS_CENTER = 128;
@@ -10,6 +10,9 @@ export class RaidInputCodec {
     #sample = {};
     constructor(ports) {
         this.#ports = ports;
+    }
+    static isMoving(input) {
+        return input[0] !== AXIS_CENTER || input[1] !== AXIS_CENTER;
     }
     static neutral() {
         return Uint8Array.of(AXIS_CENTER, AXIS_CENTER, 0);
@@ -34,7 +37,7 @@ export class RaidInputCodec {
             Math.round(y * AXIS_SCALE) + AXIS_CENTER,
             0,
         );
-        this.#ports.onMovement(isRaidMoving(packet));
+        this.#ports.onMovement(RaidInputCodec.isMoving(packet));
         return packet;
     }
     encodeEdge(event, packet) {
@@ -45,7 +48,7 @@ export class RaidInputCodec {
             event.kind === 'released'
         )
             return null;
-        const skill = !isRaidMoving(packet) && this.#ports.resonanceReady();
+        const skill = !RaidInputCodec.isMoving(packet) && this.#ports.resonanceReady();
         return Uint8Array.of(
             AXIS_CENTER,
             AXIS_CENTER,

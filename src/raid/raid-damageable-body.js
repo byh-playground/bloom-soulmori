@@ -4,6 +4,25 @@ import { DUNGEON, time } from './simulation/rules.js';
 // A raid archer is a damageable physical body: life transitions and impacts
 // operate on the same authoritative own fields used by checkpoint serialization.
 export class RaidDamageableBody {
+    setPlanar(x, z) {
+        this.root.position.x = x;
+        this.root.position.z = z;
+    }
+    translatePlanar(x, z) {
+        this.root.position.x += x;
+        this.root.position.z += z;
+    }
+    confine(edge, clamp) {
+        const p = this.root.position;
+        this.setPlanar(clamp(p.x, -edge, edge), clamp(p.z, -edge, edge));
+    }
+    heal(amount) {
+        this.hp = Math.min(this.maxHp, this.hp + amount);
+    }
+
+    retire() {
+        this.hp = 0;
+    }
     updateDeathPose() {
         if (!this.deathOrigin || !this.root.visible) return;
         this.deathClock = time.advance(this.deathClock);

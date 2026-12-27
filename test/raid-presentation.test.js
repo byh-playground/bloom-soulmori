@@ -4,36 +4,33 @@ import test from 'node:test';
 import { Group, Vector3 } from '../src/vendor/three/three.module.js';
 import { PresentationRuntime } from '../src/vendor/gamekit/multiplayer.js';
 import { FramePacer } from '../src/vendor/gamekit/simloop.js';
-import {
-    applyRaidRenderPose,
-    captureRaidRenderPose,
-    RAID_RENDER_MIN_HZ,
-    RaidRenderPose,
-} from '../src/raid/render-presentation.js';
+import { RaidRenderPose, RAID_RENDER_MIN_HZ } from '../src/raid/render-presentation.js';
 
 test('Three Euler rotations survive a GameKit sample without changing simulation transforms', () => {
     const group = new Group();
     assert.equal(Object.hasOwn(group.rotation, 'x'), false);
+    // GameKit may supply its frame context as an additional capture argument.
+    assert.equal(RaidRenderPose.capture({}, group, { tick: 1 }).flight, 0);
     const source = {};
     const view = new PresentationRuntime({ stepMs: 50 });
     const entities = [{ id: 'player', generation: 0, type: RaidRenderPose, source }];
     const capture = (sequence, timeMs, mode) =>
         view.capture({ revision: 0, sequence, timeMs, mode, entities }, timeMs);
     group.rotation.set(0.2, 0.4, 0.6);
-    captureRaidRenderPose(source, group, 0.2);
+    RaidRenderPose.captureTransform(source, group, 0.2);
     capture(0, 0, 'reset');
     group.position.set(4, 2, -1);
     group.rotation.set(0.6, 1.2, 0.2);
-    captureRaidRenderPose(source, group, 0.6);
+    RaidRenderPose.captureTransform(source, group, 0.6);
     capture(1, 50, 'continuous');
     const pose = view.frame(75).modelFor(source);
     assert(pose.rx > 0.2 && pose.rx < 0.6);
     assert(pose.flight > 0.2 && pose.flight < 0.6);
-    const restore = captureRaidRenderPose({}, group);
-    applyRaidRenderPose(group, pose);
+    const restore = RaidRenderPose.captureTransform({}, group);
+    RaidRenderPose.apply(group, pose);
     group.updateMatrixWorld();
     assert(group.matrixWorld.elements.every(Number.isFinite));
-    applyRaidRenderPose(group, restore);
+    RaidRenderPose.apply(group, restore);
     assert.deepEqual(group.position.toArray(), [4, 2, -1]);
     assert.deepEqual(group.rotation.toArray().slice(0, 3), [0.6, 1.2, 0.2]);
 });

@@ -68,6 +68,3 @@ export class RewardComparisonDialog {
         }
     }
 }
-export function showRewardComparison(tile, ctx) {
-    return new RewardComparisonDialog(tile, ctx).showRewardComparison();
-}

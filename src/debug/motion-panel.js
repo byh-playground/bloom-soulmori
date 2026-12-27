@@ -1,6 +1,6 @@
 import { ReplayTimeline } from '../vendor/gamekit/debug-tools.js';
 import { LOOT } from '../progression/model.js';
-import { bossForTier } from '../raid/boss-roster.js';
+import { BossRoster } from '../raid/boss-roster.js';
 import { RAID_COMBAT_TPS } from '../raid/network-settings.js';
 
 const phases = { IDLE: '대기', WINDUP: '준비', ACTIVE: '공격', RECOVER: '회복' };
@@ -207,7 +207,7 @@ class MotionControls {
             '#motion-tier',
             Array.from({ length: LOOT.tiers }, (_, i) => [
                 i + 1,
-                `${i + 1}단계 · ${bossForTier(i + 1).name}`,
+                `${i + 1}단계 · ${BossRoster.forTier(i + 1).name}`,
             ]),
             tier,
         );

@@ -7,16 +7,16 @@ const DIRECT_CODEC = { payloadBytes: RAID_COMMAND_BYTES, validPayload: RaidComma
 
 const REQUEST_DEADLINE_MS = 800;
 
-function isExactPayload(row) {
-    return (
-        Array.isArray(row) &&
-        row.length === RAID_COMMAND_BYTES &&
-        row.every((value) => Number.isInteger(value) && value >= 0 && value <= 255)
-    );
-}
-
 /** Decorator: consumers keep the ordinary GameKit/Worker carrier interface. */
 export class MeshPreviewSocket extends EventTarget {
+    static #isExactPayload(row) {
+        return (
+            Array.isArray(row) &&
+            row.length === RAID_COMMAND_BYTES &&
+            row.every((value) => Number.isInteger(value) && value >= 0 && value <= 255)
+        );
+    }
+
     #socket;
     #published;
     #owner;
@@ -111,7 +111,10 @@ export class MeshPreviewSocket extends EventTarget {
                 requestExact: this.#requestExact,
             });
         } else if (packet.type === 'raid-mesh-local-provisional') {
-            if (packet.epoch === this.#group?.epoch && isExactPayload(packet.payload)) {
+            if (
+                packet.epoch === this.#group?.epoch &&
+                MeshPreviewSocket.#isExactPayload(packet.payload)
+            ) {
                 this.dispatchEvent(
                     new MessageEvent('raid-provisional', {
                         data: { ...packet, payload: Uint8Array.from(packet.payload) },
@@ -125,7 +128,7 @@ export class MeshPreviewSocket extends EventTarget {
                 packet.tick !== pending.tick ||
                 packet.epoch !== this.#group?.epoch ||
                 !Array.isArray(packet.payloads) ||
-                !packet.payloads.every(isExactPayload)
+                !packet.payloads.every(MeshPreviewSocket.#isExactPayload)
             )
                 return;
             clearTimeout(pending.timer);

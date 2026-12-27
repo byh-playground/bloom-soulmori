@@ -3,7 +3,7 @@ import { DashRollPose, DashRollTrail } from './dash-roll.js';
 import { PixelMotion } from './actor-pixel-layer.js';
 import { DT } from './simulation/rules.js';
 import { RaidArrowPainter, RaidFramePainter } from './raid-frame-painter.js';
-import { createRaidOfflineLoop } from './raid-offline-loop.js';
+import { RaidOfflineLoop } from './raid-offline-loop.js';
 import * as THREE from 'three';
 import { RenderStats } from '../vendor/gamekit/three-kit.js';
 
@@ -185,7 +185,7 @@ export class RaidPresentationMount {
         });
         presentation.renderRaid = painter.renderRaid.bind(painter);
         presentation.renderActorFrame = painter.renderActorFrame.bind(painter);
-        presentation.loop = createRaidOfflineLoop({
+        presentation.loop = new RaidOfflineLoop({
             stepMs: presentation.actorFrame.tickMs,
             online: Boolean(options.onlineConfig),
             dungeon: dungeon.dungeon,
@@ -197,6 +197,6 @@ export class RaidPresentationMount {
             actors: visual.actors,
             renderRaid: presentation.renderRaid,
             renderActorFrame: presentation.renderActorFrame,
-        });
+        }).loop;
     }
 }

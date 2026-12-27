@@ -1,5 +1,5 @@
 import { SeededPRNG } from '../../vendor/gamekit/deterministic.js';
-import { bossForTier } from '../boss-roster.js';
+import { BossRoster } from '../boss-roster.js';
 import { RaidCombatRules } from './rules.js';
 
 // Browser and Worker use the same authority and PRNG. Presentation attaches only its own ports.
@@ -12,11 +12,14 @@ export class RaidAuthorityState {
     constructor({ launchSeed, dungeonTier }) {
         this.campaignRng = new SeededPRNG(launchSeed);
         this.COMBAT = RaidCombatRules.createCombatRules(dungeonTier);
-        this.encounter = bossForTier(dungeonTier);
+        this.encounter = BossRoster.forTier(dungeonTier);
         this.form = this.encounter.form;
         this.twins = this.form === 'twins';
         this.charge = this.twins || this.form === 'boar';
         this.wave = this.form === 'toad' || this.form === 'storm';
+    }
+    reseedCampaign(seed) {
+        this.campaignRng.state = seed;
     }
     get online() {
         return this.#online;

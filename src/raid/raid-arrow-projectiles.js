@@ -1,16 +1,12 @@
-import {
-    RaidRenderPose,
-    applyRaidRenderPose,
-    captureRaidRenderPose,
-} from './render-presentation.js';
+import { RaidRenderPose } from './render-presentation.js';
 import { RaidProjectileAuthority } from './raid-projectile-authority.js';
 
 class ArrowPose extends RaidRenderPose {
     static capture(out, arrow) {
-        return captureRaidRenderPose(out, arrow.group, arrow.readProgress(arrow));
+        return RaidRenderPose.captureTransform(out, arrow.group, arrow.readProgress(arrow));
     }
     static apply(arrow, pose) {
-        applyRaidRenderPose(arrow.group, pose);
+        RaidRenderPose.apply(arrow.group, pose);
     }
 }
 

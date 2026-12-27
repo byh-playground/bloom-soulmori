@@ -78,19 +78,8 @@ export class RaidAuthorityStep {
     }
     #chargeResonance() {
         const players = this.#ports.players;
-        for (const body of players.values()) {
-            const { moveX, moveY } = body.participant;
-            body.resonanceStillMs =
-                !body.offline &&
-                body.hp > 0 &&
-                !body.airborne &&
-                body.dashRemaining <= 0 &&
-                !body.emergenceKind &&
-                !moveX &&
-                !moveY
-                    ? Math.min(RESONANCE.stillMs, body.resonanceStillMs + time.stepMs)
-                    : 0;
-        }
+        for (const body of players.values())
+            body.updateResonanceStill(RESONANCE.stillMs, time.stepMs);
     }
 
     #moveRaidActors(simTick) {

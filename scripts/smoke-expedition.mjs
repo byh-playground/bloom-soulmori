@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { startLocalRelay } from '../server/local.js';
-import { bossForTier } from '../src/raid/boss-roster.js';
+import { BossRoster } from '../src/raid/boss-roster.js';
 
 const tiers = process.argv.length > 2 ? process.argv.slice(2).map(Number) : [1, 2, 3, 4, 5, 6];
 const output = join(tmpdir(), 'soulmori-expedition');
@@ -16,7 +16,7 @@ const health = relay.url + '/health';
 const query = new URLSearchParams({ debug: 1, manual: 1, relay: health });
 
 async function checkTier(browser, tier) {
-    const expected = bossForTier(tier);
+    const expected = BossRoster.forTier(tier);
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.stack || error.message));

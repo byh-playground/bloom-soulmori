@@ -1,14 +1,19 @@
 import { RaidJoinError, RaidEntryProbe, raidSessions } from './entry.js';
 import { ProgressionProfile } from '../progression/model.js';
-import { setEntryFeedback } from '../ui/raid-entry-screen.js';
+import { RaidEntryFeedback } from '../ui/raid-entry-screen.js';
 
 // One app entry owns its pending probe and its ordered loot writes.
-class RaidSessionActions {
+export class RaidSessionActions {
     #ctx;
     #lootWrites = Promise.resolve();
 
     constructor(ctx) {
         this.#ctx = ctx;
+        this.startAttempt = this.startAttempt.bind(this);
+        this.replaceActiveOnlineRun = this.replaceActiveOnlineRun.bind(this);
+        this.abandonDisconnectedRaid = this.abandonDisconnectedRaid.bind(this);
+        this.saveFieldLoot = this.saveFieldLoot.bind(this);
+        this.completeProductRaid = this.completeProductRaid.bind(this);
     }
 
     async #prepareNewRaid(tier, previousRun, previousChannel) {
@@ -49,7 +54,7 @@ class RaidSessionActions {
         const ctx = this.#ctx;
         if (ctx.pendingEntry !== request) return;
         ctx.pendingEntry = null;
-        if (usesInlineStatus) setEntryFeedback(ctx.shellContent, false);
+        if (usesInlineStatus) new RaidEntryFeedback(ctx.shellContent).setEntryFeedback(false);
         else ctx.shellStatus.hidden = true;
         if (hadDemo && ctx.routeNow() === '/') ctx.syncDemo();
     }
@@ -76,7 +81,9 @@ class RaidSessionActions {
         const hadDemo = ctx.hasDemo;
         // Keep the static hero, but avoid rendering a second arena during entry.
         if (hadDemo) ctx.syncDemo();
-        const usesInlineStatus = ctx.appMode === 'menu' && setEntryFeedback(ctx.shellContent, true);
+        const usesInlineStatus =
+            ctx.appMode === 'menu' &&
+            new RaidEntryFeedback(ctx.shellContent).setEntryFeedback(true);
         if (!usesInlineStatus) ctx.showStatus('레이드에 연결하는 중…', true);
         try {
             const previousRun = ctx.current().run;
@@ -144,15 +151,4 @@ class RaidSessionActions {
         if (ctx.activeRun.mode === 'online') raidSessions.remove(ctx.activeRun.id);
         return result;
     }
-}
-
-export function createRaidSessionActions(ctx) {
-    const session = new RaidSessionActions(ctx);
-    return {
-        startAttempt: (tier) => session.startAttempt(tier),
-        replaceActiveOnlineRun: (channel) => session.replaceActiveOnlineRun(channel),
-        abandonDisconnectedRaid: () => session.abandonDisconnectedRaid(),
-        saveFieldLoot: (details) => session.saveFieldLoot(details),
-        completeProductRaid: (status, details) => session.completeProductRaid(status, details),
-    };
 }

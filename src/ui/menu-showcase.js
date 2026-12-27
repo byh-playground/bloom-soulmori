@@ -82,15 +82,3 @@ export class MenuShowcase {
         this.#reducedMotion.addEventListener('change', sync, { signal });
     }
 }
-
-export function createMenuShowcase(options) {
-    const owner = new MenuShowcase(options);
-    return {
-        sync: owner.sync.bind(owner),
-        get hasFrame() {
-            return owner.hasFrame;
-        },
-        clear: owner.clear.bind(owner),
-        bind: owner.bind.bind(owner),
-    };
-}

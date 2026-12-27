@@ -1,5 +1,5 @@
 import { ArcherLooks } from '../progression/looks.js';
-import { bossForTier } from '../raid/boss-roster.js';
+import { BossRoster } from '../raid/boss-roster.js';
 
 // Left halves of the 24px portrait sprites, from the outside to the centre.
 const portraitArt = {
@@ -207,7 +207,7 @@ export class RaidEntryScreen {
     }
 
     static bossPortrait(tier) {
-        const { form } = bossForTier(tier);
+        const { form } = BossRoster.forTier(tier);
         const twins = form === 'twins';
         const art = RaidEntryScreen.#drawPortrait(portraitArt[twins ? 'boar' : form]);
         const pair = twins
@@ -256,7 +256,7 @@ export class RaidEntryScreen {
         <div class="raid-target">
             <small class="raid-target-caption">${caption}</small>
             <span class="raid-portrait" aria-hidden="true">${RaidEntryScreen.bossPortrait(nextTier)}</span>
-            <div class="raid-target-info"><h3>${bossForTier(nextTier).name}</h3><span>${nextTier}단계</span></div>
+            <div class="raid-target-info"><h3>${BossRoster.forTier(nextTier).name}</h3><span>${nextTier}단계</span></div>
             ${totalClears ? `<div class="raid-clear-total"><span>누적 정복</span> <strong>${totalClears.toLocaleString('ko-KR')}회</strong></div>` : ''}
         </div>
         <div class="home-entry">
@@ -279,7 +279,6 @@ export class RaidEntryScreen {
     </section>`;
     }
 }
-export const raidEntryHome = RaidEntryScreen.raidEntryHome;
 export class RaidEntryFeedback {
     #root;
     constructor(root) {
@@ -296,7 +295,4 @@ export class RaidEntryFeedback {
         if (status) status.textContent = pending ? '레이드에 연결하는 중입니다.' : '';
         return true;
     }
-}
-export function setEntryFeedback(root, pending) {
-    return new RaidEntryFeedback(root).setEntryFeedback(pending);
 }

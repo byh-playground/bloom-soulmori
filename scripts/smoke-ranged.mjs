@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { startLocalRelay } from '../server/local.js';
-import { bossForTier } from '../src/raid/boss-roster.js';
+import { BossRoster } from '../src/raid/boss-roster.js';
 
 const tiers = process.argv.length > 2 ? process.argv.slice(2).map(Number) : [1, 2, 3, 4, 5, 6];
 const output = join(tmpdir(), 'soulmori-ranged');
@@ -16,7 +16,7 @@ relay.setAvailable(false);
 async function seekVolley({ tier, party }) {
     const { time, RaidCombatRules } = await import('/src/raid/simulation/rules.js');
     const { CastVariation } = await import('/src/raid/simulation/pattern-variants.js');
-    const { bossForTier } = await import('/src/raid/boss-roster.js');
+    const { BossRoster } = await import('/src/raid/boss-roster.js');
     const { VolleyPattern } = await import('/src/raid/simulation/volley.js');
     const { RaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
     const { DungeonTier, RaidLoadout } = await import('/src/progression/model.js');
@@ -24,7 +24,7 @@ async function seekVolley({ tier, party }) {
     const game = window.__soulmoriCapture;
     const codec = new RaidCheckpointCodec(game.checkpoint);
     const rules = RaidCombatRules.createCombatRules(tier);
-    const { form } = bossForTier(tier);
+    const { form } = BossRoster.forTier(tier);
     const definition = rules.bossPatterns.BOLT;
     const body = (state) => state.units.find((u) => u.isPlayer);
     if (party) game.join('peer', undefined, 8, 8);
@@ -182,7 +182,7 @@ async function checkTier(page, tier, party = false) {
         () => window.__soulmoriCapture || document.querySelector('.load-back'),
     );
     const start = await page.evaluate(seekVolley, { tier, party });
-    const boss = bossForTier(tier);
+    const boss = BossRoster.forTier(tier);
     assert.equal(await page.locator('.boss-header strong').innerText(), boss.name);
     assert.equal(await page.locator('#raid-stage').innerText(), tier + '단계');
     assert.ok(await page.locator('#boss-call').isVisible());

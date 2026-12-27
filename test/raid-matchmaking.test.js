@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
 import { startLocalRelay } from '../server/local.js';
-import { createRaidRelay } from '../src/raid/relay/relay-core.js';
+import { RaidRelayRoom } from '../src/raid/relay/relay-core.js';
 import { RAID_RELAY_CLOCK } from '../src/raid/relay/relay-clock.js';
 import { RaidConnection } from '../src/raid/online-client.js';
 import {
@@ -190,7 +190,7 @@ class Seat extends EventTarget {
 
 test('the ten-minute boundary closes admission and drains after the loot buffer', () => {
     let now = 0;
-    const relay = createRaidRelay({ now: () => now });
+    const relay = new RaidRelayRoom({ now: () => now });
     const first = new Seat();
     const pending = new Seat();
     relay.connect(first, relay.reserve());
@@ -220,7 +220,7 @@ test('the ten-minute boundary closes admission and drains after the loot buffer'
 });
 
 test('last donor disconnect invalidates old tickets and pending starts immediately', () => {
-    const relay = createRaidRelay();
+    const relay = new RaidRelayRoom();
     const first = new Seat();
     const pending = new Seat();
     const seat = relay.reserve();
@@ -239,7 +239,7 @@ test('last donor disconnect invalidates old tickets and pending starts immediate
 
 test('expired offline seats leave a running room and cannot rejoin on the same ticket', () => {
     let now = 0;
-    const relay = createRaidRelay({ now: () => now });
+    const relay = new RaidRelayRoom({ now: () => now });
     const donor = new Seat();
     relay.connect(donor, relay.reserve());
     donor.receive(hello);

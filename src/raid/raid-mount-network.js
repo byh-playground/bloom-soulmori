@@ -1,4 +1,4 @@
-import { raidNetworkSimulationPorts } from './raid-mount-network-simulation.js';
+import { RaidNetworkSimulation } from './raid-network-simulation.js';
 import { RaidAdmission } from './raid-online-lobby.js';
 import { RaidOnlineView } from './raid-online-view.js';
 import { OnlineRaidRuntime } from './raid-online-runtime.js';
@@ -121,7 +121,7 @@ export class RaidOnlineStart {
                 population,
                 presentation,
             }),
-            simulation: raidNetworkSimulationPorts({
+            simulation: RaidNetworkSimulation.fromMounted({
                 combat,
                 dungeon,
                 encounter,

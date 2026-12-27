@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { startLocalRelay } from '../server/local.js';
 import { time, RaidCombatRules } from '../src/raid/simulation/rules.js';
 import { CastVariation } from '../src/raid/simulation/pattern-variants.js';
-import { bossForTier } from '../src/raid/boss-roster.js';
+import { BossRoster } from '../src/raid/boss-roster.js';
 
 const tier = 5;
 const relay = await startLocalRelay({ port: 0 });
@@ -75,7 +75,10 @@ async function enter(page) {
         console.error(errors, await page.locator('body').innerText());
         throw error;
     }
-    assert.equal(await page.locator('.boss-header strong').innerText(), bossForTier(tier).name);
+    assert.equal(
+        await page.locator('.boss-header strong').innerText(),
+        BossRoster.forTier(tier).name,
+    );
     return page.evaluate(() => window.__soulmoriOnline.playerId);
 }
 

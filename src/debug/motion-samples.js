@@ -1,7 +1,7 @@
 import { BearRig } from '../raid/bear.js';
 import { BoarRig } from '../raid/boar.js';
 import { BossMotion, BossRigProbeReader } from '../raid/boss-motion.js';
-import { bossForTier } from '../raid/boss-roster.js';
+import { BossRoster } from '../raid/boss-roster.js';
 import { BOSS_POSES } from '../raid/checkpoint.js';
 import { ExpeditionTactics } from '../raid/simulation/expedition.js';
 import { GiantRig } from '../raid/giant-rig.js';
@@ -93,7 +93,7 @@ export class MotionSamples {
 
     constructor(THREE, { tier = 1, kind, roll = 0.5 } = {}) {
         this.#probeReader = new BossRigProbeReader(THREE);
-        const { form } = bossForTier(tier);
+        const { form } = BossRoster.forTier(tier);
         const rules = RaidCombatRules.createCombatRules(tier);
         const attacks = MotionSamples.#attackOptions(form, rules.bossPatterns);
         if (!attacks.some((a) => a.kind === kind)) kind = attacks[0].kind;

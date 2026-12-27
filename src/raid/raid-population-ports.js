@@ -1,4 +1,3 @@
-import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { RaidParticipant } from './simulation/participant.js';
 
 export class SoulBurst {
@@ -63,8 +62,7 @@ export class RaidPopulation {
             participant: owner.participant,
             ownerId: owner.id,
         });
-        soul.lastMove.copy(direction);
-        soul.root.rotation.y = fixedMath.atan2(direction.x, direction.z);
+        soul.orientBornSoul(direction);
         beginEmergence(soul, 'born', direction);
         units.push(soul);
         spawnSoulBurst(deathPos, null);
@@ -85,7 +83,7 @@ export class RaidPopulation {
             z,
             participant,
         });
-        body.nickname = nickname;
+        body.setNickname(nickname);
         players.set(id, body);
         units.push(body);
         return body;

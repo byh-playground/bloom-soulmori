@@ -1,11 +1,6 @@
 import { RaidConnectionCallbacks } from './raid-connection-callbacks.js';
 import { MeshAuthorityTiming } from './relay/mesh-authority-timing.js';
-import {
-    bindProvisionalRaidInput,
-    canPrimeOnlineRaid,
-    createOnlineInput,
-    createOnlineReplica,
-} from './online-replica.js';
+import { ProvisionalRaidInput, OnlineInput, OnlineReplicaPorts } from './online-replica.js';
 import { MultiplayerController, createRegionCommandInbox } from '../vendor/gamekit/multiplayer.js';
 import { classifyChannelClose, matchesMultiplayerVersion } from '../vendor/gamekit/transport.js';
 import { RaidJoinError, RaidSessionInvalidError } from './entry.js';
@@ -198,7 +193,7 @@ export class RaidConnection {
             group: message.group,
             send: (packet) => this.#control(packet),
         });
-        this.#world = createOnlineReplica(this.#controller, message, this.#localId, {
+        this.#world = new OnlineReplicaPorts({
             socket: this.#socket,
             timing: this.#timing,
             readInbox: () => this.#inbox,
@@ -206,7 +201,7 @@ export class RaidConnection {
 
             ...this.#callbacks.simulation,
             membership: this.#events,
-        });
+        }).connect(this.#controller, message, this.#localId);
         this.#replica = this.#world.replica;
         this.#inbox = createRegionCommandInbox({
             replica: this.#replica,
@@ -214,7 +209,7 @@ export class RaidConnection {
         });
     }
     #createInput() {
-        return createOnlineInput(this.#replica, this.#localId, {
+        return new OnlineInput(this.#replica, this.#localId, {
             currentSocket: () => this.#socket,
             listeners: this.#listeners,
             onReservation: (receipt) => this.#applyReservation(receipt),
@@ -240,7 +235,7 @@ export class RaidConnection {
             RAID_CHANNELS.joinTimeoutMs,
         );
         current.addEventListener('message', (event) => this.#receive(current, event.data, resume));
-        bindProvisionalRaidInput(
+        new ProvisionalRaidInput(
             current,
             () => !this.#closed && this.#socket === current && this.#world,
             () => this.#localId,
@@ -344,7 +339,7 @@ export class RaidConnection {
         this.#retryTimer = setTimeout(() => this.#open(true), 400);
     };
     #canPrime() {
-        return canPrimeOnlineRaid(this.#replica, this.#activation);
+        return OnlineReplicaPorts.canPrime(this.#replica, this.#activation);
     }
     #submit(payload) {
         if (!this.#ready || !this.#input || !this.#world) return false;

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { startLocalRelay } from '../server/local.js';
 import { RAID_COMBAT_TPS, RAID_LIMIT_MS } from '../src/raid/network-settings.js';
-import { bossForTier } from '../src/raid/boss-roster.js';
+import { BossRoster } from '../src/raid/boss-roster.js';
 
 // The wyvern can KO a starter archer in one attack. Join after the fourth
 // death to avoid a long idle fight and leave the helper with spare revives.
@@ -57,7 +57,10 @@ async function enter(page) {
         const net = window.__soulmoriOnline;
         return net?.ready && net.checkpoint().players.some((p) => p.id === net.playerId);
     });
-    assert.equal(await page.locator('.boss-header strong').innerText(), bossForTier(tier).name);
+    assert.equal(
+        await page.locator('.boss-header strong').innerText(),
+        BossRoster.forTier(tier).name,
+    );
     return page.evaluate(() => window.__soulmoriOnline.playerId);
 }
 
