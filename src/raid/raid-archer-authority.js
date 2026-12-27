@@ -1,8 +1,7 @@
 import { RaidArcher } from './archer-state.js';
 import { ArcherSpecialties } from './simulation/archer-specialties.js';
 import { ArcherLooks } from '../progression/looks.js';
-import { createArcherLook } from './archer-looks.js';
-import { addArcherProps } from './archer-props.js';
+import { ArcherOutfit } from './archer-looks.js';
 import { DUNGEON, RaidCombatRules } from './simulation/rules.js';
 import { UNIT_POSES, RaidCheckpointImage } from './checkpoint.js';
 import * as THREE from '../vendor/three/three.module.js';
@@ -52,8 +51,9 @@ export class RaidArcherFactory {
 
         const rig = new THREE.Group();
         const appearance = { THREE, makePart, rig, look, isUserSoul, spiritOpts };
-        const { legL, legR, body, head } = createArcherLook(appearance);
-        const { armL, armR, bowPivot, bowString, nockedArrow } = addArcherProps(appearance);
+        const outfit = new ArcherOutfit(appearance);
+        const { legL, legR, body, head } = outfit.buildBody();
+        const { armL, armR, bowPivot, bowString, nockedArrow } = outfit.buildBow();
         root.add(rig);
         const parts = {
             root,

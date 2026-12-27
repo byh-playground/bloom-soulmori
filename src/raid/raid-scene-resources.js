@@ -1,7 +1,7 @@
 import { createEffectPresentation } from './effect-presentation.js';
 import { createBossPresentation } from './boss-presentation.js';
-import { createArcherPresentation } from './archer-presentation.js';
-import { createRaidActors } from './actors.js';
+import { ArcherPresentation } from './archer-presentation.js';
+import { RaidViewActors } from './actors.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
 import { DUNGEON } from './simulation/rules.js';
 import { MAX_DUNGEON_MOBS } from '../dungeon/simulation/route.js';
@@ -106,7 +106,7 @@ export function createRaidSceneResources(
         scene.traverse((object) => {
             if (object.isLight) object.layers.enable(actorPixels.layer);
         });
-    const archerPresentation = createArcherPresentation(THREE, {
+    const archerPresentation = new ArcherPresentation(THREE, {
         scene,
         geometry: boxGeo,
         maxArchers,
@@ -114,7 +114,7 @@ export function createRaidSceneResources(
         inferPack,
         createMaterial: artLandscape.createMaterial,
     });
-    const actors = createRaidActors(archerPresentation);
+    const actors = new RaidViewActors(archerPresentation);
     buildIslandCliff(THREE, scene, referenceArt, makeBox);
     return { boxGeo, effects, bossPresentation, actorPixels, archerPresentation, actors, makeBox };
 }

@@ -10,7 +10,7 @@ import { createRaidMarkers } from './raid-mount-markers.js';
 import { createLootMarkers } from '../dungeon/loot-markers.js';
 import { createLootIcons } from '../ui/loot-icons.js';
 import { createRaidPresentationStep } from './raid-combat-presentation.js';
-import { createStuckArrowPresentation, createArrowPresentation } from './arrow-presentation.js';
+import { EmbeddedArrowBatch, ArrowPresentation } from './arrow-presentation.js';
 import { createRaidArrowPainter } from './raid-frame-painter.js';
 import { warmRaidGraphics } from './raid-graphics-warmup.js';
 import { RaidArcherFactory } from './raid-archer-authority.js';
@@ -166,7 +166,7 @@ function createWorkerArrowPainter({ visual, encounter, actorView, readPlayer }) 
     return createRaidArrowPainter({
         ...visual,
         resonanceDraws: new Map(),
-        arrowPresentation: createArrowPresentation(THREE, visual.scene, visual.makeBox),
+        arrowPresentation: new ArrowPresentation(THREE, visual.scene, visual.makeBox),
         finaleClock: encounter.finaleClock,
         arrows: actorView.arrows,
         arrowProgress: (arrow) => Math.max(0, Math.min(1, arrow.age / arrow.flightTime)),
@@ -380,7 +380,7 @@ function createWorkerPainting({
         spectatorTarget: () => ({ target: hud.target() }),
     });
     const drawArrows = createWorkerArrowPainter({ visual, encounter, actorView, readPlayer });
-    const stuckArrows = createStuckArrowPresentation(THREE, encounter.boss.torso, visual.makeBox);
+    const stuckArrows = new EmbeddedArrowBatch(THREE, encounter.boss.torso, visual.makeBox);
     bindProjectedScene(visual, stuckArrows);
     let localSeat = null;
     return {

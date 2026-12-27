@@ -7,7 +7,7 @@ export class PresentedArcherFactory extends RaidArcherFactory {
     constructor({ archerPresentation, actors, ...options }) {
         super({
             ...options,
-            makePart: archerPresentation.makePart,
+            makePart: archerPresentation.makePart.bind(archerPresentation),
             dispose: disposeGroup,
             onCreate(unit, mode) {
                 const actor = actors.create(unit, { mode, poses: UNIT_POSES });

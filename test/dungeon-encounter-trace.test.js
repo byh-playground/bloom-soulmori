@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import * as THREE from '../src/vendor/three/three.module.js';
-import { createRaidActors } from '../src/raid/actors.js';
+import { RaidViewActors } from '../src/raid/actors.js';
 import { PresentedDungeonEncounter } from '../src/dungeon/encounter.js';
 const makePresentedDungeonEncounter = (...args) => new PresentedDungeonEncounter(...args);
 import { DungeonEncounter } from '../src/dungeon/simulation/encounter.js';
@@ -25,7 +25,7 @@ function makeEncounter(factory, seed) {
         mesh.castShadow = castShadow;
         return mesh;
     }
-    const actors = createRaidActors({ makePart: box, register() {}, unregister() {} });
+    const actors = new RaidViewActors({ makePart: box, register() {}, unregister() {} });
     return { room: factory(THREE, new THREE.Scene(), box, seed, actors), actors };
 }
 

@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
-import { createArcherLook } from '../src/raid/archer-looks.js';
-import { addArcherProps } from '../src/raid/archer-props.js';
+import { ArcherOutfit } from '../src/raid/archer-looks.js';
 import { createDeathTumble } from '../src/raid/death-tumble.js';
 import { createDeathPresentation, resultDelay } from '../src/raid/death-presentation.js';
 import { captureRaidRenderPose } from '../src/raid/render-presentation.js';
@@ -18,7 +17,8 @@ function archer(look) {
         return part;
     };
     const config = { THREE, look, rig, makePart, isUserSoul: false, spiritOpts: {} };
-    return { root, rig, ...createArcherLook(config), ...addArcherProps(config) };
+    const outfit = new ArcherOutfit(config);
+    return { root, rig, ...outfit.buildBody(), ...outfit.buildBow() };
 }
 
 test('three archer tumbles can rewind without changing the live pose', () => {

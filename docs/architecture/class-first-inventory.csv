@@ -134,29 +134,29 @@ src/raid/actor-pixel-tiles.js,rasterConfig,domain-or-adapter-review,review,
 src/raid/actor-pixel-tiles.js,createAtlasPlacement,closure-api,review,
 src/raid/actor-pixel-tiles.js,createAtlasTracking,closure-api,review,
 src/raid/actor-pixel-tiles.js,createActorTiles,closure-api,review,
-src/raid/actors.js,createRaidActors,closure-api,review,
+src/raid/actors.js,createRaidActors,closure-api,instance-owner,"RaidViewActors; 50-frame ordered pose and buffer differential, six outfits"
 src/raid/archer-damage.js,losePlayerLife,domain-or-adapter-review,review,
 src/raid/archer-damage.js,loseSoul,domain-or-adapter-review,review,
 src/raid/archer-damage.js,impactDirection,domain-or-adapter-review,review,
 src/raid/archer-damage.js,applyKnockback,domain-or-adapter-review,review,
 src/raid/archer-damage.js,createDodgeFeedback,closure-api,review,
 src/raid/archer-damage.js,createArcherDamage,closure-api,review,
-src/raid/archer-looks.js,makeOutfitBox,closure-api,review,
-src/raid/archer-looks.js,outfitColors,domain-or-adapter-review,review,
-src/raid/archer-looks.js,addQuiver,domain-or-adapter-review,review,
-src/raid/archer-looks.js,addHood,domain-or-adapter-review,review,
-src/raid/archer-looks.js,dressSprout,domain-or-adapter-review,review,
-src/raid/archer-looks.js,dressBunny,domain-or-adapter-review,review,
-src/raid/archer-looks.js,dressFeather,domain-or-adapter-review,review,
-src/raid/archer-looks.js,createArcherLook,factory-review,review,
-src/raid/archer-presentation.js,configurePixelLayer,domain-or-adapter-review,review,
-src/raid/archer-presentation.js,createArcherLayers,factory-review,review,
-src/raid/archer-presentation.js,captureMaterialChange,domain-or-adapter-review,review,
-src/raid/archer-presentation.js,captureAffineChange,domain-or-adapter-review,review,
-src/raid/archer-presentation.js,captureRigChanges,domain-or-adapter-review,review,
-src/raid/archer-presentation.js,createArcherRenderer,closure-api,review,
-src/raid/archer-presentation.js,createArcherPresentation,closure-api,review,
-src/raid/archer-props.js,addArcherProps,domain-or-adapter-review,review,
+src/raid/archer-looks.js,makeOutfitBox,closure-api,instance-owner,"ArcherOutfit; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/archer-looks.js,outfitColors,domain-or-adapter-review,static-domain,"ArcherOutfit; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/archer-looks.js,addQuiver,domain-or-adapter-review,instance-owner,"ArcherOutfit; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/archer-looks.js,addHood,domain-or-adapter-review,instance-owner,"ArcherOutfit; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/archer-looks.js,dressSprout,domain-or-adapter-review,instance-owner,"ArcherOutfit; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/archer-looks.js,dressBunny,domain-or-adapter-review,instance-owner,"ArcherOutfit; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/archer-looks.js,dressFeather,domain-or-adapter-review,instance-owner,"ArcherOutfit; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/archer-looks.js,createArcherLook,factory-review,instance-owner,"ArcherOutfit; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/archer-presentation.js,configurePixelLayer,domain-or-adapter-review,static-domain,"ArcherPresentation HAS-A ArcherBatchRenderer; signature/layer preparation named by domain; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/archer-presentation.js,createArcherLayers,factory-review,static-domain,"ArcherPresentation HAS-A ArcherBatchRenderer; signature/layer preparation named by domain; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/archer-presentation.js,captureMaterialChange,domain-or-adapter-review,static-domain,"ArcherPresentation HAS-A ArcherBatchRenderer; signature/layer preparation named by domain; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/archer-presentation.js,captureAffineChange,domain-or-adapter-review,static-domain,"ArcherPresentation HAS-A ArcherBatchRenderer; signature/layer preparation named by domain; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/archer-presentation.js,captureRigChanges,domain-or-adapter-review,static-domain,"ArcherPresentation HAS-A ArcherBatchRenderer; signature/layer preparation named by domain; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/archer-presentation.js,createArcherRenderer,closure-api,instance-owner,"ArcherPresentation HAS-A ArcherBatchRenderer; signature/layer preparation named by domain; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/archer-presentation.js,createArcherPresentation,closure-api,instance-owner,"ArcherPresentation HAS-A ArcherBatchRenderer; signature/layer preparation named by domain; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/archer-props.js,addArcherProps,domain-or-adapter-review,instance-owner,"ArcherOutfit.buildBow; 50-frame ordered pose and buffer differential, six outfits"
 src/raid/archer-state.js,freshArcherActions,domain-or-adapter-review,instance-owner,RaidArcher
 src/raid/archer-state.js,freshSoulState,domain-or-adapter-review,instance-owner,RaidArcher
 src/raid/archer-state.js,createArcherState,factory-review,instance-owner,RaidArcher
@@ -167,13 +167,13 @@ src/raid/arrow-impact.js,resolveResonanceArrow,domain-or-adapter-review,instance
 src/raid/arrow-impact.js,applyBasicMark,domain-or-adapter-review,instance-owner,ArrowImpactResolver.#applyBasicMark delegates seed clock/damage to RaidArcher.markSeed.
 src/raid/arrow-impact.js,resolveBasicArrow,domain-or-adapter-review,instance-owner,"ArrowImpactResolver.#resolveBasicArrow delegates hit, heal, volley credit to owners."
 src/raid/arrow-impact.js,createArrowImpact,closure-api,instance-owner,ArrowImpactResolver.resolve bound once at weapon composition root (no state factory wrapper).
-src/raid/arrow-presentation.js,upload,domain-or-adapter-review,review,
-src/raid/arrow-presentation.js,createArrowMeshes,closure-api,review,
-src/raid/arrow-presentation.js,trailOpacity,domain-or-adapter-review,review,
-src/raid/arrow-presentation.js,createTrailBuffer,factory-review,review,
-src/raid/arrow-presentation.js,createArrowTrails,closure-api,review,
-src/raid/arrow-presentation.js,createArrowPresentation,closure-api,review,
-src/raid/arrow-presentation.js,createStuckArrowPresentation,closure-api,review,
+src/raid/arrow-presentation.js,upload,domain-or-adapter-review,static-domain,"ArrowPresentation HAS-A ArrowMeshBatch and ArrowTrailBatch; EmbeddedArrowBatch owns its victim-side pool; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/arrow-presentation.js,createArrowMeshes,closure-api,instance-owner,"ArrowPresentation HAS-A ArrowMeshBatch and ArrowTrailBatch; EmbeddedArrowBatch owns its victim-side pool; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/arrow-presentation.js,trailOpacity,domain-or-adapter-review,static-domain,"ArrowPresentation HAS-A ArrowMeshBatch and ArrowTrailBatch; EmbeddedArrowBatch owns its victim-side pool; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/arrow-presentation.js,createTrailBuffer,factory-review,static-domain,"ArrowPresentation HAS-A ArrowMeshBatch and ArrowTrailBatch; EmbeddedArrowBatch owns its victim-side pool; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/arrow-presentation.js,createArrowTrails,closure-api,instance-owner,"ArrowPresentation HAS-A ArrowMeshBatch and ArrowTrailBatch; EmbeddedArrowBatch owns its victim-side pool; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/arrow-presentation.js,createArrowPresentation,closure-api,instance-owner,"ArrowPresentation HAS-A ArrowMeshBatch and ArrowTrailBatch; EmbeddedArrowBatch owns its victim-side pool; 50-frame ordered pose and buffer differential, six outfits"
+src/raid/arrow-presentation.js,createStuckArrowPresentation,closure-api,instance-owner,"ArrowPresentation HAS-A ArrowMeshBatch and ArrowTrailBatch; EmbeddedArrowBatch owns its victim-side pool; 50-frame ordered pose and buffer differential, six outfits"
 src/raid/audio.js,tone,domain-or-adapter-review,review,
 src/raid/audio.js,noise,domain-or-adapter-review,review,
 src/raid/audio.js,chime,domain-or-adapter-review,review,
