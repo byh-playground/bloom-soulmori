@@ -11,7 +11,7 @@ export function raidNetworkSimulationPorts({ combat, dungeon, encounter, foundat
             dungeon.fieldLoot?.reset(seed);
             dungeon.syncDungeonBoss();
         },
-        releaseRetiredSouls: population.releaseRetiredSouls,
+        releaseRetiredSouls: population.archers.releaseRetiredSouls.bind(population.archers),
         lootHistory: dungeon.lootHistory,
         applyMembership: combat.applyMembership,
         advanceTick: combat.advanceRaidTick,

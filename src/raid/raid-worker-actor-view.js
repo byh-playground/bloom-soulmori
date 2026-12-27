@@ -8,7 +8,7 @@ import { dungeonWarningGeometryIndex, registerDungeonEffects } from '../dungeon/
 import { ROSTER } from '../dungeon/simulation/mob-rules.js';
 import { PreloadRegistry } from '../vendor/gamekit/three-kit.js';
 import { TRAP_WARDEN } from '../dungeon/simulation/trap-warden.js';
-import { createArcherRig } from './raid-archer-authority.js';
+import { RaidArcherFactory } from './raid-archer-authority.js';
 import { disposeGroup } from './raid-scene-resources.js';
 import { LIFE_PHASES, MOB_PHASES, RAID_POSE, visitRaidWorkerFrame } from './raid-worker-frame.js';
 
@@ -32,7 +32,7 @@ function createProjectedArchers(actors, samplePose, isLocal) {
         for (const item of metadata) {
             if (units.has(item.id)) continue;
             const unit = {
-                ...createArcherRig(actors.makePart, item.look, item.soul),
+                ...RaidArcherFactory.rig(actors.makePart, item.look, item.soul),
                 id: item.id,
                 look: item.look,
                 isUserSoul: item.soul,

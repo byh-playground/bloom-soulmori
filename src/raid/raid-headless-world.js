@@ -9,8 +9,7 @@ import {
 import { createRaidEncounterState } from './simulation/raid-encounter-state.js';
 import { createRaidBossTargets } from './simulation/raid-boss-targets.js';
 import { RaidLootConfirmation } from './raid-loot-confirmation.js';
-import { createRaidArcherControls, setRaidArcherFlip } from './raid-archer-controls.js';
-import { resetArcherAction } from './raid-archer-reset.js';
+import { RaidArcherControls } from './raid-archer-controls.js';
 import { bindBossSweep, bindBossCastAndDamage, bindBossActionClock } from './raid-mount-attacks.js';
 import { bindArcherTick, bindCheckpoint, bindRaidAuthorityTick } from './raid-mount-combat.js';
 import {
@@ -93,17 +92,14 @@ function wireAuthority(context) {
     preparePopulation(context);
     prepareSoulEmergence(context);
     createLocalParticipant(context);
-    Object.assign(
-        controls,
-        createRaidArcherControls({
-            readRaidStatus: () => encounter.raid.status,
-            isSoulEmerging: population.isSoulEmerging,
-            readPlayer: () => population.player,
-            cue: foundation.cue,
-            triggerShake: visual.triggerShake,
-            spawnDebris: visual.spawnDebris,
-        }),
-    );
+    controls.archers = new RaidArcherControls({
+        readRaidStatus: () => encounter.raid.status,
+        isSoulEmerging: population.isSoulEmerging,
+        readPlayer: () => population.player,
+        cue: foundation.cue,
+        triggerShake: visual.triggerShake,
+        spawnDebris: visual.spawnDebris,
+    });
     bindHitEffects(context);
     wireBossDamage(context);
     prepareBowAttacks(context);
@@ -162,8 +158,8 @@ export function createRaidHeadlessWorld(
     };
     if (playback) combat.replayProfile = (event) => event.profile;
     const population = {};
-    const attacks = { resetArcherAction };
-    const controls = { setFlip: setRaidArcherFlip, updateRaidHud: noop };
+    const attacks = { resetArcherAction: (unit) => unit.resetAction() };
+    const controls = { setFlip: (unit, angle) => unit.setFlip(angle), updateRaidHud: noop };
     let suppress = false;
     function emit(kind, data) {
         if (!suppress && !foundation.restoring && !foundation.replayingRaid) onFx(kind, data);
@@ -226,7 +222,7 @@ function ports(context, mute) {
         wisps: population.soulWisps,
         players: population.players,
         readLocal: () => population.player,
-        canStartDash: controls.canStartDash,
+        canStartDash: controls.archers.canStartDash.bind(controls.archers),
         findBowTarget: weapons.findBowTarget,
         currentSoulHazard: population.currentSoulHazard,
         readProjectedSweep: attacks.readProjectedSweep,

@@ -12,7 +12,7 @@ import { createRaidPresentationStep } from './raid-combat-presentation.js';
 import { createStuckArrowPresentation, createArrowPresentation } from './arrow-presentation.js';
 import { createRaidArrowPainter } from './raid-frame-painter.js';
 import { warmRaidGraphics } from './raid-graphics-warmup.js';
-import { createArcherRig } from './raid-archer-authority.js';
+import { RaidArcherFactory } from './raid-archer-authority.js';
 import { disposeGroup } from './raid-scene-resources.js';
 import { createRaidWorkerHudView } from './raid-worker-hud-view.js';
 import { BossMotion } from './boss-motion.js';
@@ -136,7 +136,7 @@ function warmWorkerStage({ visual, foundation, encounter, bossView, actorFrame }
         actorFrame,
         createArcher({ id, isPlayer, isUserSoul, x, z }) {
             const body = {
-                ...createArcherRig(visual.actors.makePart, 'feather', isUserSoul),
+                ...RaidArcherFactory.rig(visual.actors.makePart, 'feather', isUserSoul),
                 id,
                 isPlayer,
                 isUserSoul,

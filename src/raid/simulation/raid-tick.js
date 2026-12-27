@@ -1,34 +1,38 @@
 import { time, DT } from './rules.js';
 import { applyRaidCommands } from './participant.js';
 import { RESONANCE } from './resonance.js';
-import { stepRaidArcher, resolveRaidCrowd, advanceMainSouls } from './archer-runtime.js';
+import { RaidCrowd, RaidSoulRescue } from './archer-runtime.js';
 
-export function dungeonArrival(THREE, entry, index) {
-    const [x, z] = entry;
-    const lateral = (((index + 4) % 9) - 4) * 1.2;
-    const inward = 13.8 - (Math.floor(index / 9) % 6) * 1.35;
-    return new THREE.Vector3(x * inward - z * lateral, 0, z * inward + x * lateral);
-}
+export class DungeonTraversal {
+    #three;
+    #ports;
+    constructor(THREE, ports) {
+        this.#three = THREE;
+        this.#ports = ports;
+    }
+    static arrival(THREE, entry, index) {
+        const [x, z] = entry;
+        const lateral = (((index + 4) % 9) - 4) * 1.2;
+        const inward = 13.8 - (Math.floor(index / 9) % 6) * 1.35;
+        return new THREE.Vector3(x * inward - z * lateral, 0, z * inward + x * lateral);
+    }
 
-export function createDungeonTraversal(
-    THREE,
-    {
-        dungeon,
-        players,
-        fieldLoot,
-        arrows,
-        releaseArrow,
-        isReplaying,
-        resetRaidEffects,
-        units,
-        setFlip,
-        soulWisps,
-        syncDungeonBoss,
-        spawnComicText,
-        boss,
-    },
-) {
-    return function advanceDungeonDoor() {
+    advance() {
+        const THREE = this.#three;
+        const {
+            dungeon,
+            players,
+            fieldLoot,
+            arrows,
+            releaseArrow,
+            isReplaying,
+            resetRaidEffects,
+            units,
+            soulWisps,
+            syncDungeonBoss,
+            spawnComicText,
+            boss,
+        } = this.#ports;
         if (!dungeon?.active) return;
         const next = dungeon.tryCross(players.values());
         if (!next) return;
@@ -38,22 +42,12 @@ export function createDungeonTraversal(
 
         // Carry the shared bodies, souls and rescue anchors, not old room projectiles.
         for (const [i, u] of units.entries()) {
-            const destination = dungeonArrival(THREE, next.entry, i);
-            const shift = destination.clone().sub(u.root.position);
-            for (const anchor of [u.birthOrigin, u.emergenceTarget, u.deathOrigin])
-                if (anchor) dungeon.constrain(anchor.add(shift));
-            u.root.position.copy(destination);
-            u.vel.set(0, 0, 0);
-            u.airVel = 0;
-            u.dashRemaining = 0;
-            u.dashVisualClock = 0;
-            u.airborne = false;
-            u.rig.rotation.set(0, 0, 0);
-            setFlip(u, 0);
+            const destination = DungeonTraversal.arrival(THREE, next.entry, i);
+            u.enterRoom(destination, dungeon);
         }
         for (const [i, wisp] of soulWisps.entries()) {
             wisp.group.position
-                .copy(dungeonArrival(THREE, next.entry, i + units.length))
+                .copy(DungeonTraversal.arrival(THREE, next.entry, i + units.length))
                 .setY(0.75);
             wisp.vel.set(0, 0, 0);
         }
@@ -65,82 +59,86 @@ export function createDungeonTraversal(
                 '#f7de9c',
                 '23px',
             );
-    };
-}
-function chargeResonance(players) {
-    for (const body of players.values()) {
-        const { moveX, moveY } = body.participant;
-        body.resonanceStillMs =
-            !body.offline &&
-            body.hp > 0 &&
-            !body.airborne &&
-            body.dashRemaining <= 0 &&
-            !body.emergenceKind &&
-            !moveX &&
-            !moveY
-                ? Math.min(RESONANCE.stillMs, body.resonanceStillMs + time.stepMs)
-                : 0;
     }
 }
+export class RaidAuthorityStep {
+    #ports;
+    #crowd;
+    #rescue;
+    constructor(options) {
+        this.#ports = options;
+        this.#crowd = new RaidCrowd(options.archerCrowd);
+        this.#rescue = new RaidSoulRescue(options.mainSoulRevival);
+    }
+    #chargeResonance() {
+        const players = this.#ports.players;
+        for (const body of players.values()) {
+            const { moveX, moveY } = body.participant;
+            body.resonanceStillMs =
+                !body.offline &&
+                body.hp > 0 &&
+                !body.airborne &&
+                body.dashRemaining <= 0 &&
+                !body.emergenceKind &&
+                !moveX &&
+                !moveY
+                    ? Math.min(RESONANCE.stillMs, body.resonanceStillMs + time.stepMs)
+                    : 0;
+        }
+    }
 
-function moveRaidActors(
-    {
-        dungeon,
-        units,
-        hitUnit,
-        burstDungeonSeed,
-        hitDungeonTrap,
-        updateBoss,
-        raid,
-        archerTick,
-        archerCrowd,
-    },
-    simTick,
-) {
-    if (dungeon?.active) dungeon.advance(DT, units, hitUnit, burstDungeonSeed, hitDungeonTrap);
-    else updateBoss(DT);
-    if (raid.status !== 'playing') return false;
-    for (const u of units) stepRaidArcher(archerTick, u, DT, simTick);
-    resolveRaidCrowd(archerCrowd);
-    if (dungeon?.active) for (const u of units) dungeon.constrain(u.root.position);
-    return true;
-}
-
-function settleEndOfTick(
-    { fieldLoot, players, raid, finishRaid, advanceDungeonDoor, limitTicks },
-    simTick,
-) {
-    if (fieldLoot?.drops.length) fieldLoot.collect([...players.values()], simTick);
-    if (raid.lootUntil !== null && (!fieldLoot.drops.length || simTick >= raid.lootUntil)) {
-        finishRaid('cleared');
+    #moveRaidActors(simTick) {
+        const {
+            dungeon,
+            units,
+            hitUnit,
+            burstDungeonSeed,
+            hitDungeonTrap,
+            updateBoss,
+            raid,
+            archerTick,
+        } = this.#ports;
+        if (dungeon?.active) dungeon.advance(DT, units, hitUnit, burstDungeonSeed, hitDungeonTrap);
+        else updateBoss(DT);
+        if (raid.status !== 'playing') return false;
+        for (const u of units) u.tick(archerTick, DT, simTick);
+        this.#crowd.resolve();
+        if (dungeon?.active) for (const u of units) dungeon.constrain(u.root.position);
         return true;
     }
-    advanceDungeonDoor();
-    if (raid.status !== 'playing') return true;
-    // A killing hit on the last playable tick wins. A late join restores
-    // simTick from the shared checkpoint, never a new personal deadline.
-    if (simTick >= limitTicks && raid.lootUntil === null) {
-        finishRaid('failed', 'timeout');
-        return true;
-    }
-    return false;
-}
 
-export function createRaidAuthorityStep(options) {
-    const {
-        raid,
-        clock,
-        players,
-        startDash,
-        getInputDirection,
-        fireResonance,
-        advanceArrows,
-        dungeon,
-        advanceSeeds,
-        mainSoulRevival,
-        advanceSoulRemnants,
-    } = options;
-    return function advanceAuthority(commands) {
+    #settleEndOfTick(simTick) {
+        const { fieldLoot, players, raid, finishRaid, advanceDungeonDoor, limitTicks } =
+            this.#ports;
+        if (fieldLoot?.drops.length) fieldLoot.collect([...players.values()], simTick);
+        if (raid.lootUntil !== null && (!fieldLoot.drops.length || simTick >= raid.lootUntil)) {
+            finishRaid('cleared');
+            return true;
+        }
+        advanceDungeonDoor();
+        if (raid.status !== 'playing') return true;
+        // A killing hit on the last playable tick wins. A late join restores
+        // simTick from the shared checkpoint, never a new personal deadline.
+        if (simTick >= limitTicks && raid.lootUntil === null) {
+            finishRaid('failed', 'timeout');
+            return true;
+        }
+        return false;
+    }
+
+    advance(commands) {
+        const {
+            raid,
+            clock,
+            players,
+            startDash,
+            getInputDirection,
+            fireResonance,
+            advanceArrows,
+            dungeon,
+            advanceSeeds,
+            advanceSoulRemnants,
+        } = this.#ports;
         if (raid.status !== 'playing') return false;
         const simTick = ++clock.simTick;
         const simTimeMs = (clock.simTimeMs = time.tickToMs(simTick));
@@ -150,13 +148,13 @@ export function createRaidAuthorityStep(options) {
             (body, direction) => startDash(body, getInputDirection(body, direction)),
             fireResonance,
         );
-        chargeResonance(players);
-        if (!moveRaidActors(options, simTick)) return false;
+        this.#chargeResonance();
+        if (!this.#moveRaidActors(simTick)) return false;
         advanceArrows(DT);
         if (!dungeon?.active) advanceSeeds();
-        if (settleEndOfTick(options, simTick)) return false;
-        advanceMainSouls(mainSoulRevival, simTick);
+        if (this.#settleEndOfTick(simTick)) return false;
+        this.#rescue.advance(simTick);
         advanceSoulRemnants(DT, simTimeMs);
         return true;
-    };
+    }
 }

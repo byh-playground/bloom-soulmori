@@ -4,7 +4,7 @@ import { RaidLoadout } from '../progression/model.js';
 import { parseGuestProfile, formatGuestDisplayTag } from '../vendor/gamekit/transport.js';
 import { SIDES } from '../dungeon/simulation/route.js';
 import { raidExhausted } from './simulation/participant.js';
-import { dungeonArrival } from './simulation/raid-tick.js';
+import { DungeonTraversal } from './simulation/raid-tick.js';
 
 function addOnlineMember(
     { THREE, players, dungeon, clock, joinPlayer, readLocalId, setLocalBody, replayProfile },
@@ -29,7 +29,7 @@ function addOnlineMember(
         : '게스트';
     const angle = players.size === 0 ? Math.PI / 2 : clock.nextUnitId * 2.399963;
     const point = dungeon?.active
-        ? dungeonArrival(THREE, SIDES[dungeon.entry], players.size)
+        ? DungeonTraversal.arrival(THREE, SIDES[dungeon.entry], players.size)
         : new THREE.Vector3(
               players.size ? 12 * fixedMath.cos(angle) : 0,
               0,
