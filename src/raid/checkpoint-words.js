@@ -128,97 +128,105 @@ export class PackedRaidWriter {
     }
 }
 
-function readArrowRecord(readScalar, readVector, readPose, local, getCursor, out) {
-    out.shooterId = readScalar();
-    out.start = readVector(out.start);
-    out.end = readVector(out.end);
-    out.age = readScalar();
-    out.flightTime = readScalar();
-    out.arcHeight = readScalar();
-    out.isScatter = Boolean(readScalar());
-    out.shot = readScalar();
-    out.damage = readScalar();
-    out.chargeGroup = readScalar();
-    out.resonanceBoosted = readScalar();
-    out.pose = local ? getCursor() : readPose();
-    return out;
-}
-function readWispRecord(readScalar, readVector, out) {
-    out.soulId = readScalar();
-    out.position = readVector(out.position);
-    out.vel = readVector(out.vel);
-    return out;
-}
-
-export function createRaidWordReader({ values, kinds }, stats, attributes, restorePose) {
-    const local = !attributes;
-    let cursor;
-    const getCursor = () => cursor;
-    const readScalar = () => scalar(values[cursor++]);
-    function readVector(out = []) {
-        out[0] = readScalar();
-        out[1] = readScalar();
-        out[2] = readScalar();
+export class PackedRaidReader {
+    #cursor = 0;
+    #local;
+    #stats;
+    #attributes;
+    #kinds;
+    #restorePose;
+    constructor({ values, kinds }, stats, attributes, restorePose) {
+        this.values = values;
+        this.#kinds = kinds;
+        this.#stats = stats;
+        this.#attributes = attributes;
+        this.#local = !attributes;
+        this.#restorePose = restorePose;
+    }
+    #readScalar() {
+        return scalar(this.values[this.#cursor++]);
+    }
+    #readVector(out = []) {
+        out[0] = this.#readScalar();
+        out[1] = this.#readScalar();
+        out[2] = this.#readScalar();
         return out;
     }
-    function readPose() {
+    #readPose() {
         return {
-            position: readVector(),
-            rotation: readVector(),
-            scale: readVector(),
-            visible: Boolean(values[cursor++]),
+            position: this.#readVector(),
+            rotation: this.#readVector(),
+            scale: this.#readVector(),
+            visible: Boolean(this.values[this.#cursor++]),
         };
     }
-    function bossPose(offset) {
-        cursor = offset;
-        return readPose();
+    bossPose(offset) {
+        this.#cursor = offset;
+        return this.#readPose();
     }
-    function unitHeader(offset, out = {}) {
-        cursor = offset;
-        out.id = readScalar();
-        out.ownerId = readScalar();
-        out.isPlayer = Boolean(values[cursor++]);
-        out.isUserSoul = Boolean(values[cursor++]);
+    unitHeader(offset, out = {}) {
+        this.#cursor = offset;
+        out.id = this.#readScalar();
+        out.ownerId = this.#readScalar();
+        out.isPlayer = Boolean(this.values[this.#cursor++]);
+        out.isUserSoul = Boolean(this.values[this.#cursor++]);
         return out;
     }
-    function unitBody(index, fields, vectors, poses, vector) {
+    unitBody(index, fields, vectors, poses, vector) {
         for (let i = 0; i < STATS.length; i++)
             fields[STATS[i]] = scalar(
-                local ? stats.get(index, i) : attributes[index * STATS.length + i],
+                this.#local
+                    ? this.#stats.get(index, i)
+                    : this.#attributes[index * STATS.length + i],
             );
         for (const field of DYNAMIC_FIELDS) {
-            const value = readScalar();
+            const value = this.#readScalar();
             fields[field] = value === null || !UNIT_FLAGS.has(field) ? value : Boolean(value);
-            if (field === 'emergenceKind' && value !== null) fields[field] = kinds[value];
+            if (field === 'emergenceKind' && value !== null) fields[field] = this.#kinds[value];
         }
-        readUnitVectors(vectors, vector);
-        readUnitPoses(poses, vector);
+        this.#readUnitVectors(vectors, vector);
+        this.#readUnitPoses(poses, vector);
     }
 
-    function readUnitVectors(vectors, vector) {
+    #readUnitVectors(vectors, vector) {
         for (const field of UNIT_VECTORS) {
-            if (!values[cursor++]) vectors[field] = null;
-            else if (!vector) vectors[field] = readVector();
-            else if (vectors[field]) vectors[field].set(readScalar(), readScalar(), readScalar());
-            else vectors[field] = vector(readVector());
+            if (!this.values[this.#cursor++]) vectors[field] = null;
+            else if (!vector) vectors[field] = this.#readVector();
+            else if (vectors[field])
+                vectors[field].set(this.#readScalar(), this.#readScalar(), this.#readScalar());
+            else vectors[field] = vector(this.#readVector());
         }
     }
 
-    function readUnitPoses(poses, vector) {
+    #readUnitPoses(poses, vector) {
         for (const field of UNIT_POSES) {
             if (vector) {
-                restorePose(poses[field], cursor, values);
-                cursor += POSE_WORDS;
-            } else poses[field] = readPose();
+                this.#restorePose(poses[field], this.#cursor, this.values);
+                this.#cursor += POSE_WORDS;
+            } else poses[field] = this.#readPose();
         }
     }
-    function arrow(offset, out = {}) {
-        cursor = offset;
-        return readArrowRecord(readScalar, readVector, readPose, local, getCursor, out);
+    arrow(offset, out = {}) {
+        this.#cursor = offset;
+        out.shooterId = this.#readScalar();
+        out.start = this.#readVector(out.start);
+        out.end = this.#readVector(out.end);
+        out.age = this.#readScalar();
+        out.flightTime = this.#readScalar();
+        out.arcHeight = this.#readScalar();
+        out.isScatter = Boolean(this.#readScalar());
+        out.shot = this.#readScalar();
+        out.damage = this.#readScalar();
+        out.chargeGroup = this.#readScalar();
+        out.resonanceBoosted = this.#readScalar();
+        out.pose = this.#local ? this.#cursor : this.#readPose();
+        return out;
     }
-    function wisp(offset, out = {}) {
-        cursor = offset;
-        return readWispRecord(readScalar, readVector, out);
+    wisp(offset, out = {}) {
+        this.#cursor = offset;
+        out.soulId = this.#readScalar();
+        out.position = this.#readVector(out.position);
+        out.vel = this.#readVector(out.vel);
+        return out;
     }
-    return { values, unitHeader, unitBody, arrow, wisp, bossPose };
 }

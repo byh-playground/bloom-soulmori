@@ -2,10 +2,14 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 if (!process.argv[2]) throw new Error('Pass an independent baseline repository checkout');
-const { createRaidHeadlessWorld: before } = await import(
+const baselineWorld = await import(
     pathToFileURL(resolve(process.argv[2], 'src/raid/raid-headless-world.js')).href
 );
-import { createRaidHeadlessWorld as after } from '../src/raid/raid-headless-world.js';
+const before =
+    baselineWorld.createRaidHeadlessWorld ??
+    ((...args) => new baselineWorld.RaidHeadlessWorld(...args));
+const after = (...args) => new RaidHeadlessWorld(...args);
+import { RaidHeadlessWorld } from '../src/raid/raid-headless-world.js';
 import { RaidLoadout, ProgressionProfile } from '../src/progression/model.js';
 const loadout = ProgressionProfile.getLoadout(ProgressionProfile.defaultProfile(1));
 let frames = 0,

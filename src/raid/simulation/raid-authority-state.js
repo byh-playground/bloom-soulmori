@@ -1,45 +1,51 @@
 import { SeededPRNG } from '../../vendor/gamekit/deterministic.js';
 import { bossForTier } from '../boss-roster.js';
-import { time, RaidCombatRules } from './rules.js';
+import { RaidCombatRules } from './rules.js';
 
-export function primeSoloBoss(boss) {
-    boss.stateTimer = time.start(550);
-}
-
-// Identical state and seed in the browser fallback and in a simulation worker.
-export function createRaidAuthorityState({ launchSeed, dungeonTier }) {
-    const encounter = bossForTier(dungeonTier);
-    const { form } = encounter;
-    const twins = form === 'twins';
-    return {
-        campaignRng: new SeededPRNG(launchSeed),
-        COMBAT: RaidCombatRules.createCombatRules(dungeonTier),
-        encounter,
-        form,
-        twins,
-        charge: twins || form === 'boar',
-        wave: form === 'toad' || form === 'storm',
-        restoring: false,
-        replayingRaid: false,
-        authorityTick: null,
-    };
-}
-
-export function createRaidTerminalState({
-    raid,
-    online,
-    readAuthorityTick,
-    onFinished,
-    onOfflineFinish,
-}) {
-    return function finishRaid(status, reason = null) {
-        if (raid.status !== 'playing') return;
-        raid.status = status;
-        raid.reason = reason;
-        onFinished();
-        if (online) {
-            // A speculative outcome may roll back. External settlement waits for its seal.
-            raid.finishedAt = readAuthorityTick();
-        } else onOfflineFinish(reason);
-    };
+// Browser and Worker use the same authority and PRNG. Presentation attaches only its own ports.
+export class RaidAuthorityState {
+    #online = null;
+    #onlineReady = false;
+    #restoring = false;
+    #replayingRaid = false;
+    #authorityTick = null;
+    constructor({ launchSeed, dungeonTier }) {
+        this.campaignRng = new SeededPRNG(launchSeed);
+        this.COMBAT = RaidCombatRules.createCombatRules(dungeonTier);
+        this.encounter = bossForTier(dungeonTier);
+        this.form = this.encounter.form;
+        this.twins = this.form === 'twins';
+        this.charge = this.twins || this.form === 'boar';
+        this.wave = this.form === 'toad' || this.form === 'storm';
+    }
+    get online() {
+        return this.#online;
+    }
+    bindConnection(connection) {
+        this.#online = connection;
+    }
+    get onlineReady() {
+        return this.#onlineReady;
+    }
+    markReady(ready) {
+        this.#onlineReady = ready;
+    }
+    get restoring() {
+        return this.#restoring;
+    }
+    markRestoring(value) {
+        this.#restoring = value;
+    }
+    get replayingRaid() {
+        return this.#replayingRaid;
+    }
+    markReplay(value) {
+        this.#replayingRaid = value;
+    }
+    get authorityTick() {
+        return this.#authorityTick;
+    }
+    recordAuthorityTick(tick) {
+        this.#authorityTick = tick;
+    }
 }

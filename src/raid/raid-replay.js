@@ -1,7 +1,7 @@
 import { VERSION } from '../version.js';
 import { DETERMINISTIC_MATH_VERSION } from '../vendor/gamekit/deterministic.js';
 import { RAID_COMBAT_TPS, RAID_NETWORK_SETTINGS } from './network-settings.js';
-import { createRaidHeadlessWorld } from './raid-headless-world.js';
+import { RaidHeadlessWorld } from './raid-headless-world.js';
 import { RaidJournal, CHECK_EVERY, MAX_TICKS, SIMULATION_VERSION } from './raid-journal.js';
 
 class ReplayRecordFormat {
@@ -308,7 +308,7 @@ export class RecordedRaid {
         const { membership, inputs, solo } =
             this.#cache.get(record) ?? ReplayRecordFormat.decode(record);
         const r = record.replay;
-        const world = createRaidHeadlessWorld(r, { playback: true });
+        const world = new RaidHeadlessWorld(r, { playback: true });
         world.bindConnection({ connection: { confirmedBacklog: 0 } });
         if (!solo) {
             world.welcome(ReplayRecordFormat.seat(0));

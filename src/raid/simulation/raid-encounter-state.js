@@ -1,3 +1,4 @@
+import { RaidRoundState } from './raid-round-state.js';
 import { RaidBoss } from './boss-runtime.js';
 import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { DungeonTier } from '../../progression/model.js';
@@ -28,13 +29,7 @@ export class RaidEncounter {
         Object.assign(this, {
             tierCombat,
             boss,
-            raid: {
-                status: 'playing',
-                reason: null,
-                resultClock: 0,
-                finishedAt: null,
-                lootUntil: null,
-            },
+            raid: new RaidRoundState(),
             limitTicks: time.ceilTicks(DUNGEON.raidLimitMs),
             lootTicks: time.ceilTicks(RAID_LOOT_GRACE_MS),
             clamp: RaidEncounter.clamp,

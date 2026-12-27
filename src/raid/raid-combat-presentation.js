@@ -72,7 +72,7 @@ export function createRaidResultAnimation({
 }) {
     function advanceTerminalPresentation() {
         if (!raid.resultClock) return;
-        raid.resultClock = time.advance(raid.resultClock);
+        raid.advanceResultClock();
         if (raid.status === 'cleared') updateBoss(DT);
         advanceEffects(DT);
         updatePresentation(DT);

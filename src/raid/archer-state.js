@@ -1,12 +1,17 @@
 import { DASH_ROLL_RECOVERY_MS } from './dash-roll.js';
-import { SOUL_AI } from './simulation/rules.js';
+import { DUNGEON, SOUL_AI } from './simulation/rules.js';
 
 import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
-import { time } from './simulation/rules.js';
+import { time, RaidCombatRules } from './simulation/rules.js';
 import { dashDistanceAt } from './simulation/dash-motion.js';
 
 // A live archer owns its locomotion. Snapshot serializers still enumerate the same own data fields.
 export class RaidArcher {
+    reuseCheckpointParticipant(participant) {
+        this.participant = participant;
+        this.dash = RaidCombatRules.createDashRules(participant.profile, this.specialty);
+    }
+
     heal(amount) {
         this.hp = Math.min(this.maxHp, this.hp + amount);
     }
@@ -344,5 +349,127 @@ export class RaidArcher {
         resetArcherAction(this);
         this.impactProtection = 0;
         beginEmergence(this, 'restore');
+    }
+    #arcSoul(t, pulse, planarDistance, clamp) {
+        // Materializing souls neither attack nor enter the boss target/hit set.
+        // The visible root follows a continuous arc from the exact source position.
+        const ease = 1 - (1 - t) * (1 - t);
+        this.root.position.lerpVectors(this.birthOrigin, this.emergenceTarget, ease);
+        this.root.position.y = 0;
+        const travel = planarDistance(this.birthOrigin, this.emergenceTarget);
+        this.root.position.y = pulse * clamp(1.15 + travel * 0.15, 1.15, 2.4);
+        this.rig.position.set(0, 0, 0);
+        this.rig.rotation.x = -0.55 * pulse;
+    }
+
+    #correctLanding({
+        raid,
+        currentSoulHazard,
+        soulLandingClearance,
+        chooseSoulLanding,
+        planarDistance,
+        clamp,
+    }) {
+        // If the boss changed pattern/position during flight, allow ONE bounded
+        // continuation only. Never grant permanent immunity by chasing new warnings.
+        const hazard = currentSoulHazard(this.root.position);
+        if (
+            raid.status === 'playing' &&
+            !this.emergenceCorrected &&
+            soulLandingClearance(this.root.position, hazard) < 0
+        ) {
+            this.emergenceCorrected = true;
+            const target = chooseSoulLanding(
+                this,
+                this.root.position,
+                this.emergenceDirection,
+                SOUL_AI.correctionMaxDistance,
+            );
+            const distance = planarDistance(this.root.position, target);
+            if (
+                distance > 0.1 &&
+                soulLandingClearance(target, hazard) >
+                    soulLandingClearance(this.root.position, hazard) + 0.5
+            ) {
+                this.birthOrigin.copy(this.root.position);
+                this.emergenceTarget.copy(target);
+                this.emergenceDurationMs = Math.round(
+                    clamp((1000 * distance) / SOUL_AI.emergeSpeed, 150, SOUL_AI.correctionMaxMs),
+                );
+                this.emergence = time.start(this.emergenceDurationMs);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    beginEmergence(context, kind, direction = null) {
+        const { clampArena, chooseSoulLanding, planarDistance, toward, clamp } = context;
+        this.emergenceKind = kind;
+        this.emergenceDirection.copy(direction || this.lastMove).normalize();
+        this.birthOrigin.copy(this.root.position);
+        this.emergenceCorrected = false;
+        if (this.isUserSoul) {
+            clampArena(this.birthOrigin);
+            this.birthOrigin.y = 0;
+            this.root.position.copy(this.birthOrigin);
+            this.emergenceTarget.copy(chooseSoulLanding(this, this.birthOrigin, direction));
+            const travel = planarDistance(this.birthOrigin, this.emergenceTarget);
+            this.emergenceDurationMs = Math.round(
+                clamp(
+                    (1000 * travel) / SOUL_AI.emergeSpeed,
+                    SOUL_AI.emergeMinMs,
+                    SOUL_AI.emergeMaxMs,
+                ),
+            );
+            const flight = toward(this.birthOrigin, this.emergenceTarget);
+            if (flight.lengthSq() > 0.0001) {
+                this.emergenceDirection.copy(flight.normalize());
+                this.root.rotation.y = fixedMath.atan2(flight.x, flight.z);
+            }
+        } else {
+            this.emergenceDurationMs = DUNGEON.reviveVisualMs;
+        }
+        this.emergence = time.start(this.emergenceDurationMs);
+        this.rig.scale.setScalar(0.32);
+        this.rig.position.set(0, 0.1, 0);
+        this.rig.rotation.set(0, 0, 0);
+    }
+
+    advanceEmergence(context) {
+        const { clamp, planarDistance, setFlip } = context;
+        if (!this.emergence) return;
+        this.emergence = time.advance(this.emergence);
+        const t = clamp(
+            time.elapsedMs(this.emergence, this.emergenceDurationMs) / this.emergenceDurationMs,
+            0,
+            1,
+        );
+        const pulse = fixedMath.sin(Math.PI * t);
+        this.rig.scale.setScalar(
+            this.isUserSoul && this.emergenceCorrected
+                ? 1 + 0.1 * pulse
+                : 0.32 + 0.68 * t + 0.2 * pulse,
+        );
+        if (this.isUserSoul) {
+            this.#arcSoul(t, pulse, planarDistance, clamp);
+            if (!time.done(this.emergence)) return;
+            this.root.position.copy(this.emergenceTarget);
+            this.root.position.y = 0;
+            if (this.#correctLanding(context)) return;
+        } else {
+            // Player visual only: existing revive control/hit rules remain unchanged.
+            this.rig.position.y = 0.55 * pulse;
+            if (!time.done(this.emergence)) return;
+        }
+        this.rig.scale.setScalar(1);
+        this.emergenceKind = null;
+        setFlip(this, 0);
+        if (this.isUserSoul) {
+            this.root.position.y = 0;
+            this.impactProtection = 0;
+            // Count only active combat time, including after a corrected landing or rescue.
+            this.soulRemaining = time.start(this.participant.profile.soulDurationMs);
+        }
     }
 }

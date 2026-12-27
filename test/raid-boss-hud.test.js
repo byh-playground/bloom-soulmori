@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { prepareBossCall } from '../src/ui/raid-boss-hud.js';
+import { BossHud } from '../src/ui/raid-boss-hud.js';
 
 test('boss overlay prepaints the live notice in both styles, then restores it', async (t) => {
     const label = { textContent: 'saved message' };
@@ -36,7 +36,7 @@ test('boss overlay prepaints the live notice in both styles, then restores it', 
         });
     globalThis.cancelAnimationFrame = clearImmediate;
     try {
-        await prepareBossCall({ querySelector: () => call });
+        await BossHud.prepareBossCall({ querySelector: () => call });
         assert.deepEqual(
             samples.map(([hidden, danger]) => [hidden, danger]),
             [

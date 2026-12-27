@@ -1,3 +1,5 @@
+import * as THREE from '../src/vendor/three/three.module.js';
+import { RaidBoss } from '../src/raid/simulation/boss-runtime.js';
 import { PreloadRegistry } from '../src/vendor/gamekit/three-kit.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -5,7 +7,8 @@ import { startRaidView } from '../src/raid/raid-launch.js';
 
 test('raid prepares graphics and audio before accepting online battle', async () => {
     const actions = [];
-    const boss = { root: { visible: false } };
+    const boss = new RaidBoss(THREE, { hp: 42 }, 1);
+    boss.root.visible = false;
     const loading = { hidden: false };
     const preload = new PreloadRegistry();
     const audio = { unlock: () => new Promise(() => {}) };

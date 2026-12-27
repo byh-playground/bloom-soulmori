@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import { SLOT, RaidLoadout } from '../src/progression/model.js';
 import { ROOM_EDGE, SIDES } from '../src/dungeon/simulation/route.js';
 import { DT } from '../src/raid/simulation/rules.js';
-import { createRaidHeadlessWorld } from '../src/raid/raid-headless-world.js';
+import { RaidHeadlessWorld } from '../src/raid/raid-headless-world.js';
 import { ConfirmedRaidSettlement } from '../src/raid/settlement.js';
 
 function combatProjection(replay, observe) {
     const loadout = Object.fromEntries(Object.keys(SLOT).map((slot) => [slot, null]));
     const effects = [];
-    const world = createRaidHeadlessWorld(
+    const world = new RaidHeadlessWorld(
         {
             launchSeed: 91,
             dungeonTier: 1,
@@ -115,7 +115,7 @@ test('the projected result retains actual confirmed loot and displays once after
 test('a real hit on the giant boss produces its embedded arrow visual', () => {
     const loadout = Object.fromEntries(Object.keys(SLOT).map((slot) => [slot, null]));
     const effects = [];
-    const world = createRaidHeadlessWorld(
+    const world = new RaidHeadlessWorld(
         {
             launchSeed: 91,
             dungeonTier: 6,

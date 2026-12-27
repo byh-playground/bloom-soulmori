@@ -1,3 +1,4 @@
+import { RaidClock } from './simulation/raid-clock.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { createRaidWorkerActorView, applyPose } from './raid-worker-actor-view.js';
 import { prepareRaidVisuals, prepareRaidFeedback } from './raid-mount-visual.js';
@@ -14,7 +15,7 @@ import { createRaidArrowPainter } from './raid-frame-painter.js';
 import { warmRaidGraphics } from './raid-graphics-warmup.js';
 import { RaidArcherFactory } from './raid-archer-authority.js';
 import { disposeGroup } from './raid-scene-resources.js';
-import { createRaidWorkerHudView } from './raid-worker-hud-view.js';
+import { RaidWorkerHudView } from './raid-worker-hud-view.js';
 import { BossMotion } from './boss-motion.js';
 import { paintFinaleFade } from './raid-world-presentation.js';
 import { createBossSweepPresentation } from './raid-sweep-presentation.js';
@@ -422,7 +423,7 @@ function createWorkerPainting({
 export async function createRaidWorkerStage(options, foundation, readControls) {
     const visual = {};
     const encounter = {};
-    const clock = { simTick: 0, simTimeMs: 0 };
+    const clock = new RaidClock();
     const presentation = { volleyNumberClock: () => performance.now() };
     prepareRaidVisuals({ foundation, options, visual });
     prepareRaidFeedback({ encounter, foundation, presentation, visual });
@@ -432,7 +433,7 @@ export async function createRaidWorkerStage(options, foundation, readControls) {
     encounter.boss.root.visible = visual.bossCoreLight.visible = false;
     const actorView = createRaidWorkerActorView({ ...visual, preload: foundation.preload });
     const bossView = createBossView({ encounter, foundation, visual });
-    const hud = createRaidWorkerHudView({
+    const hud = new RaidWorkerHudView({
         boss: encounter.boss,
         combat: foundation.COMBAT,
         dungeonTier: options.dungeonTier,

@@ -50,7 +50,7 @@ export async function isolateMixedRendering(page, origin) {
             // pipeline warm-up and painting in the two-client deterministic comparison.
             if (warmPaths.has(pathname)) {
                 source = source.replace(
-                    /await (?:prepareRaidOverlay|waitForGpu|prepareRaidGraphics)\([^;\n]*\);/gu,
+                    /await (?:new RaidOverlayPreparation\([^;\n]*?\)\.prepareRaidOverlay|prepareRaidOverlay|waitForGpu|prepareRaidGraphics)\([^;\n]*\);/gu,
                     'await Promise.resolve();',
                 );
             }

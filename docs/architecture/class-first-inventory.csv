@@ -49,62 +49,62 @@ src/debug/motion-samples.js,turntableYaw,domain-or-adapter-review,review,
 src/debug/motion-samples.js,createMotionSamples,closure-api,review,
 src/debug/raid-capture.js,createRaidSnapshot,closure-api,review,Returns debug read callback over live mutable state; read-only DTO result does not justify the enclosing free function.
 src/debug/raid-capture.js,installRaidCapture,factory-review,review,
-src/dungeon/encounter-save.js,validVec,domain-or-adapter-review,review,
-src/dungeon/encounter-save.js,validId,domain-or-adapter-review,review,
-src/dungeon/encounter-save.js,validateDungeonSnapshot,domain-or-adapter-review,review,
-src/dungeon/encounter-save.js,validateDungeonLayout,domain-or-adapter-review,review,
-src/dungeon/encounter-save.js,validateDungeonMob,domain-or-adapter-review,review,
-src/dungeon/encounter-save.js,validateDungeonBolt,domain-or-adapter-review,review,
-src/dungeon/encounter.js,dungeonWarningGeometryIndex,domain-or-adapter-review,review,
-src/dungeon/encounter.js,registerDungeonEffects,domain-or-adapter-review,review,
-src/dungeon/encounter.js,createDungeonPresentation,closure-api,review,
-src/dungeon/encounter.js,createDungeonEncounter,constructor-adapter,review,
-src/dungeon/loot-markers.js,createLootMarkers,closure-api,review,
-src/dungeon/loot.js,lootKey,domain-or-adapter-review,review,
-src/dungeon/loot.js,pickupWinner,domain-or-adapter-review,review,
-src/dungeon/loot.js,validUInt,domain-or-adapter-review,review,
-src/dungeon/loot.js,validLoot,domain-or-adapter-review,review,
-src/dungeon/loot.js,validateLootSnapshot,domain-or-adapter-review,review,
-src/dungeon/mob-art.js,buildBoar,domain-or-adapter-review,review,
-src/dungeon/mob-art.js,buildMushroom,domain-or-adapter-review,review,
-src/dungeon/mob-art.js,buildBeetle,domain-or-adapter-review,review,
-src/dungeon/mob-art.js,buildRoot,domain-or-adapter-review,review,
-src/dungeon/mob-art.js,buildLantern,domain-or-adapter-review,review,
-src/dungeon/mob-art.js,animateLeg,domain-or-adapter-review,review,
-src/dungeon/mob-art.js,spellPoseOffset,domain-or-adapter-review,review,
-src/dungeon/mob-art.js,animatePart,domain-or-adapter-review,review,
-src/dungeon/mob-art.js,rigHeight,domain-or-adapter-review,review,
-src/dungeon/mob-art.js,createDungeonMob,closure-api,review,
-src/dungeon/room-art.js,buildTiledFloor,domain-or-adapter-review,review,
-src/dungeon/room-art.js,buildDoors,domain-or-adapter-review,review,
-src/dungeon/room-art.js,createDungeonRoomArt,closure-api,review,
-src/dungeon/simulation/encounter.js,clamp,domain-or-adapter-review,review,
-src/dungeon/simulation/mob-combat.js,reached,domain-or-adapter-review,static-domain,MobContact.reached
-src/dungeon/simulation/mob-combat.js,mobDistance,domain-or-adapter-review,static-domain,MobContact.mobDistance
-src/dungeon/simulation/mob-combat.js,clamp,domain-or-adapter-review,static-domain,MobContact.clamp
-src/dungeon/simulation/mob-combat.js,edgeDistance,domain-or-adapter-review,static-domain,MobContact.edgeDistance
-src/dungeon/simulation/mob-combat.js,nearestTravelPoint,domain-or-adapter-review,static-domain,MobContact.nearestTravelPoint
-src/dungeon/simulation/mob-rules.js,midpoint,domain-or-adapter-review,static-domain,MobRosterRules.midpoint
-src/dungeon/simulation/mob-rules.js,tickSeconds,domain-or-adapter-review,static-domain,MobRosterRules.tickSeconds
-src/dungeon/simulation/mob-rules.js,pattern,domain-or-adapter-review,static-domain,MobRosterRules.pattern
-src/dungeon/simulation/mob-spacing.js,clamp,domain-or-adapter-review,review,
-src/dungeon/simulation/mob-spacing.js,spaceAlong,domain-or-adapter-review,review,
-src/dungeon/simulation/mob-spacing.js,freeCornerTangent,domain-or-adapter-review,review,
-src/dungeon/simulation/mob-spacing.js,pushPair,domain-or-adapter-review,review,
-src/dungeon/simulation/mob-spacing.js,separatePass,domain-or-adapter-review,review,
-src/dungeon/simulation/mob-spacing.js,separateDungeonMobs,domain-or-adapter-review,review,
-src/dungeon/simulation/trap-floor.js,coordinates,domain-or-adapter-review,static-domain,TrapPattern.coordinates
-src/dungeon/simulation/trap-floor.js,trapTileCenter,domain-or-adapter-review,static-domain,TrapPattern.trapTileCenter
-src/dungeon/simulation/trap-floor.js,trapTile,domain-or-adapter-review,static-domain,TrapPattern.trapTile
-src/dungeon/simulation/trap-floor.js,burnsTile,domain-or-adapter-review,static-domain,TrapPattern.burnsTile
-src/dungeon/simulation/trap-floor.js,trapPatternWeight,domain-or-adapter-review,static-domain,TrapPattern.trapPatternWeight
-src/dungeon/simulation/trap-floor.js,pickTrapPattern,domain-or-adapter-review,static-domain,TrapPattern.pickTrapPattern
-src/dungeon/simulation/trap-floor.js,nextPattern,domain-or-adapter-review,static-domain,TrapPattern.nextPattern
-src/dungeon/simulation/trap-warden.js,launchTrapWarden,domain-or-adapter-review,review,
-src/dungeon/simulation/trap-warden.js,drift,domain-or-adapter-review,review,
-src/dungeon/simulation/trap-warden.js,stepTrapWarden,domain-or-adapter-review,review,
-src/dungeon/simulation/trap-warden.js,validateWardenFlight,domain-or-adapter-review,review,
-src/dungeon/trap-floor-art.js,createTrapFloorArt,closure-api,review,
+src/dungeon/encounter-save.js,validVec,domain-or-adapter-review,static-domain,DungeonSnapshotSchema; DungeonEncounter.restore and #restoreMob/#restoreBolts validate DTO before applying; no state mutation.
+src/dungeon/encounter-save.js,validId,domain-or-adapter-review,static-domain,DungeonSnapshotSchema; DungeonEncounter.restore and #restoreMob/#restoreBolts validate DTO before applying; no state mutation.
+src/dungeon/encounter-save.js,validateDungeonSnapshot,domain-or-adapter-review,static-domain,DungeonSnapshotSchema; DungeonEncounter.restore and #restoreMob/#restoreBolts validate DTO before applying; no state mutation.
+src/dungeon/encounter-save.js,validateDungeonLayout,domain-or-adapter-review,static-domain,DungeonSnapshotSchema; DungeonEncounter.restore and #restoreMob/#restoreBolts validate DTO before applying; no state mutation.
+src/dungeon/encounter-save.js,validateDungeonMob,domain-or-adapter-review,static-domain,DungeonSnapshotSchema; DungeonEncounter.restore and #restoreMob/#restoreBolts validate DTO before applying; no state mutation.
+src/dungeon/encounter-save.js,validateDungeonBolt,domain-or-adapter-review,static-domain,DungeonSnapshotSchema; DungeonEncounter.restore and #restoreMob/#restoreBolts validate DTO before applying; no state mutation.
+src/dungeon/encounter.js,dungeonWarningGeometryIndex,domain-or-adapter-review,static-domain,DungeonEffectPool.dungeonWarningGeometryIndex; Both projected worker and local rendered consumers migrated; preload sampler + pool capacity preserved.
+src/dungeon/encounter.js,registerDungeonEffects,domain-or-adapter-review,instance-owner,DungeonEffectPool.registerDungeonEffects; Both projected worker and local rendered consumers migrated; preload sampler + pool capacity preserved.
+src/dungeon/encounter.js,createDungeonPresentation,closure-api,instance-owner,DungeonPresentation; Both projected worker and local rendered consumers migrated; preload sampler + pool capacity preserved.
+src/dungeon/encounter.js,createDungeonEncounter,constructor-adapter,instance-owner,PresentedDungeonEncounter; Both projected worker and local rendered consumers migrated; preload sampler + pool capacity preserved.
+src/dungeon/loot-markers.js,createLootMarkers,closure-api,interop,"GameKit PreloadRegistry; Registers resource with named sampler and returns lazy read port; test verifies pre-prepare exception. raid-mount-dungeon and raid-worker-stage call, underlying state owner LootMarkers; optional migrate composition to static if source boundary permits."
+src/dungeon/loot.js,lootKey,domain-or-adapter-review,static-domain,FieldLoot.#lootKey; Only internal FieldLoot calls; stateless key/choice/schema. FieldLoot owns all writes and snapshot revision.
+src/dungeon/loot.js,pickupWinner,domain-or-adapter-review,static-domain,FieldLoot.#pickupWinner; Only internal FieldLoot calls; stateless key/choice/schema. FieldLoot owns all writes and snapshot revision.
+src/dungeon/loot.js,validUInt,domain-or-adapter-review,static-domain,FieldLoot.#validUInt; Only internal FieldLoot calls; stateless key/choice/schema. FieldLoot owns all writes and snapshot revision.
+src/dungeon/loot.js,validLoot,domain-or-adapter-review,static-domain,FieldLoot.#validLoot; Only internal FieldLoot calls; stateless key/choice/schema. FieldLoot owns all writes and snapshot revision.
+src/dungeon/loot.js,validateLootSnapshot,domain-or-adapter-review,static-domain,FieldLoot.#validateLootSnapshot; Only internal FieldLoot calls; stateless key/choice/schema. FieldLoot owns all writes and snapshot revision.
+src/dungeon/mob-art.js,buildBoar,domain-or-adapter-review,instance-owner,"DungeonMobRig.#buildBoar; Actual per-mob rig owns assembly, parts, walking and attack pose; presented/worker callers construct directly."
+src/dungeon/mob-art.js,buildMushroom,domain-or-adapter-review,instance-owner,"DungeonMobRig.#buildMushroom; Actual per-mob rig owns assembly, parts, walking and attack pose; presented/worker callers construct directly."
+src/dungeon/mob-art.js,buildBeetle,domain-or-adapter-review,instance-owner,"DungeonMobRig.#buildBeetle; Actual per-mob rig owns assembly, parts, walking and attack pose; presented/worker callers construct directly."
+src/dungeon/mob-art.js,buildRoot,domain-or-adapter-review,instance-owner,"DungeonMobRig.#buildRoot; Actual per-mob rig owns assembly, parts, walking and attack pose; presented/worker callers construct directly."
+src/dungeon/mob-art.js,buildLantern,domain-or-adapter-review,instance-owner,"DungeonMobRig.#buildLantern; Actual per-mob rig owns assembly, parts, walking and attack pose; presented/worker callers construct directly."
+src/dungeon/mob-art.js,animateLeg,domain-or-adapter-review,instance-owner,"DungeonMobRig.#animateLeg; Actual per-mob rig owns assembly, parts, walking and attack pose; presented/worker callers construct directly."
+src/dungeon/mob-art.js,spellPoseOffset,domain-or-adapter-review,static-domain,"DungeonMobRig.#spellPoseOffset; Actual per-mob rig owns assembly, parts, walking and attack pose; presented/worker callers construct directly."
+src/dungeon/mob-art.js,animatePart,domain-or-adapter-review,instance-owner,"DungeonMobRig.#animatePart; Actual per-mob rig owns assembly, parts, walking and attack pose; presented/worker callers construct directly."
+src/dungeon/mob-art.js,rigHeight,domain-or-adapter-review,static-domain,"DungeonMobRig.#rigHeight; Actual per-mob rig owns assembly, parts, walking and attack pose; presented/worker callers construct directly."
+src/dungeon/mob-art.js,createDungeonMob,closure-api,instance-owner,"DungeonMobRig; Actual per-mob rig owns assembly, parts, walking and attack pose; presented/worker callers construct directly."
+src/dungeon/room-art.js,buildTiledFloor,domain-or-adapter-review,instance-owner,DungeonRoomArt.buildTiledFloor; Class owns actual world/doors. Static assembly initializer produces only owned geometry resources; preload legacy fingerprint unchanged.
+src/dungeon/room-art.js,buildDoors,domain-or-adapter-review,instance-owner,DungeonRoomArt.buildDoors; Class owns actual world/doors. Static assembly initializer produces only owned geometry resources; preload legacy fingerprint unchanged.
+src/dungeon/room-art.js,createDungeonRoomArt,closure-api,instance-owner,DungeonRoomArt; Class owns actual world/doors. Static assembly initializer produces only owned geometry resources; preload legacy fingerprint unchanged.
+src/dungeon/simulation/encounter.js,clamp,domain-or-adapter-review,static-domain,MobContact.clamp; Identical min(max) function; pose entry and room confinement migrate to existing shared static.
+src/dungeon/simulation/mob-combat.js,reached,domain-or-adapter-review,already-owned,MobContact; Static numeric math scoped; caller scratch for nearestTravelPoint; DungeonMobCombat and encounter use.
+src/dungeon/simulation/mob-combat.js,mobDistance,domain-or-adapter-review,already-owned,MobContact; Static numeric math scoped; caller scratch for nearestTravelPoint; DungeonMobCombat and encounter use.
+src/dungeon/simulation/mob-combat.js,clamp,domain-or-adapter-review,already-owned,MobContact; Static numeric math scoped; caller scratch for nearestTravelPoint; DungeonMobCombat and encounter use.
+src/dungeon/simulation/mob-combat.js,edgeDistance,domain-or-adapter-review,already-owned,MobContact; Static numeric math scoped; caller scratch for nearestTravelPoint; DungeonMobCombat and encounter use.
+src/dungeon/simulation/mob-combat.js,nearestTravelPoint,domain-or-adapter-review,already-owned,MobContact; Static numeric math scoped; caller scratch for nearestTravelPoint; DungeonMobCombat and encounter use.
+src/dungeon/simulation/mob-rules.js,midpoint,domain-or-adapter-review,already-owned,MobRosterRules; Static private catalog initialization/math; exports immutable rules data.
+src/dungeon/simulation/mob-rules.js,tickSeconds,domain-or-adapter-review,already-owned,MobRosterRules; Static private catalog initialization/math; exports immutable rules data.
+src/dungeon/simulation/mob-rules.js,pattern,domain-or-adapter-review,already-owned,MobRosterRules; Static private catalog initialization/math; exports immutable rules data.
+src/dungeon/simulation/mob-spacing.js,clamp,domain-or-adapter-review,static-domain,"MobContact.clamp; Room owns spacing instance, pair solver computes same deltas and calls DungeonMob.setPlanar; corner and locked warning trace unchanged."
+src/dungeon/simulation/mob-spacing.js,spaceAlong,domain-or-adapter-review,static-domain,"MobSpacing.#spaceAlong; Room owns spacing instance, pair solver computes same deltas and calls DungeonMob.setPlanar; corner and locked warning trace unchanged."
+src/dungeon/simulation/mob-spacing.js,freeCornerTangent,domain-or-adapter-review,instance-owner,"MobSpacing.#freeCornerTangent; Room owns spacing instance, pair solver computes same deltas and calls DungeonMob.setPlanar; corner and locked warning trace unchanged."
+src/dungeon/simulation/mob-spacing.js,pushPair,domain-or-adapter-review,instance-owner,"MobSpacing.#pushPair; Room owns spacing instance, pair solver computes same deltas and calls DungeonMob.setPlanar; corner and locked warning trace unchanged."
+src/dungeon/simulation/mob-spacing.js,separatePass,domain-or-adapter-review,instance-owner,"MobSpacing.#separatePass; Room owns spacing instance, pair solver computes same deltas and calls DungeonMob.setPlanar; corner and locked warning trace unchanged."
+src/dungeon/simulation/mob-spacing.js,separateDungeonMobs,domain-or-adapter-review,instance-owner,"MobSpacing.separateDungeonMobs; Room owns spacing instance, pair solver computes same deltas and calls DungeonMob.setPlanar; corner and locked warning trace unchanged."
+src/dungeon/simulation/trap-floor.js,coordinates,domain-or-adapter-review,already-owned,TrapPattern; Scoped pure statics called by TrapFloor and trap-floor-art.
+src/dungeon/simulation/trap-floor.js,trapTileCenter,domain-or-adapter-review,already-owned,TrapPattern; Scoped pure statics called by TrapFloor and trap-floor-art.
+src/dungeon/simulation/trap-floor.js,trapTile,domain-or-adapter-review,already-owned,TrapPattern; Scoped pure statics called by TrapFloor and trap-floor-art.
+src/dungeon/simulation/trap-floor.js,burnsTile,domain-or-adapter-review,already-owned,TrapPattern; Scoped pure statics called by TrapFloor and trap-floor-art.
+src/dungeon/simulation/trap-floor.js,trapPatternWeight,domain-or-adapter-review,already-owned,TrapPattern; Scoped pure statics called by TrapFloor and trap-floor-art.
+src/dungeon/simulation/trap-floor.js,pickTrapPattern,domain-or-adapter-review,already-owned,TrapPattern; Scoped pure statics called by TrapFloor and trap-floor-art.
+src/dungeon/simulation/trap-floor.js,nextPattern,domain-or-adapter-review,already-owned,TrapPattern; Scoped pure statics called by TrapFloor and trap-floor-art.
+src/dungeon/simulation/trap-warden.js,launchTrapWarden,domain-or-adapter-review,instance-owner,DungeonMob.launchTrapWarden; Class-owned actor flight and exact flat checkpoint; stateless drift/validation scoped; 500-tick trap parity.
+src/dungeon/simulation/trap-warden.js,drift,domain-or-adapter-review,static-domain,WardenFlightRules.drift; Class-owned actor flight and exact flat checkpoint; stateless drift/validation scoped; 500-tick trap parity.
+src/dungeon/simulation/trap-warden.js,stepTrapWarden,domain-or-adapter-review,instance-owner,DungeonMob.stepTrapWarden; Class-owned actor flight and exact flat checkpoint; stateless drift/validation scoped; 500-tick trap parity.
+src/dungeon/simulation/trap-warden.js,validateWardenFlight,domain-or-adapter-review,static-domain,WardenFlightRules.validateWardenFlight; Class-owned actor flight and exact flat checkpoint; stateless drift/validation scoped; 500-tick trap parity.
+src/dungeon/trap-floor-art.js,createTrapFloorArt,closure-api,instance-owner,TrapFloorArt.draw; Instance owns tiles/live cache and mesh; both local and projected renderer use instance.
 src/main.js,guestLabel,domain-or-adapter-review,review,
 src/main.js,seedNow,domain-or-adapter-review,review,
 src/main.js,syncInstallButton,domain-or-adapter-review,review,
@@ -120,7 +120,7 @@ src/main.js,resultRaidAction,domain-or-adapter-review,review,
 src/main.js,retryProductRaid,domain-or-adapter-review,review,
 src/main.js,onlineSocket,domain-or-adapter-review,review,
 src/main.js,launchRaid,domain-or-adapter-review,review,
-src/progression/storage.js,createProgressSave,factory-review,interop,Wires indexedDB and validation hooks to GameKit createSave; state resides in the GameKit store.
+src/progression/storage.js,createProgressSave,factory-review,interop,GameKit createSave; Single composition adapter used by ProductSaveSession and community panel; QA/smoke dynamically imports named export; owns no runtime state; validate invokes ProgressionProfile owner.
 src/raid/actor-pixel-layer.js,createAtlasTarget,factory-review,review,
 src/raid/actor-pixel-layer.js,createActorUniforms,factory-review,review,
 src/raid/actor-pixel-layer.js,createAtlasRenderer,closure-api,review,
@@ -220,19 +220,19 @@ src/raid/bow-volley.js,normalVolley,domain-or-adapter-review,review,
 src/raid/bow-volley.js,scatterVolley,domain-or-adapter-review,review,
 src/raid/bow-volley.js,createBowVolley,closure-api,review,
 src/raid/checkpoint-layout.js,scalar,domain-or-adapter-review,review,
-src/raid/checkpoint-restore.js,validRaidPhase,domain-or-adapter-review,review,
-src/raid/checkpoint-restore.js,validEntityCounts,domain-or-adapter-review,review,
-src/raid/checkpoint-restore.js,validateRaidCheckpoint,domain-or-adapter-review,review,
-src/raid/checkpoint-restore.js,takeRaidActors,domain-or-adapter-review,review,
-src/raid/checkpoint-restore.js,reuseBody,domain-or-adapter-review,review,
-src/raid/checkpoint-restore.js,restoreOrCreateBody,domain-or-adapter-review,review,
-src/raid/checkpoint-restore.js,restoreRaidBodies,domain-or-adapter-review,review,
+src/raid/checkpoint-restore.js,validRaidPhase,domain-or-adapter-review,static-domain,RaidCheckpointValidation captures restore admission invariants
+src/raid/checkpoint-restore.js,validEntityCounts,domain-or-adapter-review,static-domain,RaidCheckpointValidation captures restore admission invariants
+src/raid/checkpoint-restore.js,validateRaidCheckpoint,domain-or-adapter-review,static-domain,RaidCheckpointValidation captures restore admission invariants
+src/raid/checkpoint-restore.js,takeRaidActors,domain-or-adapter-review,instance-owner,RaidRestoreActors owns detached actors and reuse for one rollback; RaidArcher owns participant and dash reset
+src/raid/checkpoint-restore.js,reuseBody,domain-or-adapter-review,instance-owner,RaidRestoreActors owns detached actors and reuse for one rollback; RaidArcher owns participant and dash reset
+src/raid/checkpoint-restore.js,restoreOrCreateBody,domain-or-adapter-review,instance-owner,RaidRestoreActors owns detached actors and reuse for one rollback; RaidArcher owns participant and dash reset
+src/raid/checkpoint-restore.js,restoreRaidBodies,domain-or-adapter-review,instance-owner,RaidRestoreActors owns detached actors and reuse for one rollback; RaidArcher owns participant and dash reset
 src/raid/checkpoint-restore.js,arrowMatches,domain-or-adapter-review,static-domain,RaidProjectileRestore.#matches compares DTO identity without changing entities.
 src/raid/checkpoint-restore.js,restoreRaidArrows,domain-or-adapter-review,static-domain,RaidProjectileRestore.restore decodes ordered detached records with owner adopt/spawn/release and RaidProjectile.restoreFlight; pose adapter and DTO shape unchanged.
 src/raid/checkpoint-restore.js,restoreRaidWisps,instance-method,verified,SoulRemnants.restoreCheckpoint
-src/raid/checkpoint-words.js,readArrowRecord,domain-or-adapter-review,review,
-src/raid/checkpoint-words.js,readWispRecord,domain-or-adapter-review,review,
-src/raid/checkpoint-words.js,createRaidWordReader,closure-api,review,
+src/raid/checkpoint-words.js,readArrowRecord,instance-method,verified,PackedRaidReader owns local-vs-wire cursor and ordered scalar slots
+src/raid/checkpoint-words.js,readWispRecord,instance-method,verified,PackedRaidReader owns local-vs-wire cursor and ordered scalar slots
+src/raid/checkpoint-words.js,createRaidWordReader,instance-method,verified,PackedRaidReader owns local-vs-wire cursor and ordered scalar slots
 src/raid/checkpoint.js,capturePose,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: capturePose
 src/raid/checkpoint.js,restorePose,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: restorePose
 src/raid/checkpoint.js,captureFields,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: captureFields
@@ -365,17 +365,17 @@ src/raid/online-replica.js,createOnlineReplica,factory-review,review,
 src/raid/online-replica.js,createOnlineInput,closure-api,review,
 src/raid/online-replica.js,bindProvisionalRaidInput,factory-review,review,
 src/raid/online-replica.js,canPrimeOnlineRaid,domain-or-adapter-review,review,
-src/raid/online-wire.js,isDefaultEmote,domain-or-adapter-review,review,
-src/raid/online-wire.js,openRaidSocket,domain-or-adapter-review,review,
-src/raid/online-wire.js,decodeRaidEmote,domain-or-adapter-review,review,
-src/raid/online-wire.js,confirmedRaidReply,domain-or-adapter-review,review,
-src/raid/online-wire.js,trySendRaidEmote,domain-or-adapter-review,review,
-src/raid/online-wire.js,cutoverCheckpointReply,domain-or-adapter-review,review,
-src/raid/online-wire.js,expiredChannel,domain-or-adapter-review,review,
-src/raid/online-wire.js,deliverOnlineRaidEmote,domain-or-adapter-review,review,
-src/raid/online-wire.js,deliverRaidBinary,domain-or-adapter-review,review,
-src/raid/online-wire.js,observeRaidPong,domain-or-adapter-review,review,
-src/raid/online-wire.js,createRaidStatusView,factory-review,review,
+src/raid/online-wire.js,isDefaultEmote,domain-or-adapter-review,static-domain,RaidEmoteWire.#valid
+src/raid/online-wire.js,openRaidSocket,domain-or-adapter-review,static-domain,RaidWireTransport.open
+src/raid/online-wire.js,decodeRaidEmote,domain-or-adapter-review,static-domain,RaidEmoteWire.decode
+src/raid/online-wire.js,confirmedRaidReply,domain-or-adapter-review,static-domain,RaidWireCheckpoint.#format
+src/raid/online-wire.js,trySendRaidEmote,domain-or-adapter-review,static-domain,RaidEmoteWire.send
+src/raid/online-wire.js,cutoverCheckpointReply,domain-or-adapter-review,static-domain,RaidWireCheckpoint.reply
+src/raid/online-wire.js,expiredChannel,domain-or-adapter-review,static-domain,RaidTransportRoute.expiredChannel
+src/raid/online-wire.js,deliverOnlineRaidEmote,domain-or-adapter-review,static-domain,RaidEmoteWire.receive
+src/raid/online-wire.js,deliverRaidBinary,domain-or-adapter-review,static-domain,RaidWireTransport.deliverBinary
+src/raid/online-wire.js,observeRaidPong,domain-or-adapter-review,static-domain,RaidWireTransport.observePong
+src/raid/online-wire.js,createRaidStatusView,factory-review,instance-owner,RaidConnectionStatus
 src/raid/projected-admission.js,reserveSocket,closure-api,instance-owner,FirstPartySeat owns reservation consumed once; reconnect uses original dial
 src/raid/projected-admission.js,prepareAdmission,closure-api,instance-owner,ProjectedAdmission owns wait/deferred queue and rollback failure
 src/raid/projected-life.js,applyLifeFeedback,domain-or-adapter-review,review,
@@ -419,12 +419,12 @@ src/raid/raid-graphics-warmup.js,warmRaidGraphics,domain-or-adapter-review,revie
 src/raid/raid-graphics-warmup.js,finishGpuWarmup,domain-or-adapter-review,review,
 src/raid/raid-headless-world.js,noop,domain-or-adapter-review,review,
 src/raid/raid-headless-world.js,group,domain-or-adapter-review,review,
-src/raid/raid-headless-world.js,createHeadlessVisual,closure-api,review,
-src/raid/raid-headless-world.js,assembleDungeon,closure-api,review,
-src/raid/raid-headless-world.js,wireAuthority,domain-or-adapter-review,review,
-src/raid/raid-headless-world.js,createHeadlessEncounter,factory-review,review,
-src/raid/raid-headless-world.js,createRaidHeadlessWorld,factory-review,review,
-src/raid/raid-headless-world.js,ports,closure-api,review,
+src/raid/raid-headless-world.js,createHeadlessVisual,instance-method,verified,"RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
+src/raid/raid-headless-world.js,assembleDungeon,instance-method,verified,"RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
+src/raid/raid-headless-world.js,wireAuthority,instance-method,verified,"RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
+src/raid/raid-headless-world.js,createHeadlessEncounter,instance-method,verified,"RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
+src/raid/raid-headless-world.js,createRaidHeadlessWorld,instance-method,verified,"RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
+src/raid/raid-headless-world.js,ports,instance-method,verified,"RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
 src/raid/raid-hit-effects.js,createDebrisBatch,factory-review,review,
 src/raid/raid-hit-effects.js,createDebrisEffects,closure-api,review,
 src/raid/raid-hit-effects.js,createImpactGround,closure-api,review,
@@ -517,8 +517,8 @@ src/raid/raid-outcome.js,createRaidOutcome,factory-review,review,
 src/raid/raid-population-ports.js,createSoulBurst,factory-review,review,
 src/raid/raid-population-ports.js,isSoulEmerging,domain-or-adapter-review,review,
 src/raid/raid-population-ports.js,createArenaConstraint,factory-review,review,
-src/raid/raid-population-ports.js,createOwnedSoulSpawn,factory-review,review,
-src/raid/raid-population-ports.js,createRaidPopulation,closure-api,review,
+src/raid/raid-population-ports.js,createOwnedSoulSpawn,instance-method,verified,RaidPopulation owns party order and creates each archer with the same stable ID
+src/raid/raid-population-ports.js,createRaidPopulation,instance-method,verified,RaidPopulation owns party order and creates each archer with the same stable ID
 src/raid/raid-population-ports.js,createRaidEmoteLifecycle,closure-api,review,
 src/raid/raid-projectile-authority.js,createRaidProjectileAuthority,closure-api,instance-owner,"RaidProjectileAuthority owns registry, detached checkpoint transfer, group pool and order; RaidProjectile owns flight/charge/pose state."
 src/raid/raid-replay.js,check,domain-or-adapter-review,static-domain,ReplayRecordFormat scopes archive validation and decoding
@@ -532,8 +532,8 @@ src/raid/raid-replay.js,stream,closure-api,instance-owner,ReplayInputCursor owns
 src/raid/raid-replay.js,verify,domain-or-adapter-review,static-domain,RecordedRaid.#verify
 src/raid/raid-replay.js,simulate,domain-or-adapter-review,instance-owner,RecordedRaid owns record-keyed decoded cache and executes
 src/raid/raid-replay.js,draw,domain-or-adapter-review,static-domain,ReplayFrame owns frame projection and rendering
-src/raid/raid-roster.js,addOnlineMember,domain-or-adapter-review,review,
-src/raid/raid-roster.js,createRaidRoster,closure-api,review,
+src/raid/raid-roster.js,addOnlineMember,instance-method,verified,RaidRoster owns world join/leave/offline and ordered entity retirement
+src/raid/raid-roster.js,createRaidRoster,instance-method,verified,RaidRoster owns world join/leave/offline and ordered entity retirement
 src/raid/raid-scene-resources.js,disposeMesh,domain-or-adapter-review,review,
 src/raid/raid-scene-resources.js,disposeGroup,domain-or-adapter-review,review,
 src/raid/raid-scene-resources.js,createStageBoxFactory,closure-api,review,
@@ -558,15 +558,15 @@ src/raid/raid-weapon-actions.js,createBossSeeds,closure-api,review,
 src/raid/raid-weapon-actions.js,createDungeonHits,closure-api,review,
 src/raid/raid-worker-actor-view.js,applyPose,domain-or-adapter-review,review,
 src/raid/raid-worker-actor-view.js,createProjectedArchers,closure-api,review,
-src/raid/raid-worker-actor-view.js,bindDungeonHazards,closure-api,review,
-src/raid/raid-worker-actor-view.js,createProjectedDungeon,closure-api,review,
+src/raid/raid-worker-actor-view.js,bindDungeonHazards,closure-api,instance-owner,ProjectedDungeonHazards; Owns per-room hazard records and pooled mesh lifecycle.
+src/raid/raid-worker-actor-view.js,createProjectedDungeon,closure-api,instance-owner,"ProjectedDungeon; Owns projection room/mobs + HAS-A room art/trap art/hazards, direct frame callback."
 src/raid/raid-worker-actor-view.js,createProjectedArrows,closure-api,review,
 src/raid/raid-worker-actor-view.js,createProjectedWisps,closure-api,review,
 src/raid/raid-worker-actor-view.js,createRaidWorkerActorView,closure-api,review,
 src/raid/raid-worker-boss-view.js,vector,domain-or-adapter-review,review,
 src/raid/raid-worker-boss-view.js,shots,domain-or-adapter-review,review,
 src/raid/raid-worker-boss-view.js,projectRaidBossView,domain-or-adapter-review,review,
-src/raid/raid-worker-debug.js,createRaidWorkerDebug,closure-api,review,
+src/raid/raid-worker-debug.js,createRaidWorkerDebug,closure-api,instance-owner,"RaidWorkerDebug owns checkpoint requests, clock, timeout and read-only shared views"
 src/raid/raid-worker-frame.js,writePose,domain-or-adapter-review,review,
 src/raid/raid-worker-frame.js,projectArchers,domain-or-adapter-review,review,
 src/raid/raid-worker-frame.js,writeRaidWorkerFrame,domain-or-adapter-review,review,
@@ -603,10 +603,10 @@ src/raid/raid-worker-stage.js,renderProjectedFrame,closure-api,review,
 src/raid/raid-worker-stage.js,createProjectedRoomEffects,closure-api,review,
 src/raid/raid-worker-stage.js,createWorkerPainting,closure-api,review,
 src/raid/raid-worker-stage.js,createRaidWorkerStage,factory-review,review,
-src/raid/raid-world-checkpoint.js,restoreActionPattern,domain-or-adapter-review,review,
-src/raid/raid-world-checkpoint.js,restoreRaidGraph,domain-or-adapter-review,review,
-src/raid/raid-world-checkpoint.js,createCheckpointReader,closure-api,review,
-src/raid/raid-world-checkpoint.js,createWorldCheckpoint,closure-api,review,
+src/raid/raid-world-checkpoint.js,restoreActionPattern,domain-or-adapter-review,instance-owner,RaidWorldCheckpoint owns read/restore ports; RaidBoss repairs its action pattern
+src/raid/raid-world-checkpoint.js,restoreRaidGraph,domain-or-adapter-review,instance-owner,RaidWorldCheckpoint owns read/restore ports; RaidBoss repairs its action pattern
+src/raid/raid-world-checkpoint.js,createCheckpointReader,closure-api,instance-owner,RaidWorldCheckpoint owns read/restore ports; RaidBoss repairs its action pattern
+src/raid/raid-world-checkpoint.js,createWorldCheckpoint,closure-api,instance-owner,RaidWorldCheckpoint owns read/restore ports; RaidBoss repairs its action pattern
 src/raid/raid-world-presentation.js,clamp,domain-or-adapter-review,review,
 src/raid/raid-world-presentation.js,finaleElapsed,domain-or-adapter-review,review,
 src/raid/raid-world-presentation.js,paintFinaleFade,domain-or-adapter-review,review,
@@ -667,9 +667,9 @@ src/raid/resonance-vfx.js,stampShotEffect,domain-or-adapter-review,review,
 src/raid/session-actions.js,createRaidSessionActions,closure-api,review,
 src/raid/settlement.js,readRaidResultFacts,domain-or-adapter-review,static-domain,ConfirmedRaidSettlement.readFacts
 src/raid/settlement.js,createConfirmedRaidSettlement,closure-api,instance-owner,ConfirmedRaidSettlement owns confirmed settlement and callback
-src/raid/simulation/archer-emergence.js,arcSoul,domain-or-adapter-review,review,
-src/raid/simulation/archer-emergence.js,correctLanding,domain-or-adapter-review,review,
-src/raid/simulation/archer-emergence.js,createArcherEmergence,closure-api,review,
+src/raid/simulation/archer-emergence.js,arcSoul,domain-or-adapter-review,instance-owner,RaidArcher.#arcSoul
+src/raid/simulation/archer-emergence.js,correctLanding,domain-or-adapter-review,instance-owner,RaidArcher.#correctLanding
+src/raid/simulation/archer-emergence.js,createArcherEmergence,closure-api,instance-owner,RaidArcher.beginEmergence and advanceEmergence
 src/raid/simulation/archer-runtime.js,advanceRollRefill,domain-or-adapter-review,instance-owner,RaidArcher
 src/raid/simulation/archer-runtime.js,stepFallenArcher,domain-or-adapter-review,instance-owner,RaidArcher
 src/raid/simulation/archer-runtime.js,stepAirborne,domain-or-adapter-review,instance-owner,RaidArcher
@@ -735,9 +735,9 @@ src/raid/simulation/participant.js,raidExhausted,domain-or-adapter-review,review
 src/raid/simulation/pattern-variants.js,nextRoll,domain-or-adapter-review,static-domain,CastVariation.nextRoll
 src/raid/simulation/pattern-variants.js,sample,domain-or-adapter-review,static-domain,CastVariation.sample
 src/raid/simulation/pattern-variants.js,resolvePattern,domain-or-adapter-review,static-domain,CastVariation.resolvePattern
-src/raid/simulation/raid-authority-state.js,primeSoloBoss,domain-or-adapter-review,review,
-src/raid/simulation/raid-authority-state.js,createRaidAuthorityState,factory-review,review,
-src/raid/simulation/raid-authority-state.js,createRaidTerminalState,closure-api,review,
+src/raid/simulation/raid-authority-state.js,primeSoloBoss,domain-or-adapter-review,instance-owner,RaidBoss.primeSolo
+src/raid/simulation/raid-authority-state.js,createRaidAuthorityState,factory-review,instance-owner,RaidAuthorityState
+src/raid/simulation/raid-authority-state.js,createRaidTerminalState,closure-api,instance-owner,RaidRoundState.finish
 src/raid/simulation/raid-boss-contacts.js,createSweepContact,factory-review,review,
 src/raid/simulation/raid-boss-contacts.js,createBossContacts,closure-api,review,
 src/raid/simulation/raid-boss-targets.js,createRaidBossTargets,closure-api,review,
@@ -766,15 +766,15 @@ src/raid/simulation/rules.js,applyToadPatterns,domain-or-adapter-review,static-d
 src/raid/simulation/rules.js,applySkyPatterns,domain-or-adapter-review,static-domain,RaidCombatRules.applySkyPatterns
 src/raid/simulation/rules.js,createCombatRules,factory-review,static-domain,RaidCombatRules.createCombatRules
 src/raid/simulation/rules.js,createDashRules,factory-review,static-domain,RaidCombatRules.createDashRules
-src/raid/simulation/soul-hazard.js,chargeHazard,domain-or-adapter-review,review,
-src/raid/simulation/soul-hazard.js,waveHazard,domain-or-adapter-review,review,
-src/raid/simulation/soul-hazard.js,singleBossHazard,domain-or-adapter-review,review,
-src/raid/simulation/soul-hazard.js,createSoulHazard,closure-api,review,
-src/raid/simulation/soul-landing.js,aimLanding,domain-or-adapter-review,review,
-src/raid/simulation/soul-landing.js,crowdCost,domain-or-adapter-review,review,
-src/raid/simulation/soul-landing.js,createLandingClearance,closure-api,review,
-src/raid/simulation/soul-landing.js,createLandingSearch,closure-api,review,
-src/raid/simulation/soul-landing.js,createSoulLanding,factory-review,review,
+src/raid/simulation/soul-hazard.js,chargeHazard,domain-or-adapter-review,static-domain,SoulHazard.#chargeHazard
+src/raid/simulation/soul-hazard.js,waveHazard,domain-or-adapter-review,static-domain,SoulHazard.#waveHazard
+src/raid/simulation/soul-hazard.js,singleBossHazard,domain-or-adapter-review,static-domain,SoulHazard.#singleBossHazard
+src/raid/simulation/soul-hazard.js,createSoulHazard,closure-api,instance-owner,SoulHazard.currentSoulHazard
+src/raid/simulation/soul-landing.js,aimLanding,domain-or-adapter-review,instance-owner,SoulLanding.#aimLanding
+src/raid/simulation/soul-landing.js,crowdCost,domain-or-adapter-review,static-domain,SoulLanding.#crowdCost
+src/raid/simulation/soul-landing.js,createLandingClearance,closure-api,instance-owner,SoulLanding.soulLandingClearance
+src/raid/simulation/soul-landing.js,createLandingSearch,closure-api,instance-owner,SoulLanding.chooseSoulLanding
+src/raid/simulation/soul-landing.js,createSoulLanding,factory-review,instance-owner,SoulLanding
 src/raid/simulation/volley.js,createVolley,factory-review,static-domain,VolleyPattern.createVolley
 src/raid/simulation/volley.js,volleyHazard,domain-or-adapter-review,static-domain,VolleyPattern.volleyHazard
 src/raid/soul-remnants.js,moveRemnant,instance-method,verified,SoulRemnant.move

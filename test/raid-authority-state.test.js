@@ -1,10 +1,8 @@
+import { RaidAuthorityClock } from '../src/raid/simulation/raid-clock.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
-import {
-    createRaidAuthorityState,
-    createRaidTerminalState,
-} from '../src/raid/simulation/raid-authority-state.js';
+import { RaidAuthorityState } from '../src/raid/simulation/raid-authority-state.js';
 import { RaidEncounter } from '../src/raid/simulation/raid-encounter-state.js';
 import { RaidAuthorityStep } from '../src/raid/simulation/raid-tick.js';
 import { RaidCombatStep } from '../src/raid/raid-combat-step.js';
@@ -14,7 +12,7 @@ import { BossRigProbeReader } from '../src/raid/boss-motion.js';
 
 function encounterSeed(dungeonTier) {
     const options = { dungeonTier, launchSeed: 271828 };
-    const authority = createRaidAuthorityState(options);
+    const authority = new RaidAuthorityState(options);
     return { ...options, form: authority.form };
 }
 
@@ -50,8 +48,7 @@ test('headless raid encounter uses the same checkpoint and contact transforms at
 test('online terminal state records the authoritative tick without invoking offline effects', () => {
     const { raid } = new RaidEncounter(THREE, encounterSeed(1));
     const events = [];
-    const finishRaid = createRaidTerminalState({
-        raid,
+    const finishRaid = raid.completion({
         online: true,
         readAuthorityTick: () => 212,
         onFinished: () => events.push('finish'),
@@ -68,7 +65,7 @@ test('online terminal state records the authoritative tick without invoking offl
 function makeStepOptions() {
     return {
         raid: { status: 'playing', lootUntil: null },
-        clock: { simTick: 0, simTimeMs: 0 },
+        clock: new RaidAuthorityClock(),
         players: new Map(),
         units: [],
         updateBoss() {},
@@ -108,7 +105,9 @@ test('authority-only and presented ticks advance the same clock; replay skips pr
     replaying = true;
     step.advance([]);
     drawStep.advance([]);
-    assert.deepEqual(authority.clock, visual.clock);
+    assert.equal(authority.clock.simTick, visual.clock.simTick);
+    assert.equal(authority.clock.simTimeMs, visual.clock.simTimeMs);
+    assert.equal(authority.clock.simTick, 2);
     assert.deepEqual(calls, [
         ['effects', DT],
         ['view', DT],

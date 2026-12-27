@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BOSS_DEPTH, ROOM_EDGE, SIDES, DungeonRoute } from '../src/dungeon/simulation/route.js';
 import * as THREE from '../src/vendor/three/three.module.js';
-import { createDungeonEncounter } from '../src/dungeon/encounter.js';
+import { PresentedDungeonEncounter } from '../src/dungeon/encounter.js';
 import { DT } from '../src/raid/simulation/rules.js';
 import { TrapFloor, TrapPattern } from '../src/dungeon/simulation/trap-floor.js';
 import { SeededPRNG } from '../src/vendor/gamekit/deterministic.js';
@@ -67,7 +67,7 @@ function encounter(seed = 42, roster = null) {
         unregister() {},
     });
     if (roster) roster.actors = actors;
-    return createDungeonEncounter(THREE, new THREE.Scene(), makeBox, seed, actors);
+    return new PresentedDungeonEncounter(THREE, new THREE.Scene(), makeBox, seed, actors);
 }
 function doorBody(id, side, overrides = {}) {
     const [x, z] = SIDES[side];

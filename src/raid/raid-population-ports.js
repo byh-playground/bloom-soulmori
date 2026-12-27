@@ -26,8 +26,33 @@ export function createArenaConstraint({ clamp, arenaEdge }) {
     return clampArena;
 }
 
-function createOwnedSoulSpawn({ units, createArcher, beginEmergence, spawnSoulBurst }) {
-    function spawnUserSoulAtPlayer(owner, deathPos, direction) {
+export class RaidPopulation {
+    #player;
+    #localId = 'local';
+    #ports;
+    units = [];
+    players = new Map();
+    connect(ports) {
+        this.#ports = ports;
+    }
+    detachUnitsForCheckpoint() {
+        return new Map(this.units.splice(0).map((unit) => [unit.id, unit]));
+    }
+    get player() {
+        return this.#player;
+    }
+    get localPlayerId() {
+        return this.#localId;
+    }
+    writeLocalId = (id) => {
+        this.#localId = id;
+    };
+    replacePlayer = (body) => {
+        this.#player = body;
+    };
+    spawnUserSoulAtPlayer = (owner, deathPos, direction) => {
+        const { createArcher, beginEmergence, spawnSoulBurst } = this.#ports;
+        const units = this.units;
         const soul = createArcher({
             isUserSoul: true,
             x: deathPos.x,
@@ -42,24 +67,10 @@ function createOwnedSoulSpawn({ units, createArcher, beginEmergence, spawnSoulBu
         units.push(soul);
         spawnSoulBurst(deathPos, null);
         return soul;
-    }
-
-    return spawnUserSoulAtPlayer;
-}
-
-export function createRaidPopulation({
-    clock,
-    createArcher,
-    beginEmergence,
-    spawnSoulBurst,
-    launchProfile,
-    clearEntity,
-}) {
-    const units = [];
-    const players = new Map();
-    let player;
-    let localPlayerId = 'local';
-    function joinPlayer(id, profile, x, z, nickname = '') {
+    };
+    joinPlayer = (id, profile, x, z, nickname = '') => {
+        const { createArcher, clock } = this.#ports;
+        const { units, players, localPlayerId } = this;
         if (typeof id !== 'string' || !id || players.has(id)) {
             throw Error('잘못된 레이드 참가자');
         }
@@ -67,7 +78,7 @@ export function createRaidPopulation({
         const body = createArcher({
             isPlayer: true,
             mode: id === localPlayerId ? 'predicted' : 'interpolated',
-            id: clock.simTick === 0 && players.size === 0 ? 0 : clock.nextUnitId++,
+            id: clock.simTick === 0 && players.size === 0 ? 0 : clock.issueUnitId(),
             x,
             z,
             participant,
@@ -76,9 +87,10 @@ export function createRaidPopulation({
         players.set(id, body);
         units.push(body);
         return body;
-    }
+    };
 
-    function placeholder() {
+    placeholder = () => {
+        const { createArcher, launchProfile } = this.#ports;
         const body = createArcher({
             isPlayer: true,
             mode: 'predicted',
@@ -89,42 +101,17 @@ export function createRaidPopulation({
         });
         body.root.visible = false;
         return body;
-    }
+    };
 
-    function setLocalBody(body) {
+    setLocalBody = (body) => {
+        const { clearEntity } = this.#ports;
+        const player = this.#player;
         if (player.id === -1 && player !== body) {
             clearEntity(player);
         }
-        player = body;
-    }
-
-    return {
-        units,
-        players,
-        get player() {
-            return player;
-        },
-        get localPlayerId() {
-            return localPlayerId;
-        },
-        writeLocalId(id) {
-            localPlayerId = id;
-        },
-        replacePlayer(body) {
-            player = body;
-        },
-        spawnUserSoulAtPlayer: createOwnedSoulSpawn({
-            units,
-            createArcher,
-            beginEmergence,
-            spawnSoulBurst,
-        }),
-        joinPlayer,
-        placeholder,
-        setLocalBody,
+        this.#player = body;
     };
 }
-
 export function createRaidEmoteLifecycle({
     preview,
     referenceArt,

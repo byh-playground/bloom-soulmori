@@ -1,16 +1,6 @@
 import { setText, seconds } from './raid-hud-dom.js';
 import { time } from '../raid/simulation/rules.js';
 
-function dashState(player, ready) {
-    if (ready) return 'ready';
-    if (player.hp <= 0)
-        return player.participant.phase === 'eliminated' ? 'eliminated' : 'reviving';
-    if (player.airborne) return 'air';
-    if (player.landing > 0) return 'landing';
-    if (player.dashRemaining > 0) return 'dashing';
-    return player.dashCooldown > 0 ? 'cooldown' : 'waiting';
-}
-
 const dashLabels = {
     ready: '준비',
     eliminated: '전사',
@@ -21,62 +11,82 @@ const dashLabels = {
     waiting: '대기',
 };
 
-function dashCaption(slots, charged, ready, state, remainingMs) {
-    if (slots > 1 && (ready || state === 'cooldown')) return `${charged}/${slots}`;
-    if (state === 'cooldown') return seconds(remainingMs);
-    return dashLabels[state];
-}
-
-function createChargePulse(dash, status) {
-    const reducedDashMotion = matchMedia('(prefers-reduced-motion: reduce)');
-    let lastDashPlayer = null,
-        lastDashCharges = 0,
-        lastDashAlive = false,
-        chargePulse = [];
-    return function pulse(player, charged, live) {
+class DashChargePulse {
+    #ports;
+    #lastDashPlayer = null;
+    #lastDashCharges = 0;
+    #lastDashAlive = false;
+    #chargePulse = [];
+    constructor(dash, status) {
+        const reducedDashMotion = matchMedia('(prefers-reduced-motion: reduce)');
+        this.#ports = { dash, status, reducedDashMotion };
+    }
+    pulse(player, charged, live) {
+        const { dash, status, reducedDashMotion } = this.#ports;
         const alive = player.hp > 0;
         const refilled =
             live &&
-            lastDashPlayer === player &&
-            lastDashAlive &&
+            this.#lastDashPlayer === player &&
+            this.#lastDashAlive &&
             alive &&
-            charged > lastDashCharges;
-        lastDashPlayer = player;
-        lastDashAlive = alive;
-        lastDashCharges = charged;
+            charged > this.#lastDashCharges;
+        this.#lastDashPlayer = player;
+        this.#lastDashAlive = alive;
+        this.#lastDashCharges = charged;
         if (!live || refilled) {
-            for (const animation of chargePulse) animation.cancel();
-            chargePulse = [];
+            for (const animation of this.#chargePulse) animation.cancel();
+            this.#chargePulse = [];
         }
         if (refilled && !reducedDashMotion.matches) {
-            chargePulse = [dash, status].map((target) =>
+            this.#chargePulse = [dash, status].map((target) =>
                 target.animate(
                     [{}, { offset: 0.4, transform: 'scale(1.08)', filter: 'brightness(1.45)' }, {}],
                     { duration: 250, easing: 'ease-out', id: 'dash-charge-refilled' },
                 ),
             );
         }
-    };
+    }
 }
 
-export function createDashHud(byId, root) {
-    const status = byId('player-status-tag');
-    const dash = byId('dash-button');
-    const caption = byId('dash-caption');
-    const actionLabel = byId('dash-action-label');
-    const meter = byId('dash-meter');
-    const pulse = createChargePulse(dash, status);
-    return function updateDash(player, ready, live, resonanceReady) {
+export class RaidDashHud {
+    static #dashState(player, ready) {
+        if (ready) return 'ready';
+        if (player.hp <= 0)
+            return player.participant.phase === 'eliminated' ? 'eliminated' : 'reviving';
+        if (player.airborne) return 'air';
+        if (player.landing > 0) return 'landing';
+        if (player.dashRemaining > 0) return 'dashing';
+        return player.dashCooldown > 0 ? 'cooldown' : 'waiting';
+    }
+
+    static #dashCaption(slots, charged, ready, state, remainingMs) {
+        if (slots > 1 && (ready || state === 'cooldown')) return `${charged}/${slots}`;
+        if (state === 'cooldown') return seconds(remainingMs);
+        return dashLabels[state];
+    }
+
+    #ports;
+    constructor(byId, root) {
+        const status = byId('player-status-tag');
+        const dash = byId('dash-button');
+        const caption = byId('dash-caption');
+        const actionLabel = byId('dash-action-label');
+        const meter = byId('dash-meter');
+        const pulse = new DashChargePulse(dash, status);
+        this.#ports = { root, status, dash, caption, actionLabel, meter, pulse };
+    }
+    updateDash(player, ready, live, resonanceReady) {
+        const { root, status, dash, caption, actionLabel, meter, pulse } = this.#ports;
         const remainingMs = time.remainingMs(player.dashCooldown);
-        const state = dashState(player, ready);
+        const state = RaidDashHud.#dashState(player, ready);
         if (root.dataset.dash !== state) {
             root.dataset.dash = state;
         }
         const slots = player.dash.charges;
         const charged = player.dashCharges;
-        pulse(player, charged, live);
+        pulse.pulse(player, charged, live);
         dash.toggleAttribute('data-multi-charge', slots > 1);
-        const label = dashCaption(slots, charged, ready, state, remainingMs);
+        const label = RaidDashHud.#dashCaption(slots, charged, ready, state, remainingMs);
         dash.toggleAttribute('data-resonance', resonanceReady);
         const ariaDisabled = String(!ready && !resonanceReady);
         if (dash.getAttribute('aria-disabled') !== ariaDisabled)
@@ -96,5 +106,5 @@ export function createDashHud(byId, root) {
         const width = Math.max(0, fill) * 100 + '%';
         meter.style.width = width;
         dash.style.setProperty('--ready', width);
-    };
+    }
 }

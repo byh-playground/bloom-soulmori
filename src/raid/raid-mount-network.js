@@ -28,7 +28,7 @@ function attachRaidAdmission({
         },
         view: {
             writeOnlineReady: (ready) => {
-                foundation.onlineReady = ready;
+                foundation.markReady(ready);
             },
             updateRaidHud: controls.updateRaidHud,
             resetInputs: controls.resetInputs,
@@ -135,7 +135,7 @@ export function createOnlineRaidStart({
                 visual,
             }),
             publishConnection(online) {
-                foundation.online = online;
+                foundation.bindConnection(online);
             },
         });
 }

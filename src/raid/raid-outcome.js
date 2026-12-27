@@ -1,7 +1,5 @@
 import { resultDelay } from './death-presentation.js';
 import { ConfirmedRaidSettlement } from './settlement.js';
-import { time } from './simulation/rules.js';
-import { createRaidTerminalState } from './simulation/raid-authority-state.js';
 import { BOSS_DEPTH } from '../dungeon/simulation/route.js';
 
 function settlementFacts({ units, readPlayer, raid, boss, fieldLoot, dungeon }) {
@@ -64,8 +62,7 @@ function presentRaidResult(
 function createFinishRaid(options, readFacts, persistRaidReward) {
     const { raid, telegraph, sweepWind, onlineConfig, readAuthorityTick, activeRun, isRestoring } =
         options;
-    return createRaidTerminalState({
-        raid,
+    return raid.completion({
         online: Boolean(onlineConfig),
         readAuthorityTick,
         onFinished() {
@@ -73,7 +70,7 @@ function createFinishRaid(options, readFacts, persistRaidReward) {
             sweepWind.visible = false;
         },
         onOfflineFinish(reason) {
-            raid.resultClock = time.start(resultDelay(reason));
+            raid.delayResult(resultDelay(reason));
             presentRaidResult(options, readFacts());
             if (activeRun && !isRestoring()) persistRaidReward();
         },
@@ -255,7 +252,7 @@ function bindRaidExit(
             return;
         }
         exitRaid.disabled = true;
-        if (raid && !readOnline()) raid.status = 'abandoned';
+        if (raid && !readOnline()) raid.abandon();
         try {
             await completeProductRaid('abandoned', {
                 damage: facts.damage,
@@ -267,7 +264,7 @@ function bindRaidExit(
             if (returnToCommunity) returnToCommunity();
             else routeTo('/', true);
         } catch (e) {
-            if (raid && !readOnline()) raid.status = 'playing';
+            if (raid && !readOnline()) raid.resume();
             showStatus(e.message, true);
             exitRaid.disabled = false;
         }

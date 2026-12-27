@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createRaidActors } from '../src/raid/actors.js';
-import { createDungeonEncounter } from '../src/dungeon/encounter.js';
+import { PresentedDungeonEncounter } from '../src/dungeon/encounter.js';
+const makePresentedDungeonEncounter = (...args) => new PresentedDungeonEncounter(...args);
 import { DungeonEncounter } from '../src/dungeon/simulation/encounter.js';
 import {
     DungeonRoute,
@@ -72,8 +73,7 @@ function runTrace(factory, seeds, includeActorCount = true) {
                 }
                 if (tick % 23 === 2) {
                     const target = room.nearest(players[0].root.position);
-                    if (target)
-                        target.seed = { attackerId: players[0].id, amount: 17, time: DT * 2 };
+                    if (target) room.markSeed(target, players[0].id, 17, DT * 2);
                 }
                 if (tick % 12 === 5) {
                     const target = room.nearest(players[1].root.position);
@@ -124,7 +124,7 @@ function runTrace(factory, seeds, includeActorCount = true) {
 
 test('normal rooms preserve the v0.23.3 encounter trace and door order', () => {
     const trace = runTrace(
-        createDungeonEncounter,
+        makePresentedDungeonEncounter,
         Array.from({ length: 12 }, (_, i) => i + 17),
     );
     assert.deepEqual(trace.counters, {
@@ -145,13 +145,13 @@ test('headless dungeon produces the same 7200-tick combat and rollback trace wit
     const headless = (THREE, _scene, _box, seed) => new DungeonEncounter(THREE, seed);
     assert.deepEqual(
         runTrace(headless, seeds, false),
-        runTrace(createDungeonEncounter, seeds, false),
+        runTrace(makePresentedDungeonEncounter, seeds, false),
     );
 });
 
 test('the headless trap room preserves floor patterns, damage and warden knockback', () => {
     const seed = 91;
-    const { room: view } = makeEncounter(createDungeonEncounter, seed);
+    const { room: view } = makeEncounter(makePresentedDungeonEncounter, seed);
     const authority = new DungeonEncounter(THREE, seed);
     const unit = {
         id: 42,

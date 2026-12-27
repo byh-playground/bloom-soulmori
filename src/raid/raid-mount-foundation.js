@@ -1,7 +1,7 @@
 import { PreloadRegistry } from '../vendor/gamekit/three-kit.js';
 import { ArcherLooks } from '../progression/looks.js';
 import { createRaidAudio } from './audio.js';
-import { createRaidAuthorityState } from './simulation/raid-authority-state.js';
+import { RaidAuthorityState } from './simulation/raid-authority-state.js';
 
 // Audio owns its playback gate and reads only the two restore/replay flags.
 function bindAudioSettings({ soundButton, settingsToggle, audio, isMutedBySimulation }) {
@@ -35,13 +35,10 @@ export function prepareRaidFoundation({
     document.querySelector('#mori-card img').src =
         './src/assets/archer-' + ArcherLooks.normalize(launchProfile.look) + '.png';
     const preload = new PreloadRegistry();
-    const runtime = {
+    const runtime = Object.assign(new RaidAuthorityState({ launchSeed, dungeonTier }), {
         preload,
-        ...createRaidAuthorityState({ launchSeed, dungeonTier }),
         loading,
-        online: null,
         emotes: null,
-        onlineReady: false,
         audio:
             appMode === 'raid' || rehearsal
                 ? preload.register('raid-audio', createRaidAudio(), {
@@ -53,7 +50,7 @@ export function prepareRaidFoundation({
                 : null,
         settingsToggle: document.getElementById('raid-settings-toggle'),
         settings: document.getElementById('raid-settings'),
-    };
+    });
     runtime.cue = bindAudioSettings({
         soundButton: document.getElementById('raid-sound'),
         settingsToggle: runtime.settingsToggle,
