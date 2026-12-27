@@ -6,47 +6,47 @@ import { time } from './simulation/rules.js';
 
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 
-function finaleElapsed(ending, { onlineConfig, finaleStarted, raid }) {
-    return !ending
-        ? 0
-        : onlineConfig
-          ? Math.max(0, performance.now() - finaleStarted)
-          : time.elapsedMs(raid.resultClock, resultDelay(ending));
-}
-
-export function paintFinaleFade(ending, endMs, { finale, onlineConfig, hurtFlash }) {
-    if (!ending) return;
-    const fade = clamp(endMs / resultDelay(ending), 0, 1);
-    finale.style.setProperty('--fade', String(0.13 + 0.85 * fade ** 3));
-    if (ending === 'timeout')
-        finale.firstElementChild.style.opacity = String(
-            Math.min(1, endMs / 180, Math.max(0, (1640 - endMs) / 390)),
-        );
-    if (onlineConfig)
-        document.getElementById('hurt-overlay').style.opacity = String(
-            hurtFlash * Math.max(0, 1 - endMs / 240),
-        );
-}
-
-function applyDashPoses(units, player, dashRoll, isSoulEmerging) {
-    let localRoll = null;
-    for (const u of units) {
-        if (!u.root.visible || !u.rig.visible || u.hp <= 0 || u.airborne || isSoulEmerging(u))
-            continue;
-        const active = u.dashRemaining > 0;
-        const recovery =
-            u.dashVisualClock > 0
-                ? DASH_ROLL_RECOVERY_MS - time.remainingMs(u.dashVisualClock)
-                : Infinity;
-        if (active || (recovery >= 0 && recovery < DASH_ROLL_RECOVERY_MS)) {
-            const phase = dashRoll.apply(u, !active, recovery / DASH_ROLL_RECOVERY_MS);
-            if (u === player) localRoll = phase;
-        }
-    }
-    return localRoll;
-}
-
 export class RaidWorldPresentation {
+    static finaleElapsed(ending, { onlineConfig, finaleStarted, raid }) {
+        return !ending
+            ? 0
+            : onlineConfig
+              ? Math.max(0, performance.now() - finaleStarted)
+              : time.elapsedMs(raid.resultClock, resultDelay(ending));
+    }
+
+    static paintFinaleFade(ending, endMs, { finale, onlineConfig, hurtFlash }) {
+        if (!ending) return;
+        const fade = clamp(endMs / resultDelay(ending), 0, 1);
+        finale.style.setProperty('--fade', String(0.13 + 0.85 * fade ** 3));
+        if (ending === 'timeout')
+            finale.firstElementChild.style.opacity = String(
+                Math.min(1, endMs / 180, Math.max(0, (1640 - endMs) / 390)),
+            );
+        if (onlineConfig)
+            document.getElementById('hurt-overlay').style.opacity = String(
+                hurtFlash * Math.max(0, 1 - endMs / 240),
+            );
+    }
+
+    static applyDashPoses(units, player, dashRoll, isSoulEmerging) {
+        let localRoll = null;
+        for (const u of units) {
+            if (!u.root.visible || !u.rig.visible || u.hp <= 0 || u.airborne || isSoulEmerging(u))
+                continue;
+            const active = u.dashRemaining > 0;
+            const recovery =
+                u.dashVisualClock > 0
+                    ? DASH_ROLL_RECOVERY_MS - time.remainingMs(u.dashVisualClock)
+                    : Infinity;
+            if (active || (recovery >= 0 && recovery < DASH_ROLL_RECOVERY_MS)) {
+                const phase = dashRoll.apply(u, !active, recovery / DASH_ROLL_RECOVERY_MS);
+                if (u === player) localRoll = phase;
+            }
+        }
+        return localRoll;
+    }
+
     #view;
     #probeReader;
     #lastMotion = null;
@@ -275,9 +275,9 @@ export class RaidWorldPresentation {
         } = this.#view;
         this.#prepareWorld();
         const ending = this.#view.finaleStarted !== null ? raid.reason : null;
-        const endMs = finaleElapsed(ending, this.#view);
+        const endMs = RaidWorldPresentation.finaleElapsed(ending, this.#view);
         const reduced = reducedMotion.matches;
-        paintFinaleFade(ending, endMs, this.#view);
+        RaidWorldPresentation.paintFinaleFade(ending, endMs, this.#view);
         const normalView = view;
         view = deathFx.frame(view, player, simTick, ending, endMs, reduced);
         volleyNumbers.draw(view, volleyNumberClock(), innerWidth, innerHeight, reduced);
@@ -297,7 +297,12 @@ export class RaidWorldPresentation {
             arrow.scale.x *= 1 + strength * 2;
             arrow.scale.y *= 1 + strength * 2;
             arrow.material.emissiveIntensity += strength * 2;
-            const localRoll = applyDashPoses(units, player, dashRoll, isSoulEmerging);
+            const localRoll = RaidWorldPresentation.applyDashPoses(
+                units,
+                player,
+                dashRoll,
+                isSoulEmerging,
+            );
             deathFx.begin(players, simTick, ending, endMs, reduced);
             dashTrail?.draw(player, localRoll, timeMs);
             soulOwners.prepare(players, player, units, soulWisps);

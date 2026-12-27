@@ -12,7 +12,7 @@ import { LootBadges } from '../ui/loot-icons.js';
 import { createRaidPresentationStep } from './raid-combat-presentation.js';
 import { EmbeddedArrowBatch, ArrowPresentation } from './arrow-presentation.js';
 import { RaidArrowPainter } from './raid-frame-painter.js';
-import { warmRaidGraphics } from './raid-graphics-warmup.js';
+import { RaidGraphicsWarmup } from './raid-graphics-warmup.js';
 import { RaidArcherFactory } from './raid-archer-authority.js';
 import { RaidSceneResources } from './raid-scene-resources.js';
 import { RaidWorkerHudView } from './raid-worker-hud-view.js';
@@ -160,7 +160,7 @@ class ProjectedBossView {
 
 class ProjectedStageResources {
     static warmWorkerStage({ visual, foundation, encounter, bossView, actorFrame }) {
-        return warmRaidGraphics(THREE, {
+        return RaidGraphicsWarmup.warmRaidGraphics(THREE, {
             ...visual,
             loading: foundation.loading,
             preload: foundation.preload,

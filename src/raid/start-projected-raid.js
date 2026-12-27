@@ -4,7 +4,7 @@ import { RaidFoundation } from './raid-mount-foundation.js';
 import { RaidBrowserControls } from './raid-controls.js';
 import { RaidWorkerStage } from './raid-worker-stage.js';
 import { RAID_FRAME_BYTES } from './raid-worker-frame.js';
-import { createRaidOutcome } from './raid-outcome.js';
+import { RaidOutcomeView } from './raid-outcome.js';
 import { RaidOverlayPreparation } from '../ui/raid-hud.js';
 import { RaidRecoveryCard } from '../ui/online-raid-ui.js';
 import { raidSessions } from './entry.js';
@@ -31,7 +31,7 @@ class ProjectedRaidPorts {
         beforeVoluntaryLeave,
         emotes,
     }) {
-        return createRaidOutcome({
+        return new RaidOutcomeView({
             ...options,
             settings: foundation.settings,
             settingsToggle: foundation.settingsToggle,

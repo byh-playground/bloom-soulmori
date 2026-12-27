@@ -1,4 +1,4 @@
-import { createRaidOutcome } from './raid-outcome.js';
+import { RaidOutcomeView } from './raid-outcome.js';
 import { BossHitEffects } from './boss-hit-effects.js';
 import { RaidBossDamage, RaidBossDefeat } from './raid-boss-damage.js';
 import { SHOT } from './simulation/archer-specialties.js';
@@ -14,7 +14,7 @@ export class RaidOutcomeMount {
             settlement: outcome.settlement,
             settlementFacts: outcome.settlementFacts,
             showRaidResult: outcome.showRaidResult,
-        } = createRaidOutcome({
+        } = new RaidOutcomeView({
             units: () => population.units,
             readPlayer: () => population.player,
             raid: encounter.raid,
