@@ -1,4 +1,4 @@
-import { validRaidPartySize } from '../src/raid/relay/relay-facade.js';
+import { RaidSeatPolicy } from '../src/raid/relay/relay-facade.js';
 import { RAID_CHANNELS } from '../src/raid/network-settings.js';
 
 // One private launch has its own room. The initial capability list is never
@@ -20,7 +20,7 @@ export class RaidPartyLeases {
         return this.#pending?.tickets.includes(ticket) ? this.#pending : null;
     }
     reserve(options, control) {
-        if (!validRaidPartySize(options.partySize)) return null;
+        if (!RaidSeatPolicy.validPartySize(options.partySize)) return null;
         const lease = this.#core.reserve(options);
         if (!lease) return null;
         this.#private = true;

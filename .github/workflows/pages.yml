@@ -66,6 +66,8 @@ jobs:
                 server/raid-star-signal.js
                 server/raid-ram-seal-mirror.js
                 src/raid/relay/relay-core.js
+                src/raid/relay/raid-relay-recovery.js
+                src/raid/relay/raid-relay-checkpoint-start.js
                 src/raid/relay/relay-facade.js
                 src/raid/relay/raid-transport-route.js
                 src/raid/relay/relay-wire.js

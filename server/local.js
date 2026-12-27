@@ -8,7 +8,7 @@ import { RaidDirectory } from './raid-directory.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
 import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
 import { RAID_RELAY_CLOCK } from '../src/raid/relay/relay-clock.js';
-import { createRaidRelay } from '../src/raid/relay/relay-core.js';
+import { AdmittedRaidRoom } from '../src/raid/relay/relay-core.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const types = {
@@ -46,17 +46,9 @@ class LocalRoomPool {
                 createRelayRuntime({
                     ...RAID_RELAY_CLOCK,
                     createCore: () => {
-                        const core = createRaidRelay({ onDiagnostic: this.#diagnostic });
-                        const admissions = this.#admissions;
-                        return {
-                            ...core,
-                            get size() {
-                                return core.size;
-                            },
-                            connect(socket) {
-                                return core.connect(socket, admissions.get(socket));
-                            },
-                        };
+                        return new AdmittedRaidRoom((socket) => this.#admissions.get(socket), {
+                            onDiagnostic: this.#diagnostic,
+                        });
                     },
                     onError: (error) => console.error('Relay', error.message),
                 }),

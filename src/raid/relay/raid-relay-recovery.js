@@ -1,7 +1,8 @@
+import { RaidPeerRoster } from './raid-relay-checkpoint-start.js';
 import { RegionInputHost } from '../../vendor/gamekit/multiplayer.js';
 import * as gameServer from '../../vendor/gamekit/game-server.js';
 import { RAID_CHANNELS } from '../network-settings.js';
-import { sendRaidMessage } from './relay-wire.js';
+import { RaidRelayPeer } from './relay-wire.js';
 
 export async function prepareRaidCutover({
     boundary,
@@ -81,7 +82,7 @@ export async function prepareRaidCutover({
 }
 
 function recoverPeers(capsule, seatSource, world, host, through) {
-    const peers = new Map();
+    const peers = new RaidPeerRoster();
     const known = new Set(seatSource.entries.map(([ticket]) => ticket));
     for (const peer of capsule.peers) {
         if (!known.has(peer.ticket) || peers.has(peer.ticket) || host.playerIndex(peer.id) == null)
@@ -93,14 +94,17 @@ function recoverPeers(capsule, seatSource, world, host, through) {
                     event.type === 'join' && event.playerId === peer.id && event.tick >= through,
             );
         if (!admission) throw Error('Cutover seat missing from world checkpoint');
-        peers.set(peer.ticket, {
-            ...peer,
-            socket: null,
-            streaming: false,
-            admitted: true,
-            nextEmoteAt: -Infinity,
-            expires: peer.expires ?? seatSource.cutoffAt + RAID_CHANNELS.reconnectMs,
-        });
+        peers.set(
+            peer.ticket,
+            new RaidRelayPeer({
+                ...peer,
+                socket: null,
+                streaming: false,
+                admitted: true,
+                nextEmoteAt: -Infinity,
+                expires: peer.expires ?? seatSource.cutoffAt + RAID_CHANNELS.reconnectMs,
+            }),
+        );
     }
     return peers;
 }
@@ -165,8 +169,7 @@ function waitForExactCheckpoint(donor, nonce, through, metadata) {
     const capsule = new Promise((resolve) => {
         const id = nonce();
         let timer;
-        const retry = () =>
-            sendRaidMessage(donor, { type: 'checkpoint-request', id, exactTick: through });
+        const retry = () => donor.send({ type: 'checkpoint-request', id, exactTick: through });
         const finish = (snapshot) => {
             clearInterval(timer);
             clearTimeout(timeout);

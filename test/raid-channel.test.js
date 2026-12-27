@@ -202,7 +202,12 @@ test('native WebSocket without a document: late admission, confirmed commands, r
         assert(a.conn.submit(Uint8Array.of(255, 128, 0)));
         assert(b.conn.submit(Uint8Array.of(128, 128, 1)));
         await until(
-            () => a.players[b.id]?.dash === 1 && b.players[a.id]?.move === 255,
+            // The two sockets may be at different confirmed prefixes until both see both inputs.
+            () =>
+                [a, b].every(
+                    (client) =>
+                        client.players[b.id]?.dash === 1 && client.players[a.id]?.move === 255,
+                ),
             'confirmed remote inputs',
         );
         assert.deepEqual(a.players, b.players);

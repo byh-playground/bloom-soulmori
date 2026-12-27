@@ -6,7 +6,7 @@ import { RaidDirectory } from '../raid-directory.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../../src/vendor/gamekit/transport.js';
 import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../../src/raid/network-settings.js';
 import { RAID_RELAY_CLOCK } from '../../src/raid/relay/relay-clock.js';
-import { createRaidRelay } from '../../src/raid/relay/relay-core.js';
+import { AdmittedRaidRoom } from '../../src/raid/relay/relay-core.js';
 import { RaidTransportRoute } from '../../src/raid/relay/raid-transport-route.js';
 
 class RaidWorkerPolicy {
@@ -92,16 +92,7 @@ const adapter = createCloudflareRelayAdapter({
     ...RAID_RELAY_CLOCK,
     selectRoom: () => ({ name: 'health', locationHint: 'apac-ne' }),
     createCore() {
-        const core = createRaidRelay();
-        return {
-            ...core,
-            get size() {
-                return core.size;
-            },
-            connect(socket) {
-                return core.connect(socket, admissions.read(socket));
-            },
-        };
+        return new AdmittedRaidRoom((socket) => admissions.read(socket));
     },
     readHealth: (_core, env) => RaidWorkerPolicy.health(env),
 });

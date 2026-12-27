@@ -26,6 +26,10 @@ on:
             - src/raid/relay/mesh-*.js
             - src/raid/relay/browser-*.js
             - src/raid/relay/relay-core.js
+            - src/raid/relay/relay-facade.js
+            - src/raid/relay/relay-wire.js
+            - src/raid/relay/raid-relay-recovery.js
+            - src/raid/relay/raid-relay-checkpoint-start.js
             - src/raid/relay/worker-raid-socket.js
             - gamekit.lock.json
             - src/vendor/gamekit/multiplayer.js
