@@ -56,7 +56,9 @@ function showNumber(
             : hitPos;
     const damagePop = spawnComicText(
         popAt,
-        ownSeedBurst ? `씨앗 폭발 ${RaidNumbers.integerText(dealt)}` : RaidNumbers.integerText(dealt),
+        ownSeedBurst
+            ? `씨앗 폭발 ${RaidNumbers.integerText(dealt)}`
+            : RaidNumbers.integerText(dealt),
         impact?.text ?? (attacker.isUserSoul ? '#c4b5fd' : isScatter ? '#fde047' : '#e0f2fe'),
         numberSize(volley, ownVolley, preview, isScatter, shot, localHit),
         numberClass(volley, ownVolley, preview, ownSeedBurst, localHit, ally),
