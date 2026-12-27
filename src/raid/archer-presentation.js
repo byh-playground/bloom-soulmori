@@ -214,9 +214,11 @@ export class ArcherPresentation {
     }
     makePart(w, h, d, color, opts = {}) {
         // The detached rig keeps its original transforms and per-part hit-flash state.
-        const node = new this.#three.Mesh(
-            this.#geometry,
-            new this.#three.MeshStandardMaterial({
+        const three = this.#three;
+        const geometry = this.#geometry;
+        const node = new three.Mesh(
+            geometry,
+            new three.MeshStandardMaterial({
                 color,
                 opacity: opts.opacity ?? 1,
                 emissive: opts.emissive ?? 0,

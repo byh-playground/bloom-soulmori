@@ -54,7 +54,7 @@ class ArrowTrailGeometry {
         if (!owned) return 0.28;
         return scatter ? 0.9 : 0.65;
     }
-    static allocate(THREE, scene) {
+    static createTrailBuffer(THREE, scene) {
         const positions = new THREE.BufferAttribute(
             new Float32Array(ARROW_CAPACITY * 6),
             3,
@@ -199,7 +199,7 @@ class ArrowTrailBatch {
         this.#accentTrails = accentTrails;
         const trailWindow = { [SHOT.heavy]: 0.47, [SHOT.seed]: 0.31, [SHOT.burst]: 0.33 };
         this.#trailWindow = trailWindow;
-        const { positions, colors, trailGeometry, trails } = ArrowTrailGeometry.allocate(
+        const { positions, colors, trailGeometry, trails } = ArrowTrailGeometry.createTrailBuffer(
             THREE,
             scene,
         );
