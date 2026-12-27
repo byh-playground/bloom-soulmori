@@ -59,6 +59,7 @@ jobs:
                 server/raid-directory.js
                 server/raid-party-leases.js
                 server/raid-browser-preview.js
+                server/raid-browser-mesh.js
                 server/raid-browser-star-control.js
                 server/raid-browser-reservations.js
                 server/raid-owner-fence.js

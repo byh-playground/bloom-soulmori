@@ -11,6 +11,7 @@ on:
             - scripts/qa-mesh-play.mjs
             - scripts/qa-raid-rejoin.mjs
             - server/raid-browser-preview.js
+            - server/raid-browser-mesh.js
             - server/raid-party-leases.js
             - src/vendor/community/bridge.js
             - src/vendor/community/community.generated.js
