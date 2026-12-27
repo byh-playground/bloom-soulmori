@@ -1,7 +1,7 @@
 import { createRaidHitEffects, createRaidScreenEffects } from './raid-hit-effects.js';
-import { createRaidComicText } from '../ui/raid-comic-text.js';
+import { RaidComicText } from '../ui/raid-comic-text.js';
 import { createRaidStage } from './raid-stage.js';
-import { createRaidSceneResources } from './raid-scene-resources.js';
+import { RaidSceneResources } from './raid-scene-resources.js';
 import * as THREE from 'three';
 import { createVolleyNumbers } from './volley-numbers.js';
 import { createResonanceVfx } from './resonance-vfx.js';
@@ -37,7 +37,12 @@ export function prepareRaidVisuals({ foundation, options, visual }) {
         archerPresentation: visual.archerPresentation,
         actors: visual.actors,
         makeBox: visual.makeBox,
-    } = createRaidSceneResources(THREE, visual.stage, options.activeRun, foundation.preload));
+    } = RaidSceneResources.createRaidSceneResources(
+        THREE,
+        visual.stage,
+        options.activeRun,
+        foundation.preload,
+    ));
     visual.clouds = [];
     visual.hitEffects = createRaidHitEffects(THREE, {
         scene: visual.scene,
@@ -69,11 +74,12 @@ export function prepareRaidFeedback({ encounter, foundation, presentation, visua
         () => visual.reducedMotion.matches,
     );
     ({ triggerShake: visual.triggerShake } = visual.screenEffects);
-    visual.spawnComicText = createRaidComicText({
+    const comic = new RaidComicText({
         camera: visual.camera,
         isReplaying: () => foundation.replayingRaid,
         volleyNumbers: visual.volleyNumbers,
         volleyNumberClock: () => presentation.volleyNumberClock(),
         clamp: (value, low, high) => encounter.clamp(value, low, high),
     });
+    visual.spawnComicText = comic.spawnComicText.bind(comic);
 }

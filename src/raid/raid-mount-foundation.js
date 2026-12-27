@@ -38,7 +38,6 @@ export function prepareRaidFoundation({
     const runtime = Object.assign(new RaidAuthorityState({ launchSeed, dungeonTier }), {
         preload,
         loading,
-        emotes: null,
         audio:
             appMode === 'raid' || rehearsal
                 ? preload.register('raid-audio', createRaidAudio(), {

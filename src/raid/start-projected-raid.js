@@ -9,7 +9,7 @@ import { createRaidWorkerStage } from './raid-worker-stage.js';
 import { RAID_FRAME_BYTES } from './raid-worker-frame.js';
 import { createRaidOutcome } from './raid-outcome.js';
 import { RaidOverlayPreparation } from '../ui/raid-hud.js';
-import { showRaidRecovery } from '../ui/online-raid-ui.js';
+import { RaidRecoveryCard } from '../ui/online-raid-ui.js';
 import {
     loadRaidSession,
     removeRaidSession,
@@ -19,7 +19,7 @@ import {
 } from './entry.js';
 import { ArcherLooks } from '../progression/looks.js';
 import { RaidWorkerDebug } from './raid-worker-debug.js';
-import { createRaidEmoteLifecycle } from './raid-population-ports.js';
+import { RaidEmoteLifecycle } from './raid-emote-lifecycle.js';
 import { createWorkerRaidBadge } from './raid-worker-network-badge.js';
 
 function wireProjectedOutcome({
@@ -48,7 +48,7 @@ function wireProjectedOutcome({
         }),
         readView: () => controls.view,
         resetInputs: controls.resetInputs,
-        destroyEmotes: emotes.destroyEmotes,
+        destroyEmotes: emotes.destroyEmotes.bind(emotes),
         cue: foundation.cue,
         finale: encounter.finale,
         finalize() {
@@ -168,14 +168,14 @@ function applyAdmission(
         emotes.enableEmotes();
         connected();
     } else {
-        foundation.emotes?.setConnected(false);
-        showRaidRecovery(
+        foundation.emoteLifecycle?.current?.setConnected(false);
+        new RaidRecoveryCard(
             foundation.loading,
             event.status,
             event.failed,
             () => options.routeTo('/', true),
             options.abandonDisconnectedRaid,
-        );
+        ).showRaidRecovery();
     }
 }
 
@@ -243,7 +243,7 @@ function createEventConsumer({
                 badge.receive(event);
                 break;
             case 'emote':
-                foundation.emotes?.receive(event.playerId, event.bytes);
+                foundation.emoteLifecycle?.current?.receive(event.playerId, event.bytes);
                 break;
             case 'loot':
                 state.confirmedLoot = event.data;
@@ -290,7 +290,7 @@ function bindProjectedControls({ options, visual, foundation, hud, send, emotes 
             canResonate: hud.canResonate.bind(hud),
             onMovementChange: hud.redraw.bind(hud),
             playing: hud.isPlaying.bind(hud),
-            destroyEmotes: emotes.destroyEmotes,
+            destroyEmotes: emotes.destroyEmotes.bind(emotes),
         },
         visual.zoomLevel,
     );
@@ -329,19 +329,17 @@ function visualDebugAllowed(params) {
 }
 
 function makeWorkerEmotes({ stage, foundation, state, send }) {
-    return createRaidEmoteLifecycle({
+    const lifecycle = new RaidEmoteLifecycle({
         preview: false,
         referenceArt: false,
         online: true,
         players: stage.actorView.players,
         readRaidStatus: () => (stage.hud.isPlaying() ? 'playing' : 'finished'),
-        readEmotes: () => foundation.emotes,
-        writeEmotes: (value) => {
-            foundation.emotes = value;
-        },
         readLocalId: () => state.playerId,
         send: (bytes) => send({ type: 'emote', generation: state.generation, bytes }),
     });
+    foundation.emoteLifecycle = lifecycle;
+    return lifecycle;
 }
 
 async function wireHost({
@@ -380,13 +378,13 @@ async function wireHost({
             if (!state.ready) return admission.fail(error);
             close();
             foundation.loading.hidden = false;
-            showRaidRecovery(
+            new RaidRecoveryCard(
                 foundation.loading,
                 '레이드 연결이 중단됐어요. 다시 입장해 주세요.',
                 true,
                 () => options.routeTo('/', true),
                 options.abandonDisconnectedRaid,
-            );
+            ).showRaidRecovery();
         },
         onEvent(event) {
             if (bridge?.receive(event)) return;

@@ -15,7 +15,7 @@ export function prepareBossState({ encounter, foundation, options, visual }) {
             dungeonTier: options.dungeonTier,
             launchSeed: options.launchSeed,
             form: foundation.form,
-            makePart: visual.bossPresentation.makePart,
+            makePart: visual.bossPresentation.makePart.bind(visual.bossPresentation),
         }),
     );
     encounter.equippedWeapon = options.activeRun?.loadout.weapon

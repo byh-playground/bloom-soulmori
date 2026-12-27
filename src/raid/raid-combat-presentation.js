@@ -1,4 +1,4 @@
-import { resetRaidComicText } from '../ui/raid-comic-text.js';
+import { RaidComicText } from '../ui/raid-comic-text.js';
 import { time, DT } from './simulation/rules.js';
 import { ROLLBACK_BLEND_MS } from './raid-mount-shared.js';
 import * as THREE from '../vendor/three/three.module.js';
@@ -57,7 +57,7 @@ export function createRaidEffectReset({ hitEffects, stuckArrows, screenEffects }
         hitEffects.clearDebris();
         hitEffects.clearFlashes();
         screenEffects.clear();
-        resetRaidComicText(continueBossHits, ROLLBACK_BLEND_MS);
+        RaidComicText.resetRaidComicText(continueBossHits, ROLLBACK_BLEND_MS);
     }
 
     return resetRaidEffects;

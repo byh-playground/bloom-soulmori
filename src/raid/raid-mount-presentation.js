@@ -125,7 +125,7 @@ export function bindWorldPresenter({
             return visual.artControls.enabled;
         },
         get emotes() {
-            return foundation.emotes;
+            return foundation.emoteLifecycle?.current;
         },
     });
     if (presentation.debug)

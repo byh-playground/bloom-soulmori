@@ -2,7 +2,7 @@ import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.
 import { raidExhausted } from './simulation/participant.js';
 import { DUNGEON, time } from './simulation/rules.js';
 import { RaidLoadout } from '../progression/model.js';
-import { integerText } from '../ui/numbers.js';
+import { RaidNumbers } from '../ui/numbers.js';
 
 function losePlayerLife(context, u, direction, deathPos) {
     const {
@@ -185,7 +185,7 @@ export function createArcherDamage(context) {
             }
             spawnComicText(
                 u.root.position,
-                integerText(-dealt, { small: true }),
+                RaidNumbers.integerText(-dealt, { small: true }),
                 '#fca5a5',
                 '21px',
                 preview || u === player ? '' : 'ally-hit-pop',

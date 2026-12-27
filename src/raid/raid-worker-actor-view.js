@@ -9,7 +9,7 @@ import { ROSTER } from '../dungeon/simulation/mob-rules.js';
 import { PreloadRegistry } from '../vendor/gamekit/three-kit.js';
 import { TRAP_WARDEN } from '../dungeon/simulation/trap-warden.js';
 import { RaidArcherFactory } from './raid-archer-authority.js';
-import { disposeGroup } from './raid-scene-resources.js';
+import { RaidSceneResources } from './raid-scene-resources.js';
 import { LIFE_PHASES, MOB_PHASES, RAID_POSE, visitRaidWorkerFrame } from './raid-worker-frame.js';
 
 export function applyPose(node, pose, visible) {
@@ -26,7 +26,7 @@ function createProjectedArchers(actors, samplePose, isLocal) {
             const next = metadata.find((item) => item.id === id);
             if (next?.look === unit.look && next.soul === unit.isUserSoul) continue;
             actors.destroy(unit);
-            disposeGroup(unit.root);
+            RaidSceneResources.disposeGroup(unit.root);
             units.delete(id);
         }
         for (const item of metadata) {
@@ -200,7 +200,7 @@ class ProjectedDungeon {
     }
     #remove(id, mob) {
         this.#actors.destroy(mob);
-        disposeGroup(mob.root);
+        RaidSceneResources.disposeGroup(mob.root);
         this.#mobs.delete(id);
     }
     update(info) {

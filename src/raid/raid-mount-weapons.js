@@ -1,13 +1,13 @@
 import { ResonanceCast } from './simulation/resonance-cast.js';
 import { ArrowImpactResolver } from './arrow-impact.js';
 import { createBowVolley } from './bow-volley.js';
-import { createArrowPresentation } from './arrow-presentation.js';
+import { ArrowPresentation } from './arrow-presentation.js';
 import { PresentedProjectileAuthority } from './raid-arrow-projectiles.js';
 import { createBowTargeting, createBossSeeds, createDungeonHits } from './raid-weapon-actions.js';
 import * as THREE from '../vendor/three/three.module.js';
 
 export function prepareArrowPool({ weapons, visual, encounter }) {
-    weapons.arrowPresentation = createArrowPresentation(THREE, visual.scene, visual.makeBox);
+    weapons.arrowPresentation = new ArrowPresentation(THREE, visual.scene, visual.makeBox);
     weapons.projectiles = new PresentedProjectileAuthority({
         clamp: encounter.clamp,
         planarDistance: encounter.planarDistance,

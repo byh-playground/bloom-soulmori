@@ -4,8 +4,8 @@ import { createLootMarkers } from '../dungeon/loot-markers.js';
 import { EncounterTelegraph } from './expedition-presentation.js';
 import { createRaidBossTargets } from './simulation/raid-boss-targets.js';
 import { RaidLootConfirmation } from './raid-loot-confirmation.js';
-import { createLootIcons } from '../ui/loot-icons.js';
-import { createStuckArrowPresentation } from './arrow-presentation.js';
+import { LootBadges } from '../ui/loot-icons.js';
+import { EmbeddedArrowBatch } from './arrow-presentation.js';
 import * as THREE from 'three';
 
 function createBossVisibility({ dungeon, boss, twin, bossCoreLight }) {
@@ -34,7 +34,7 @@ export function prepareDungeon({ dungeon, encounter, foundation, options, popula
         ? createLootMarkers(THREE, visual.scene, foundation.preload)
         : null;
     dungeon.drawLootIcons = dungeon.fieldLoot
-        ? createLootIcons(
+        ? LootBadges.createLootIcons(
               document.getElementById('loot-labels'),
               new THREE.Vector3(),
               foundation.preload,
@@ -75,7 +75,7 @@ export function bindDungeonRender({ attacks, dungeon, encounter, foundation, vis
         },
         foundation.preload,
     );
-    dungeon.stuckArrows = createStuckArrowPresentation(THREE, encounter.boss.torso, visual.makeBox);
+    dungeon.stuckArrows = new EmbeddedArrowBatch(THREE, encounter.boss.torso, visual.makeBox);
     visual.scene.onBeforeRender = (_renderer, _scene, drawCamera) => {
         dungeon.dungeon?.paintFloor();
         attacks.submitSweepWind();

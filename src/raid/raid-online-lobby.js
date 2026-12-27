@@ -1,5 +1,5 @@
 import { updateOnlineBadge } from './raid-online-frames.js';
-import { showRaidRecovery } from '../ui/online-raid-ui.js';
+import { RaidRecoveryCard } from '../ui/online-raid-ui.js';
 import { RaidOverlayPreparation } from '../ui/raid-hud.js';
 import { waitForGpu } from '../vendor/gamekit/three-kit.js';
 import { ArcherLooks } from '../progression/looks.js';
@@ -31,7 +31,13 @@ function raidStateListener({
             hideSettings();
             readEmotes()?.setConnected(false);
             loading.hidden = false;
-            showRaidRecovery(loading, status, failed, leaveRaid, abandonDisconnectedRaid);
+            new RaidRecoveryCard(
+                loading,
+                status,
+                failed,
+                leaveRaid,
+                abandonDisconnectedRaid,
+            ).showRaidRecovery();
         }
     };
 }

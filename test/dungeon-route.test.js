@@ -1,4 +1,4 @@
-import { createRaidActors } from '../src/raid/actors.js';
+import { RaidViewActors } from '../src/raid/actors.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BOSS_DEPTH, ROOM_EDGE, SIDES, DungeonRoute } from '../src/dungeon/simulation/route.js';
@@ -61,7 +61,7 @@ function encounter(seed = 42, roster = null) {
         m.castShadow = castShadow;
         return m;
     }
-    const actors = createRaidActors({
+    const actors = new RaidViewActors({
         makePart: makeBox,
         register() {},
         unregister() {},

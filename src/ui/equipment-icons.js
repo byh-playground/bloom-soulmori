@@ -6,9 +6,11 @@ const iconPaths = {
     accessory: '<circle cx="16" cy="19" r="10"/><path d="M9 9L13 3H21L25 9L17 15Z"/>',
     soul: '<path d="M16 2L28 13L22 27L16 30L10 27L4 13Z M16 2V30M4 13H28"/>',
 };
-export function iconMarkup(slot, color = '#dbc78e') {
-    return `<span class="slot-icon">${equipmentSvg(slot, color)}</span>`;
-}
-export function equipmentSvg(slot, color = 'currentColor') {
-    return `<svg viewBox="0 0 34 34" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[slot]}</svg>`;
+export class EquipmentIcons {
+    static iconMarkup(slot, color = '#dbc78e') {
+        return `<span class="slot-icon">${EquipmentIcons.equipmentSvg(slot, color)}</span>`;
+    }
+    static equipmentSvg(slot, color = 'currentColor') {
+        return `<svg viewBox="0 0 34 34" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths[slot]}</svg>`;
+    }
 }
