@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { RaidViewActors } from '../src/raid/actors.js';
 import { RaidArcherFactory } from '../src/raid/raid-archer-authority.js';
-import { createRaidWorkerActorView } from '../src/raid/raid-worker-actor-view.js';
+import { RaidWorkerActorView } from '../src/raid/raid-worker-actor-view.js';
 import { RAID_FRAME_BYTES, RaidFrameCodec } from '../src/raid/raid-worker-frame.js';
 
 function box(w, h, d, color) {
@@ -15,7 +15,7 @@ function box(w, h, d, color) {
 test('projected raids paint real archer and dungeon art but never apply stale room poses', () => {
     const scene = new THREE.Scene();
     const actors = new RaidViewActors({ makePart: box, register() {}, unregister() {} });
-    const view = createRaidWorkerActorView({ scene, makeBox: box, actors });
+    const view = new RaidWorkerActorView({ scene, makeBox: box, actors });
     const archer = {
         ...RaidArcherFactory.rig(box, 'feather', false),
         id: 8,

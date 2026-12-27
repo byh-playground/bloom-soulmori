@@ -12,16 +12,30 @@ import { RaidArcherFactory } from './raid-archer-authority.js';
 import { RaidSceneResources } from './raid-scene-resources.js';
 import { LIFE_PHASES, MOB_PHASES, RAID_POSE, RaidFrameCodec } from './raid-worker-frame.js';
 
-export function applyPose(node, pose, visible) {
-    node.position.set(pose[0], pose[1], pose[2]);
-    node.rotation.set(pose[3], pose[4], pose[5]);
-    node.scale.set(pose[6], pose[7], pose[8]);
-    node.visible = visible;
+export class ProjectedPose {
+    static apply(node, pose, visible) {
+        node.position.set(pose[0], pose[1], pose[2]);
+        node.rotation.set(pose[3], pose[4], pose[5]);
+        node.scale.set(pose[6], pose[7], pose[8]);
+        node.visible = visible;
+    }
 }
-
-function createProjectedArchers(actors, samplePose, isLocal) {
-    const units = new Map();
-    function update(metadata) {
+class ProjectedArchers {
+    #units = new Map();
+    #actors;
+    #samplePose;
+    #isLocal;
+    constructor(actors, samplePose, isLocal) {
+        this.#actors = actors;
+        this.#samplePose = samplePose;
+        this.#isLocal = isLocal;
+    }
+    read(id) {
+        return this.#units.get(id);
+    }
+    update(metadata) {
+        const units = this.#units,
+            actors = this.#actors;
         for (const [id, unit] of units) {
             const next = metadata.find((item) => item.id === id);
             if (next?.look === unit.look && next.soul === unit.isUserSoul) continue;
@@ -49,7 +63,10 @@ function createProjectedArchers(actors, samplePose, isLocal) {
             units.set(item.id, unit);
         }
     }
-    function apply(kind, id, visible, pose) {
+    apply(kind, id, visible, pose) {
+        const units = this.#units,
+            samplePose = this.#samplePose,
+            isLocal = this.#isLocal;
         const unit = units.get(id);
         if (!unit) return;
         switch (kind) {
@@ -94,7 +111,6 @@ function createProjectedArchers(actors, samplePose, isLocal) {
                 break;
         }
     }
-    return { units, update, apply };
 }
 
 class ProjectedDungeonHazards {
@@ -119,7 +135,7 @@ class ProjectedDungeonHazards {
             nodes.set(id, mesh);
             this.#world.add(mesh);
         } else if (spec) this.#effects.updateWarningGeometry(mesh, type, spec);
-        applyPose(mesh, pose, visible);
+        ProjectedPose.apply(mesh, pose, visible);
         mesh.userData.drawn = true;
     }
     #sweep(nodes, all, warning) {
@@ -243,14 +259,28 @@ class ProjectedDungeon {
     }
 }
 
-function createProjectedArrows(readArcher, samplePose) {
-    const records = new Map();
-    const arrows = [];
-    const pool = [];
-    function begin() {
-        arrows.length = 0;
+class ProjectedArrows {
+    #records = new Map();
+    #arrows = [];
+    #pool = [];
+    #readArcher;
+    #samplePose;
+    constructor(readArcher, samplePose) {
+        this.#readArcher = readArcher;
+        this.#samplePose = samplePose;
     }
-    function apply(kind, id, visible, values) {
+    get arrows() {
+        return this.#arrows;
+    }
+    begin() {
+        this.#arrows.length = 0;
+    }
+    apply(kind, id, visible, values) {
+        const records = this.#records,
+            pool = this.#pool,
+            arrows = this.#arrows,
+            samplePose = this.#samplePose,
+            readArcher = this.#readArcher;
         if (kind === RAID_POSE.projectile) {
             let arrow = records.get(id);
             if (!arrow) {
@@ -278,7 +308,10 @@ function createProjectedArrows(readArcher, samplePose) {
             arrows.push(arrow);
         }
     }
-    function end() {
+    end() {
+        const records = this.#records,
+            pool = this.#pool,
+            arrows = this.#arrows;
         for (const arrow of arrows) arrow.live = true;
         for (const [id, arrow] of records) {
             if (arrow.live) arrow.live = false;
@@ -289,129 +322,176 @@ function createProjectedArrows(readArcher, samplePose) {
             }
         }
     }
-    return { begin, apply, arrows, end };
 }
 
-function createProjectedWisps(visual, readSoul, samplePose) {
-    const live = new Map();
-    const wisps = [];
-    return {
-        wisps,
-        begin() {
-            wisps.length = 0;
-        },
-        apply(kind, id, visible, pose) {
-            let wisp = live.get(id);
-            const soul = readSoul(id);
-            if (!soul || !visual.effects) return;
-            if (!wisp && kind === RAID_POSE.soulWisp) {
-                const group = new THREE.Group();
-                const { core, halo } = visual.effects.makeWisp();
-                group.add(core, halo);
-                visual.scene.add(group);
-                wisp = { group, core, halo, soul };
-                live.set(id, wisp);
+class ProjectedWisps {
+    #live = new Map();
+    #wisps = [];
+    #visual;
+    #readSoul;
+    #samplePose;
+    constructor(visual, readSoul, samplePose) {
+        this.#visual = visual;
+        this.#readSoul = readSoul;
+        this.#samplePose = samplePose;
+    }
+    get wisps() {
+        return this.#wisps;
+    }
+    begin() {
+        this.#wisps.length = 0;
+    }
+    apply(kind, id, visible, pose) {
+        const live = this.#live,
+            wisps = this.#wisps,
+            visual = this.#visual,
+            readSoul = this.#readSoul,
+            samplePose = this.#samplePose;
+        let wisp = live.get(id);
+        const soul = readSoul(id);
+        if (!soul || !visual.effects) return;
+        if (!wisp && kind === RAID_POSE.soulWisp) {
+            const group = new THREE.Group();
+            const { core, halo } = visual.effects.makeWisp();
+            group.add(core, halo);
+            visual.scene.add(group);
+            wisp = { group, core, halo, soul };
+            live.set(id, wisp);
+        }
+        if (!wisp) return;
+        if (kind === RAID_POSE.soulWisp) {
+            wisp.soul = soul;
+            samplePose(wisp.group, pose, visible);
+            wisps.push(wisp);
+        } else {
+            wisp.core.rotation.set(pose[0], pose[1], 0);
+            wisp.core.position.y = pose[2];
+            wisp.halo.rotation.y = pose[3];
+            wisp.halo.position.y = pose[4];
+        }
+    }
+    end() {
+        const live = this.#live,
+            wisps = this.#wisps,
+            visual = this.#visual;
+        for (const wisp of wisps) wisp.live = true;
+        for (const [id, wisp] of live) {
+            if (wisp.live) wisp.live = false;
+            else {
+                visual.effects.removeWisp(wisp);
+                live.delete(id);
             }
-            if (!wisp) return;
-            if (kind === RAID_POSE.soulWisp) {
-                wisp.soul = soul;
-                samplePose(wisp.group, pose, visible);
-                wisps.push(wisp);
-            } else {
-                wisp.core.rotation.set(pose[0], pose[1], 0);
-                wisp.core.position.y = pose[2];
-                wisp.halo.rotation.y = pose[3];
-                wisp.halo.position.y = pose[4];
-            }
-        },
-        end() {
-            for (const wisp of wisps) wisp.live = true;
-            for (const [id, wisp] of live) {
-                if (wisp.live) wisp.live = false;
-                else {
-                    visual.effects.removeWisp(wisp);
-                    live.delete(id);
-                }
-            }
-        },
-    };
+        }
+    }
 }
 
 // The actual art factories consume view-owned transforms. No combat or
 // checkpoint objects are present here; stale scene poses are rejected.
+export class RaidWorkerActorView {
+    #local = -1;
+    #epoch;
+    #players = new Map();
+    #interpolator;
+    #archers;
+    #dungeon;
+    #arrows;
+    #wisps;
+    constructor(visual) {
+        const interpolate = createWorkerPoseInterpolation(DT * 1000);
+        this.#interpolator = interpolate;
+        this.#archers = new ProjectedArchers(
+            visual.actors,
+            interpolate.sample,
+            (id) => id === this.#local,
+        );
+        this.#dungeon = new ProjectedDungeon(visual, interpolate.sample);
+        const readActor = (id) => this.#archers.read(id);
+        this.#arrows = new ProjectedArrows(readActor, interpolate.sample);
+        this.#wisps = new ProjectedWisps(visual, readActor, interpolate.sample);
+    }
+    setScene(info) {
+        const interpolate = this.#interpolator,
+            archers = this.#archers,
+            dungeon = this.#dungeon,
+            players = this.#players;
+        if (this.#epoch !== undefined && info.epoch <= this.#epoch) return false;
+        this.#epoch = info.epoch;
+        interpolate.reset();
+        archers.update(info.archers);
+        players.clear();
+        for (const item of info.archers)
+            if (item.seat) players.set(item.seat, archers.read(item.id));
+        dungeon.update(info);
+        return true;
+    }
+    readFrame(bytes, extraPose = () => {}, now = performance.now()) {
+        const interpolate = this.#interpolator,
+            archers = this.#archers,
+            dungeon = this.#dungeon,
+            arrows = this.#arrows,
+            wisps = this.#wisps;
+        const state = RaidFrameCodec.visitRaidWorkerFrame(
+            bytes,
+            this.#epoch,
+            (kind, id, visible, pose) => {
+                if (
+                    [
+                        RAID_POSE.archer,
+                        RAID_POSE.rig,
+                        RAID_POSE.archerMotion,
+                        RAID_POSE.archerAction,
+                        RAID_POSE.archerLife,
+                    ].includes(kind)
+                )
+                    archers.apply(kind, id, visible, pose);
+                else if (kind === RAID_POSE.dungeonMob) dungeon.apply(id, visible, pose);
+                else if (kind === RAID_POSE.dungeonMobMotion) dungeon.animate(id, visible, pose);
+                else if (kind === RAID_POSE.projectile || kind === RAID_POSE.projectileMotion)
+                    arrows.apply(kind, id, visible, pose);
+                else if (kind === RAID_POSE.warning || kind === RAID_POSE.dungeonBolt)
+                    dungeon.applyHazard(kind, id, visible, pose);
+                else if (kind === RAID_POSE.soulWisp || kind === RAID_POSE.wispMotion)
+                    wisps.apply(kind, id, visible, pose);
+                else extraPose(kind, id, visible, pose);
+            },
+            () => {
+                interpolate.begin(now);
+                arrows.begin();
+                wisps.begin();
+            },
+        );
+        if (state) {
+            interpolate.end(state.tick);
+            interpolate.update(now);
+            dungeon.endFrame(state.remaining);
+            arrows.end();
+            wisps.end();
+        }
+        return state;
+    }
+    setLocalActor(id) {
+        this.#local = id;
+    }
+    interpolate(now) {
+        return this.#interpolator.update(now);
+    }
+    drawTrap(frame) {
+        return this.#dungeon.drawTrap(frame);
+    }
+    get players() {
+        return this.#players;
+    }
+    get arrows() {
+        return this.#arrows.arrows;
+    }
+    get wisps() {
+        return this.#wisps.wisps;
+    }
+    archer(id) {
+        return this.#archers.read(id);
+    }
+}
+export const applyPose = ProjectedPose.apply;
 export function createRaidWorkerActorView(visual) {
-    let local = -1;
-    const interpolate = createWorkerPoseInterpolation(DT * 1000);
-    const archers = createProjectedArchers(visual.actors, interpolate.sample, (id) => id === local);
-    const dungeon = new ProjectedDungeon(visual, interpolate.sample);
-    const readActor = (id) => archers.units.get(id);
-    const arrows = createProjectedArrows(readActor, interpolate.sample);
-    const wisps = createProjectedWisps(visual, readActor, interpolate.sample);
-    let epoch;
-    const players = new Map();
-    return {
-        setScene(info) {
-            if (epoch !== undefined && info.epoch <= epoch) return false;
-            epoch = info.epoch;
-            interpolate.reset();
-            archers.update(info.archers);
-            players.clear();
-            for (const item of info.archers)
-                if (item.seat) players.set(item.seat, archers.units.get(item.id));
-            dungeon.update(info);
-            return true;
-        },
-        readFrame(bytes, extraPose = () => {}, now = performance.now()) {
-            const state = RaidFrameCodec.visitRaidWorkerFrame(
-                bytes,
-                epoch,
-                (kind, id, visible, pose) => {
-                    if (
-                        [
-                            RAID_POSE.archer,
-                            RAID_POSE.rig,
-                            RAID_POSE.archerMotion,
-                            RAID_POSE.archerAction,
-                            RAID_POSE.archerLife,
-                        ].includes(kind)
-                    )
-                        archers.apply(kind, id, visible, pose);
-                    else if (kind === RAID_POSE.dungeonMob) dungeon.apply(id, visible, pose);
-                    else if (kind === RAID_POSE.dungeonMobMotion)
-                        dungeon.animate(id, visible, pose);
-                    else if (kind === RAID_POSE.projectile || kind === RAID_POSE.projectileMotion)
-                        arrows.apply(kind, id, visible, pose);
-                    else if (kind === RAID_POSE.warning || kind === RAID_POSE.dungeonBolt)
-                        dungeon.applyHazard(kind, id, visible, pose);
-                    else if (kind === RAID_POSE.soulWisp || kind === RAID_POSE.wispMotion)
-                        wisps.apply(kind, id, visible, pose);
-                    else extraPose(kind, id, visible, pose);
-                },
-                () => {
-                    interpolate.begin(now);
-                    arrows.begin();
-                    wisps.begin();
-                },
-            );
-            if (state) {
-                interpolate.end(state.tick);
-                interpolate.update(now);
-                dungeon.endFrame(state.remaining);
-                arrows.end();
-                wisps.end();
-            }
-            return state;
-        },
-        setLocalActor(id) {
-            local = id;
-        },
-        interpolate: interpolate.update,
-        drawTrap: dungeon.drawTrap.bind(dungeon),
-        players,
-        arrows: arrows.arrows,
-        wisps: wisps.wisps,
-        archer(id) {
-            return archers.units.get(id);
-        },
-    };
+    return new RaidWorkerActorView(visual);
 }
