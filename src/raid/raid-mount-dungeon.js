@@ -1,9 +1,9 @@
 import { createDungeonEncounter } from '../dungeon/encounter.js';
-import { createFieldLoot } from '../dungeon/loot.js';
+import { FieldLoot } from '../dungeon/loot.js';
 import { createLootMarkers } from '../dungeon/loot-markers.js';
 import { createEncounterFx } from './expedition-presentation.js';
 import { createRaidBossTargets } from './simulation/raid-boss-targets.js';
-import { createRaidLootConfirmation } from './raid-loot-confirmation.js';
+import { RaidLootConfirmation } from './raid-loot-confirmation.js';
 import { createLootIcons } from '../ui/loot-icons.js';
 import { createStuckArrowPresentation } from './arrow-presentation.js';
 import * as THREE from 'three';
@@ -28,7 +28,7 @@ export function prepareDungeon({ dungeon, encounter, foundation, options, popula
           )
         : null;
     dungeon.fieldLoot = dungeon.dungeon
-        ? createFieldLoot(options.launchSeed, options.dungeonTier)
+        ? new FieldLoot(options.launchSeed, options.dungeonTier)
         : null;
     dungeon.drawLootMarkers = dungeon.fieldLoot
         ? createLootMarkers(THREE, visual.scene, foundation.preload)
@@ -41,13 +41,13 @@ export function prepareDungeon({ dungeon, encounter, foundation, options, popula
               foundation.loading,
           )
         : null;
+    dungeon.lootHistory = new RaidLootConfirmation({
+        fieldLoot: dungeon.fieldLoot,
+        readPlayerId: () => population.player.id,
+        save: options.saveFieldLoot,
+    });
     Object.assign(
         dungeon,
-        createRaidLootConfirmation({
-            fieldLoot: dungeon.fieldLoot,
-            readPlayerId: () => population.player.id,
-            save: options.saveFieldLoot,
-        }),
         createRaidBossTargets({
             boss: encounter.boss,
             twins: foundation.twins,

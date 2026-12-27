@@ -1,6 +1,6 @@
-import { createRaidWorldPresentation } from './raid-world-presentation.js';
-import { createDashRollPresentation, createDashRollTrail } from './dash-roll.js';
-import { createPixelMotion } from './actor-pixel-layer.js';
+import { RaidWorldPresentation } from './raid-world-presentation.js';
+import { DashRollPose, DashRollTrail } from './dash-roll.js';
+import { PixelMotion } from './actor-pixel-layer.js';
 import { DT } from './simulation/rules.js';
 import { createRaidArrowPainter, createRaidFramePainter } from './raid-frame-painter.js';
 import { createRaidOfflineLoop } from './raid-offline-loop.js';
@@ -27,12 +27,12 @@ export function prepareFrameResources({ population, presentation, visual }) {
     };
     presentation.presentedCamera = visual.actorPixels ? visual.camera.clone() : null;
     presentation.easeCamera = visual.actorPixels
-        ? createPixelMotion(THREE, presentation.actorFrame.tickMs, 3)
+        ? new PixelMotion(THREE, presentation.actorFrame.tickMs, 3)
         : null;
-    presentation.dashRoll = createDashRollPresentation();
+    presentation.dashRoll = new DashRollPose();
     presentation.dashTrail = visual.reducedMotion.matches
         ? null
-        : createDashRollTrail(THREE, visual.scene, visual.boxGeo);
+        : new DashRollTrail(THREE, visual.scene, visual.boxGeo);
     presentation.correctedFlash = 0;
     presentation.volleyNumberClock = () =>
         presentation.manualTest ? population.clock.simTimeMs : performance.now();
@@ -74,7 +74,7 @@ export function bindWorldPresenter({
     presentation,
     visual,
 }) {
-    presentation.raidWorldPresentation = createRaidWorldPresentation({
+    presentation.raidWorldPresentation = new RaidWorldPresentation({
         ...worldSceneResources({ visual, presentation, encounter, options, population }),
         spectatorTarget: controls.spectatorTarget,
         pointToPlayer: markers.pointToPlayer,

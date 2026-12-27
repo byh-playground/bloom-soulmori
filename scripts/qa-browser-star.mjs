@@ -37,7 +37,7 @@ try {
         const { RAID_CHANNELS } = await import('/src/raid/network-settings.js');
         const { openMeshRtcPeer } = await import('/src/vendor/gamekit/transport.js');
         const { createRaidConnection } = await import('/src/raid/online-client.js');
-        const { createWorkerRaidSocketFactory, createWindowRaidSocketBridge } =
+        const { createWorkerRaidSocketFactory, WindowRaidSocketBridge } =
             await import('/src/raid/relay/worker-raid-socket.js');
         let relay;
         const bridges = [];
@@ -135,7 +135,7 @@ try {
             const worker = createWorkerRaidSocketFactory((packet) =>
                 queueMicrotask(() => window.receive(packet)),
             );
-            const window = createWindowRaidSocketBridge(route, (packet) =>
+            const window = new WindowRaidSocketBridge(route, (packet) =>
                 queueMicrotask(() => worker.receive(packet)),
             );
             bridges.push(window);

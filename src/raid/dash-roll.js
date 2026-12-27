@@ -29,143 +29,147 @@ const RECOVERY = [
     [1, 360, 1, 1, 1, 0, 0],
 ];
 
-export function sampleDashRoll(progress, recovery = false) {
-    const rows = recovery ? RECOVERY : ROLL;
-    const t = Math.max(0, Math.min(1, progress));
-    let i = 1;
-    while (i < rows.length - 1 && t > rows[i][0]) i++;
-    const [from, to] = [rows[i - 1], rows[i]];
-    const v = (t - from[0]) / (to[0] - from[0]);
-    const ease = v * v * (3 - 2 * v);
-    const at = (field, u = ease) => from[field] + (to[field] - from[field]) * u;
-    return {
-        angle: at(1, !recovery && i >= 2 && i <= 5 ? v : ease) * DEG,
-        sx: at(2),
-        sy: at(3),
-        sz: at(4),
-        pivot: at(5),
-        tuck: at(6),
-    };
-}
+export class DashRollPose {
+    #originals = new WeakMap();
+    #applied = [];
+    static sample(progress, recovery = false) {
+        const rows = recovery ? RECOVERY : ROLL;
+        const t = Math.max(0, Math.min(1, progress));
+        let i = 1;
+        while (i < rows.length - 1 && t > rows[i][0]) i++;
+        const [from, to] = [rows[i - 1], rows[i]];
+        const v = (t - from[0]) / (to[0] - from[0]);
+        const ease = v * v * (3 - 2 * v);
+        const at = (field, u = ease) => from[field] + (to[field] - from[field]) * u;
+        return {
+            angle: at(1, !recovery && i >= 2 && i <= 5 ? v : ease) * DEG,
+            sx: at(2),
+            sy: at(3),
+            sz: at(4),
+            pivot: at(5),
+            tuck: at(6),
+        };
+    }
 
-// Read the corrected/interpolated pose, transform presentation only, then restore it.
-export function createDashRollPresentation() {
-    const originals = new WeakMap();
-    const applied = [];
-    return {
-        apply(unit, recovering, recovered) {
-            const { root, rig, legL, legR, armL, armR, bowPivot } = unit;
-            const raw = rig.rotation.x / TAU;
-            const progress = ((raw % 1) + 1) % 1;
-            const roll = !recovering || (progress > 0.58 && progress < 1 - 1e-6);
-            let poses = originals.get(unit);
-            if (!poses) {
-                poses = PARTS.map(() => new RaidRenderPose());
-                originals.set(unit, poses);
-            }
+    // Read the corrected/interpolated pose, transform presentation only, then restore it.
+    apply(unit, recovering, recovered) {
+        const { root, rig, legL, legR, armL, armR, bowPivot } = unit;
+        const raw = rig.rotation.x / TAU;
+        const progress = ((raw % 1) + 1) % 1;
+        const roll = !recovering || (progress > 0.58 && progress < 1 - 1e-6);
+        let poses = this.#originals.get(unit);
+        if (!poses) {
+            poses = PARTS.map(() => new RaidRenderPose());
+            this.#originals.set(unit, poses);
+        }
+        for (let i = 0; i < PARTS.length; i++) {
+            captureRaidRenderPose(poses[i], unit[PARTS[i]]);
+        }
+        this.#applied.push(unit);
+        // Land along the roll axis, then blend only the visible facing.
+        // Foot movement and the first shot still use the normal simulation pose.
+        if (!roll && unit.recoilAnim <= 0.1) {
+            const dashYaw = fixedMath.atan2(unit.dashDirection.x, unit.dashDirection.z);
+            const turn = 1 - recovered * recovered * (3 - 2 * recovered);
+            root.rotation.y -= angleDelta(root.rotation.y, dashYaw) * turn;
+        }
+
+        const { angle, sx, sy, sz, pivot, tuck } = DashRollPose.sample(
+            roll ? progress : recovered,
+            !roll,
+        );
+        const s = fixedMath.sin(angle);
+        // T(pivot) * R * S * T(-pivot): feet on the floor, torso axis in the air.
+        rig.rotation.x = angle;
+        rig.position.y = pivot * (1 - sy * fixedMath.cos(angle)) + 0.2 * Math.abs(s) * (1 - pivot);
+        rig.position.z = -pivot * sy * s;
+        rig.scale.x *= sx;
+        rig.scale.y *= sy;
+        rig.scale.z *= sz;
+        for (const leg of [legL, legR]) {
+            leg.rotation.x = leg.rotation.x * (1 - tuck) - 1.22 * tuck;
+            leg.position.y += 0.5 * tuck;
+            leg.position.z += 0.4 * tuck;
+        }
+        armL.position.x += 0.2 * tuck;
+        armR.position.x -= 0.2 * tuck;
+        for (const arm of [armL, armR]) {
+            arm.position.y += 0.15 * tuck;
+            arm.position.z += 0.21 * tuck;
+            arm.rotation.x -= 0.8 * tuck;
+        }
+        bowPivot.position.z -= 0.28 * tuck;
+        bowPivot.rotation.x -= 0.7 * tuck;
+        return roll ? progress : null;
+    }
+    restore() {
+        for (const unit of this.#applied) {
+            const poses = this.#originals.get(unit);
             for (let i = 0; i < PARTS.length; i++) {
-                captureRaidRenderPose(poses[i], unit[PARTS[i]]);
+                applyRaidRenderPose(unit[PARTS[i]], poses[i]);
             }
-            applied.push(unit);
-            // Land along the roll axis, then blend only the visible facing.
-            // Foot movement and the first shot still use the normal simulation pose.
-            if (!roll && unit.recoilAnim <= 0.1) {
-                const dashYaw = fixedMath.atan2(unit.dashDirection.x, unit.dashDirection.z);
-                const turn = 1 - recovered * recovered * (3 - 2 * recovered);
-                root.rotation.y -= angleDelta(root.rotation.y, dashYaw) * turn;
-            }
-
-            const { angle, sx, sy, sz, pivot, tuck } = sampleDashRoll(
-                roll ? progress : recovered,
-                !roll,
-            );
-            const s = fixedMath.sin(angle);
-            // T(pivot) * R * S * T(-pivot): feet on the floor, torso axis in the air.
-            rig.rotation.x = angle;
-            rig.position.y =
-                pivot * (1 - sy * fixedMath.cos(angle)) + 0.2 * Math.abs(s) * (1 - pivot);
-            rig.position.z = -pivot * sy * s;
-            rig.scale.x *= sx;
-            rig.scale.y *= sy;
-            rig.scale.z *= sz;
-            for (const leg of [legL, legR]) {
-                leg.rotation.x = leg.rotation.x * (1 - tuck) - 1.22 * tuck;
-                leg.position.y += 0.5 * tuck;
-                leg.position.z += 0.4 * tuck;
-            }
-            armL.position.x += 0.2 * tuck;
-            armR.position.x -= 0.2 * tuck;
-            for (const arm of [armL, armR]) {
-                arm.position.y += 0.15 * tuck;
-                arm.position.z += 0.21 * tuck;
-                arm.rotation.x -= 0.8 * tuck;
-            }
-            bowPivot.position.z -= 0.28 * tuck;
-            bowPivot.rotation.x -= 0.7 * tuck;
-            return roll ? progress : null;
-        },
-        restore() {
-            for (const unit of applied) {
-                const poses = originals.get(unit);
-                for (let i = 0; i < PARTS.length; i++) {
-                    applyRaidRenderPose(unit[PARTS[i]], poses[i]);
-                }
-            }
-            applied.length = 0;
-        },
-    };
+        }
+        this.#applied.length = 0;
+    }
 }
 
 // Local readability cue only: two old head/body/leg silhouettes in one depth-tested batch.
-export function createDashRollTrail(three, scene, geometry) {
-    const partsPerGhost = 4;
-    const layer = new InstanceLayer(three, { geometry, capacity: 2 * partsPerGhost });
-    layer.mesh.name = 'Raid Dash Afterimages';
-    scene.add(layer.mesh);
-    const tint = new three.Color(0x93dcff);
-    const history = Array.from({ length: 3 }, () => ({
-        stamp: -Infinity,
-        matrices: Array.from({ length: partsPerGhost }, () => new three.Matrix4()),
-    }));
-    let cursor = 0;
-    let previousProgress = null;
-    let clock = -Infinity;
-    const fadeMs = 108;
-    return {
-        draw(unit, progress, now) {
-            if (
-                now < clock ||
-                !unit.root.visible ||
-                unit.hp <= 0 ||
-                (progress !== null && previousProgress !== null && progress < previousProgress)
-            ) {
-                for (const slot of history) slot.stamp = -Infinity;
-            }
-            layer.begin();
-            for (let i = 1; i <= 2; i++) {
-                const ghost = history[(cursor + i) % history.length];
-                const age = now - ghost.stamp;
-                if (age < 18 || age >= fadeMs) continue;
-                for (const matrix of ghost.matrices)
-                    layer.add(matrix, tint, 0.34 * (1 - age / fadeMs));
-            }
-            layer.end();
-            const last = history[(cursor + history.length - 1) % history.length];
-            if (
-                progress !== null &&
-                progress >= 0.17 &&
-                progress <= 0.74 &&
-                now - last.stamp >= 37
-            ) {
-                const slot = history[cursor];
-                const parts = [unit.head, unit.body, unit.legL, unit.legR];
-                unit.root.updateWorldMatrix(false, true);
-                for (let i = 0; i < partsPerGhost; i++) slot.matrices[i].copy(parts[i].matrixWorld);
-                slot.stamp = now;
-                cursor = (cursor + 1) % history.length;
-            }
-            previousProgress = progress;
-            clock = now;
-        },
-    };
+export class DashRollTrail {
+    #partsPerGhost;
+    #layer;
+    #tint;
+    #history;
+    #cursor;
+    #previousProgress;
+    #clock;
+    #fadeMs;
+    constructor(three, scene, geometry) {
+        this.#partsPerGhost = 4;
+        this.#layer = new InstanceLayer(three, { geometry, capacity: 2 * this.#partsPerGhost });
+        this.#layer.mesh.name = 'Raid Dash Afterimages';
+        scene.add(this.#layer.mesh);
+        this.#tint = new three.Color(0x93dcff);
+        this.#history = Array.from({ length: 3 }, () => ({
+            stamp: -Infinity,
+            matrices: Array.from({ length: this.#partsPerGhost }, () => new three.Matrix4()),
+        }));
+        this.#cursor = 0;
+        this.#previousProgress = null;
+        this.#clock = -Infinity;
+        this.#fadeMs = 108;
+    }
+    draw(unit, progress, now) {
+        if (
+            now < this.#clock ||
+            !unit.root.visible ||
+            unit.hp <= 0 ||
+            (progress !== null &&
+                this.#previousProgress !== null &&
+                progress < this.#previousProgress)
+        ) {
+            for (const slot of this.#history) slot.stamp = -Infinity;
+        }
+        this.#layer.begin();
+        for (let i = 1; i <= 2; i++) {
+            const ghost = this.#history[(this.#cursor + i) % this.#history.length];
+            const age = now - ghost.stamp;
+            if (age < 18 || age >= this.#fadeMs) continue;
+            for (const matrix of ghost.matrices)
+                this.#layer.add(matrix, this.#tint, 0.34 * (1 - age / this.#fadeMs));
+        }
+        this.#layer.end();
+        const last =
+            this.#history[(this.#cursor + this.#history.length - 1) % this.#history.length];
+        if (progress !== null && progress >= 0.17 && progress <= 0.74 && now - last.stamp >= 37) {
+            const slot = this.#history[this.#cursor];
+            const parts = [unit.head, unit.body, unit.legL, unit.legR];
+            unit.root.updateWorldMatrix(false, true);
+            for (let i = 0; i < this.#partsPerGhost; i++)
+                slot.matrices[i].copy(parts[i].matrixWorld);
+            slot.stamp = now;
+            this.#cursor = (this.#cursor + 1) % this.#history.length;
+        }
+        this.#previousProgress = progress;
+        this.#clock = now;
+    }
 }

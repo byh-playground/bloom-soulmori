@@ -1,4 +1,4 @@
-import { createPixelMotion } from './actor-pixel-motion.js';
+import { PixelMotion } from './actor-pixel-motion.js';
 
 const radius = 3.5; // covers the bow, sideways poses and the death pose around the feet
 function rasterConfig(
@@ -90,7 +90,7 @@ function createAtlasTracking(T, maxActors, state) {
         if (!r) {
             r = {
                 signature: archer.createSignature(u),
-                motion: createPixelMotion(T, frame.tickMs, 3),
+                motion: new PixelMotion(T, frame.tickMs, 3),
                 projected: new T.Vector3(),
             };
             tracked.set(root, r);
@@ -102,7 +102,7 @@ function createAtlasTracking(T, maxActors, state) {
         r.isUserSoul = u.isUserSoul;
         // Rendering can ease the already predicted position, but never write it back.
         const position =
-            root === frame.localRoot ? r.motion(root.position, frame.time) : root.position;
+            root === frame.localRoot ? r.motion.sample(root.position, frame.time) : root.position;
         anchor.copy(position).project(camera);
         r.px = (anchor.x + 1) * config.outWidth * 0.5;
         r.py = (anchor.y + 1) * config.outHeight * 0.5;

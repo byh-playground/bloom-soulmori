@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createRaidLootConfirmation } from '../src/raid/raid-loot-confirmation.js';
+import { RaidLootConfirmation } from '../src/raid/raid-loot-confirmation.js';
 
 function fixture() {
     let playerId = -1;
@@ -13,7 +13,7 @@ function fixture() {
             return { receipts: [{ key: id + ':' + this.revision }], firstRoom: true };
         },
     };
-    const history = createRaidLootConfirmation({
+    const history = new RaidLootConfirmation({
         fieldLoot,
         readPlayerId: () => playerId,
         save: (loot) => saves.push(loot),

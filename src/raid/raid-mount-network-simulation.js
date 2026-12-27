@@ -1,8 +1,8 @@
-import { createRaidNetworkSimulation } from './raid-network-simulation.js';
+import { RaidNetworkSimulation } from './raid-network-simulation.js';
 
 // Compose at the point the live raid is ready; only this adapter sees the owners.
 export function raidNetworkSimulationPorts({ combat, dungeon, encounter, foundation, population }) {
-    return createRaidNetworkSimulation({
+    return new RaidNetworkSimulation({
         restoreCheckpoint: combat.loadCheckpoint,
         restartWorld(seed) {
             foundation.campaignRng.state = seed;
@@ -12,9 +12,7 @@ export function raidNetworkSimulationPorts({ combat, dungeon, encounter, foundat
             dungeon.syncDungeonBoss();
         },
         releaseRetiredSouls: population.releaseRetiredSouls,
-        resetLootHistory: dungeon.resetLootHistory,
-        rewindLootHistory: dungeon.rewindLootHistory,
-        stageLoot: dungeon.stageLoot,
+        lootHistory: dungeon.lootHistory,
         applyMembership: combat.applyMembership,
         advanceTick: combat.advanceRaidTick,
         readConfirmedBacklog: () => foundation.online.connection.confirmedBacklog,

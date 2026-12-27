@@ -425,8 +425,8 @@ function setupRaidCommandInput({
             neutralInput: controls.neutralInput,
             readLocalId: () => population.localPlayerId,
             online: Boolean(options.onlineConfig),
-            stageLoot: dungeon.stageLoot,
-            publishLoot: dungeon.publishLoot,
+            stageLoot: dungeon.lootHistory.stageLoot.bind(dungeon.lootHistory),
+            publishLoot: dungeon.lootHistory.publishLoot.bind(dungeon.lootHistory),
             clock: population.clock,
         }),
     );

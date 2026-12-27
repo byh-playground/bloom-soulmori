@@ -1,52 +1,44 @@
 // The relay supplies commands, not game state. These hooks are the exact
 // simulation operations the network session is allowed to drive.
-export function createRaidNetworkSimulation({
-    restoreCheckpoint,
-    restartWorld,
-    releaseRetiredSouls,
-    resetLootHistory,
-    rewindLootHistory,
-    stageLoot,
-    applyMembership,
-    advanceTick,
-    readConfirmedBacklog,
-    writeReplaying,
-    writeAuthorityTick,
-}) {
-    function prime(message, visualCorrections) {
-        releaseRetiredSouls();
+export class RaidNetworkSimulation {
+    #ports;
+    #lootHistory;
+    constructor({ lootHistory, ...ports }) {
+        this.#lootHistory = lootHistory;
+        this.#ports = ports;
+    }
+    prime(message, visualCorrections) {
+        this.#ports.releaseRetiredSouls();
         visualCorrections?.resetVisualCorrections();
-        if (message.snapshot) restoreCheckpoint(JSON.parse(message.snapshot));
-        else restartWorld(message.seed);
-        resetLootHistory();
-        stageLoot(message.tick - 1);
+        if (message.snapshot) this.#ports.restoreCheckpoint(JSON.parse(message.snapshot));
+        else this.#ports.restartWorld(message.seed);
+        this.#lootHistory.resetLootHistory();
+        this.#lootHistory.stageLoot(message.tick - 1);
     }
 
-    function restore(snapshot, visualCorrections, retireSoul) {
-        rewindLootHistory(snapshot.simTick);
+    restore(snapshot, visualCorrections, retireSoul) {
+        this.#lootHistory.rewindLootHistory(snapshot.simTick);
         visualCorrections?.rememberRollbackPositions();
-        writeReplaying(true);
+        this.#ports.writeReplaying(true);
         try {
-            releaseRetiredSouls();
-            restoreCheckpoint(snapshot, retireSoul);
-            stageLoot(snapshot.simTick - 1);
+            this.#ports.releaseRetiredSouls();
+            this.#ports.restoreCheckpoint(snapshot, retireSoul);
+            this.#lootHistory.stageLoot(snapshot.simTick - 1);
         } finally {
-            writeReplaying(false);
+            this.#ports.writeReplaying(false);
         }
     }
 
-    function tick(commands, { tick, membership, resimulating }) {
-        writeReplaying(resimulating || readConfirmedBacklog() > 6);
-        writeAuthorityTick(tick);
+    tick(commands, { tick, membership, resimulating }) {
+        this.#ports.writeReplaying(resimulating || this.#ports.readConfirmedBacklog() > 6);
+        this.#ports.writeAuthorityTick(tick);
         try {
-            for (const event of membership) applyMembership(event);
-            advanceTick(commands);
-            stageLoot(tick);
+            for (const event of membership) this.#ports.applyMembership(event);
+            this.#ports.advanceTick(commands);
+            this.#lootHistory.stageLoot(tick);
         } finally {
-            writeReplaying(false);
-            writeAuthorityTick(null);
+            this.#ports.writeReplaying(false);
+            this.#ports.writeAuthorityTick(null);
         }
     }
-
-    return { prime, restore, tick };
 }

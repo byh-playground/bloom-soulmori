@@ -1,6 +1,6 @@
 import { createPixelQuads, pixelBatchExtension, writePixelQuads } from './actor-pixel-surface.js';
 import { createActorTiles } from './actor-pixel-tiles.js';
-export { createPixelMotion } from './actor-pixel-motion.js';
+export { PixelMotion } from './actor-pixel-motion.js';
 
 // The full instance batches still own archer meshes and normal shadows.
 const ACTORS = 3;

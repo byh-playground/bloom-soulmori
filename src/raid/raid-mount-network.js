@@ -43,7 +43,7 @@ function attachRaidAdmission({
         },
         makeCheckpoint: combat.makeCheckpoint,
         onConfirmedBoundary(boundary) {
-            dungeon.publishLoot(boundary);
+            dungeon.lootHistory.publishLoot(boundary);
             outcome.settlement.observe(encounter.raid, boundary, outcome.settlementFacts);
         },
     });

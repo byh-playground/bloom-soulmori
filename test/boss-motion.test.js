@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from '../src/vendor/three/three.module.js';
-import { createBossMotion } from '../src/raid/boss-motion.js';
+import { BossMotion } from '../src/raid/boss-motion.js';
 
 function frame(tick, fields = {}) {
     return {
@@ -22,7 +22,7 @@ function frame(tick, fields = {}) {
 }
 
 test('presentation follows fractional ticks across phase boundaries without changing combat', () => {
-    const history = createBossMotion();
+    const history = new BossMotion();
     history.record(frame(1, { t: 0.9 }));
     history.record(frame(2, { phase: 'ACTIVE', yaw: Math.PI }));
     const mid = history.sample(1.5, 2);
@@ -35,7 +35,7 @@ test('presentation follows fractional ticks across phase boundaries without chan
 });
 
 test('rollback replaces predicted poses and never samples a stale future', () => {
-    const history = createBossMotion();
+    const history = new BossMotion();
     for (let i = 0; i < 80; i++) history.record(frame(i));
     assert.equal(history.get(2), null);
     history.record(frame(78, { t: 0.4 }));
@@ -45,7 +45,7 @@ test('rollback replaces predicted poses and never samples a stale future', () =>
 });
 
 test('stagger finishes the interrupted arm recovery over multiple ticks', () => {
-    const history = createBossMotion();
+    const history = new BossMotion();
     history.record(frame(0, { phase: 'RECOVER' }));
     for (let i = 1; i <= 6; i++)
         history.record(frame(i, { kind: undefined, phase: 'IDLE', down: true }));

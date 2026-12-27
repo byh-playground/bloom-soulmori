@@ -59,7 +59,7 @@ export function bindRaidOutcome({
         returnToCommunity: options.returnToCommunity,
         appMode: options.appMode,
         readView: () => controls.view,
-        readConfirmedLoot: dungeon.readConfirmedLoot,
+        readConfirmedLoot: dungeon.lootHistory.readConfirmedLoot.bind(dungeon.lootHistory),
     }));
     wireBossDamage({ outcome, encounter, visual, foundation, population, dungeon, options });
 }
