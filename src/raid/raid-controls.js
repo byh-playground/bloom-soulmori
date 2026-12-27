@@ -2,7 +2,7 @@ import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.
 import { ActionState, createDOMInput } from '../vendor/gamekit/input.js';
 import { RaidInputCodec, WorkerRaidInput } from './raid-input.js';
 import { RAID_EDGE } from './network-settings.js';
-class RaidCommandSink {
+export class RaidCommandSink {
     #pendingEdge = 0;
     #movingInput = false;
     neutralInput = RaidInputCodec.neutral();
@@ -62,6 +62,9 @@ class RaidCommandSink {
                   },
               });
         if (!onlineConfig && !sendWorkerInput) this.#input.flush();
+        this.#flush = this.#input.flush.bind(this.#input);
+        this.#dispose = this.#input.dispose.bind(this.#input);
+        this.#admit = this.#input.setAdmission?.bind(this.#input);
     }
     // Input submission is event-driven. Sampling only reads the local command sink.
     sampleInput() {
@@ -72,9 +75,6 @@ class RaidCommandSink {
     // The SDK ports are already bound callbacks; keep their actual identity for the pointer listeners.
     get flush() {
         return this.#flush;
-        this.#flush = this.#input.flush.bind(this.#input);
-        this.#dispose = this.#input.dispose.bind(this.#input);
-        this.#admit = this.#input.setAdmission?.bind(this.#input);
     }
     get dispose() {
         return this.#dispose;
