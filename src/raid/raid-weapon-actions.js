@@ -1,17 +1,14 @@
 import { RaidNumbers } from '../ui/numbers.js';
-import { time } from './simulation/rules.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { RaidLoadout } from '../progression/model.js';
 
-export function createBowTargeting({
-    dungeon,
-    boss,
-    planarDistance,
-    nearestBody,
-    bowVolley,
-    clock,
-}) {
-    function findBowTarget(u) {
+export class BowTargeting {
+    #ports;
+    constructor(ports) {
+        this.#ports = ports;
+    }
+    findBowTarget(u) {
+        const { dungeon, boss, planarDistance, nearestBody } = this.#ports;
         if (dungeon?.active) return dungeon.nearest(u.root.position, u.attackRange);
         return boss.hp > 0 &&
             planarDistance(u.root.position, nearestBody(u.root.position)) <= u.attackRange
@@ -19,28 +16,23 @@ export function createBowTargeting({
             : null;
     }
 
-    function fireBowVolley(unit, target) {
+    fireBowVolley(unit, target) {
+        const { dungeon, nearestBody, bowVolley, clock } = this.#ports;
         const mob = dungeon?.active && target;
         const aim = mob
             ? mob.root.position.clone().addScaledVector(mob.velocity, 0.34)
             : nearestBody(unit.root.position);
         bowVolley.fire(unit, aim, Boolean(mob), clock.simTick);
     }
-
-    return { findBowTarget, fireBowVolley };
 }
 
-export function createBossSeeds({
-    boss,
-    raid,
-    armor,
-    preview,
-    spawnDebris,
-    spawnComicText,
-    damageBoss,
-    players,
-}) {
-    function burstSeed(owner, pos) {
+export class BossSeeds {
+    #ports;
+    constructor(ports) {
+        this.#ports = ports;
+    }
+    burstSeed(owner, pos) {
+        const { boss, raid, armor, preview, spawnDebris, spawnComicText, damageBoss } = this.#ports;
         const raw = owner.consumeSeed();
         if (!raw || boss.hp <= 0 || raid.status !== 'playing') return;
         const { pen, penRatio } = owner.participant.profile;
@@ -53,31 +45,25 @@ export function createBossSeeds({
         damageBoss(damage, pos, owner, false, 'seedBurst');
     }
 
-    function advanceSeeds() {
+    advanceSeeds() {
+        const { players, raid, boss } = this.#ports;
         for (const owner of players.values()) {
             if (raid.status !== 'playing') return;
             if (owner.seedDamage <= 0) continue;
-            owner.seedClock = time.advance(owner.seedClock);
-            if (time.done(owner.seedClock))
-                burstSeed(owner, boss.root.position.clone().add(new THREE.Vector3(0, 2, 0)));
+            if (owner.advanceSeedClock())
+                this.burstSeed(owner, boss.root.position.clone().add(new THREE.Vector3(0, 2, 0)));
         }
     }
-
-    return { burstSeed, advanceSeeds };
 }
 
-export function createDungeonHits({
-    dungeon,
-    fieldLoot,
-    clock,
-    players,
-    spawnDebris,
-    spawnComicText,
-    readPlayer,
-    cue,
-    units,
-}) {
-    function hitDungeonMob(target, amount, attacker, tint, strong = false) {
+export class DungeonHits {
+    #ports;
+    constructor(ports) {
+        this.#ports = ports;
+    }
+    hitDungeonMob(target, amount, attacker, tint, strong = false) {
+        const { dungeon, fieldLoot, clock, players, spawnDebris, spawnComicText, readPlayer, cue } =
+            this.#ports;
         const dealt = dungeon.damage(target, amount);
         if (!dealt) return 0;
         if (!target.hp && fieldLoot) {
@@ -107,14 +93,13 @@ export function createDungeonHits({
         return dealt;
     }
 
-    function burstDungeonSeed(target, mark) {
+    burstDungeonSeed(target, mark) {
+        const { units } = this.#ports;
         const attacker = units.find((u) => u.id === mark.attackerId);
-        if (attacker) hitDungeonMob(target, mark.amount, attacker, 0xa3e635, true);
+        if (attacker) this.hitDungeonMob(target, mark.amount, attacker, 0xa3e635, true);
     }
 
-    return {
-        hitDungeonMob,
-        burstDungeonSeed,
-        hitDungeonTrap: (target, damage) => hitDungeonMob(target, damage, null, 0xffac64, true),
-    };
+    hitDungeonTrap(target, damage) {
+        return this.hitDungeonMob(target, damage, null, 0xffac64, true);
+    }
 }

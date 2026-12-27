@@ -1,30 +1,34 @@
 import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { RaidParticipant } from './simulation/participant.js';
 
-export function createSoulBurst({ spawnShockwaveRing, spawnDebris, spawnComicText }) {
-    function spawnSoulBurst(pos, label) {
+export class SoulBurst {
+    #ports;
+    constructor(ports) {
+        this.#ports = ports;
+    }
+    spawn(pos, label) {
+        const { spawnShockwaveRing, spawnDebris, spawnComicText } = this.#ports;
         spawnShockwaveRing(pos, 2.8, 0xc4b5fd);
         spawnDebris(pos, 0xc4b5fd, 12, 6);
         if (label) spawnComicText(pos, label, '#e9d5ff', '19px');
     }
-
-    return spawnSoulBurst;
 }
-export function isSoulEmerging(u) {
-    return u.isUserSoul && u.emergence > 0;
-}
-
-export function createArenaConstraint({ clamp, arenaEdge }) {
-    function clampArena(p) {
+export class ArenaConstraint {
+    #ports;
+    constructor(ports) {
+        this.#ports = ports;
+    }
+    clampArena(p) {
+        const { clamp, arenaEdge } = this.#ports;
         p.x = clamp(p.x, -arenaEdge, arenaEdge);
         p.z = clamp(p.z, -arenaEdge, arenaEdge);
         return p;
     }
-
-    return clampArena;
 }
-
 export class RaidPopulation {
+    static isSoulEmerging(u) {
+        return u.isUserSoul && u.emergence > 0;
+    }
     #player;
     #localId = 'local';
     #ports;

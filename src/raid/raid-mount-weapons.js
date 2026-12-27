@@ -1,9 +1,9 @@
 import { ResonanceCast } from './simulation/resonance-cast.js';
 import { ArrowImpactResolver } from './arrow-impact.js';
-import { createBowVolley } from './bow-volley.js';
+import { BowVolley } from './bow-volley.js';
 import { ArrowPresentation } from './arrow-presentation.js';
 import { PresentedProjectileAuthority } from './raid-arrow-projectiles.js';
-import { createBowTargeting, createBossSeeds, createDungeonHits } from './raid-weapon-actions.js';
+import { BowTargeting, BossSeeds, DungeonHits } from './raid-weapon-actions.js';
 import * as THREE from '../vendor/three/three.module.js';
 
 export class RaidWeaponMount {
@@ -21,43 +21,47 @@ export class RaidWeaponMount {
     bindWeaponActions({ dungeon, encounter, population, options, visual, outcome, foundation }) {
         const weapons = this;
 
-        Object.assign(
-            weapons,
-            createBowTargeting({
-                dungeon: dungeon.dungeon,
-                boss: encounter.boss,
-                planarDistance: encounter.planarDistance,
-                nearestBody: dungeon.nearestBody,
-                bowVolley: weapons.bowVolley,
-                clock: population.clock,
-            }),
-            createBossSeeds({
-                boss: encounter.boss,
-                raid: encounter.raid,
-                armor: encounter.tierCombat.armor,
-                preview: options.preview,
-                spawnDebris: visual.spawnDebris,
-                spawnComicText: visual.spawnComicText,
-                damageBoss: outcome.damageBoss,
-                players: population.players,
-            }),
-            createDungeonHits({
-                dungeon: dungeon.dungeon,
-                fieldLoot: dungeon.fieldLoot,
-                clock: population.clock,
-                players: population.players,
-                spawnDebris: visual.spawnDebris,
-                spawnComicText: visual.spawnComicText,
-                readPlayer: () => population.player,
-                cue: foundation.cue,
-                units: population.units,
-            }),
-        );
+        const targeting = new BowTargeting({
+            dungeon: dungeon.dungeon,
+            boss: encounter.boss,
+            planarDistance: encounter.planarDistance,
+            nearestBody: dungeon.nearestBody,
+            bowVolley: weapons.bowVolley,
+            clock: population.clock,
+        });
+        weapons.findBowTarget = targeting.findBowTarget.bind(targeting);
+        weapons.fireBowVolley = targeting.fireBowVolley.bind(targeting);
+        const seeds = new BossSeeds({
+            boss: encounter.boss,
+            raid: encounter.raid,
+            armor: encounter.tierCombat.armor,
+            preview: options.preview,
+            spawnDebris: visual.spawnDebris,
+            spawnComicText: visual.spawnComicText,
+            damageBoss: outcome.damageBoss,
+            players: population.players,
+        });
+        weapons.burstSeed = seeds.burstSeed.bind(seeds);
+        weapons.advanceSeeds = seeds.advanceSeeds.bind(seeds);
+        const hits = new DungeonHits({
+            dungeon: dungeon.dungeon,
+            fieldLoot: dungeon.fieldLoot,
+            clock: population.clock,
+            players: population.players,
+            spawnDebris: visual.spawnDebris,
+            spawnComicText: visual.spawnComicText,
+            readPlayer: () => population.player,
+            cue: foundation.cue,
+            units: population.units,
+        });
+        weapons.hitDungeonMob = hits.hitDungeonMob.bind(hits);
+        weapons.burstDungeonSeed = hits.burstDungeonSeed.bind(hits);
+        weapons.hitDungeonTrap = hits.hitDungeonTrap.bind(hits);
     }
     prepareBowAttacks({ dungeon, encounter, foundation, options, outcome, population, visual }) {
         const weapons = this;
 
-        weapons.bowVolley = createBowVolley(THREE, {
+        weapons.bowVolley = new BowVolley(THREE, {
             combat: foundation.COMBAT,
             player: () => population.player,
             preview: options.preview,
