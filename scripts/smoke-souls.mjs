@@ -28,10 +28,10 @@ try {
     await page.locator('.main-play').click();
     await page.waitForFunction(() => window.__soulmoriCapture);
     const result = await page.evaluate(async () => {
-        const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
+        const { RaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
         const { time, DUNGEON } = await import('/src/raid/simulation/rules.js');
         const game = window.__soulmoriCapture;
-        const codec = createRaidCheckpointCodec(game.checkpoint);
+        const codec = new RaidCheckpointCodec(game.checkpoint);
         const soul = () => game.checkpoint().units.find((u) => u.isUserSoul);
         // Isolate natural expiry from attacks and keep the owner outside the pickup radius.
         const initial = game.checkpoint();

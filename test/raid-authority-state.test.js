@@ -9,7 +9,7 @@ import { RaidEncounter } from '../src/raid/simulation/raid-encounter-state.js';
 import { RaidAuthorityStep } from '../src/raid/simulation/raid-tick.js';
 import { RaidCombatStep } from '../src/raid/raid-combat-step.js';
 import { DT } from '../src/raid/simulation/rules.js';
-import { BOSS_POSES, capturePose } from '../src/raid/checkpoint.js';
+import { BOSS_POSES, RaidCheckpointImage } from '../src/raid/checkpoint.js';
 import { BossRigProbeReader } from '../src/raid/boss-motion.js';
 
 function encounterSeed(dungeonTier) {
@@ -36,8 +36,8 @@ test('headless raid encounter uses the same checkpoint and contact transforms at
                 state.giant.animate({ kind: 'SLAM', phase, t: 0.5, seconds: 2 });
             }
             assert.deepEqual(
-                BOSS_POSES.map((part) => capturePose(headless.boss[part])),
-                BOSS_POSES.map((part) => capturePose(presented.boss[part])),
+                BOSS_POSES.map((part) => RaidCheckpointImage.capturePose(headless.boss[part])),
+                BOSS_POSES.map((part) => RaidCheckpointImage.capturePose(presented.boss[part])),
             );
             assert.deepEqual(
                 probeReader.snapshot(headless.boss.root, headless.giant.probes),

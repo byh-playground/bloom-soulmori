@@ -9,7 +9,7 @@ import { MultiplayerController, createRegionCommandInbox } from '../vendor/gamek
 import { classifyChannelClose, matchesMultiplayerVersion } from '../vendor/gamekit/transport.js';
 import { RaidJoinError, RaidSessionInvalidError } from './entry.js';
 import * as wire from './online-wire.js';
-import { createRaidCheckpointCodec } from './checkpoint.js';
+import { RaidCheckpointCodec } from './checkpoint.js';
 import {
     RAID_NETWORK_SETTINGS,
     RAID_SNAPSHOT_INTERVAL_TICKS,
@@ -115,7 +115,7 @@ class RaidConnection {
                 confirmedSnapshotIntervalTicks: RAID_SNAPSHOT_INTERVAL_TICKS,
             },
         });
-        this.#checkpointCodec = createRaidCheckpointCodec(onCheckpoint);
+        this.#checkpointCodec = new RaidCheckpointCodec(onCheckpoint);
         this.#credentials = resumeCredentials;
         // A reserved party seat must never trigger a fresh individual placement.
         this.#privateChannel = privateChannel;

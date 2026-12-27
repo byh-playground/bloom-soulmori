@@ -233,19 +233,19 @@ src/raid/checkpoint-restore.js,restoreRaidWisps,domain-or-adapter-review,review,
 src/raid/checkpoint-words.js,readArrowRecord,domain-or-adapter-review,review,
 src/raid/checkpoint-words.js,readWispRecord,domain-or-adapter-review,review,
 src/raid/checkpoint-words.js,createRaidWordReader,closure-api,review,
-src/raid/checkpoint.js,capturePose,domain-or-adapter-review,review,
-src/raid/checkpoint.js,restorePose,domain-or-adapter-review,review,
-src/raid/checkpoint.js,captureFields,domain-or-adapter-review,review,
-src/raid/checkpoint.js,applyFields,domain-or-adapter-review,review,
-src/raid/checkpoint.js,capturePoses,domain-or-adapter-review,review,
-src/raid/checkpoint.js,applyPoses,domain-or-adapter-review,review,
-src/raid/checkpoint.js,captureUnit,domain-or-adapter-review,review,
-src/raid/checkpoint.js,restoreUnit,domain-or-adapter-review,review,
-src/raid/checkpoint.js,captureBoss,domain-or-adapter-review,review,
-src/raid/checkpoint.js,restoreBoss,domain-or-adapter-review,review,
-src/raid/checkpoint.js,captureArrow,domain-or-adapter-review,review,
-src/raid/checkpoint.js,captureWisp,domain-or-adapter-review,review,
-src/raid/checkpoint.js,createRaidCheckpointCodec,closure-api,review,
+src/raid/checkpoint.js,capturePose,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: capturePose
+src/raid/checkpoint.js,restorePose,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: restorePose
+src/raid/checkpoint.js,captureFields,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: captureFields
+src/raid/checkpoint.js,applyFields,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: applyFields
+src/raid/checkpoint.js,capturePoses,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: capturePoses
+src/raid/checkpoint.js,applyPoses,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: applyPoses
+src/raid/checkpoint.js,captureUnit,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: captureUnit
+src/raid/checkpoint.js,restoreUnit,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: restoreUnit
+src/raid/checkpoint.js,captureBoss,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: captureBoss
+src/raid/checkpoint.js,restoreBoss,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: restoreBoss
+src/raid/checkpoint.js,captureArrow,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: captureArrow
+src/raid/checkpoint.js,captureWisp,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: captureWisp
+src/raid/checkpoint.js,createRaidCheckpointCodec,closure-api,instance-owner,RaidCheckpointCodec owns COW/reader/packed writer and capture lifecycle
 src/raid/death-presentation.js,ease,domain-or-adapter-review,review,
 src/raid/death-presentation.js,resultDelay,domain-or-adapter-review,review,
 src/raid/death-presentation.js,createDeathSamples,closure-api,review,
@@ -521,17 +521,17 @@ src/raid/raid-population-ports.js,createOwnedSoulSpawn,factory-review,review,
 src/raid/raid-population-ports.js,createRaidPopulation,closure-api,review,
 src/raid/raid-population-ports.js,createRaidEmoteLifecycle,closure-api,review,
 src/raid/raid-projectile-authority.js,createRaidProjectileAuthority,closure-api,review,
-src/raid/raid-replay.js,check,domain-or-adapter-review,review,
-src/raid/raid-replay.js,seat,domain-or-adapter-review,review,
-src/raid/raid-replay.js,movement,domain-or-adapter-review,review,
-src/raid/raid-replay.js,decodeRoster,domain-or-adapter-review,review,
-src/raid/raid-replay.js,decode,domain-or-adapter-review,review,
-src/raid/raid-replay.js,timeline,domain-or-adapter-review,review,
-src/raid/raid-replay.js,pose,domain-or-adapter-review,review,
-src/raid/raid-replay.js,stream,closure-api,review,
-src/raid/raid-replay.js,verify,domain-or-adapter-review,review,
-src/raid/raid-replay.js,simulate,domain-or-adapter-review,review,
-src/raid/raid-replay.js,draw,domain-or-adapter-review,review,
+src/raid/raid-replay.js,check,domain-or-adapter-review,static-domain,ReplayRecordFormat scopes archive validation and decoding
+src/raid/raid-replay.js,seat,domain-or-adapter-review,static-domain,ReplayRecordFormat scopes archive validation and decoding
+src/raid/raid-replay.js,movement,domain-or-adapter-review,static-domain,ReplayRecordFormat scopes archive validation and decoding
+src/raid/raid-replay.js,decodeRoster,domain-or-adapter-review,static-domain,ReplayRecordFormat scopes archive validation and decoding
+src/raid/raid-replay.js,decode,domain-or-adapter-review,static-domain,ReplayRecordFormat scopes archive validation and decoding
+src/raid/raid-replay.js,timeline,domain-or-adapter-review,instance-owner,RecordedRaid owns record-keyed decoded cache and executes
+src/raid/raid-replay.js,pose,domain-or-adapter-review,static-domain,ReplayFrame owns frame projection and rendering
+src/raid/raid-replay.js,stream,closure-api,instance-owner,ReplayInputCursor owns current record offset
+src/raid/raid-replay.js,verify,domain-or-adapter-review,static-domain,RecordedRaid.#verify
+src/raid/raid-replay.js,simulate,domain-or-adapter-review,instance-owner,RecordedRaid owns record-keyed decoded cache and executes
+src/raid/raid-replay.js,draw,domain-or-adapter-review,static-domain,ReplayFrame owns frame projection and rendering
 src/raid/raid-roster.js,addOnlineMember,domain-or-adapter-review,review,
 src/raid/raid-roster.js,createRaidRoster,closure-api,review,
 src/raid/raid-scene-resources.js,disposeMesh,domain-or-adapter-review,review,

@@ -22,9 +22,9 @@ const query = new URLSearchParams({
 // Suppress boss attacks while keeping the real damage, revive and renderer paths.
 async function prepare(mode) {
     const game = window.__soulmoriCapture;
-    const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
+    const { RaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
     const { DUNGEON, time } = await import('/src/raid/simulation/rules.js');
-    const codec = createRaidCheckpointCodec(game.checkpoint);
+    const codec = new RaidCheckpointCodec(game.checkpoint);
     if (mode === 'rescue') game.join('helper', undefined, -8, 8);
     const state = game.checkpoint();
     state.boss.fields.state = 'DOWN';

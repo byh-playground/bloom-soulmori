@@ -4,7 +4,7 @@ import { ArcherLooks } from '../progression/looks.js';
 import { createArcherLook } from './archer-looks.js';
 import { addArcherProps } from './archer-props.js';
 import { DUNGEON, RaidCombatRules } from './simulation/rules.js';
-import { UNIT_POSES, capturePose, restorePose } from './checkpoint.js';
+import { UNIT_POSES, RaidCheckpointImage } from './checkpoint.js';
 import * as THREE from '../vendor/three/three.module.js';
 
 export class RaidArcherFactory {
@@ -96,13 +96,14 @@ export class RaidArcherFactory {
         if (!reuse && isUserSoul && this.#online && !this.#soulBindPoses.has(look)) {
             this.#soulBindPoses.set(
                 look,
-                UNIT_POSES.map((key) => capturePose(parts[key])),
+                UNIT_POSES.map((key) => RaidCheckpointImage.capturePose(parts[key])),
             );
         }
         if (reuse) {
             this.#retiredSouls.delete(id);
             const poses = this.#soulBindPoses.get(look);
-            for (let i = 0; i < UNIT_POSES.length; i++) restorePose(parts[UNIT_POSES[i]], poses[i]);
+            for (let i = 0; i < UNIT_POSES.length; i++)
+                RaidCheckpointImage.restorePose(parts[UNIT_POSES[i]], poses[i]);
         }
         parts.root.position.set(x, 0, z);
         const unit = new RaidArcher(THREE, {

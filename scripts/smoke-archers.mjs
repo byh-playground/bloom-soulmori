@@ -44,9 +44,9 @@ async function verifyRaid(page, look, mobile, prefix) {
     if (!mobile) assert.ok(await portrait.isVisible());
     await page.screenshot({ path: prefix + '-body.png' });
     const { initial, death, first, replay } = await page.evaluate(async () => {
-        const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
+        const { RaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
         const game = window.__soulmoriCapture;
-        const codec = createRaidCheckpointCodec(game.checkpoint);
+        const codec = new RaidCheckpointCodec(game.checkpoint);
         function roster() {
             const { players, units } = game.checkpoint();
             const local = players.find((p) => p.id === 'local');

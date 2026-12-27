@@ -4,7 +4,8 @@ import { VERSION } from '../src/version.js';
 import { createRaidHeadlessWorld } from '../src/raid/raid-headless-world.js';
 import { RaidJournal, MAX_TICKS } from '../src/raid/raid-journal.js';
 import { createRaidUsage, raidMetricsEnabled } from '../src/raid/raid-usage.js';
-import { simulate, timeline } from '../src/raid/raid-replay.js';
+import { RecordedRaid } from '../src/raid/raid-replay.js';
+const replay = new RecordedRaid();
 import { RaidLoadout, ProgressionProfile } from '../src/progression/model.js';
 
 test('온라인 원정은 예측을 교체하고 완료 확정 뒤에만 익명 재생을 제공한다', () => {
@@ -63,16 +64,16 @@ test('온라인 원정은 예측을 교체하고 완료 확정 뒤에만 익명 
     );
     assert.doesNotMatch(JSON.stringify(complete.payload), /private-/);
     const record = { mode: init.mode, build: VERSION, replay: complete.payload };
-    const trace = timeline(record);
+    const trace = replay.timeline(record);
     assert.deepEqual(
         trace.events.map((e) => e.label),
         ['P1 · 참가', 'P1 · 회피', 'P2 · 참가', 'P2 · 퇴장'],
     );
-    const scene = simulate(record);
+    const scene = replay.simulate(record);
     assert.equal(scene.frames.at(-1).status, world.encounter.raid.status);
     const tampered = structuredClone(record);
     tampered.replay.checks[0][1] ^= 1;
-    assert.throws(() => simulate(tampered), /hash/);
+    assert.throws(() => replay.simulate(tampered), /hash/);
 });
 
 test('중간에 끊긴 원정과 시험·쇼케이스는 운영 경기를 만들지 않는다', () => {

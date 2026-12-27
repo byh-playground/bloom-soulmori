@@ -1,5 +1,5 @@
 import { SLOT, RaidLoadout } from '../../src/progression/model.js';
-import { createRaidCheckpointCodec } from '../../src/raid/checkpoint.js';
+import { RaidCheckpointCodec } from '../../src/raid/checkpoint.js';
 import { createRaidHeadlessWorld } from '../../src/raid/raid-headless-world.js';
 import { RAID_RELAY_CLOCK } from '../../src/raid/relay/relay-clock.js';
 import {
@@ -290,12 +290,12 @@ export async function runNativeMesh({
             actualRaid.bindConnection({ connection: { confirmedBacklog: 0 } });
             actualRaid.welcome(localPlayerId);
             actualRaid.prime({ seed: launchSeed, tick: 0 });
-            const codec = createRaidCheckpointCodec(actualRaid.checkpoint);
+            const codec = new RaidCheckpointCodec(actualRaid.checkpoint);
             graphPort = {
-                saveGraph: codec.saveGraph,
+                saveGraph: codec.saveGraph.bind(codec),
                 loadGraph: (graph) => actualRaid.restore(codec.loadGraph(graph)),
-                exportConfirmed: codec.exportConfirmed,
-                estimateGraphBytes: codec.estimateGraphBytes,
+                exportConfirmed: codec.exportConfirmed.bind(codec),
+                estimateGraphBytes: codec.estimateGraphBytes.bind(codec),
             };
         } else {
             // Order-sensitive diagnostic world: equal hashes require exact bytes and order.

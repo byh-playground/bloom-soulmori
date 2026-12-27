@@ -2,10 +2,10 @@ import { time } from './simulation/rules.js';
 import { VolleyPattern } from './simulation/volley.js';
 import { CastVariation } from './simulation/pattern-variants.js';
 import {
-    restoreBoss,
     LOCAL_RAID_READER,
     RAID_CHECKPOINT_CAPTURE,
     RAID_CHECKPOINT_VERSION,
+    RaidCheckpointImage,
 } from './checkpoint.js';
 import {
     validateRaidCheckpoint,
@@ -78,7 +78,7 @@ function restoreRaidGraph(options, data, retireSoul) {
     }
     dungeon?.restore(data.dungeon);
     fieldLoot?.restore(data.loot);
-    restoreBoss(boss, data.boss, vector, packed?.values);
+    RaidCheckpointImage.restoreBoss(boss, data.boss, vector, packed?.values);
     syncDungeonBoss();
     restoreActionPattern(boss, form, combat);
     restoreRaidArrows({

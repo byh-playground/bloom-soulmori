@@ -18,11 +18,11 @@ async function seekVolley({ tier, party }) {
     const { CastVariation } = await import('/src/raid/simulation/pattern-variants.js');
     const { bossForTier } = await import('/src/raid/boss-roster.js');
     const { VolleyPattern } = await import('/src/raid/simulation/volley.js');
-    const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
+    const { RaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
     const { DungeonTier, RaidLoadout } = await import('/src/progression/model.js');
     const { Vector3 } = await import('three');
     const game = window.__soulmoriCapture;
-    const codec = createRaidCheckpointCodec(game.checkpoint);
+    const codec = new RaidCheckpointCodec(game.checkpoint);
     const rules = RaidCombatRules.createCombatRules(tier);
     const { form } = bossForTier(tier);
     const definition = rules.bossPatterns.BOLT;
