@@ -1,5 +1,5 @@
 import { RaidUsage } from './raid-usage.js';
-import { prepareRaidFoundation } from './raid-mount-foundation.js';
+import { RaidFoundation } from './raid-mount-foundation.js';
 import { RaidVisualMount } from './raid-mount-visual.js';
 import { RaidEncounterMount } from './raid-mount-encounter.js';
 import { RaidDungeonMount } from './raid-mount-dungeon.js';
@@ -11,7 +11,7 @@ import { RaidControlsMount } from './raid-mount-controls.js';
 import { RaidAttackMount } from './raid-mount-attacks.js';
 import { RaidCombatMount } from './raid-mount-combat.js';
 import { RaidPresentationMount } from './raid-mount-presentation.js';
-import { createOnlineRaidStart } from './raid-mount-network.js';
+import { RaidOnlineStart } from './raid-mount-network.js';
 import { RaidLaunchInputs } from './raid-mount-launch.js';
 import { RaidLaunch } from './raid-launch.js';
 import * as THREE from 'three';
@@ -246,7 +246,7 @@ export class MountedRaid {
             controls,
             foundation,
         });
-        const startOnline = createOnlineRaidStart({
+        const onlineStart = new RaidOnlineStart({
             dungeon,
             controls,
             combat,
@@ -275,13 +275,13 @@ export class MountedRaid {
                     presentation,
                     visual,
                 },
-                startOnline,
+                onlineStart.start.bind(onlineStart),
             ),
         );
     }
 
     async start() {
-        this.foundation = prepareRaidFoundation(this.options);
+        this.foundation = new RaidFoundation(this.options);
         await this.#setupRaidScene();
         this.markers = this.#setupRaidRoster();
         this.#setupRaidCombat();

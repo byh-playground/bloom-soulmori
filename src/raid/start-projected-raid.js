@@ -3,7 +3,7 @@ import { ProjectedAdmission } from './projected-admission.js';
 import { WindowRaidSocketBridge } from './relay/worker-raid-socket.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { FramePacer } from '../vendor/gamekit/simloop.js';
-import { prepareRaidFoundation } from './raid-mount-foundation.js';
+import { RaidFoundation } from './raid-mount-foundation.js';
 import { RaidBrowserControls } from './raid-controls.js';
 import { createRaidWorkerStage } from './raid-worker-stage.js';
 import { RAID_FRAME_BYTES } from './raid-worker-frame.js';
@@ -396,7 +396,7 @@ async function wireHost({
 // The same launcher works with shared, transferable and inline SimulationHost.
 // No main-thread combat graph is mounted on this route.
 export async function startProjectedRaid(options, createSimulationHost, workerUrls) {
-    const foundation = prepareRaidFoundation(options);
+    const foundation = new RaidFoundation(options);
     let controls, host, bridge, stopPaint, badge;
     const stage = await createRaidWorkerStage(options, foundation, () => controls);
     const state = {
