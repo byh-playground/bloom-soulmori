@@ -3,7 +3,7 @@ import { RaidSceneResources } from './raid-scene-resources.js';
 import { RaidLoadout } from '../progression/model.js';
 import { parseGuestProfile, formatGuestDisplayTag } from '../vendor/gamekit/transport.js';
 import { SIDES } from '../dungeon/simulation/route.js';
-import { raidExhausted } from './simulation/participant.js';
+import { RaidCommandBatch } from './simulation/participant.js';
 import { DungeonTraversal } from './simulation/raid-tick.js';
 
 export class RaidRoster {
@@ -83,7 +83,11 @@ export class RaidRoster {
         this.removeOwnedUnits(body, true);
         players.delete(id);
         if (id === context.readLocalId()) context.replacePlayer(context.placeholder());
-        if (!context.isRestoring() && raid.lootUntil === null && raidExhausted(players))
+        if (
+            !context.isRestoring() &&
+            raid.lootUntil === null &&
+            RaidCommandBatch.exhausted(players)
+        )
             finishRaid('failed', 'eliminated');
     }
     applyMembership = (event) => {

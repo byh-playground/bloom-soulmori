@@ -15,84 +15,97 @@ export class RaidSessionInvalidError extends RaidJoinError {
     }
 }
 
-function raidSessionKey(runId) {
-    return 'soulmori-raid-session:' + runId;
-}
+export class RaidSessionStore {
+    #storage;
+    constructor(storage = () => globalThis.sessionStorage) {
+        this.#storage = storage;
+    }
+    static key(runId) {
+        return 'soulmori-raid-session:' + runId;
+    }
 
-export function loadRaidSession(run, healthUrl) {
-    const session = readSession(run, healthUrl);
-    if (
-        run.privateChannel &&
-        (run.version !== RAID_COMPATIBILITY.version ||
-            session?.channel !== run.privateChannel ||
-            !session.ticket)
-    )
-        throw new RaidJoinError(
-            '기존 파티 채널에 다시 연결할 수 없어요. 도전을 종료한 뒤 새로 시작해 주세요.',
-        );
-    return session;
-}
-function readSession(run, healthUrl) {
-    try {
-        const session = JSON.parse(sessionStorage.getItem(raidSessionKey(run.id)));
+    load(run, healthUrl) {
+        const session = this.#read(run, healthUrl);
         if (
-            session?.version === RAID_COMPATIBILITY.version &&
-            session.tier === run.tier &&
-            session.healthUrl === healthUrl &&
-            typeof session.channel === 'string' &&
-            session.channel.length
-        ) {
-            const { channel, ticket } = session;
-            return { channel, ticket: typeof ticket === 'string' && ticket ? ticket : null };
+            run.privateChannel &&
+            (run.version !== RAID_COMPATIBILITY.version ||
+                session?.channel !== run.privateChannel ||
+                !session.ticket)
+        )
+            throw new RaidJoinError(
+                '기존 파티 채널에 다시 연결할 수 없어요. 도전을 종료한 뒤 새로 시작해 주세요.',
+            );
+        return session;
+    }
+    #read(run, healthUrl) {
+        try {
+            const session = JSON.parse(this.#storage().getItem(RaidSessionStore.key(run.id)));
+            if (
+                session?.version === RAID_COMPATIBILITY.version &&
+                session.tier === run.tier &&
+                session.healthUrl === healthUrl &&
+                typeof session.channel === 'string' &&
+                session.channel.length
+            ) {
+                const { channel, ticket } = session;
+                return { channel, ticket: typeof ticket === 'string' && ticket ? ticket : null };
+            }
+        } catch {
+            // Corrupt or unavailable session storage cannot supply a seat.
         }
-    } catch {
-        // Corrupt or unavailable session storage cannot supply a seat.
+        return null;
     }
-    return null;
-}
 
-export function storeRaidSession(run, healthUrl, credentials) {
-    try {
-        sessionStorage.setItem(
-            raidSessionKey(run.id),
-            JSON.stringify({
-                ...credentials,
-                version: RAID_COMPATIBILITY.version,
-                tier: run.tier,
-                healthUrl,
-            }),
-        );
-    } catch {
-        // The current connection can still be played without browser session storage.
+    store(run, healthUrl, credentials) {
+        try {
+            this.#storage().setItem(
+                RaidSessionStore.key(run.id),
+                JSON.stringify({
+                    ...credentials,
+                    version: RAID_COMPATIBILITY.version,
+                    tier: run.tier,
+                    healthUrl,
+                }),
+            );
+        } catch {
+            // The current connection can still be played without browser session storage.
+        }
     }
-}
 
-export function removeRaidSession(runId) {
-    try {
-        sessionStorage.removeItem(raidSessionKey(runId));
-    } catch {
-        // Session storage may be unavailable.
+    remove(runId) {
+        try {
+            this.#storage().removeItem(RaidSessionStore.key(runId));
+        } catch {
+            // Session storage may be unavailable.
+        }
     }
 }
-
-// Only a missing or unavailable server allows local play. A compatible live server
-// must be used; incompatible versions require a matching deployment.
-export async function resolveRaidEntry({ healthUrl, fetchImpl, requireOnline = false } = {}) {
-    if (!healthUrl) {
-        if (requireOnline) throw new RaidJoinError(connectionUnavailable);
-        return { mode: 'local', reason: 'unconfigured' };
+export const raidSessions = new RaidSessionStore();
+export class RaidEntryProbe {
+    #availability;
+    static check(options) {
+        return new RaidEntryProbe().resolve(options);
     }
-    const availability = createMultiplayerAvailability({
-        ...RAID_COMPATIBILITY,
-        probe: createHttpMultiplayerProbe({ url: healthUrl, fetchImpl }),
-    });
-    try {
-        const { status, canJoin } = await availability.check();
-        if (canJoin) return { mode: 'online' };
-        if (status === 'unavailable' && !requireOnline) return { mode: 'local', reason: status };
-        if (status === 'incompatible') throw new RaidJoinError(RAID_VERSION_MISMATCH);
-        throw new RaidJoinError(connectionUnavailable);
-    } finally {
-        availability.close();
+    // Only a missing or unavailable server allows local play. A compatible live server
+    // must be used; incompatible versions require a matching deployment.
+    async resolve({ healthUrl, fetchImpl, requireOnline = false } = {}) {
+        if (!healthUrl) {
+            if (requireOnline) throw new RaidJoinError(connectionUnavailable);
+            return { mode: 'local', reason: 'unconfigured' };
+        }
+        this.#availability = createMultiplayerAvailability({
+            ...RAID_COMPATIBILITY,
+            probe: createHttpMultiplayerProbe({ url: healthUrl, fetchImpl }),
+        });
+        try {
+            const { status, canJoin } = await this.#availability.check();
+            if (canJoin) return { mode: 'online' };
+            if (status === 'unavailable' && !requireOnline)
+                return { mode: 'local', reason: status };
+            if (status === 'incompatible') throw new RaidJoinError(RAID_VERSION_MISMATCH);
+            throw new RaidJoinError(connectionUnavailable);
+        } finally {
+            this.#availability.close();
+        }
     }
 }

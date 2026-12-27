@@ -1,9 +1,9 @@
 import { MESH_CANONICAL_TAG, MeshCommandReceiver } from '../../vendor/gamekit/multiplayer.js';
 import { readMeshDirect } from '../../vendor/gamekit/transport.js';
 import { RAID_COMMAND_BYTES } from '../network-settings.js';
-import { validRaidCommand } from '../simulation/participant.js';
+import { RaidCommandBatch } from '../simulation/participant.js';
 
-const DIRECT_CODEC = { payloadBytes: RAID_COMMAND_BYTES, validPayload: validRaidCommand };
+const DIRECT_CODEC = { payloadBytes: RAID_COMMAND_BYTES, validPayload: RaidCommandBatch.valid };
 
 const REQUEST_DEADLINE_MS = 800;
 
@@ -96,7 +96,7 @@ export class MeshPreviewSocket extends EventTarget {
                 return;
             this.#receiver = new MeshCommandReceiver({
                 payloadBytes: RAID_COMMAND_BYTES,
-                validCommand: validRaidCommand,
+                validCommand: RaidCommandBatch.valid,
                 epoch: packet.epoch,
                 startTick: packet.boundary,
                 readBinding: (binding) => binding, // All senders are locally scoped by authenticated roster edges.

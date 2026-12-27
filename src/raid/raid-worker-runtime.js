@@ -3,10 +3,10 @@ import { WorkerAuthorityInput } from './raid-authority-edge.js';
 import { createWorkerRaidSocketFactory } from './relay/worker-raid-socket.js';
 import { createRaidConnection } from './online-client.js';
 import { RaidHeadlessWorld } from './raid-headless-world.js';
-import { writeRaidWorkerFrame } from './raid-worker-frame.js';
+import { RaidFrameCodec } from './raid-worker-frame.js';
 import { ConfirmedRaidSettlement } from './settlement.js';
-import { projectRaidWorkerHud } from './raid-worker-hud-state.js';
-import { projectRaidBossView } from './raid-worker-boss-view.js';
+import { RaidHudProjection } from './raid-worker-hud-state.js';
+import { RaidBossProjection } from './raid-worker-boss-view.js';
 
 class WorkerRaidRecording {
     #io;
@@ -107,9 +107,9 @@ class RaidWorkerProjection {
         };
     }
     #publishProjection(world, epoch) {
-        const hud = projectRaidWorkerHud(world);
+        const hud = RaidHudProjection.projectRaidWorkerHud(world);
         this.#io.emit({ type: 'hud', epoch, ...hud });
-        const encounter = projectRaidBossView(world);
+        const encounter = RaidBossProjection.projectRaidBossView(world);
         if (encounter) this.#io.emit({ type: 'boss-view', epoch, ...encounter });
         const trap = world.dungeon.dungeon.trapFrame();
         const trapKey = trap ? epoch + ':' + trap.key + ':' + Number(trap.live) : null;
@@ -151,7 +151,7 @@ class RaidWorkerProjection {
             io.emit({ type: 'fx', epoch, tick: world.clock.simTick, ...effect });
         this.#effects.length = 0;
         return io.publish((bytes) =>
-            writeRaidWorkerFrame(bytes, world, {
+            RaidFrameCodec.writeRaidWorkerFrame(bytes, world, {
                 epoch,
                 tick: online.tick,
                 confirmedTick: online.confirmedTick,

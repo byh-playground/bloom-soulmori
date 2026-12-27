@@ -5,8 +5,8 @@ import * as THREE from '../src/vendor/three/three.module.js';
 import { RaidArcher } from '../src/raid/archer-state.js';
 import { RaidProjectile, RaidProjectileAuthority } from '../src/raid/raid-projectile-authority.js';
 import { SHOT } from '../src/raid/simulation/archer-specialties.js';
-import { applyRaidCommands, RaidParticipant } from '../src/raid/simulation/participant.js';
-import { createRaidInput } from '../src/raid/raid-input.js';
+import { RaidParticipant, RaidCommandBatch } from '../src/raid/simulation/participant.js';
+import { RaidInputCodec } from '../src/raid/raid-input.js';
 import { RAID_EDGE } from '../src/raid/network-settings.js';
 import { ResonanceRules, RESONANCE } from '../src/raid/simulation/resonance.js';
 
@@ -14,7 +14,7 @@ test('the same press sends an immediate edge and held direction has priority', (
     const actions = new ActionState();
     const joystick = { x: 0, y: 0 };
     const seen = [];
-    const bridge = createRaidInput({
+    const bridge = RaidInputCodec.bridge({
         actions,
         joystick,
         isActive: () => true,
@@ -51,12 +51,11 @@ test('a direction that arrives after the skill press in the same tick still roll
     const players = new Map([['a', body]]);
     const seen = [];
     const packet = (playerId, ...values) => ({ playerId, payload: Uint8Array.of(...values) });
-    applyRaidCommands(
+    new RaidCommandBatch(
         players,
-        [packet('a', 128, 128, RAID_EDGE.resonance), packet('a', 255, 128, 0)],
         (player, axes) => seen.push([player, ...axes]),
         () => assert.fail('movement must beat resonance'),
-    );
+    ).apply([packet('a', 128, 128, RAID_EDGE.resonance), packet('a', 255, 128, 0)]);
     assert.deepEqual(seen, [[body, 255, 128, 0]]);
     assert.equal(body.participant.moveX, 1);
 });

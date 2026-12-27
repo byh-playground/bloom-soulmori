@@ -1,5 +1,5 @@
-import { neutralRaidInput } from './raid-input.js';
-import { validRaidCommand } from './simulation/participant.js';
+import { RaidInputCodec } from './raid-input.js';
+import { RaidCommandBatch } from './simulation/participant.js';
 
 const UNSENT_EDGE_MAX_AGE_MS = 180;
 
@@ -27,10 +27,10 @@ export class WorkerAuthorityInput {
 
     handleControls(online, { generation, held, edge }) {
         if (generation !== this.#generation || !online.ready || this.#hidden) return;
-        if (!validRaidCommand(held) || held[2] !== 0) return;
+        if (!RaidCommandBatch.valid(held) || held[2] !== 0) return;
         this.#pendingHeld = held;
         const sentHeld = this.flushHeld(online);
-        if (validRaidCommand(edge) && edge[2] !== 0)
+        if (RaidCommandBatch.valid(edge) && edge[2] !== 0)
             this.processAuthorityEdge(online, edge, sentHeld);
     }
 
@@ -49,7 +49,7 @@ export class WorkerAuthorityInput {
         // A background tab releases movement, not its raid seat.
         if (hidden) {
             this.#pendingAuthorityEdge = null;
-            this.#pendingHeld = neutralRaidInput();
+            this.#pendingHeld = RaidInputCodec.neutral();
             this.flushHeld(online);
         }
     }

@@ -7,7 +7,7 @@ import {
     createRegionInputReplica,
 } from '../src/vendor/gamekit/multiplayer.js';
 import { RAID_COMMAND_BYTES } from '../src/raid/network-settings.js';
-import { validRaidCommand } from '../src/raid/simulation/participant.js';
+import { RaidCommandBatch } from '../src/raid/simulation/participant.js';
 
 const epoch = 7;
 const group = {
@@ -32,7 +32,7 @@ function setup(requestExact) {
     const inbox = createRegionCommandInbox({ replica });
     const adapter = new MeshCommandReceiver({
         payloadBytes: RAID_COMMAND_BYTES,
-        validCommand: validRaidCommand,
+        validCommand: RaidCommandBatch.valid,
         epoch,
         startTick: 0,
         readBinding: (connection) =>

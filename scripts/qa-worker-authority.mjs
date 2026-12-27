@@ -45,7 +45,7 @@ const base = await serveGitSnapshot({
 const html = `<!doctype html><script type="module">
 import {createSimulationHost} from '/simulation-host.js';
 import {RaidLoadout,SLOT} from '/src/progression/model.js';
-import {RAID_FRAME_BYTES, visitRaidWorkerFrame, RAID_POSE} from '/src/raid/raid-worker-frame.js';
+import {RAID_FRAME_BYTES, RaidFrameCodec, RAID_POSE} from '/src/raid/raid-worker-frame.js';
 const loadout=Object.fromEntries(Object.keys(SLOT).map(slot=>[slot,null]));
 const host=await createSimulationHost({runtimeModuleUrl:new URL('/src/raid/raid-worker-runtime.js',location.href), frameBytes:RAID_FRAME_BYTES, mode:'${values.mode}',
 init:{dungeonTier:1, launchSeed:17, launchProfile:RaidLoadout.validateRaidLoadout(loadout,'feather'), diagnostic:true, connection:{healthUrl:'${relay.url}/health',tier:1,meta:{loadout, look:'feather',guest:{nickname:'Worker proof'},freshLoot:true}}},
@@ -55,7 +55,7 @@ onEvent(e) { window.events.push(e); if(e.type==='scene') window.epoch=e.epoch; i
 window.events=[]; window.host=host; window.frames=0;
 function paint() {
  host.readFrame(bytes=>{
-   const frame=visitRaidWorkerFrame(bytes,window.epoch,(kind,id,visible,pose)=>{ if(kind===RAID_POSE.archer && visible) window.actors.set(id,[pose[0],pose[2]]); });
+   const frame=RaidFrameCodec.visitRaidWorkerFrame(bytes,window.epoch,(kind,id,visible,pose)=>{ if(kind===RAID_POSE.archer && visible) window.actors.set(id,[pose[0],pose[2]]); });
    if(frame) { window.current=frame; window.frames++; }
  });
 }

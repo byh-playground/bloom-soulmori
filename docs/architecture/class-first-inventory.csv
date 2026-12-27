@@ -331,12 +331,12 @@ src/raid/effect-presentation.js,clonePart,domain-or-adapter-review,static-domain
 src/raid/effect-presentation.js,retainEffectBatches,domain-or-adapter-review,static-domain,"RaidEffectBatch owns actual mesh batches, reuse and warmup; RaidEffectTemplates scopes preparation."
 src/raid/effect-presentation.js,primeEffects,domain-or-adapter-review,static-domain,"RaidEffectBatch owns actual mesh batches, reuse and warmup; RaidEffectTemplates scopes preparation."
 src/raid/effect-presentation.js,createEffectPresentation,factory-review,instance-owner,"RaidEffectBatch owns actual mesh batches, reuse and warmup; RaidEffectTemplates scopes preparation."
-src/raid/entry.js,raidSessionKey,domain-or-adapter-review,review,
-src/raid/entry.js,loadRaidSession,domain-or-adapter-review,review,
-src/raid/entry.js,readSession,domain-or-adapter-review,review,
-src/raid/entry.js,storeRaidSession,domain-or-adapter-review,review,
-src/raid/entry.js,removeRaidSession,domain-or-adapter-review,review,
-src/raid/entry.js,resolveRaidEntry,domain-or-adapter-review,review,
+src/raid/entry.js,raidSessionKey,domain-or-adapter-review,static-domain,RaidSessionStore owns browser storage port and validates debt-free legacy ticket schema; RaidEntryProbe owns and closes its availability probe.
+src/raid/entry.js,loadRaidSession,domain-or-adapter-review,instance-owner,RaidSessionStore owns browser storage port and validates debt-free legacy ticket schema; RaidEntryProbe owns and closes its availability probe.
+src/raid/entry.js,readSession,domain-or-adapter-review,instance-owner,RaidSessionStore owns browser storage port and validates debt-free legacy ticket schema; RaidEntryProbe owns and closes its availability probe.
+src/raid/entry.js,storeRaidSession,domain-or-adapter-review,instance-owner,RaidSessionStore owns browser storage port and validates debt-free legacy ticket schema; RaidEntryProbe owns and closes its availability probe.
+src/raid/entry.js,removeRaidSession,domain-or-adapter-review,instance-owner,RaidSessionStore owns browser storage port and validates debt-free legacy ticket schema; RaidEntryProbe owns and closes its availability probe.
+src/raid/entry.js,resolveRaidEntry,domain-or-adapter-review,instance-owner,RaidSessionStore owns browser storage port and validates debt-free legacy ticket schema; RaidEntryProbe owns and closes its availability probe.
 src/raid/expedition-presentation.js,createEncounterFx,closure-api,instance-owner,EncounterTelegraph
 src/raid/giant-gait.js,poseLeg,instance-method,verified,GiantGait.#poseLeg mutates the owned nodes
 src/raid/giant-gait.js,createGiantGait,instance-method,verified,GiantGait owns support state and solver
@@ -401,12 +401,12 @@ src/raid/raid-combat-presentation.js,createRaidEffectReset,factory-review,review
 src/raid/raid-combat-presentation.js,createRaidResultAnimation,factory-review,review,
 src/raid/raid-combat-step.js,createRaidCombatStep,closure-api,instance-owner,RaidCombatStep HAS-A RaidAuthorityStep
 src/raid/raid-controls.js,createCommandSink,closure-api,instance-owner,"RaidCommandSink owns held movement, consumed edge and input port"
-src/raid/raid-controls.js,bindWorldFocus,factory-review,review,
-src/raid/raid-controls.js,bindRaidButtons,factory-review,review,
-src/raid/raid-controls.js,bindRaidStick,factory-review,review,
-src/raid/raid-controls.js,bindRaidInputLifecycle,factory-review,review,
-src/raid/raid-controls.js,bindRaidZoom,closure-api,review,
-src/raid/raid-controls.js,mountRaidControls,factory-review,review,
+src/raid/raid-controls.js,bindWorldFocus,factory-review,instance-owner,RaidBrowserControls + RaidCameraGesture + RaidInputLifecycle + RaidTouchStick; gesture/held/capture/reset state is owned.
+src/raid/raid-controls.js,bindRaidButtons,factory-review,instance-owner,RaidBrowserControls + RaidCameraGesture + RaidInputLifecycle + RaidTouchStick; gesture/held/capture/reset state is owned.
+src/raid/raid-controls.js,bindRaidStick,factory-review,instance-owner,RaidBrowserControls + RaidCameraGesture + RaidInputLifecycle + RaidTouchStick; gesture/held/capture/reset state is owned.
+src/raid/raid-controls.js,bindRaidInputLifecycle,factory-review,instance-owner,RaidBrowserControls + RaidCameraGesture + RaidInputLifecycle + RaidTouchStick; gesture/held/capture/reset state is owned.
+src/raid/raid-controls.js,bindRaidZoom,closure-api,instance-owner,RaidBrowserControls + RaidCameraGesture + RaidInputLifecycle + RaidTouchStick; gesture/held/capture/reset state is owned.
+src/raid/raid-controls.js,mountRaidControls,factory-review,instance-owner,RaidBrowserControls + RaidCameraGesture + RaidInputLifecycle + RaidTouchStick; gesture/held/capture/reset state is owned.
 src/raid/raid-frame-painter.js,createRaidArrowPainter,factory-review,review,
 src/raid/raid-frame-painter.js,sceneCue,domain-or-adapter-review,review,
 src/raid/raid-frame-painter.js,previewCues,closure-api,review,
@@ -431,10 +431,10 @@ src/raid/raid-hit-effects.js,createImpactGround,closure-api,review,
 src/raid/raid-hit-effects.js,createMeshFlashes,closure-api,review,
 src/raid/raid-hit-effects.js,createRaidHitEffects,closure-api,review,
 src/raid/raid-hit-effects.js,createRaidScreenEffects,closure-api,review,
-src/raid/raid-input.js,neutralRaidInput,domain-or-adapter-review,review,
-src/raid/raid-input.js,createRaidInputCodec,closure-api,review,
-src/raid/raid-input.js,createRaidInput,factory-review,review,
-src/raid/raid-input.js,createRaidWorkerInput,closure-api,review,
+src/raid/raid-input.js,neutralRaidInput,domain-or-adapter-review,static-domain,"RaidInputCodec owns button sample & bridge; WorkerRaidInput owns generation, readiness, cleanup and reentrancy."
+src/raid/raid-input.js,createRaidInputCodec,closure-api,instance-owner,"RaidInputCodec owns button sample & bridge; WorkerRaidInput owns generation, readiness, cleanup and reentrancy."
+src/raid/raid-input.js,createRaidInput,factory-review,instance-owner,"RaidInputCodec owns button sample & bridge; WorkerRaidInput owns generation, readiness, cleanup and reentrancy."
+src/raid/raid-input.js,createRaidWorkerInput,closure-api,instance-owner,"RaidInputCodec owns button sample & bridge; WorkerRaidInput owns generation, readiness, cleanup and reentrancy."
 src/raid/raid-launch.js,composeReferenceScene,domain-or-adapter-review,review,
 src/raid/raid-launch.js,launchArtReference,domain-or-adapter-review,review,
 src/raid/raid-launch.js,launchRaidPlay,domain-or-adapter-review,review,
@@ -498,10 +498,10 @@ src/raid/raid-online-frames.js,updateOnlineBadge,domain-or-adapter-review,review
 src/raid/raid-online-frames.js,captureOnlineDebug,closure-api,review,
 src/raid/raid-online-frames.js,paintOnlineFrame,domain-or-adapter-review,review,
 src/raid/raid-online-frames.js,startRaidOnlineFrames,domain-or-adapter-review,review,
-src/raid/raid-online-lobby.js,raidStateListener,closure-api,review,
-src/raid/raid-online-lobby.js,acceptRaidIdentity,domain-or-adapter-review,review,
-src/raid/raid-online-lobby.js,prepareOnlineLobby,domain-or-adapter-review,review,
-src/raid/raid-online-lobby.js,createRaidAdmission,closure-api,review,
+src/raid/raid-online-lobby.js,raidStateListener,closure-api,instance-owner,"RaidAdmission: scoped seat identity, lifecycle, lobby preparation and guarded state callbacks."
+src/raid/raid-online-lobby.js,acceptRaidIdentity,domain-or-adapter-review,instance-owner,"RaidAdmission: scoped seat identity, lifecycle, lobby preparation and guarded state callbacks."
+src/raid/raid-online-lobby.js,prepareOnlineLobby,domain-or-adapter-review,instance-owner,"RaidAdmission: scoped seat identity, lifecycle, lobby preparation and guarded state callbacks."
+src/raid/raid-online-lobby.js,createRaidAdmission,closure-api,instance-owner,"RaidAdmission: scoped seat identity, lifecycle, lobby preparation and guarded state callbacks."
 src/raid/raid-online-runtime.js,runRaidOnline,domain-or-adapter-review,review,
 src/raid/raid-online-view.js,paintFinale,domain-or-adapter-review,review,
 src/raid/raid-online-view.js,onlineViewFrames,closure-api,review,
@@ -563,19 +563,19 @@ src/raid/raid-worker-actor-view.js,createProjectedDungeon,closure-api,instance-o
 src/raid/raid-worker-actor-view.js,createProjectedArrows,closure-api,review,
 src/raid/raid-worker-actor-view.js,createProjectedWisps,closure-api,review,
 src/raid/raid-worker-actor-view.js,createRaidWorkerActorView,closure-api,review,
-src/raid/raid-worker-boss-view.js,vector,domain-or-adapter-review,review,
-src/raid/raid-worker-boss-view.js,shots,domain-or-adapter-review,review,
-src/raid/raid-worker-boss-view.js,projectRaidBossView,domain-or-adapter-review,review,
+src/raid/raid-worker-boss-view.js,vector,domain-or-adapter-review,static-domain,RaidBossProjection: read-only pose DTO conversion.
+src/raid/raid-worker-boss-view.js,shots,domain-or-adapter-review,static-domain,RaidBossProjection: read-only pose DTO conversion.
+src/raid/raid-worker-boss-view.js,projectRaidBossView,domain-or-adapter-review,static-domain,RaidBossProjection: read-only pose DTO conversion.
 src/raid/raid-worker-debug.js,createRaidWorkerDebug,closure-api,instance-owner,"RaidWorkerDebug owns checkpoint requests, clock, timeout and read-only shared views"
-src/raid/raid-worker-frame.js,writePose,domain-or-adapter-review,review,
-src/raid/raid-worker-frame.js,projectArchers,domain-or-adapter-review,review,
-src/raid/raid-worker-frame.js,writeRaidWorkerFrame,domain-or-adapter-review,review,
-src/raid/raid-worker-frame.js,visitRaidWorkerFrame,domain-or-adapter-review,review,
-src/raid/raid-worker-hud-state.js,hudPlayer,domain-or-adapter-review,review,
-src/raid/raid-worker-hud-state.js,hudBoss,domain-or-adapter-review,review,
-src/raid/raid-worker-hud-state.js,roomHud,domain-or-adapter-review,review,
-src/raid/raid-worker-hud-state.js,outsideVolley,domain-or-adapter-review,review,
-src/raid/raid-worker-hud-state.js,projectRaidWorkerHud,domain-or-adapter-review,review,
+src/raid/raid-worker-frame.js,writePose,domain-or-adapter-review,static-domain,RaidFrameCodec: exact typed mailbox lane layout and visitor/writer; no boxed entity allocation.
+src/raid/raid-worker-frame.js,projectArchers,domain-or-adapter-review,static-domain,RaidFrameCodec: exact typed mailbox lane layout and visitor/writer; no boxed entity allocation.
+src/raid/raid-worker-frame.js,writeRaidWorkerFrame,domain-or-adapter-review,static-domain,RaidFrameCodec: exact typed mailbox lane layout and visitor/writer; no boxed entity allocation.
+src/raid/raid-worker-frame.js,visitRaidWorkerFrame,domain-or-adapter-review,static-domain,RaidFrameCodec: exact typed mailbox lane layout and visitor/writer; no boxed entity allocation.
+src/raid/raid-worker-hud-state.js,hudPlayer,domain-or-adapter-review,static-domain,RaidHudProjection: snapshot-only HUD projection.
+src/raid/raid-worker-hud-state.js,hudBoss,domain-or-adapter-review,static-domain,RaidHudProjection: snapshot-only HUD projection.
+src/raid/raid-worker-hud-state.js,roomHud,domain-or-adapter-review,static-domain,RaidHudProjection: snapshot-only HUD projection.
+src/raid/raid-worker-hud-state.js,outsideVolley,domain-or-adapter-review,static-domain,RaidHudProjection: snapshot-only HUD projection.
+src/raid/raid-worker-hud-state.js,projectRaidWorkerHud,domain-or-adapter-review,static-domain,RaidHudProjection: snapshot-only HUD projection.
 src/raid/raid-worker-hud-view.js,createSpectating,closure-api,instance-owner,"WorkerSpectator: Projected HUD owns focus, targets, transitions and reset/focus effects."
 src/raid/raid-worker-hud-view.js,createRaidWorkerHudView,closure-api,instance-owner,RaidWorkerHudView: Worker stage receives wire snapshots into owner; room/loot/ready/result and redraw state private.
 src/raid/raid-worker-interpolator.js,copyPose,domain-or-adapter-review,review,
@@ -728,10 +728,10 @@ src/raid/simulation/expedition.js,chargeProgress,domain-or-adapter-review,static
 src/raid/simulation/expedition.js,closestLane,domain-or-adapter-review,static-domain,ExpeditionContact
 src/raid/simulation/expedition.js,chargeEnd,domain-or-adapter-review,static-domain,ExpeditionContact
 src/raid/simulation/expedition.js,waveTouches,domain-or-adapter-review,static-domain,ExpeditionContact
-src/raid/simulation/participant.js,validRaidCommand,domain-or-adapter-review,review,
-src/raid/simulation/participant.js,followingRaidDirection,domain-or-adapter-review,review,
-src/raid/simulation/participant.js,applyRaidCommands,domain-or-adapter-review,review,
-src/raid/simulation/participant.js,raidExhausted,domain-or-adapter-review,review,
+src/raid/simulation/participant.js,validRaidCommand,domain-or-adapter-review,static-domain,"RaidAuthorityStep HAS-A RaidCommandBatch, which dispatches guarded actions to actual RaidParticipant owners in sealed order."
+src/raid/simulation/participant.js,followingRaidDirection,domain-or-adapter-review,static-domain,"RaidAuthorityStep HAS-A RaidCommandBatch, which dispatches guarded actions to actual RaidParticipant owners in sealed order."
+src/raid/simulation/participant.js,applyRaidCommands,domain-or-adapter-review,instance-owner,"RaidAuthorityStep HAS-A RaidCommandBatch, which dispatches guarded actions to actual RaidParticipant owners in sealed order."
+src/raid/simulation/participant.js,raidExhausted,domain-or-adapter-review,static-domain,"RaidAuthorityStep HAS-A RaidCommandBatch, which dispatches guarded actions to actual RaidParticipant owners in sealed order."
 src/raid/simulation/pattern-variants.js,nextRoll,domain-or-adapter-review,static-domain,CastVariation.nextRoll
 src/raid/simulation/pattern-variants.js,sample,domain-or-adapter-review,static-domain,CastVariation.sample
 src/raid/simulation/pattern-variants.js,resolvePattern,domain-or-adapter-review,static-domain,CastVariation.resolvePattern

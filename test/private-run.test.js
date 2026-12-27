@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRaidConnection } from '../src/raid/online-client.js';
 import { createRaidSessionActions } from '../src/raid/session-actions.js';
-import { loadRaidSession, storeRaidSession, RaidJoinError } from '../src/raid/entry.js';
+import { RaidJoinError, raidSessions } from '../src/raid/entry.js';
 import { RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
 import { ProgressionProfile, ProfileSchema } from '../src/progression/model.js';
 
@@ -30,20 +30,20 @@ test('a reloaded private run only resumes its own ticket or explicitly abandons 
     ProfileSchema.validateProfile(data);
     const run = data.run;
     assert.equal(run.privateChannel, channel);
-    assert.throws(() => loadRaidSession(run, url), RaidJoinError);
+    assert.throws(() => raidSessions.load(run, url), RaidJoinError);
     const credentials = { channel, ticket: 'only-in-this-tab' };
     for (const invalid of [
         { ...credentials, ticket: null },
         { ...credentials, channel: 'mesh-raid-1-0' },
         { ...credentials, channel: 'mesh-private-1-' + crypto.randomUUID() },
     ]) {
-        storeRaidSession(run, url, invalid);
-        assert.throws(() => loadRaidSession(run, url), RaidJoinError);
+        raidSessions.store(run, url, invalid);
+        assert.throws(() => raidSessions.load(run, url), RaidJoinError);
     }
-    storeRaidSession(run, url, credentials);
-    assert.deepEqual(loadRaidSession(run, url), credentials);
-    assert.throws(() => loadRaidSession({ ...run, version: 'expired' }, url), RaidJoinError);
-    assert.throws(() => loadRaidSession(run, url + '-other'), RaidJoinError);
+    raidSessions.store(run, url, credentials);
+    assert.deepEqual(raidSessions.load(run, url), credentials);
+    assert.throws(() => raidSessions.load({ ...run, version: 'expired' }, url), RaidJoinError);
+    assert.throws(() => raidSessions.load(run, url + '-other'), RaidJoinError);
     assert.equal(JSON.stringify(data).includes(credentials.ticket), false);
     const routes = [];
     const session = createRaidSessionActions({
