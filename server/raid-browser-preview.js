@@ -2,7 +2,8 @@ import { RaidPartyLeases } from './raid-party-leases.js';
 import { RaidRamSealMirror } from './raid-ram-seal-mirror.js';
 import { RaidBrowserStarControl } from './raid-browser-star-control.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
-import { createMeshIdentity, ExactRoomCutover } from '../src/vendor/gamekit/game-server.js';
+import { RaidBrowserMesh } from './raid-browser-mesh.js';
+import { ExactRoomCutover } from '../src/vendor/gamekit/game-server.js';
 import { RAID_CHANNELS } from '../src/raid/network-settings.js';
 import { createRaidRelay } from '../src/raid/relay/relay-core.js';
 import { RAID_RELAY_CLOCK } from '../src/raid/relay/relay-clock.js';
@@ -22,8 +23,7 @@ export class RaidBrowserPreview {
     #leaving = false;
     #handoff;
     #meshEnabled;
-    #meshIdentity;
-    #meshScope;
+    #mesh;
 
     #send(socket, value) {
         if (socket?.readyState !== 1 || socket.bufferedAmount > 256_000) return false;
@@ -47,7 +47,7 @@ export class RaidBrowserPreview {
         this.#parties.reset();
         this.#admissions.clear();
         this.#active = this.#leaving = false;
-        this.#owner = this.#first = this.#mirror = this.#meshIdentity = this.#meshScope = null;
+        this.#owner = this.#first = this.#mirror = this.#mesh = null;
         this.#control = new RaidBrowserStarControl({
             clock: () => performance.now(),
             makeToken: () => crypto.randomUUID(),
@@ -67,13 +67,23 @@ export class RaidBrowserPreview {
                 this.#active = assignment.host !== null;
                 if (!this.#active) {
                     this.#owner = null;
-                    this.#meshIdentity = this.#meshScope = null;
+                    this.#mesh = null;
                 } else {
                     this.#mirror = new RaidRamSealMirror({
                         id: assignment.groupId,
                         epoch: assignment.epoch,
                     });
-                    if (this.#meshEnabled) this.#activateMesh(assignment);
+                    if (this.#meshEnabled)
+                        this.#mesh = new RaidBrowserMesh(
+                            {
+                                sockets: this.#sockets,
+                                owner: () => this.#owner,
+                                authority: () => this.#control.cutoverOwner(),
+                                send: this.#send.bind(this),
+                                bound: (seat) => this.#parties.bound(seat),
+                            },
+                            assignment,
+                        );
                 }
             },
         });
@@ -83,53 +93,6 @@ export class RaidBrowserPreview {
                 nonce: () => crypto.randomUUID(),
                 port: this.#cutoverPort(),
             });
-    }
-
-    #activateMesh({ groupId, epoch }) {
-        this.#meshScope = { roomId: groupId, epoch };
-        this.#meshIdentity = createMeshIdentity({
-            signalType: 'raid-mesh-signal',
-            authority: () => this.#control.cutoverOwner(),
-            roomId: groupId,
-            authSeat: (socket) => {
-                const candidate = this.#sockets.get(socket);
-                return candidate?.started || candidate?.edgeOpen ? candidate.id : null;
-            },
-            socketForSeat: (id) =>
-                [...this.#sockets.values()].find((seat) => seat.id === id)?.socket,
-            send: this.#send.bind(this),
-        });
-    }
-
-    #meshRoster() {
-        for (const entry of this.#sockets.values())
-            if (entry.started || entry.edgeOpen)
-                this.#send(entry.socket, {
-                    type: 'raid-mesh-roster',
-                    ...this.#meshScope,
-                    host: this.#owner?.id,
-                    seats: this.#meshIdentity.snapshot(),
-                    you: entry.id,
-                });
-    }
-
-    #meshReceive(seat, message) {
-        if (!this.#meshIdentity) return false;
-        if (message.type === 'raid-mesh-bind') {
-            if (this.#meshIdentity.bind(seat.socket, message)) {
-                this.#meshRoster();
-                const bound = [...this.#sockets.values()].find(
-                    (entry) => entry.id === message.binding.controlSeat,
-                );
-                if (bound?.party) this.#parties.bound(bound);
-            }
-            return true;
-        }
-        if (message.type === 'raid-mesh-signal') {
-            this.#meshIdentity.signal(seat.socket, message);
-            return true;
-        }
-        return false;
     }
 
     #cutoverPort() {
@@ -390,7 +353,7 @@ export class RaidBrowserPreview {
             this.#fallback(seat);
             return;
         }
-        if (this.#receiveCutover(seat, message) || this.#meshReceive(seat, message)) return;
+        if (this.#receiveCutover(seat, message) || this.#mesh?.receive(seat, message)) return;
         if (this.#forwardEdge(seat, message)) return;
         if (message.type === 'raid-star-mirror' && seat === this.#owner && seat.started) {
             this.#mirror?.append(message);
@@ -430,14 +393,9 @@ export class RaidBrowserPreview {
     #closeSeat(seat) {
         const { socket } = seat;
         if (!this.#sockets.delete(socket)) return;
-        if (this.#meshIdentity) {
-            const binding = this.#meshIdentity
-                .snapshot()
-                .find((entry) => entry.controlSeat === seat.id);
-            if (binding) this.#meshIdentity.unbind(socket, binding.connection);
-        }
+        this.#mesh?.disconnect(socket, seat);
         this.#control.disconnect(socket);
-        if (this.#meshIdentity) this.#meshRoster();
+        this.#mesh?.announce();
         if (this.#first !== seat) {
             if (this.#owner)
                 this.#send(this.#owner.socket, { type: 'raid-star-guest-closed', guest: seat.id });
