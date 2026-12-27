@@ -1,6 +1,6 @@
 import { RaidArcherFactory } from './raid-archer-authority.js';
 import { createArcherEmergence } from './simulation/archer-emergence.js';
-import { createSoulRemnants } from './soul-remnants.js';
+import { SoulRemnants } from './soul-remnants.js';
 import { createSoulHazard } from './simulation/soul-hazard.js';
 import { createSoulLanding } from './simulation/soul-landing.js';
 import * as THREE from '../vendor/three/three.module.js';
@@ -82,13 +82,7 @@ export function preparePopulation({
     visual,
 }) {
     setupPopulationPorts({ combat, encounter, foundation, options, population, visual });
-    ({
-        soulWisps: population.soulWisps,
-        removeWisp: population.removeWisp,
-        spawnSoulWisp: population.spawnSoulWisp,
-        restoreOwnedSouls: population.restoreOwnedSouls,
-        advanceSoulRemnants: population.advanceSoulRemnants,
-    } = createSoulRemnants(THREE, {
+    const remnants=new SoulRemnants(THREE, {
         actors: visual.actors,
         effects: visual.effects,
         scene: visual.scene,
@@ -102,7 +96,12 @@ export function preparePopulation({
         clamp: encounter.clamp,
         combat: foundation.COMBAT,
         cue: foundation.cue,
-    }));
+    });
+    population.soulWisps=remnants.soulWisps;
+    population.removeWisp=remnants.removeWisp.bind(remnants);
+    population.spawnSoulWisp=remnants.spawnSoulWisp.bind(remnants);
+    population.restoreOwnedSouls=remnants.restoreOwnedSouls.bind(remnants);
+    population.advanceSoulRemnants=remnants.advanceSoulRemnants.bind(remnants);
 }
 
 export function prepareSoulEmergence({ controls, dungeon, encounter, foundation, population }) {

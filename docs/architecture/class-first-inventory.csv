@@ -777,10 +777,10 @@ src/raid/simulation/soul-landing.js,createLandingSearch,closure-api,review,
 src/raid/simulation/soul-landing.js,createSoulLanding,factory-review,review,
 src/raid/simulation/volley.js,createVolley,factory-review,static-domain,VolleyPattern.createVolley
 src/raid/simulation/volley.js,volleyHazard,domain-or-adapter-review,static-domain,VolleyPattern.volleyHazard
-src/raid/soul-remnants.js,moveRemnant,domain-or-adapter-review,review,
-src/raid/soul-remnants.js,createRemnantObjects,closure-api,review,
-src/raid/soul-remnants.js,collectRemnant,domain-or-adapter-review,review,
-src/raid/soul-remnants.js,createSoulRemnants,closure-api,review,
+src/raid/soul-remnants.js,moveRemnant,instance-method,verified,SoulRemnant.move
+src/raid/soul-remnants.js,createRemnantObjects,instance-method,verified,SoulRemnants.spawnSoulWisp
+src/raid/soul-remnants.js,collectRemnant,instance-method,verified,SoulRemnant.collect
+src/raid/soul-remnants.js,createSoulRemnants,instance-method,verified,SoulRemnants
 src/raid/soul-return.js,clamp,domain-or-adapter-review,review,
 src/raid/soul-return.js,smooth,domain-or-adapter-review,review,
 src/raid/soul-return.js,prepareSoulBatch,domain-or-adapter-review,review,

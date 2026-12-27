@@ -319,4 +319,13 @@ export class RaidArcher {
         this.seedClock = this.seedDamage = 0;
         return damage;
     }
+    reformAtWisp(position,hp,resetArcherAction,beginEmergence){
+        this.hp = this.maxHp = hp;
+        this.root.position.set(position.x, 0, position.z);
+        this.root.visible = true;
+
+        resetArcherAction(this);
+        this.impactProtection = 0;
+        beginEmergence(this,'restore');
+    }
 }
