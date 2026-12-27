@@ -291,9 +291,14 @@ export async function mountRaid(options) {
     if (options.activeRun && !options.preview && !options.rehearsal) {
         const query = new URLSearchParams(location.search);
         const usage = openRaidUsage(location, query);
-        window.addEventListener('pagehide', (event) => {
-            if (!event.persisted) usage?.interrupt();
-        });
+        // SDK의 pagehide 전송 전에 끊긴 경기 상태를 같은 배치에 기록한다.
+        window.addEventListener(
+            'pagehide',
+            (event) => {
+                if (!event.persisted) usage?.interrupt();
+            },
+            { capture: true },
+        );
         options = { ...options, usage };
     }
     if (options.onlineConfig && options.activeRun && !options.preview)
