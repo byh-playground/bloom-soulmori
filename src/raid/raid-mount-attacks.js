@@ -1,6 +1,5 @@
 import { createArcherDamage } from './archer-damage.js';
-import { createBossCasts } from './simulation/boss-casts.js';
-import { stepRaidBoss } from './simulation/boss-runtime.js';
+import { RaidBossCasts } from './simulation/boss-casts.js';
 import { createVolleyVisuals } from './volley-visuals.js';
 import { createBossContacts } from './simulation/raid-boss-contacts.js';
 import { createBossSweepPresentation } from './raid-sweep-presentation.js';
@@ -35,11 +34,7 @@ export function bindBossCastAndDamage({
 }) {
     attacks.livingUnits = () =>
         population.units.filter((u) => u.hp > 0 && !population.isSoulEmerging(u));
-    ({
-        showWarning: attacks.showWarning,
-        nextPattern: attacks.nextPattern,
-        beginBossPattern: attacks.beginBossPattern,
-    } = createBossCasts(
+    const casts = new RaidBossCasts(
         {
             THREE,
             boss: encounter.boss,
@@ -60,7 +55,10 @@ export function bindBossCastAndDamage({
             id: () => population.clock.castSequence,
             nextCast: () => ++population.clock.castSequence,
         },
-    ));
+    );
+    attacks.showWarning = casts.showWarning.bind(casts);
+    attacks.nextPattern = casts.nextPattern.bind(casts);
+    attacks.beginBossPattern = casts.beginBossPattern.bind(casts);
     ({ hitUnit: attacks.hitUnit, killArcher: attacks.killArcher } = createArcherDamage({
         readPlayer: () => population.player,
         readTick: () => population.clock.simTick,
@@ -173,5 +171,5 @@ export function bindBossActionClock({
         castCount: () => population.clock.castSequence,
         toward: encounter.toward,
     };
-    attacks.updateBoss = (dt) => stepRaidBoss(runtime, dt, population.clock.simTimeMs);
+    attacks.updateBoss = (dt) => encounter.boss.advance(runtime, dt, population.clock.simTimeMs);
 }

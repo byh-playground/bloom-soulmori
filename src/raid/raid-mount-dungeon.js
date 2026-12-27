@@ -1,7 +1,7 @@
 import { createDungeonEncounter } from '../dungeon/encounter.js';
 import { FieldLoot } from '../dungeon/loot.js';
 import { createLootMarkers } from '../dungeon/loot-markers.js';
-import { createEncounterFx } from './expedition-presentation.js';
+import { EncounterTelegraph } from './expedition-presentation.js';
 import { createRaidBossTargets } from './simulation/raid-boss-targets.js';
 import { RaidLootConfirmation } from './raid-loot-confirmation.js';
 import { createLootIcons } from '../ui/loot-icons.js';
@@ -65,7 +65,7 @@ export function prepareDungeon({ dungeon, encounter, foundation, options, popula
 
 export function bindDungeonRender({ attacks, dungeon, encounter, foundation, visual }) {
     dungeon.syncDungeonBoss();
-    dungeon.drawEncounter = createEncounterFx(THREE, visual.scene, {
+    dungeon.telegraph = new EncounterTelegraph(THREE, visual.scene, {
         charge: foundation.charge,
         twins: foundation.twins,
         wave: foundation.wave,

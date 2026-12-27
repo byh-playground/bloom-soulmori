@@ -94,7 +94,7 @@ export function bindWorldPresenter({
         reducedMotion: visual.reducedMotion,
         volleyNumbers: visual.volleyNumbers,
         actionProgress: combat.actionProgress,
-        drawEncounter: dungeon.drawEncounter,
+        drawEncounter: dungeon.telegraph.render.bind(dungeon.telegraph),
         drawVolley: attacks.drawVolley,
         warning: encounter.warning,
         charge: foundation.charge,

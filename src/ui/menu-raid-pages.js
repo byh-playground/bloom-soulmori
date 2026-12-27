@@ -1,7 +1,7 @@
 import { bossPortrait } from './raid-entry-screen.js';
 import { bossForTier } from '../raid/boss-roster.js';
 import { createCombatRules } from '../raid/simulation/rules.js';
-import { expeditionPattern } from '../raid/simulation/expedition.js';
+import { ExpeditionTactics } from '../raid/simulation/expedition.js';
 import { ProgressionProfile, DungeonTier, LOOT } from '../progression/model.js';
 
 export function renderStageMenu(shellContent, p, menuState, nextTier, changedElsewhere, blocked) {
@@ -13,7 +13,7 @@ export function renderStageMenu(shellContent, p, menuState, nextTier, changedEls
     const t = DungeonTier.tierInfo(Math.min(menuState.tier ?? replayable, replayable));
     menuState.tier = t.tier;
     const form = bossForTier(t.tier).form;
-    const opener = expeditionPattern(form, 0, false, false) ?? 'BOLT';
+    const opener = ExpeditionTactics.expeditionPattern(form, 0, false, false) ?? 'BOLT';
     const pattern = createCombatRules(t.tier).bossPatterns[opener];
     const options = p.clears
         .slice(0, replayable)

@@ -1,5 +1,5 @@
 import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
-import { twinPoint } from './expedition.js';
+import { ExpeditionContact } from './expedition.js';
 
 // Every landing is determined when the warning starts. Times are fractions of
 // this cast's min/max-resolved active window, never independent wall clocks.
@@ -51,7 +51,10 @@ export function createVolley(form, action, arenaEdge) {
             ];
         case 'twins': {
             const other = secondaryPoint ?? inward(offset(0, 1.16), offset(0, -1.16));
-            return [shot(point, 1, 0.68), shot(other, 1, 1, 0.32, twinPoint(origin))];
+            return [
+                shot(point, 1, 0.68),
+                shot(other, 1, 1, 0.32, ExpeditionContact.twinPoint(origin)),
+            ];
         }
         case 'storm':
             return [

@@ -3,14 +3,7 @@ import test from 'node:test';
 import { Vector3 } from '../src/vendor/three/three.module.js';
 import { BASE } from '../src/progression/model.js';
 import { bossForTier } from '../src/raid/boss-roster.js';
-import {
-    chargeEnd,
-    chargeProgress,
-    chargeTouches,
-    raidTarget,
-    expeditionPattern,
-    waveTouches,
-} from '../src/raid/simulation/expedition.js';
+import { ExpeditionContact, ExpeditionTactics } from '../src/raid/simulation/expedition.js';
 import { createCombatRules, time } from '../src/raid/simulation/rules.js';
 import { resolvePattern } from '../src/raid/simulation/pattern-variants.js';
 
@@ -83,11 +76,11 @@ test('aimed attacks cycle by stable body ID, skipping dead or protected players'
         { id: 0, hp: 20 },
         { id: 3, hp: 80, impactProtection: 2 },
     ];
-    assert.equal(raidTarget(players, 0).id, 0);
-    assert.equal(raidTarget(players, 1).id, 4);
-    assert.equal(raidTarget(players, 5).id, 0);
-    assert.equal(raidTarget([...players].reverse(), 1).id, 4);
-    assert.equal(raidTarget([{ id: 2, hp: 0 }], 0), null);
+    assert.equal(ExpeditionTactics.raidTarget(players, 0).id, 0);
+    assert.equal(ExpeditionTactics.raidTarget(players, 1).id, 4);
+    assert.equal(ExpeditionTactics.raidTarget(players, 5).id, 0);
+    assert.equal(ExpeditionTactics.raidTarget([...players].reverse(), 1).id, 4);
+    assert.equal(ExpeditionTactics.raidTarget([{ id: 2, hp: 0 }], 0), null);
 });
 
 test('a boar at the edge can reach a body along the same wall', () => {
@@ -101,17 +94,24 @@ test('a boar at the edge can reach a body along the same wall', () => {
     const target = new Vector3(-12, 0, arenaEdge);
     const direction = target.clone().sub(start);
     const distance = direction.length();
-    const end = chargeEnd(start, direction.normalize(), bossEdge, leapReach, distance, LEAP.radius);
+    const end = ExpeditionContact.chargeEnd(
+        start,
+        direction.normalize(),
+        bossEdge,
+        leapReach,
+        distance,
+        LEAP.radius,
+    );
     assert.ok(end.x < target.x);
     assert.equal(end.z, bossEdge);
-    assert.ok(chargeTouches(target, start, end, LEAP, 0, 1));
+    assert.ok(ExpeditionContact.chargeTouches(target, start, end, LEAP, 0, 1));
 });
 
 test('a charge sweeps the marked lane and leaves the ground behind it safe', () => {
     const p = midpointRules(2).bossPatterns.LEAP;
     const start = { x: 0, z: 0 },
         end = { x: 0, z: 22 };
-    const hit = (x, z) => chargeTouches({ x, z }, start, end, p, 0.4, 0.6);
+    const hit = (x, z) => ExpeditionContact.chargeTouches({ x, z }, start, end, p, 0.4, 0.6);
     assert.equal(hit(p.radius, 11), true);
     assert.equal(hit(p.radius + 0.01, 11), false);
     assert.equal(hit(0, 0), false);
@@ -142,7 +142,8 @@ test('new encounter rotations use telegraphed patterns with unscaled base damage
         for (const close of [false, true]) {
             for (const enraged of [false, true]) {
                 for (let i = 0; i < 6; i++) {
-                    const p = bossPatterns[expeditionPattern(form, i, close, enraged)];
+                    const p =
+                        bossPatterns[ExpeditionTactics.expeditionPattern(form, i, close, enraged)];
                     assert.ok(p.name && p.radius > 0);
                     assert.ok(p.windupMs >= 310);
                     assert.ok(time.start(p.activeMs) > 0 && time.start(p.recoveryMs) > 0);
@@ -155,14 +156,17 @@ test('new encounter rotations use telegraphed patterns with unscaled base damage
 
 test('twin charge paths cross the center at different times', () => {
     const p = midpointRules(5).bossPatterns.LEAP;
-    assert.equal(chargeProgress(p, 0.25, true), 0);
-    assert.equal(chargeProgress(p, 0.75), 1);
-    assert.ok(chargeProgress(p, 0.5) - chargeProgress(p, 0.5, true) > 0.3);
-    assert.equal(chargeProgress(p, 1, true), 1);
+    assert.equal(ExpeditionContact.chargeProgress(p, 0.25, true), 0);
+    assert.equal(ExpeditionContact.chargeProgress(p, 0.75), 1);
+    assert.ok(
+        ExpeditionContact.chargeProgress(p, 0.5) - ExpeditionContact.chargeProgress(p, 0.5, true) >
+            0.3,
+    );
+    assert.equal(ExpeditionContact.chargeProgress(p, 1, true), 1);
 });
 
 test('a bell wave only hits the moving rim, including the gap between ticks', () => {
-    assert.equal(waveTouches(1, 0.45, 0.5, 20), false);
-    assert.equal(waveTouches(9.5, 0.45, 0.5, 20), true);
-    assert.equal(waveTouches(11, 0.45, 0.5, 20), false);
+    assert.equal(ExpeditionContact.waveTouches(1, 0.45, 0.5, 20), false);
+    assert.equal(ExpeditionContact.waveTouches(9.5, 0.45, 0.5, 20), true);
+    assert.equal(ExpeditionContact.waveTouches(11, 0.45, 0.5, 20), false);
 });

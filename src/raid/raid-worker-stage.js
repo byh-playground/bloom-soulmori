@@ -4,7 +4,7 @@ import { prepareRaidVisuals, prepareRaidFeedback } from './raid-mount-visual.js'
 import { prepareBossState, prepareBossWarnings, loadBossCreature } from './raid-mount-encounter.js';
 import { createBossVolleyWarnings } from './raid-volley-ports.js';
 import { createVolleyVisuals } from './volley-visuals.js';
-import { createEncounterFx } from './expedition-presentation.js';
+import { EncounterTelegraph } from './expedition-presentation.js';
 import { createRaidMarkers } from './raid-mount-markers.js';
 import { createLootMarkers } from '../dungeon/loot-markers.js';
 import { createLootIcons } from '../ui/loot-icons.js';
@@ -67,7 +67,7 @@ function createBossView({ visual, foundation, encounter }) {
         segments: encounter.WIND_SEGMENTS,
         sweepHalfAngleRad: foundation.COMBAT.sweepHalfAngleRad,
     });
-    const drawEncounter = createEncounterFx(THREE, scene, foundation);
+    const telegraph = new EncounterTelegraph(THREE, scene, foundation);
     let current = null;
     function draw(ending, endMs, triumph) {
         const { action, pose, telegraph } = current ?? {};
@@ -79,7 +79,7 @@ function createBossView({ visual, foundation, encounter }) {
             encounter.telegraph.visible = false;
             return;
         }
-        drawEncounter(action, action?.pattern, pose?.t ?? 0, encounter.boss.root.position);
+        telegraph.render(action, action?.pattern, pose?.t ?? 0, encounter.boss.root.position);
         drawVolley(action, pose?.t ?? 0);
         encounter.telegraph.visible = Boolean(action && telegraph?.visible);
         if (!encounter.telegraph.visible) return;

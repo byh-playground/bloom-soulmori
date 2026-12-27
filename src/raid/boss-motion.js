@@ -1,5 +1,5 @@
 import { angleDelta } from '../vendor/gamekit/input.js';
-import { chargeProgress } from './simulation/expedition.js';
+import { ExpeditionContact } from './simulation/expedition.js';
 
 export class BossMotion {
     #frames = new Array(32);
@@ -9,7 +9,7 @@ export class BossMotion {
         if (kind === 'LEAP') {
             if (second && t * pattern.activeMs < pattern.delayMs)
                 return { ...pose, phase: 'WINDUP', t: 1 };
-            return { ...pose, t: chargeProgress(pattern, t, second) };
+            return { ...pose, t: ExpeditionContact.chargeProgress(pattern, t, second) };
         }
         const shot = volley?.[Number(second)];
         if (!shot) return pose;

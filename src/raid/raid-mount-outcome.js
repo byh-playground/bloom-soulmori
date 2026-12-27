@@ -1,6 +1,6 @@
 import { createRaidOutcome } from './raid-outcome.js';
 import { createBossHitEffects } from './boss-hit-effects.js';
-import { createBossDamage, createBossFinish } from './raid-boss-damage.js';
+import { RaidBossDamage, RaidBossDefeat } from './raid-boss-damage.js';
 import { SHOT } from './simulation/archer-specialties.js';
 import * as THREE from '../vendor/three/three.module.js';
 
@@ -95,7 +95,7 @@ export function wireBossDamage({
     dungeon,
     options,
 }) {
-    outcome.finishBoss = createBossFinish({
+    const defeat = new RaidBossDefeat({
         boss: encounter.boss,
         raid: encounter.raid,
         telegraph: encounter.telegraph,
@@ -111,7 +111,8 @@ export function wireBossDamage({
         lootTicks: encounter.lootTicks,
         finishRaid: outcome.finishRaid,
     });
-    outcome.damageBoss = createBossDamage({
+    outcome.finishBoss = defeat.finish.bind(defeat);
+    const damage = new RaidBossDamage({
         boss: encounter.boss,
         raid: encounter.raid,
         charge: foundation.charge,
@@ -120,4 +121,5 @@ export function wireBossDamage({
         staggerFraction: foundation.COMBAT.stagger.fraction,
         finishBoss: outcome.finishBoss,
     });
+    outcome.damageBoss = damage.hit.bind(damage);
 }
