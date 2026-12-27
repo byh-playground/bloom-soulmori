@@ -6,25 +6,23 @@ import { RaidArrowFlight } from './simulation/arrow-flight.js';
 import { RaidArcherSteering } from './simulation/archer-steering.js';
 import * as THREE from '../vendor/three/three.module.js';
 import {
-    createArcherRevive,
-    createBowTick,
-    createBossMotionCapture,
-    createRaidCommandRunner,
-    createLocalRaidDriver,
-    updateDeathPose,
+    ArcherRevive,
+    ArcherBowAction,
+    BossMotionCapture,
+    RaidCommandRunner,
+    LocalRaidDriver,
 } from './raid-combat-actions.js';
 import {
-    createRaidPresentationStep,
-    createRaidEffectReset,
-    createRaidResultAnimation,
+    RaidPresentationStep,
+    RaidEffectReset,
+    RaidResultAnimation,
 } from './raid-combat-presentation.js';
 
 export class RaidCombatMount {
     setupCombatActions({ encounter, attacks, population, foundation, visual, weapons, dungeon }) {
         const combat = this;
 
-        combat.updateDeathPose = updateDeathPose;
-        combat.revivePlayer = createArcherRevive({
+        const revive = new ArcherRevive({
             raid: encounter.raid,
             resetArcherAction: attacks.resetArcherAction,
             beginEmergence: population.beginEmergence,
@@ -37,23 +35,24 @@ export class RaidCombatMount {
             spawnShockwaveRing: visual.spawnShockwaveRing,
             spawnDebris: visual.spawnDebris,
         });
-        combat.updateBow = createBowTick({
+        combat.revivePlayer = revive.revivePlayer.bind(revive);
+        const bow = new ArcherBowAction({
             isSoulEmerging: population.isSoulEmerging,
             findBowTarget: weapons.findBowTarget,
             clamp: encounter.clamp,
             fireBowVolley: weapons.fireBowVolley,
         });
-        Object.assign(
-            combat,
-            createBossMotionCapture({
-                boss: encounter.boss,
-                twin: encounter.twin,
-                motion: encounter.motion,
-                clock: population.clock,
-                clamp: encounter.clamp,
-                secondBoar: dungeon.secondBoar,
-            }),
-        );
+        combat.updateBow = bow.updateBow.bind(bow);
+        const motionCapture = new BossMotionCapture({
+            boss: encounter.boss,
+            twin: encounter.twin,
+            motion: encounter.motion,
+            clock: population.clock,
+            clamp: encounter.clamp,
+            secondBoar: dungeon.secondBoar,
+        });
+        combat.actionProgress = motionCapture.actionProgress.bind(motionCapture);
+        combat.recordMotion = motionCapture.recordMotion.bind(motionCapture);
     }
     setupCombatView({
         foundation,
@@ -68,7 +67,7 @@ export class RaidCombatMount {
     }) {
         const combat = this;
 
-        combat.updatePresentation = createRaidPresentationStep({
+        const presentationStep = new RaidPresentationStep({
             isReplaying: () => foundation.replayingRaid,
             readPlayer: () => population.player,
             isDungeonActive: () => dungeon.dungeon?.active,
@@ -81,18 +80,21 @@ export class RaidCombatMount {
             camOffset: visual.camOffset,
             camera: visual.camera,
         });
-        combat.resetRaidEffects = createRaidEffectReset({
+        combat.updatePresentation = presentationStep.updatePresentation.bind(presentationStep);
+        const reset = new RaidEffectReset({
             hitEffects: visual.hitEffects,
             stuckArrows: dungeon.stuckArrows,
             screenEffects: visual.screenEffects,
         });
-        combat.advanceTerminalPresentation = createRaidResultAnimation({
+        combat.resetRaidEffects = reset.resetRaidEffects.bind(reset);
+        const animation = new RaidResultAnimation({
             raid: encounter.raid,
             updateBoss: attacks.updateBoss,
             advanceEffects: visual.advanceEffects,
             updatePresentation: combat.updatePresentation,
             showRaidResult: outcome.showRaidResult,
         });
+        combat.advanceTerminalPresentation = animation.advanceTerminalPresentation.bind(animation);
     }
     bindArcherTick({
         attacks,
@@ -139,7 +141,6 @@ export class RaidCombatMount {
             preview: options.preview,
             dungeon: dungeon.dungeon,
             clamp: encounter.clamp,
-            updateDeathPose: combat.updateDeathPose,
             revivePlayer: combat.revivePlayer,
             isSoulEmerging: population.isSoulEmerging,
             advanceEmergence: population.advanceEmergence,
@@ -406,22 +407,21 @@ export class RaidCombatMount {
                 wisps: population.soulWisps,
                 rng: foundation.campaignRng,
             });
-        Object.assign(
-            combat,
-            createRaidCommandRunner({
-                record,
-                simulateRaidTick: combat.simulateRaidTick,
-                recordMotion: combat.recordMotion,
-                neutralInput: controls.neutralInput,
-                readLocalId: () => population.localPlayerId,
-                online: Boolean(options.onlineConfig),
-                stageLoot: dungeon.lootHistory.stageLoot.bind(dungeon.lootHistory),
-                publishLoot: dungeon.lootHistory.publishLoot.bind(dungeon.lootHistory),
-                clock: population.clock,
-            }),
-        );
+        const runner = new RaidCommandRunner({
+            record,
+            simulateRaidTick: combat.simulateRaidTick,
+            recordMotion: combat.recordMotion,
+            neutralInput: controls.neutralInput,
+            readLocalId: () => population.localPlayerId,
+            online: Boolean(options.onlineConfig),
+            stageLoot: dungeon.lootHistory.stageLoot.bind(dungeon.lootHistory),
+            publishLoot: dungeon.lootHistory.publishLoot.bind(dungeon.lootHistory),
+            clock: population.clock,
+        });
+        combat.advanceRaidTick = runner.advanceRaidTick.bind(runner);
+        combat.advanceSimulation = runner.advanceSimulation.bind(runner);
         if (!controls.commands) return;
-        combat.localSession = createLocalRaidDriver({
+        combat.localSession = new LocalRaidDriver({
             resetInputs: controls.resetInputs,
             neutralInput: controls.neutralInput,
             takeEdge: (packet) => controls.commands.takeEdge(packet),

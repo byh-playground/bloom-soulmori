@@ -1,4 +1,4 @@
-import { createArcherDamage } from './archer-damage.js';
+import { ArcherDamage } from './archer-damage.js';
 import { RaidBossCasts } from './simulation/boss-casts.js';
 import { VolleyVisuals } from './volley-visuals.js';
 import { createBossContacts } from './simulation/raid-boss-contacts.js';
@@ -61,7 +61,31 @@ export class RaidAttackMount {
         attacks.showWarning = casts.showWarning.bind(casts);
         attacks.nextPattern = casts.nextPattern.bind(casts);
         attacks.beginBossPattern = casts.beginBossPattern.bind(casts);
-        ({ hitUnit: attacks.hitUnit, killArcher: attacks.killArcher } = createArcherDamage({
+        this.#bindArcherDamage({
+            combat,
+            encounter,
+            foundation,
+            options,
+            outcome,
+            population,
+            visual,
+        });
+        Object.assign(
+            attacks,
+            createBossContacts({
+                boss: encounter.boss,
+                livingUnits: attacks.livingUnits,
+                planarDistance: encounter.planarDistance,
+                secondBoar: dungeon.secondBoar,
+                hitUnit: attacks.hitUnit,
+                wrapAngle: encounter.wrapAngle,
+                sweptWindInterval: attacks.sweptWindInterval,
+            }),
+        );
+    }
+    #bindArcherDamage({ combat, encounter, foundation, options, outcome, population, visual }) {
+        const attacks = this;
+        const damage = new ArcherDamage({
             readPlayer: () => population.player,
             readTick: () => population.clock.simTick,
             deathFx: encounter.deathFx,
@@ -88,19 +112,9 @@ export class RaidAttackMount {
             toward: encounter.toward,
             combat: foundation.COMBAT,
             flashMesh: visual.flashMesh,
-        }));
-        Object.assign(
-            attacks,
-            createBossContacts({
-                boss: encounter.boss,
-                livingUnits: attacks.livingUnits,
-                planarDistance: encounter.planarDistance,
-                secondBoar: dungeon.secondBoar,
-                hitUnit: attacks.hitUnit,
-                wrapAngle: encounter.wrapAngle,
-                sweptWindInterval: attacks.sweptWindInterval,
-            }),
-        );
+        });
+        attacks.hitUnit = damage.hitUnit.bind(damage);
+        attacks.killArcher = damage.killArcher.bind(damage);
     }
     bindBossActionClock({ encounter, foundation, options, population, visual }) {
         const attacks = this;

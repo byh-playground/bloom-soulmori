@@ -6,28 +6,25 @@ import { SoulHazard } from './simulation/soul-hazard.js';
 import { SoulLanding } from './simulation/soul-landing.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { PresentedArcherFactory } from './raid-archer-factory.js';
-import {
-    RaidPopulation,
-    createArenaConstraint,
-    createSoulBurst,
-    isSoulEmerging,
-} from './raid-population-ports.js';
+import { RaidPopulation, ArenaConstraint, SoulBurst } from './raid-population-ports.js';
 
 export class MountedRaidPopulation extends RaidPopulation {
     setupPopulationPorts({ combat, encounter, foundation, options, visual }) {
         const population = this;
 
         population.clock = new RaidAuthorityClock();
-        population.spawnSoulBurst = createSoulBurst({
+        const burst = new SoulBurst({
             spawnShockwaveRing: visual.spawnShockwaveRing,
             spawnDebris: visual.spawnDebris,
             spawnComicText: visual.spawnComicText,
         });
-        population.isSoulEmerging = isSoulEmerging;
-        population.clampArena = createArenaConstraint({
+        population.spawnSoulBurst = burst.spawn.bind(burst);
+        population.isSoulEmerging = RaidPopulation.isSoulEmerging;
+        const arena = new ArenaConstraint({
             clamp: encounter.clamp,
             arenaEdge: foundation.COMBAT.arenaEdge,
         });
+        population.clampArena = arena.clampArena.bind(arena);
         const archerOptions = {
             online: Boolean(options.onlineConfig),
             preview: options.preview,

@@ -135,12 +135,12 @@ src/raid/actor-pixel-tiles.js,createAtlasPlacement,closure-api,instance-owner,"A
 src/raid/actor-pixel-tiles.js,createAtlasTracking,closure-api,instance-owner,ActorAtlasTracking.trackUnits; Owns WeakMap records and dirty/active lists; retirement tested as actor hide/return
 src/raid/actor-pixel-tiles.js,createActorTiles,closure-api,instance-owner,ActorTiles; Owns preparation and composed placement/tracking; new ActorAtlasState owns initialized lifecycle; reserve tests
 src/raid/actors.js,createRaidActors,closure-api,instance-owner,"RaidViewActors; 50-frame ordered pose and buffer differential, six outfits"
-src/raid/archer-damage.js,losePlayerLife,domain-or-adapter-review,review,
-src/raid/archer-damage.js,loseSoul,domain-or-adapter-review,review,
-src/raid/archer-damage.js,impactDirection,domain-or-adapter-review,review,
-src/raid/archer-damage.js,applyKnockback,domain-or-adapter-review,review,
-src/raid/archer-damage.js,createDodgeFeedback,closure-api,review,
-src/raid/archer-damage.js,createArcherDamage,closure-api,review,
+src/raid/archer-damage.js,losePlayerLife,domain-or-adapter-review,instance-owner,RaidDamageableBody.losePlayerLife / ArcherDamage.#losePlayerLife; Body owns authoritative life fields and collapse; effect/order retained
+src/raid/archer-damage.js,loseSoul,domain-or-adapter-review,instance-owner,RaidDamageableBody.expireSoul/hideSoulBody / ArcherDamage.#loseSoul; Body owns soul expiry and hidden physical state
+src/raid/archer-damage.js,impactDirection,domain-or-adapter-review,instance-owner,RaidDamageableBody.impactDirection; Actual owner sets yaw and returns exact vector
+src/raid/archer-damage.js,applyKnockback,domain-or-adapter-review,instance-owner,"RaidDamageableBody.knockback / ArcherDamage.#applyKnockback; Body owns physical knockback, visual owner emits flash"
+src/raid/archer-damage.js,createDodgeFeedback,closure-api,instance-owner,DodgeFeedback; Owns last cast suppression and effects ports
+src/raid/archer-damage.js,createArcherDamage,closure-api,instance-owner,"ArcherDamage; Orchestrates real body methods, bound at mount"
 src/raid/archer-looks.js,makeOutfitBox,closure-api,instance-owner,"ArcherOutfit; 50-frame ordered pose and buffer differential, six outfits"
 src/raid/archer-looks.js,outfitColors,domain-or-adapter-review,static-domain,"ArcherOutfit; 50-frame ordered pose and buffer differential, six outfits"
 src/raid/archer-looks.js,addQuiver,domain-or-adapter-review,instance-owner,"ArcherOutfit; 50-frame ordered pose and buffer differential, six outfits"
@@ -157,9 +157,9 @@ src/raid/archer-presentation.js,captureRigChanges,domain-or-adapter-review,stati
 src/raid/archer-presentation.js,createArcherRenderer,closure-api,instance-owner,"ArcherPresentation HAS-A ArcherBatchRenderer; signature/layer preparation named by domain; 50-frame ordered pose and buffer differential, six outfits"
 src/raid/archer-presentation.js,createArcherPresentation,closure-api,instance-owner,"ArcherPresentation HAS-A ArcherBatchRenderer; signature/layer preparation named by domain; 50-frame ordered pose and buffer differential, six outfits"
 src/raid/archer-props.js,addArcherProps,domain-or-adapter-review,instance-owner,"ArcherOutfit.buildBow; 50-frame ordered pose and buffer differential, six outfits"
-src/raid/archer-state.js,freshArcherActions,domain-or-adapter-review,instance-owner,RaidArcher
-src/raid/archer-state.js,freshSoulState,domain-or-adapter-review,instance-owner,RaidArcher
-src/raid/archer-state.js,createArcherState,factory-review,instance-owner,RaidArcher
+src/raid/archer-state.js,freshArcherActions,domain-or-adapter-review,already-owned,freshArcherActions; RaidArcher
+src/raid/archer-state.js,freshSoulState,domain-or-adapter-review,already-owned,freshSoulState; RaidArcher
+src/raid/archer-state.js,createArcherState,factory-review,already-owned,createArcherState; RaidArcher
 src/raid/arrow-impact.js,resolveDungeonArrow,domain-or-adapter-review,instance-owner,ArrowImpactResolver resolves dungeon damage while DungeonEncounter owns seed records and RaidArcher owns heal.
 src/raid/arrow-impact.js,withinBossReach,domain-or-adapter-review,static-domain,ArrowImpactResolver.#withinBossReach reads reach rules without updating state.
 src/raid/arrow-impact.js,applyResonanceMark,domain-or-adapter-review,instance-owner,ArrowImpactResolver.#applyResonanceMark owns routed ally seed impact and effect dispatch.
@@ -214,11 +214,11 @@ src/raid/boss-hit-effects.js,breakArmor,domain-or-adapter-review,instance-owner,
 src/raid/boss-hit-effects.js,createBossHitEffects,closure-api,instance-owner,BossHitEffects; Owns boss and live presentation ports; mount-outcome caller
 src/raid/boss-presentation.js,createBossPresentation,closure-api,instance-owner,"RaidBossBatch owns templates, per-material identities and GPU area."
 src/raid/boss-roster.js,bossForTier,domain-or-adapter-review,review,
-src/raid/bow-volley.js,arrowLanding,constructor-adapter,static-domain,BowVolleyGeometry.arrowLanding computes the deterministic landing point.
-src/raid/bow-volley.js,specialtyVolley,domain-or-adapter-review,review,
-src/raid/bow-volley.js,normalVolley,domain-or-adapter-review,review,
-src/raid/bow-volley.js,scatterVolley,domain-or-adapter-review,review,
-src/raid/bow-volley.js,createBowVolley,closure-api,review,
+src/raid/bow-volley.js,arrowLanding,constructor-adapter,already-owned,arrowLanding; BowVolleyGeometry.arrowLanding computes the deterministic landing point.
+src/raid/bow-volley.js,specialtyVolley,domain-or-adapter-review,instance-owner,BowVolley.#specialtyVolley; Owned shot recipe spawns through actual authority and calls archer recoil
+src/raid/bow-volley.js,normalVolley,domain-or-adapter-review,instance-owner,BowVolley.#normalVolley; Actual owner emits volley and body recoil
+src/raid/bow-volley.js,scatterVolley,domain-or-adapter-review,instance-owner,BowVolley.#scatterVolley; Actual owner emits volley and body recoil
+src/raid/bow-volley.js,createBowVolley,closure-api,instance-owner,BowVolley; Owns shot decisions and composed body/projectile port
 src/raid/checkpoint-layout.js,scalar,domain-or-adapter-review,review,
 src/raid/checkpoint-restore.js,validRaidPhase,domain-or-adapter-review,static-domain,RaidCheckpointValidation captures restore admission invariants
 src/raid/checkpoint-restore.js,validEntityCounts,domain-or-adapter-review,static-domain,RaidCheckpointValidation captures restore admission invariants
@@ -379,8 +379,8 @@ src/raid/online-wire.js,createRaidStatusView,factory-review,instance-owner,RaidC
 src/raid/projected-admission.js,reserveSocket,closure-api,instance-owner,FirstPartySeat owns reservation consumed once; reconnect uses original dial
 src/raid/projected-admission.js,prepareAdmission,closure-api,instance-owner,ProjectedAdmission owns wait/deferred queue and rollback failure
 src/raid/projected-life.js,applyLifeFeedback,domain-or-adapter-review,review,
-src/raid/raid-archer-authority.js,createArcherRig,factory-review,static-domain,RaidArcherFactory
-src/raid/raid-archer-authority.js,createRaidArcherAuthorityFactory,closure-api,instance-owner,RaidArcherFactory
+src/raid/raid-archer-authority.js,createArcherRig,factory-review,already-owned,createArcherRig; RaidArcherFactory
+src/raid/raid-archer-authority.js,createRaidArcherAuthorityFactory,closure-api,already-owned,createRaidArcherAuthorityFactory; RaidArcherFactory
 src/raid/raid-archer-controls.js,setRaidArcherFlip,domain-or-adapter-review,instance-owner,RaidArcher
 src/raid/raid-archer-controls.js,createRaidArcherControls,closure-api,instance-owner,RaidArcherControls
 src/raid/raid-archer-factory.js,createRaidArcherFactory,factory-review,instance-owner,PresentedArcherFactory extends RaidArcherFactory
@@ -390,15 +390,15 @@ src/raid/raid-authority-edge.js,processAuthorityEdge,domain-or-adapter-review,in
 src/raid/raid-authority-edge.js,retryAuthorityEdge,domain-or-adapter-review,instance-owner,"WorkerAuthorityInput.retryAuthorityEdge owns retry expiry, visibility/held gating and pending lifetime."
 src/raid/raid-boss-damage.js,createBossDamage,factory-review,instance-owner,RaidBossDamage
 src/raid/raid-boss-damage.js,createBossFinish,factory-review,instance-owner,RaidBossDefeat
-src/raid/raid-combat-actions.js,updateDeathPose,domain-or-adapter-review,review,
-src/raid/raid-combat-actions.js,createArcherRevive,factory-review,review,
-src/raid/raid-combat-actions.js,createBowTick,factory-review,review,
-src/raid/raid-combat-actions.js,createBossMotionCapture,closure-api,review,
-src/raid/raid-combat-actions.js,createRaidCommandRunner,closure-api,review,
-src/raid/raid-combat-actions.js,createLocalRaidDriver,closure-api,review,
-src/raid/raid-combat-presentation.js,createRaidPresentationStep,factory-review,review,
-src/raid/raid-combat-presentation.js,createRaidEffectReset,factory-review,review,
-src/raid/raid-combat-presentation.js,createRaidResultAnimation,factory-review,review,
+src/raid/raid-combat-actions.js,updateDeathPose,domain-or-adapter-review,instance-owner,RaidDamageableBody.updateDeathPose; Inherited real body method called by RaidArcher fallen step
+src/raid/raid-combat-actions.js,createArcherRevive,factory-review,instance-owner,ArcherRevive.revivePlayer / RaidDamageableBody.reviveBody; Body owns state and visual event order preserved
+src/raid/raid-combat-actions.js,createBowTick,factory-review,instance-owner,ArcherBowAction.updateBow / RaidArcher.updateBow; Actual per-archer bow state owned by body
+src/raid/raid-combat-actions.js,createBossMotionCapture,closure-api,instance-owner,"BossMotionCapture; Owns action/motion sampling ports, mount binds actionProgress and recordMotion"
+src/raid/raid-combat-actions.js,createRaidCommandRunner,closure-api,instance-owner,RaidCommandRunner; Owns authoritative command/motion/journal/loot ordering
+src/raid/raid-combat-actions.js,createLocalRaidDriver,closure-api,instance-owner,"LocalRaidDriver; Owns driver tick and single edge lifecycle, exact command-order test"
+src/raid/raid-combat-presentation.js,createRaidPresentationStep,factory-review,instance-owner,RaidPresentationStep.updatePresentation; Owns camera/presentation update; stage temp adapter until parent migrates
+src/raid/raid-combat-presentation.js,createRaidEffectReset,factory-review,instance-owner,RaidEffectReset.resetRaidEffects; Owns effect reset order
+src/raid/raid-combat-presentation.js,createRaidResultAnimation,factory-review,instance-owner,RaidResultAnimation.advanceTerminalPresentation; Owns terminal cadence and bound UI callback
 src/raid/raid-combat-step.js,createRaidCombatStep,closure-api,instance-owner,RaidCombatStep HAS-A RaidAuthorityStep
 src/raid/raid-controls.js,createCommandSink,closure-api,instance-owner,"RaidCommandSink owns held movement, consumed edge and input port"
 src/raid/raid-controls.js,bindWorldFocus,factory-review,instance-owner,RaidBrowserControls + RaidCameraGesture + RaidInputLifecycle + RaidTouchStick; gesture/held/capture/reset state is owned.
@@ -417,14 +417,14 @@ src/raid/raid-graphics-warmup.js,warmWorldEffects,domain-or-adapter-review,stati
 src/raid/raid-graphics-warmup.js,warmAtlas,domain-or-adapter-review,static-domain,RaidGraphicsWarmup owns the presentation policy and lifecycle; source callers invoke scoped methods.
 src/raid/raid-graphics-warmup.js,warmRaidGraphics,domain-or-adapter-review,static-domain,RaidGraphicsWarmup owns the presentation policy and lifecycle; source callers invoke scoped methods.
 src/raid/raid-graphics-warmup.js,finishGpuWarmup,domain-or-adapter-review,static-domain,RaidGraphicsWarmup owns the presentation policy and lifecycle; source callers invoke scoped methods.
-src/raid/raid-headless-world.js,noop,domain-or-adapter-review,review,
-src/raid/raid-headless-world.js,group,domain-or-adapter-review,review,
-src/raid/raid-headless-world.js,createHeadlessVisual,instance-method,verified,"RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
-src/raid/raid-headless-world.js,assembleDungeon,instance-method,verified,"RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
-src/raid/raid-headless-world.js,wireAuthority,instance-method,verified,"RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
-src/raid/raid-headless-world.js,createHeadlessEncounter,instance-method,verified,"RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
-src/raid/raid-headless-world.js,createRaidHeadlessWorld,instance-method,verified,"RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
-src/raid/raid-headless-world.js,ports,instance-method,verified,"RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
+src/raid/raid-headless-world.js,noop,domain-or-adapter-review,interop-adapter,"RaidHeadlessWorld headless no-op port; Intentional no presentation or optional event callback in headless, actual required callback not domain logic"
+src/raid/raid-headless-world.js,group,domain-or-adapter-review,static-domain,RaidHeadlessWorld.#group; Scoped static creation of bare headless transform stub
+src/raid/raid-headless-world.js,createHeadlessVisual,instance-method,already-owned,"createHeadlessVisual; RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
+src/raid/raid-headless-world.js,assembleDungeon,instance-method,already-owned,"assembleDungeon; RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
+src/raid/raid-headless-world.js,wireAuthority,instance-method,already-owned,"wireAuthority; RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
+src/raid/raid-headless-world.js,createHeadlessEncounter,instance-method,already-owned,"createHeadlessEncounter; RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
+src/raid/raid-headless-world.js,createRaidHeadlessWorld,instance-method,already-owned,"createRaidHeadlessWorld; RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
+src/raid/raid-headless-world.js,ports,instance-method,already-owned,"ports; RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
 src/raid/raid-hit-effects.js,createDebrisBatch,factory-review,instance-owner,"RaidDebris.createDebrisBatch; Constructor-only static resource setup, same instance capacity and warmup tokens"
 src/raid/raid-hit-effects.js,createDebrisEffects,closure-api,instance-owner,"RaidDebris; Owns pool and instanced debris transforms, clear and advance"
 src/raid/raid-hit-effects.js,createImpactGround,closure-api,instance-owner,RaidImpactGround; Owns shockwave list and draw lifecycle
@@ -441,17 +441,17 @@ src/raid/raid-launch.js,launchRaidPlay,domain-or-adapter-review,static-domain,Ra
 src/raid/raid-launch.js,startOfflineLoop,domain-or-adapter-review,static-domain,RaidLaunch owns this scoped decision or lifecycle; mounted public paths use the class directly.
 src/raid/raid-launch.js,showInitializationError,domain-or-adapter-review,static-domain,RaidLaunch owns this scoped decision or lifecycle; mounted public paths use the class directly.
 src/raid/raid-launch.js,startRaidView,domain-or-adapter-review,static-domain,RaidLaunch owns this scoped decision or lifecycle; mounted public paths use the class directly.
-src/raid/raid-mount-attacks.js,bindBossSweep,factory-review,instance-owner,RaidAttackMount.bindBossSweep binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-attacks.js,bindBossCastAndDamage,factory-review,instance-owner,RaidAttackMount.bindBossCastAndDamage binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-attacks.js,bindBossActionClock,factory-review,instance-owner,RaidAttackMount.bindBossActionClock binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-combat.js,setupCombatActions,domain-or-adapter-review,instance-owner,RaidCombatMount.setupCombatActions binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-combat.js,setupCombatView,domain-or-adapter-review,instance-owner,RaidCombatMount.setupCombatView binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-combat.js,bindArcherTick,factory-review,instance-owner,RaidCombatMount.bindArcherTick binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-combat.js,bindCheckpoint,factory-review,instance-owner,RaidCombatMount.bindCheckpoint binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-combat.js,wireWorldFlightAndTraversal,domain-or-adapter-review,instance-owner,RaidCombatMount.wireWorldFlightAndTraversal binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-combat.js,bindRaidCombatTick,factory-review,instance-owner,RaidCombatMount.bindRaidCombatTick binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-combat.js,bindRaidAuthorityTick,factory-review,instance-owner,RaidCombatMount.bindRaidAuthorityTick binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-combat.js,setupRaidCommandInput,domain-or-adapter-review,instance-owner,RaidCombatMount.setupRaidCommandInput binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-attacks.js,bindBossSweep,factory-review,already-owned,bindBossSweep; RaidAttackMount.bindBossSweep binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-attacks.js,bindBossCastAndDamage,factory-review,already-owned,bindBossCastAndDamage; RaidAttackMount.bindBossCastAndDamage binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-attacks.js,bindBossActionClock,factory-review,already-owned,bindBossActionClock; RaidAttackMount.bindBossActionClock binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-combat.js,setupCombatActions,domain-or-adapter-review,already-owned,setupCombatActions; RaidCombatMount.setupCombatActions binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-combat.js,setupCombatView,domain-or-adapter-review,already-owned,setupCombatView; RaidCombatMount.setupCombatView binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-combat.js,bindArcherTick,factory-review,already-owned,bindArcherTick; RaidCombatMount.bindArcherTick binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-combat.js,bindCheckpoint,factory-review,already-owned,bindCheckpoint; RaidCombatMount.bindCheckpoint binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-combat.js,wireWorldFlightAndTraversal,domain-or-adapter-review,already-owned,wireWorldFlightAndTraversal; RaidCombatMount.wireWorldFlightAndTraversal binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-combat.js,bindRaidCombatTick,factory-review,already-owned,bindRaidCombatTick; RaidCombatMount.bindRaidCombatTick binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-combat.js,bindRaidAuthorityTick,factory-review,already-owned,bindRaidAuthorityTick; RaidCombatMount.bindRaidAuthorityTick binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-combat.js,setupRaidCommandInput,domain-or-adapter-review,already-owned,setupRaidCommandInput; RaidCombatMount.setupRaidCommandInput binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-controls.js,wireArcherControlPorts,domain-or-adapter-review,instance-owner,RaidControlsMount.wireArcherControlPorts binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-controls.js,bindRaidInputAndHud,factory-review,instance-owner,RaidControlsMount.bindRaidInputAndHud binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-controls.js,wireRaidHudView,domain-or-adapter-review,instance-owner,RaidControlsMount.wireRaidHudView binds owned simulation/presentation resources; exercised by mounted raid.
@@ -476,10 +476,10 @@ src/raid/raid-mount-network.js,createOnlineRaidStart,closure-api,instance-owner,
 src/raid/raid-mount-outcome.js,bindRaidOutcome,factory-review,instance-owner,RaidOutcomeMount.bindRaidOutcome binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-outcome.js,bindHitEffects,factory-review,instance-owner,RaidOutcomeMount.bindHitEffects binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-outcome.js,wireBossDamage,domain-or-adapter-review,instance-owner,RaidOutcomeMount.wireBossDamage binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-population.js,setupPopulationPorts,domain-or-adapter-review,instance-owner,MountedRaidPopulation.setupPopulationPorts binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-population.js,preparePopulation,domain-or-adapter-review,instance-owner,MountedRaidPopulation.preparePopulation binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-population.js,prepareSoulEmergence,domain-or-adapter-review,instance-owner,MountedRaidPopulation.prepareSoulEmergence binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-population.js,createLocalParticipant,factory-review,instance-owner,MountedRaidPopulation.createLocalParticipant binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-population.js,setupPopulationPorts,domain-or-adapter-review,already-owned,setupPopulationPorts; MountedRaidPopulation.setupPopulationPorts binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-population.js,preparePopulation,domain-or-adapter-review,already-owned,preparePopulation; MountedRaidPopulation.preparePopulation binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-population.js,prepareSoulEmergence,domain-or-adapter-review,already-owned,prepareSoulEmergence; MountedRaidPopulation.prepareSoulEmergence binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-population.js,createLocalParticipant,factory-review,already-owned,createLocalParticipant; MountedRaidPopulation.createLocalParticipant binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-presentation.js,prepareFrameResources,domain-or-adapter-review,instance-owner,RaidPresentationMount.prepareFrameResources binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-presentation.js,worldSceneResources,domain-or-adapter-review,instance-owner,RaidPresentationMount.worldSceneResources binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-presentation.js,bindWorldPresenter,factory-review,instance-owner,RaidPresentationMount.bindWorldPresenter binds owned simulation/presentation resources; exercised by mounted raid.
@@ -489,9 +489,9 @@ src/raid/raid-mount-shared.js,consumeSeed,domain-or-adapter-review,instance-owne
 src/raid/raid-mount-shared.js,resolveBossDamage,domain-or-adapter-review,static-domain,RaidBossDamage.amount
 src/raid/raid-mount-visual.js,prepareRaidVisuals,domain-or-adapter-review,instance-owner,RaidVisualMount.prepareRaidVisuals binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-visual.js,prepareRaidFeedback,domain-or-adapter-review,instance-owner,RaidVisualMount.prepareRaidFeedback binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-weapons.js,prepareArrowPool,domain-or-adapter-review,instance-owner,RaidWeaponMount.prepareArrowPool binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-weapons.js,bindWeaponActions,factory-review,instance-owner,RaidWeaponMount.bindWeaponActions binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-weapons.js,prepareBowAttacks,domain-or-adapter-review,instance-owner,RaidWeaponMount.prepareBowAttacks binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-weapons.js,prepareArrowPool,domain-or-adapter-review,already-owned,prepareArrowPool; RaidWeaponMount.prepareArrowPool binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-weapons.js,bindWeaponActions,factory-review,already-owned,bindWeaponActions; RaidWeaponMount.bindWeaponActions binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-weapons.js,prepareBowAttacks,domain-or-adapter-review,already-owned,prepareBowAttacks; RaidWeaponMount.prepareBowAttacks binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-offline-loop.js,createRaidOfflineLoop,factory-review,review,
 src/raid/raid-online-frames.js,createRaidPresentationFeed,closure-api,instance-owner,"RaidPresentationFeed; Owns revision/sequence/correction, real rollback and room cache test"
 src/raid/raid-online-frames.js,updateOnlineBadge,domain-or-adapter-review,static-domain,OnlineBadge.update; Stateless protocol display adapter scoped to badge owner
@@ -514,12 +514,12 @@ src/raid/raid-outcome.js,createRaidRewards,closure-api,instance-owner,RaidOutcom
 src/raid/raid-outcome.js,bindResultButtons,factory-review,static-domain,RaidOutcomeView / RaidRewardPresenter owns the presentation policy and lifecycle; source callers invoke scoped methods.
 src/raid/raid-outcome.js,bindRaidExit,factory-review,static-domain,RaidOutcomeView / RaidRewardPresenter owns the presentation policy and lifecycle; source callers invoke scoped methods.
 src/raid/raid-outcome.js,createRaidOutcome,factory-review,instance-owner,RaidOutcomeView / RaidRewardPresenter owns the presentation policy and lifecycle; source callers invoke scoped methods.
-src/raid/raid-population-ports.js,createSoulBurst,factory-review,review,
-src/raid/raid-population-ports.js,isSoulEmerging,domain-or-adapter-review,review,
-src/raid/raid-population-ports.js,createArenaConstraint,factory-review,review,
-src/raid/raid-population-ports.js,createOwnedSoulSpawn,instance-method,verified,RaidPopulation owns party order and creates each archer with the same stable ID
-src/raid/raid-population-ports.js,createRaidPopulation,instance-method,verified,RaidPopulation owns party order and creates each archer with the same stable ID
-src/raid/raid-population-ports.js,createRaidEmoteLifecycle,closure-api,review,
+src/raid/raid-population-ports.js,createSoulBurst,factory-review,instance-owner,SoulBurst.spawn; Owns visual presentation ports; mount bound
+src/raid/raid-population-ports.js,isSoulEmerging,domain-or-adapter-review,static-domain,RaidPopulation.isSoulEmerging; Pure population predicate
+src/raid/raid-population-ports.js,createArenaConstraint,factory-review,instance-owner,ArenaConstraint.clampArena; Owner holds arena boundary config; mutates passed local vector by design
+src/raid/raid-population-ports.js,createOwnedSoulSpawn,instance-method,already-owned,createOwnedSoulSpawn; RaidPopulation owns party order and creates each archer with the same stable ID
+src/raid/raid-population-ports.js,createRaidPopulation,instance-method,already-owned,createRaidPopulation; RaidPopulation owns party order and creates each archer with the same stable ID
+src/raid/raid-population-ports.js,createRaidEmoteLifecycle,closure-api,already-owned,RaidEmoteLifecycle; MountedRaidPopulation creates lifecycle and binds methods; earlier committed
 src/raid/raid-projectile-authority.js,createRaidProjectileAuthority,closure-api,instance-owner,"RaidProjectileAuthority owns registry, detached checkpoint transfer, group pool and order; RaidProjectile owns flight/charge/pose state."
 src/raid/raid-replay.js,check,domain-or-adapter-review,static-domain,ReplayRecordFormat scopes archive validation and decoding
 src/raid/raid-replay.js,seat,domain-or-adapter-review,static-domain,ReplayRecordFormat scopes archive validation and decoding
@@ -553,9 +553,9 @@ src/raid/raid-usage.js,createRaidUsage,closure-api,instance-owner,RaidUsage owns
 src/raid/raid-visual-corrections.js,clamp,domain-or-adapter-review,review,
 src/raid/raid-volley-ports.js,createBossVolleyWarnings,factory-review,review,
 src/raid/raid-volley-ports.js,createBossVolleyLanding,factory-review,review,
-src/raid/raid-weapon-actions.js,createBowTargeting,closure-api,review,
-src/raid/raid-weapon-actions.js,createBossSeeds,closure-api,review,
-src/raid/raid-weapon-actions.js,createDungeonHits,closure-api,review,
+src/raid/raid-weapon-actions.js,createBowTargeting,closure-api,instance-owner,"BowTargeting; Owns target/volley ports, no duplicate rule"
+src/raid/raid-weapon-actions.js,createBossSeeds,closure-api,instance-owner,BossSeeds.advanceSeeds / RaidArcher.advanceSeedClock; Archer owns mutable seed clock; owner orchestrates damage
+src/raid/raid-weapon-actions.js,createDungeonHits,closure-api,instance-owner,"DungeonHits; Routes actual dungeon damage and loot authority, bound mounted ports"
 src/raid/raid-worker-actor-view.js,applyPose,domain-or-adapter-review,static-domain,"ProjectedPose.apply; Stateless view-pose adapter only, no simulation mutation"
 src/raid/raid-worker-actor-view.js,createProjectedArchers,closure-api,instance-owner,"ProjectedArchers; Owns Map of actual projection-only archer records, stale removal and view pose writes"
 src/raid/raid-worker-actor-view.js,bindDungeonHazards,closure-api,already-owned,ProjectedDungeonHazards; Existing hazard pool and warning/bolt owner

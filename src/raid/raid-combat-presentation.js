@@ -3,20 +3,25 @@ import { time, DT } from './simulation/rules.js';
 import { ROLLBACK_BLEND_MS } from './raid-mount-shared.js';
 import * as THREE from '../vendor/three/three.module.js';
 
-export function createRaidPresentationStep({
-    isReplaying,
-    readPlayer,
-    isDungeonActive,
-    clouds,
-    clock,
-    playerRing,
-    screenEffects,
-    reducedMotion,
-    spectatorTarget,
-    camOffset,
-    camera,
-}) {
-    function updatePresentation(dt) {
+export class RaidPresentationStep {
+    #ports;
+    constructor(ports) {
+        this.#ports = ports;
+    }
+    updatePresentation(dt) {
+        const {
+            isReplaying,
+            readPlayer,
+            isDungeonActive,
+            clouds,
+            clock,
+            playerRing,
+            screenEffects,
+            reducedMotion,
+            spectatorTarget,
+            camOffset,
+            camera,
+        } = this.#ports;
         if (isReplaying()) return;
         for (const cl of clouds) {
             cl.angle += cl.speed * dt;
@@ -46,12 +51,15 @@ export function createRaidPresentationStep({
         camera.lookAt(camera.position.clone().sub(camOffset));
         screenEffects.applyShake(dt);
     }
-
-    return updatePresentation;
 }
 
-export function createRaidEffectReset({ hitEffects, stuckArrows, screenEffects }) {
-    function resetRaidEffects(continueBossHits) {
+export class RaidEffectReset {
+    #ports;
+    constructor(ports) {
+        this.#ports = ports;
+    }
+    resetRaidEffects(continueBossHits) {
+        const { hitEffects, stuckArrows, screenEffects } = this.#ports;
         hitEffects.clearGround();
         stuckArrows.clear();
         hitEffects.clearDebris();
@@ -59,18 +67,16 @@ export function createRaidEffectReset({ hitEffects, stuckArrows, screenEffects }
         screenEffects.clear();
         RaidComicText.resetRaidComicText(continueBossHits, ROLLBACK_BLEND_MS);
     }
-
-    return resetRaidEffects;
 }
 
-export function createRaidResultAnimation({
-    raid,
-    updateBoss,
-    advanceEffects,
-    updatePresentation,
-    showRaidResult,
-}) {
-    function advanceTerminalPresentation() {
+export class RaidResultAnimation {
+    #ports;
+    constructor(ports) {
+        this.#ports = ports;
+    }
+    advanceTerminalPresentation() {
+        const { raid, updateBoss, advanceEffects, updatePresentation, showRaidResult } =
+            this.#ports;
         if (!raid.resultClock) return;
         raid.advanceResultClock();
         if (raid.status === 'cleared') updateBoss(DT);
@@ -78,6 +84,4 @@ export function createRaidResultAnimation({
         updatePresentation(DT);
         if (time.done(raid.resultClock)) showRaidResult();
     }
-
-    return advanceTerminalPresentation;
 }

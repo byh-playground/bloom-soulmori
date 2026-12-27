@@ -4,14 +4,56 @@ import { DUNGEON, SOUL_AI } from './simulation/rules.js';
 import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { time, RaidCombatRules } from './simulation/rules.js';
 import { dashDistanceAt } from './simulation/dash-motion.js';
+import { RaidDamageableBody } from './raid-damageable-body.js';
 
 // A live archer owns its locomotion. Snapshot serializers still enumerate the same own data fields.
-export class RaidArcher {
+export class RaidArcher extends RaidDamageableBody {
     reuseCheckpointParticipant(participant) {
         this.participant = participant;
         this.dash = RaidCombatRules.createDashRules(participant.profile, this.specialty);
     }
 
+    updateBow({ isSoulEmerging, findBowTarget, clamp, fireBowVolley }) {
+        if (this.airborne || this.dashRemaining > 0 || isSoulEmerging(this)) return;
+        const target = findBowTarget(this);
+        if (!target) {
+            this.shotCharge = Math.min(
+                this.shotCharge,
+                time.start(Math.round(this.attackIntervalMs * 0.4)),
+            );
+            this.bowString.position.z = -0.28;
+            this.nockedArrow.position.z = 0.15;
+            this.nockedArrow.visible = true;
+            return;
+        }
+        this.shotCharge = time.charge(this.shotCharge, this.attackIntervalMs);
+        const drawProgress = clamp(this.shotCharge / time.start(this.attackIntervalMs), 0, 1);
+        const pull = this.recoilAnim > 0 ? -0.15 * this.recoilAnim : drawProgress * 0.28;
+        this.bowString.position.z = -0.28 - pull;
+        this.nockedArrow.position.z = 0.15 - pull;
+        this.nockedArrow.visible = this.recoilAnim < 0.25;
+        this.armR.position.z = 0.1 - pull * 0.9;
+        this.bowPivot.position.z = 0.52 - this.recoilAnim * 0.16;
+        if (time.charged(this.shotCharge, this.attackIntervalMs)) {
+            this.shotCharge = time.spend(this.shotCharge, this.attackIntervalMs);
+            fireBowVolley(this, target);
+        }
+    }
+    nextBowShot(yaw, scatterEvery) {
+        this.root.rotation.y = yaw;
+        this.shotCount = (this.shotCount + 1) % (this.specialty?.every ?? scatterEvery);
+        return this.shotCount === 0;
+    }
+    markShot(scatter) {
+        this.lastShotScatter = scatter;
+    }
+    setRecoil(value) {
+        this.recoilAnim = value;
+    }
+    advanceSeedClock() {
+        this.seedClock = time.advance(this.seedClock);
+        return time.done(this.seedClock);
+    }
     heal(amount) {
         this.hp = Math.min(this.maxHp, this.hp + amount);
     }
@@ -107,6 +149,7 @@ export class RaidArcher {
         THREE,
         { isPlayer, isUserSoul, parts, id, participant, specialty, dash, hp, ownerId, styleIdx },
     ) {
+        super();
         const profile = participant.profile;
         Object.assign(this, {
             isPlayer,
@@ -151,9 +194,9 @@ export class RaidArcher {
             this.dashCharges < this.dash.charges ? time.start(this.dash.cooldownMs) : 0;
     }
 
-    #stepFallenArcher({ updateDeathPose, revivePlayer }, simTick) {
+    #stepFallenArcher({ revivePlayer }, simTick) {
         if (!this.isPlayer || this.deathTick === simTick) return;
-        updateDeathPose(this);
+        this.updateDeathPose();
         if (this.participant.phase !== 'reviving') return;
         this.reviveRemaining = time.advance(this.reviveRemaining);
         if (time.done(this.reviveRemaining)) revivePlayer(this);

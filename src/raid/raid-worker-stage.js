@@ -9,7 +9,7 @@ import { EncounterTelegraph } from './expedition-presentation.js';
 import { RaidMarkers } from './raid-mount-markers.js';
 import { createLootMarkers } from '../dungeon/loot-markers.js';
 import { LootBadges } from '../ui/loot-icons.js';
-import { createRaidPresentationStep } from './raid-combat-presentation.js';
+import { RaidPresentationStep } from './raid-combat-presentation.js';
 import { EmbeddedArrowBatch, ArrowPresentation } from './arrow-presentation.js';
 import { RaidArrowPainter } from './raid-frame-painter.js';
 import { RaidGraphicsWarmup } from './raid-graphics-warmup.js';
@@ -289,7 +289,7 @@ class WorkerPainting {
             foundation,
         );
         const overlays = new ProjectedOverlays({ markers, visual, actorView, hud });
-        const updateCamera = createRaidPresentationStep({
+        const cameraPresentation = new RaidPresentationStep({
             ...visual,
             clock,
             isReplaying: () => false,
@@ -322,7 +322,7 @@ class WorkerPainting {
                 drawLoot,
                 drawLootIcons,
                 loot,
-                updateCamera,
+                updateCamera: cameraPresentation.updatePresentation.bind(cameraPresentation),
                 bossView,
                 stuckArrows,
                 actorFrame,
