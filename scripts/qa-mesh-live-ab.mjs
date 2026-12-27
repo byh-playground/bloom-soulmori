@@ -130,13 +130,19 @@ async function prepare(context) {
         ),
     );
 
-    await traceModule(context, 'online-replica.js', (source, file) => {
-        const marker = 'membership: membership.get(tick) ?? [],\n                });';
-        return once(
-            source,
-            marker,
-            marker +
-                `
+    // Instrument the real port after successful application; keep its receiver and return.
+    // This is test-only appended ESM, not a game hook tied to whitespace in step().
+    await traceModule(
+        context,
+        'online-replica.js',
+        (source) =>
+            source +
+            `
+        const __qaStep = OnlineReplicaPorts.prototype.step;
+        if (typeof __qaStep !== 'function') throw Error('Missing live replica step');
+        OnlineReplicaPorts.prototype.step = function(request) {
+            const result = __qaStep.call(this, request);
+            const { tick, predicted, resimulating, commands } = request;
             const __seen = globalThis.__qaMeshFirstApply ??= new Set();
             for (const command of commands) {
                 const key = command.playerId + ':' + command.sequence;
@@ -147,10 +153,10 @@ async function prepare(context) {
                     sender: command.playerId, sequence: command.sequence,
                 }));
             }
-        `,
-            file,
-        );
-    });
+            return result;
+        };
+    `,
+    );
 
     await traceModule(context, 'raid-authority-edge.js', (source, file) => {
         const entry = 'processAuthorityEdge(online, payload, sentHeld, now = performance.now()) {';
