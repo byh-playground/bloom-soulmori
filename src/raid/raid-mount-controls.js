@@ -1,4 +1,4 @@
-import { createRaidHudBridge } from '../ui/raid-hud-bridge.js';
+import { RaidHudBridge } from '../ui/raid-hud-bridge.js';
 import { mountRaidControls } from './raid-controls.js';
 import { ResonanceRules } from './simulation/resonance.js';
 import { RaidArcherControls } from './raid-archer-controls.js';
@@ -85,39 +85,40 @@ function wireRaidHudView({
     visual,
     weapons,
 }) {
-    ({ updateRaidHud: controls.updateRaidHud, spectatorTarget: controls.spectatorTarget } =
-        createRaidHudBridge({
-            players: population.players,
-            readPlayer: () => population.player,
-            firstRaid: options.firstRaid,
-            boss: encounter.boss,
-            combat: foundation.COMBAT,
-            dungeonTier: options.dungeonTier,
-            equippedWeapon: encounter.equippedWeapon,
-            onlineConfig: options.onlineConfig,
-            rehearsal: options.rehearsal,
-            roomNotice: dungeon.roomNotice,
-            dungeon: dungeon.dungeon,
-            raid: encounter.raid,
-            fieldLoot: dungeon.fieldLoot,
-            commands: controls.commands,
-            resetInputs: controls.resetInputs,
-            view: controls.view,
-            onlineReady: () => foundation.onlineReady,
-            readTick: () => population.clock.simTick,
-            settlement: outcome.settlement,
-            units: population.units,
-            isSoulEmerging: population.isSoulEmerging,
-            currentSoulHazard: population.currentSoulHazard,
-            planarDistance: encounter.planarDistance,
-            canStartDash: controls.archers.canStartDash.bind(controls.archers),
-            findBowTarget: weapons.findBowTarget,
-            soulWisps: population.soulWisps,
-            shouldDraw: () =>
-                !options.preview &&
-                !visual.referenceArt &&
-                !foundation.replayingRaid &&
-                foundation.authorityTick === null,
-        }));
+    const hud = new RaidHudBridge({
+        players: population.players,
+        readPlayer: () => population.player,
+        firstRaid: options.firstRaid,
+        boss: encounter.boss,
+        combat: foundation.COMBAT,
+        dungeonTier: options.dungeonTier,
+        equippedWeapon: encounter.equippedWeapon,
+        onlineConfig: options.onlineConfig,
+        rehearsal: options.rehearsal,
+        roomNotice: dungeon.roomNotice,
+        dungeon: dungeon.dungeon,
+        raid: encounter.raid,
+        fieldLoot: dungeon.fieldLoot,
+        commands: controls.commands,
+        resetInputs: controls.resetInputs,
+        view: controls.view,
+        onlineReady: () => foundation.onlineReady,
+        readTick: () => population.clock.simTick,
+        settlement: outcome.settlement,
+        units: population.units,
+        isSoulEmerging: population.isSoulEmerging,
+        currentSoulHazard: population.currentSoulHazard,
+        planarDistance: encounter.planarDistance,
+        canStartDash: controls.archers.canStartDash.bind(controls.archers),
+        findBowTarget: weapons.findBowTarget,
+        soulWisps: population.soulWisps,
+        shouldDraw: () =>
+            !options.preview &&
+            !visual.referenceArt &&
+            !foundation.replayingRaid &&
+            foundation.authorityTick === null,
+    });
+    controls.updateRaidHud = hud.updateRaidHud.bind(hud);
+    controls.spectatorTarget = hud.spectatorTarget.bind(hud);
     controls.onActionModeChange = controls.updateRaidHud;
 }

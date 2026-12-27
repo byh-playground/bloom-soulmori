@@ -53,7 +53,7 @@ export function bindBossCastAndDamage({
         },
         {
             id: () => population.clock.castSequence,
-            nextCast: () => ++population.clock.castSequence,
+            nextCast: () => population.clock.nextCast(),
         },
     );
     attacks.showWarning = casts.showWarning.bind(casts);

@@ -8,7 +8,7 @@ import { mountRaidControls } from './raid-controls.js';
 import { createRaidWorkerStage } from './raid-worker-stage.js';
 import { RAID_FRAME_BYTES } from './raid-worker-frame.js';
 import { createRaidOutcome } from './raid-outcome.js';
-import { prepareRaidOverlay } from '../ui/raid-hud.js';
+import { RaidOverlayPreparation } from '../ui/raid-hud.js';
 import { showRaidRecovery } from '../ui/online-raid-ui.js';
 import {
     loadRaidSession,
@@ -18,8 +18,7 @@ import {
     RaidSessionInvalidError,
 } from './entry.js';
 import { ArcherLooks } from '../progression/looks.js';
-import { time } from './simulation/rules.js';
-import { createRaidWorkerDebug } from './raid-worker-debug.js';
+import { RaidWorkerDebug } from './raid-worker-debug.js';
 import { createRaidEmoteLifecycle } from './raid-population-ports.js';
 import { createWorkerRaidBadge } from './raid-worker-network-badge.js';
 
@@ -55,7 +54,7 @@ function wireProjectedOutcome({
         finalize() {
             encounter.finaleClock.started = performance.now();
         },
-        updateRaidHud: hud.redraw,
+        updateRaidHud: hud.redraw.bind(hud),
     });
 }
 
@@ -89,8 +88,7 @@ function installWorkerPainting(host, stage, state, badge, emitFeedback) {
             if (sample) {
                 state.frameEpoch = state.epoch;
                 state.confirmedTick = sample.confirmedTick;
-                clock.simTick = sample.tick;
-                clock.simTimeMs = time.tickToMs(sample.tick);
+                clock.seek(sample.tick);
             }
         });
         const presentationFrame = actorView.interpolate(now);
@@ -160,7 +158,7 @@ function applyAdmission(
 ) {
     state.generation = event.generation;
     state.ready = event.ready;
-    foundation.onlineReady = event.ready;
+    foundation.markReady(event.ready);
     controls.setWorkerAdmission({ generation: event.generation, ready: event.ready });
     hud.setReady(event.ready);
     badge.setReady(event.ready);
@@ -252,7 +250,7 @@ function createEventConsumer({
                 options.saveFieldLoot?.(event.data);
                 break;
             case 'terminal':
-                stage.encounter.raid.reason = event.facts.reason;
+                stage.encounter.raid.recordReason(event.facts.reason);
                 hud.setResult(event.facts.outcome);
                 result.acceptConfirmed(event.facts);
                 break;
@@ -289,9 +287,9 @@ function bindProjectedControls({ options, visual, foundation, hud, send, emotes 
                 foundation.onlineReady &&
                 hud.readPlayer()?.participant.phase !== 'eliminated' &&
                 hud.isPlaying(),
-            canResonate: hud.canResonate,
-            onMovementChange: hud.redraw,
-            playing: hud.isPlaying,
+            canResonate: hud.canResonate.bind(hud),
+            onMovementChange: hud.redraw.bind(hud),
+            playing: hud.isPlaying.bind(hud),
             destroyEmotes: emotes.destroyEmotes,
         },
         visual.zoomLevel,
@@ -399,7 +397,7 @@ async function wireHost({
     });
     if (admission.openSocket)
         bridge = new WindowRaidSocketBridge(admission.openSocket, (packet) => host.send(packet));
-    onDebug = createRaidWorkerDebug({ host, stage, state, enabled: diagnostic });
+    onDebug = RaidWorkerDebug.attach({ host, stage, state, enabled: diagnostic });
     return { host, bridge, admitted: admission.finish(onEvent) };
 }
 
@@ -445,7 +443,7 @@ export async function startProjectedRaid(options, createSimulationHost, workerUr
         beforeVoluntaryLeave: () => bridge?.beforeVoluntaryLeave(),
     });
     await stage.painting.warm();
-    await prepareRaidOverlay(foundation.loading);
+    await new RaidOverlayPreparation(foundation.loading).prepareRaidOverlay();
     const opened = await wireHost({
         stage,
         state,

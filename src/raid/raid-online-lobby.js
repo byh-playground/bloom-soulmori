@@ -1,6 +1,6 @@
 import { updateOnlineBadge } from './raid-online-frames.js';
 import { showRaidRecovery } from '../ui/online-raid-ui.js';
-import { prepareRaidOverlay } from '../ui/raid-hud.js';
+import { RaidOverlayPreparation } from '../ui/raid-hud.js';
 import { waitForGpu } from '../vendor/gamekit/three-kit.js';
 import { ArcherLooks } from '../progression/looks.js';
 import { loadRaidSession, removeRaidSession, storeRaidSession } from './entry.js';
@@ -54,7 +54,7 @@ async function prepareOnlineLobby({ focusView, enableEmotes, loading, renderer }
     // Paint real lobby controls/world before joining; a GPU fence doesn't cover DOM raster.
     enableEmotes();
     updateOnlineBadge(online, performance.now());
-    await prepareRaidOverlay(loading);
+    await new RaidOverlayPreparation(loading).prepareRaidOverlay();
     await waitForGpu(renderer);
 }
 

@@ -1,7 +1,7 @@
-import { createWorldCheckpoint } from './raid-world-checkpoint.js';
+import { RaidWorldCheckpoint } from './raid-world-checkpoint.js';
 import { DungeonTraversal } from './simulation/raid-tick.js';
 import { RaidCombatStep } from './raid-combat-step.js';
-import { createRaidRoster } from './raid-roster.js';
+import { RaidRoster } from './raid-roster.js';
 import { RaidArrowFlight } from './simulation/arrow-flight.js';
 import { RaidArcherSteering } from './simulation/archer-steering.js';
 import * as THREE from '../vendor/three/three.module.js';
@@ -189,7 +189,7 @@ export function bindCheckpoint({
         clearEntity: combat.clearEntity,
         removeOwnedUnits: combat.removeOwnedUnits,
         applyMembership: combat.applyMembership,
-    } = createRaidRoster({
+    } = new RaidRoster({
         replayProfile: combat.replayProfile,
         THREE,
         actors: visual.actors,
@@ -209,7 +209,8 @@ export function bindCheckpoint({
         isRestoring: () => foundation.restoring,
     }));
     ({ makeCheckpoint: combat.makeCheckpoint, loadCheckpoint: combat.loadCheckpoint } =
-        createWorldCheckpoint({
+        new RaidWorldCheckpoint({
+            population,
             THREE,
             clock: population.clock,
             campaignRng: foundation.campaignRng,
@@ -224,7 +225,7 @@ export function bindCheckpoint({
             limitTicks: encounter.limitTicks,
             lootTicks: encounter.lootTicks,
             setRestoring: (value) => {
-                foundation.restoring = value;
+                foundation.markRestoring(value);
             },
             recordMotion: combat.recordMotion,
             telegraph: encounter.telegraph,

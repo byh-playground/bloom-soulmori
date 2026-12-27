@@ -139,8 +139,8 @@ export class RaidAuthorityStep {
             advanceSoulRemnants,
         } = this.#ports;
         if (raid.status !== 'playing') return false;
-        const simTick = ++clock.simTick;
-        const simTimeMs = (clock.simTimeMs = time.tickToMs(simTick));
+        const simTick = clock.advanceTick();
+        const simTimeMs = clock.simTimeMs;
         applyRaidCommands(
             players,
             commands,

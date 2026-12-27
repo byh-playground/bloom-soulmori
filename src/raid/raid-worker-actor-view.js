@@ -1,10 +1,10 @@
 import * as THREE from '../vendor/three/three.module.js';
 import { createWorkerPoseInterpolation } from './raid-worker-interpolator.js';
 import { DT } from './simulation/rules.js';
-import { createDungeonMob } from '../dungeon/mob-art.js';
-import { createDungeonRoomArt } from '../dungeon/room-art.js';
-import { createTrapFloorArt } from '../dungeon/trap-floor-art.js';
-import { dungeonWarningGeometryIndex, registerDungeonEffects } from '../dungeon/encounter.js';
+import { DungeonMobRig } from '../dungeon/mob-art.js';
+import { DungeonRoomArt } from '../dungeon/room-art.js';
+import { TrapFloorArt } from '../dungeon/trap-floor-art.js';
+import { DungeonEffectPool } from '../dungeon/encounter.js';
 import { ROSTER } from '../dungeon/simulation/mob-rules.js';
 import { PreloadRegistry } from '../vendor/gamekit/three-kit.js';
 import { TRAP_WARDEN } from '../dungeon/simulation/trap-warden.js';
@@ -97,24 +97,32 @@ function createProjectedArchers(actors, samplePose, isLocal) {
     return { units, update, apply };
 }
 
-function bindDungeonHazards({ scene, world, preload, room }) {
-    const { geometries, warnings, bolts } = registerDungeonEffects(THREE, scene, preload);
-    const warningNodes = new Map();
-    const boltNodes = new Map();
+class ProjectedDungeonHazards {
+    #effects;
+    #world;
+    #room;
+    #warningNodes = new Map();
+    #boltNodes = new Map();
+    constructor({ scene, world, preload, room }) {
+        this.#effects = new DungeonEffectPool(THREE, scene, preload);
+        this.#world = world;
+        this.#room = room;
+    }
 
-    function paint(pool, nodes, id, visible, pose, geometry) {
+    #paint(nodes, id, visible, pose, type, spec) {
         let mesh = nodes.get(id);
         if (!mesh) {
-            mesh = pool.pop();
-            if (!mesh) throw Error('Projected dungeon effect capacity exceeded');
+            const error = 'Projected dungeon effect capacity exceeded';
+            mesh = spec
+                ? this.#effects.takeWarning(type, spec, error)
+                : this.#effects.takeBolt(error);
             nodes.set(id, mesh);
-            world.add(mesh);
-        }
-        if (geometry) mesh.geometry = geometry;
+            this.#world.add(mesh);
+        } else if (spec) this.#effects.updateWarningGeometry(mesh, type, spec);
         applyPose(mesh, pose, visible);
         mesh.userData.drawn = true;
     }
-    function sweep(pool, nodes, all) {
+    #sweep(nodes, all, warning) {
         for (const [id, node] of nodes) {
             if (all || !node.userData.drawn) {
                 node.removeFromParent();
@@ -122,89 +130,117 @@ function bindDungeonHazards({ scene, world, preload, room }) {
                 node.rotation.set(0, 0, 0);
                 node.scale.set(1, 1, 1);
                 node.visible = true;
-                pool.push(node);
+                if (warning) this.#effects.releaseWarning(node);
+                else this.#effects.releaseBolt(node);
                 nodes.delete(id);
             }
             node.userData.drawn = false;
         }
     }
-    return {
-        apply(kind, id, visible, pose) {
-            if (kind === RAID_POSE.dungeonBolt) paint(bolts, boltNodes, id, visible, pose);
-            else {
-                const info = room();
-                const type = info.roster[id];
-                const spec = info.trap ? TRAP_WARDEN : ROSTER[type];
-                if (!spec) return;
-                const geometry = geometries[dungeonWarningGeometryIndex(type, spec)];
-                paint(warnings, warningNodes, id, visible, pose, geometry);
-            }
-        },
-        sweep(all = false) {
-            sweep(warnings, warningNodes, all);
-            sweep(bolts, boltNodes, all);
-        },
-    };
+    apply(kind, id, visible, pose) {
+        if (kind === RAID_POSE.dungeonBolt) this.#paint(this.#boltNodes, id, visible, pose);
+        else {
+            const info = this.#room();
+            const type = info.roster[id];
+            const spec = info.trap ? TRAP_WARDEN : ROSTER[type];
+            if (!spec) return;
+            this.#paint(this.#warningNodes, id, visible, pose, type, spec);
+        }
+    }
+    sweep(all = false) {
+        this.#sweep(this.#warningNodes, all, true);
+        this.#sweep(this.#boltNodes, all, false);
+    }
 }
 
-function createProjectedDungeon(
-    { scene, makeBox, actors, preload = new PreloadRegistry() },
-    samplePose,
-) {
-    const art = createDungeonRoomArt(THREE, scene, makeBox);
-    const drawTrap = createTrapFloorArt(THREE, art.world);
-    const mobs = new Map();
-    let room;
-    const hazards = bindDungeonHazards({ scene, world: art.world, preload, room: () => room });
-    const drawn = new Set();
-    function remove(id, mob) {
-        actors.destroy(mob);
-        disposeGroup(mob.root);
-        mobs.delete(id);
+class ProjectedDungeonMob {
+    #art;
+    constructor(kind, trap, actors) {
+        this.#art = new DungeonMobRig(THREE, kind, actors.makePart);
+        this.rig = this.#art.rig;
+        this.root = new THREE.Group();
+        this.root.add(this.rig);
+        this.hp = 0;
+        if (trap) this.rig.scale.setScalar(TRAP_WARDEN.scale);
+        const actor = actors.create(this);
+        for (const part of this.#art.movingParts) actor.add(part);
     }
-    function update(info) {
-        if (room?.roomKey !== info.roomKey) for (const [id, mob] of mobs) remove(id, mob);
-        if (room?.roomKey !== info.roomKey) {
-            drawTrap(null);
-            hazards.sweep(true);
+    project(visible, pose, samplePose) {
+        this.hp = pose[9];
+        samplePose(this.root, pose, visible);
+    }
+    animate(walking, pose, trap) {
+        this.#art.animate({ phase: MOB_PHASES[pose[0]], age: pose[1], clock: pose[2], walking });
+        if (trap) {
+            this.rig.scale.y *= TRAP_WARDEN.scale;
+            this.rig.rotation.z = pose[3] >= 0 ? Math.sin(pose[3] * 12) * 0.53 : 0;
         }
-        room = info;
-        art.world.visible = info.active;
     }
-    function apply(id, visible, pose) {
-        let mob = mobs.get(id);
-        const kind = room.roster[id];
+}
+class ProjectedDungeon {
+    #art;
+    #trap;
+    #mobs = new Map();
+    #room;
+    #hazards;
+    #drawn = new Set();
+    #actors;
+    #samplePose;
+    constructor({ scene, makeBox, actors, preload = new PreloadRegistry() }, samplePose) {
+        this.#actors = actors;
+        this.#samplePose = samplePose;
+        this.#art = new DungeonRoomArt(THREE, scene, makeBox);
+        this.#trap = new TrapFloorArt(THREE, this.#art.world);
+        this.#hazards = new ProjectedDungeonHazards({
+            scene,
+            world: this.#art.world,
+            preload,
+            room: () => this.#room,
+        });
+    }
+    #remove(id, mob) {
+        this.#actors.destroy(mob);
+        disposeGroup(mob.root);
+        this.#mobs.delete(id);
+    }
+    update(info) {
+        if (this.#room?.roomKey !== info.roomKey)
+            for (const [id, mob] of this.#mobs) this.#remove(id, mob);
+        if (this.#room?.roomKey !== info.roomKey) {
+            this.#trap.draw(null);
+            this.#hazards.sweep(true);
+        }
+        this.#room = info;
+        this.#art.world.visible = info.active;
+    }
+    apply(id, visible, pose) {
+        let mob = this.#mobs.get(id);
+        const kind = this.#room.roster[id];
         if (!kind) return;
         if (!mob) {
-            const body = createDungeonMob(THREE, kind, actors.makePart);
-            const root = new THREE.Group();
-            root.add(body.rig);
-            if (room.trap) body.rig.scale.setScalar(TRAP_WARDEN.scale);
-            mob = { root, rig: body.rig, hp: 0, animate: body.animate };
-            const actor = actors.create(mob);
-            for (const part of body.movingParts) actor.add(part);
-            mobs.set(id, mob);
+            mob = new ProjectedDungeonMob(kind, this.#room.trap, this.#actors);
+            this.#mobs.set(id, mob);
         }
-        mob.hp = pose[9];
-        samplePose(mob.root, pose, visible);
-        drawn.add(id);
+        mob.project(visible, pose, this.#samplePose);
+        this.#drawn.add(id);
     }
-    function animate(id, walking, pose) {
-        const mob = mobs.get(id);
+    animate(id, walking, pose) {
+        const mob = this.#mobs.get(id);
         if (!mob) return;
-        mob.animate({ phase: MOB_PHASES[pose[0]], age: pose[1], clock: pose[2], walking });
-        if (room.trap) {
-            mob.rig.scale.y *= TRAP_WARDEN.scale;
-            mob.rig.rotation.z = pose[3] >= 0 ? Math.sin(pose[3] * 12) * 0.53 : 0;
-        }
+        mob.animate(walking, pose, this.#room.trap);
     }
-    function endFrame(remaining) {
-        for (const [id, mob] of mobs) if (!drawn.has(id)) remove(id, mob);
-        drawn.clear();
-        art.updateDoors(room.entry, remaining);
-        hazards.sweep();
+    endFrame(remaining) {
+        for (const [id, mob] of this.#mobs) if (!this.#drawn.has(id)) this.#remove(id, mob);
+        this.#drawn.clear();
+        this.#art.updateDoors(this.#room.entry, remaining);
+        this.#hazards.sweep();
     }
-    return { update, apply, animate, endFrame, drawTrap, applyHazard: hazards.apply };
+    drawTrap(frame) {
+        this.#trap.draw(frame);
+    }
+    applyHazard(kind, id, visible, pose) {
+        this.#hazards.apply(kind, id, visible, pose);
+    }
 }
 
 function createProjectedArrows(readArcher, samplePose) {
@@ -307,7 +343,7 @@ export function createRaidWorkerActorView(visual) {
     let local = -1;
     const interpolate = createWorkerPoseInterpolation(DT * 1000);
     const archers = createProjectedArchers(visual.actors, interpolate.sample, (id) => id === local);
-    const dungeon = createProjectedDungeon(visual, interpolate.sample);
+    const dungeon = new ProjectedDungeon(visual, interpolate.sample);
     const readActor = (id) => archers.units.get(id);
     const arrows = createProjectedArrows(readActor, interpolate.sample);
     const wisps = createProjectedWisps(visual, readActor, interpolate.sample);
@@ -370,7 +406,7 @@ export function createRaidWorkerActorView(visual) {
             local = id;
         },
         interpolate: interpolate.update,
-        drawTrap: dungeon.drawTrap,
+        drawTrap: dungeon.drawTrap.bind(dungeon),
         players,
         arrows: arrows.arrows,
         wisps: wisps.wisps,

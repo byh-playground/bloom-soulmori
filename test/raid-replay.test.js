@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VERSION } from '../src/version.js';
-import { createRaidHeadlessWorld } from '../src/raid/raid-headless-world.js';
+import { RaidHeadlessWorld } from '../src/raid/raid-headless-world.js';
 import { RaidJournal, MAX_TICKS } from '../src/raid/raid-journal.js';
 import { createRaidUsage, raidMetricsEnabled } from '../src/raid/raid-usage.js';
 import { RecordedRaid } from '../src/raid/raid-replay.js';
@@ -18,7 +18,7 @@ test('온라인 원정은 예측을 교체하고 완료 확정 뒤에만 익명 
         dungeonTier: 1,
         launchProfile: RaidLoadout.computeProfile(loadout),
     };
-    const world = createRaidHeadlessWorld(init);
+    const world = new RaidHeadlessWorld(init);
     const journal = new RaidJournal(init);
     const playerId = 'private-seat';
     world.bindConnection({ connection: { confirmedBacklog: 0 } });

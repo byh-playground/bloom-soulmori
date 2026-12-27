@@ -1,12 +1,11 @@
+import { RaidAuthorityClock } from './simulation/raid-clock.js';
 import { RaidArcherFactory } from './raid-archer-authority.js';
-import { createArcherEmergence } from './simulation/archer-emergence.js';
 import { SoulRemnants } from './soul-remnants.js';
-import { createSoulHazard } from './simulation/soul-hazard.js';
-import { createSoulLanding } from './simulation/soul-landing.js';
+import { SoulHazard } from './simulation/soul-hazard.js';
+import { SoulLanding } from './simulation/soul-landing.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { PresentedArcherFactory } from './raid-archer-factory.js';
 import {
-    createRaidPopulation,
     createRaidEmoteLifecycle,
     createArenaConstraint,
     createSoulBurst,
@@ -14,7 +13,7 @@ import {
 } from './raid-population-ports.js';
 
 function setupPopulationPorts({ combat, encounter, foundation, options, population, visual }) {
-    population.clock = { simTick: 0, simTimeMs: 0, castSequence: 0, nextUnitId: 100 };
+    population.clock = new RaidAuthorityClock();
     population.spawnSoulBurst = createSoulBurst({
         spawnShockwaveRing: visual.spawnShockwaveRing,
         spawnDebris: visual.spawnDebris,
@@ -44,7 +43,7 @@ function setupPopulationPorts({ combat, encounter, foundation, options, populati
                   unit.head.userData.workerVisual = ['archer', unit.id, 'head'];
               },
           });
-    const roster = createRaidPopulation({
+    population.connect({
         clock: population.clock,
         createArcher: population.archers.createArcher.bind(population.archers),
         beginEmergence: (...args) => population.beginEmergence(...args),
@@ -52,8 +51,6 @@ function setupPopulationPorts({ combat, encounter, foundation, options, populati
         launchProfile: options.launchProfile,
         clearEntity: (actor) => combat.clearEntity(actor),
     });
-    // Preserve the roster's live getters rather than copying the initial local body and seat.
-    Object.defineProperties(population, Object.getOwnPropertyDescriptors(roster));
     Object.assign(
         population,
         createRaidEmoteLifecycle({
@@ -106,7 +103,7 @@ export function preparePopulation({
 }
 
 export function prepareSoulEmergence({ controls, dungeon, encounter, foundation, population }) {
-    population.currentSoulHazard = createSoulHazard({
+    const hazard = new SoulHazard({
         boss: encounter.boss,
         charge: foundation.charge,
         wave: foundation.wave,
@@ -114,10 +111,8 @@ export function prepareSoulEmergence({ controls, dungeon, encounter, foundation,
         secondBoar: dungeon.secondBoar,
         planarDistance: encounter.planarDistance,
     });
-    ({
-        soulLandingClearance: population.soulLandingClearance,
-        chooseSoulLanding: population.chooseSoulLanding,
-    } = createSoulLanding(THREE, {
+    population.currentSoulHazard = hazard.currentSoulHazard.bind(hazard);
+    const landing = new SoulLanding(THREE, {
         boss: encounter.boss,
         combat: foundation.COMBAT,
         wave: foundation.wave,
@@ -128,19 +123,23 @@ export function prepareSoulEmergence({ controls, dungeon, encounter, foundation,
         units: population.units,
         isSoulEmerging: population.isSoulEmerging,
         clampArena: population.clampArena,
-    }));
-    ({ beginEmergence: population.beginEmergence, advanceEmergence: population.advanceEmergence } =
-        createArcherEmergence({
-            raid: encounter.raid,
-            clampArena: population.clampArena,
-            chooseSoulLanding: population.chooseSoulLanding,
-            planarDistance: encounter.planarDistance,
-            toward: encounter.toward,
-            clamp: encounter.clamp,
-            setFlip: controls.setFlip,
-            currentSoulHazard: population.currentSoulHazard,
-            soulLandingClearance: population.soulLandingClearance,
-        }));
+    });
+    population.soulLandingClearance = landing.soulLandingClearance.bind(landing);
+    population.chooseSoulLanding = landing.chooseSoulLanding.bind(landing);
+    const emergence = {
+        raid: encounter.raid,
+        clampArena: population.clampArena,
+        chooseSoulLanding: population.chooseSoulLanding,
+        planarDistance: encounter.planarDistance,
+        toward: encounter.toward,
+        clamp: encounter.clamp,
+        setFlip: controls.setFlip,
+        currentSoulHazard: population.currentSoulHazard,
+        soulLandingClearance: population.soulLandingClearance,
+    };
+    population.beginEmergence = (unit, kind, direction) =>
+        unit.beginEmergence(emergence, kind, direction);
+    population.advanceEmergence = (unit) => unit.advanceEmergence(emergence);
 }
 
 export function createLocalParticipant({ options, population }) {

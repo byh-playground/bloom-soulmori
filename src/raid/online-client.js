@@ -8,7 +8,13 @@ import {
 import { MultiplayerController, createRegionCommandInbox } from '../vendor/gamekit/multiplayer.js';
 import { classifyChannelClose, matchesMultiplayerVersion } from '../vendor/gamekit/transport.js';
 import { RaidJoinError, RaidSessionInvalidError } from './entry.js';
-import * as wire from './online-wire.js';
+import {
+    RaidEmoteWire,
+    RaidWireCheckpoint,
+    RaidWireTransport,
+    RaidConnectionStatus,
+} from './online-wire.js';
+import { RaidTransportRoute } from './relay/raid-transport-route.js';
 import { RaidCheckpointCodec } from './checkpoint.js';
 import {
     RAID_NETWORK_SETTINGS,
@@ -68,7 +74,7 @@ class RaidConnection {
     #onState;
     constructor({
         healthUrl,
-        openSocket = wire.openRaidSocket,
+        openSocket = RaidWireTransport.open,
         visibility = globalThis.document,
         tier,
         meta,
@@ -260,7 +266,10 @@ class RaidConnection {
             return;
         }
         if (resume && outcome === 'invalid-session') {
-            this.#fail('레이드 연결이 만료됐어요.', wire.expiredChannel(this.#credentials));
+            this.#fail(
+                '레이드 연결이 만료됐어요.',
+                RaidTransportRoute.expiredChannel(this.#credentials),
+            );
             return;
         }
         clearTimeout(this.#timeout);
@@ -298,7 +307,7 @@ class RaidConnection {
     }
     #receiveBinary(data) {
         const before = this.#replica?.sealedThrough;
-        wire.deliverRaidBinary(data, this.#inbox, this.#listeners);
+        RaidWireTransport.deliverBinary(data, this.#inbox, this.#listeners);
         if (this.#replica?.sealedThrough !== before) this.#lastTickReceivedAt = performance.now();
     }
     #dispatch(message, resume) {
@@ -308,7 +317,8 @@ class RaidConnection {
         else if (message.type === 'checkpoint-request')
             this.#sendCheckpoint(message.id, message.exactTick);
         else if (message.type === 'emote') this.#receiveEmote(message);
-        else if (message.type === 'pong') this.#rttMs = wire.observeRaidPong(message, this.#timing);
+        else if (message.type === 'pong')
+            this.#rttMs = RaidWireTransport.observePong(message, this.#timing);
     }
     #welcome(message) {
         if (!matchesMultiplayerVersion(RAID_COMPATIBILITY, message))
@@ -327,11 +337,11 @@ class RaidConnection {
             return;
         }
         // 이미 보관한 확정본을 요청 시에만 전송 형식으로 변환한다.
-        const packet = wire.cutoverCheckpointReply(id, this.#world, exactTick);
+        const packet = RaidWireCheckpoint.reply(id, this.#world, exactTick);
         if (packet) this.#control(packet);
     }
     #receiveEmote(message) {
-        if (this.#ready) wire.deliverOnlineRaidEmote(message, this.#localId, this.#onEmote);
+        if (this.#ready) RaidEmoteWire.receive(message, this.#localId, this.#onEmote);
     }
     #visibilityChanged = () => {
         if (this.#closed || this.#visibility?.hidden || !this.#awaitingVisible) return;
@@ -381,7 +391,7 @@ class RaidConnection {
         return false;
     }
     statusView() {
-        return wire.createRaidStatusView({
+        return new RaidConnectionStatus({
             connected: () => this.#connected,
             ended: () => this.#closed,
             transitioning: () => !this.#ready,
@@ -482,7 +492,7 @@ class RaidConnection {
             },
             submit: owner.#submit.bind(owner),
             sendEmote(packet) {
-                return owner.#ready && wire.trySendRaidEmote(owner.#socket, packet);
+                return owner.#ready && RaidEmoteWire.send(owner.#socket, packet);
             },
             advance: owner.#advance.bind(owner),
             saveConfirmed() {

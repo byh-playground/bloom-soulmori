@@ -1,3 +1,4 @@
+import { CastVariation } from './pattern-variants.js';
 import { VolleyPattern } from './volley.js';
 import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { time } from './rules.js';
@@ -31,6 +32,23 @@ export class RaidBoss {
         this.staggerDamage = 0;
         this.staggerCooldown = 0;
         this.downTimer = 0;
+    }
+    restoreActionPattern(form, combat) {
+        if (this.action) {
+            this.action.pattern = CastVariation.resolvePattern(
+                combat.bossPatterns[this.action.kind],
+                this.action.roll ?? 0.5,
+            );
+            if (this.action.kind === 'BOLT')
+                this.action.volley = VolleyPattern.createVolley(
+                    form,
+                    this.action,
+                    combat.arenaEdge,
+                );
+        }
+    }
+    primeSolo() {
+        this.stateTimer = time.start(550);
     }
     attachVolley({ twins, players, form, combat }, target) {
         if (twins) {

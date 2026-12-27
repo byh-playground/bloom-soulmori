@@ -3,6 +3,10 @@ const STAR_PREFIX = 'rtc-';
 const MESH_PREFIX = 'mesh-';
 
 export class RaidTransportRoute {
+    // A previously issued browser-room ticket never rotates into a different raid.
+    static expiredChannel({ channel }) {
+        return RaidTransportRoute.isBrowserRaidChannel(channel) ? undefined : channel;
+    }
     static isPrivateRaidChannel(channel, tier) {
         if (typeof channel !== 'string' || !Number.isInteger(tier) || tier < 1 || tier > 6)
             return false;

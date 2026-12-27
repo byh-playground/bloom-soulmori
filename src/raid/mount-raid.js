@@ -1,3 +1,4 @@
+import { RaidPopulation } from './raid-population-ports.js';
 import { openRaidUsage } from './raid-usage.js';
 import { prepareRaidFoundation } from './raid-mount-foundation.js';
 import { prepareRaidVisuals, prepareRaidFeedback } from './raid-mount-visual.js';
@@ -35,7 +36,7 @@ function createRaidOwners(options) {
         encounter: {},
         dungeon: {},
         outcome: {},
-        population: {},
+        population: new RaidPopulation(),
         weapons: {},
         controls: { setFlip: (unit, angle) => unit.setFlip(angle) },
         attacks: { resetArcherAction: (unit) => unit.resetAction() },

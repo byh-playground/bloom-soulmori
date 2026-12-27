@@ -83,7 +83,7 @@ export class RaidBossDefeat {
         if (fieldLoot) {
             const killTick = readSimTick();
             fieldLoot.boss(BOSS_DEPTH, constrainLoot(boss.root.position.clone()), killTick);
-            raid.lootUntil = killTick + lootTicks;
+            raid.grantLootUntil(killTick + lootTicks);
         } else finishRaid('cleared');
     }
 }

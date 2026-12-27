@@ -1,4 +1,4 @@
-import { createDungeonEncounter } from '../dungeon/encounter.js';
+import { PresentedDungeonEncounter } from '../dungeon/encounter.js';
 import { FieldLoot } from '../dungeon/loot.js';
 import { createLootMarkers } from '../dungeon/loot-markers.js';
 import { EncounterTelegraph } from './expedition-presentation.js';
@@ -18,7 +18,7 @@ function createBossVisibility({ dungeon, boss, twin, bossCoreLight }) {
 
 export function prepareDungeon({ dungeon, encounter, foundation, options, population, visual }) {
     dungeon.dungeon = options.activeRun
-        ? createDungeonEncounter(
+        ? new PresentedDungeonEncounter(
               THREE,
               visual.scene,
               visual.makeBox,

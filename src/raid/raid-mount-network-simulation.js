@@ -17,10 +17,10 @@ export function raidNetworkSimulationPorts({ combat, dungeon, encounter, foundat
         advanceTick: combat.advanceRaidTick,
         readConfirmedBacklog: () => foundation.online.connection.confirmedBacklog,
         writeReplaying(value) {
-            foundation.replayingRaid = value;
+            foundation.markReplay(value);
         },
         writeAuthorityTick(value) {
-            foundation.authorityTick = value;
+            foundation.recordAuthorityTick(value);
         },
     });
 }

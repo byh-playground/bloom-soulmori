@@ -2,7 +2,7 @@ import { DUNGEON } from './simulation/rules.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
 import { createCowComponent } from '../vendor/gamekit/deterministic.js';
 import { STATS, DYNAMIC_FIELDS, UNIT_VECTORS, UNIT_POSES, scalar } from './checkpoint-layout.js';
-import { PackedRaidWriter, createRaidWordReader } from './checkpoint-words.js';
+import { PackedRaidWriter, PackedRaidReader } from './checkpoint-words.js';
 
 // Gameplay checkpoint: no Three.js meshes, materials, camera or cosmetic RNG.
 export const RAID_CHECKPOINT_VERSION = 16;
@@ -205,7 +205,7 @@ export class RaidCheckpointCodec {
         this.#capture = capture;
     }
     #reader(graph, attributes) {
-        return createRaidWordReader(
+        return new PackedRaidReader(
             graph,
             this.#stats,
             attributes,

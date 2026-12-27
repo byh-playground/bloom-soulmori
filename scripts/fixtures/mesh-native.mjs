@@ -1,6 +1,6 @@
 import { SLOT, RaidLoadout } from '../../src/progression/model.js';
 import { RaidCheckpointCodec } from '../../src/raid/checkpoint.js';
-import { createRaidHeadlessWorld } from '../../src/raid/raid-headless-world.js';
+import { RaidHeadlessWorld } from '../../src/raid/raid-headless-world.js';
 import { RAID_RELAY_CLOCK } from '../../src/raid/relay/relay-clock.js';
 import {
     MultiplayerController,
@@ -286,7 +286,7 @@ export async function runNativeMesh({
         let actualRaid;
         let graphPort;
         if (mode === 'raid') {
-            actualRaid = createRaidHeadlessWorld({ launchSeed, dungeonTier: 1, launchProfile });
+            actualRaid = new RaidHeadlessWorld({ launchSeed, dungeonTier: 1, launchProfile });
             actualRaid.bindConnection({ connection: { confirmedBacklog: 0 } });
             actualRaid.welcome(localPlayerId);
             actualRaid.prime({ seed: launchSeed, tick: 0 });

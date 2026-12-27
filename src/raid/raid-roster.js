@@ -6,47 +6,58 @@ import { SIDES } from '../dungeon/simulation/route.js';
 import { raidExhausted } from './simulation/participant.js';
 import { DungeonTraversal } from './simulation/raid-tick.js';
 
-function addOnlineMember(
-    { THREE, players, dungeon, clock, joinPlayer, readLocalId, setLocalBody, replayProfile },
-    event,
-    id,
-) {
-    if (players.has(id)) return;
-    let profile;
-    try {
-        profile = replayProfile
-            ? replayProfile(event)
-            : {
-                  ...RaidLoadout.validateRaidLoadout(event.meta.loadout, event.meta.look),
-                  freshLoot: event.meta.freshLoot === true,
-              };
-    } catch {
-        throw Error('참가자 장비 형식이 잘못됐어요.');
+export class RaidRoster {
+    #ctx;
+    constructor(context) {
+        this.#ctx = context;
     }
-    const guest = parseGuestProfile(event.meta?.guest);
-    const label = guest
-        ? guest.nickname + (formatGuestDisplayTag(guest.displayId) ?? '')
-        : '게스트';
-    const angle = players.size === 0 ? Math.PI / 2 : clock.nextUnitId * 2.399963;
-    const point = dungeon?.active
-        ? DungeonTraversal.arrival(THREE, SIDES[dungeon.entry], players.size)
-        : new THREE.Vector3(
-              players.size ? 12 * fixedMath.cos(angle) : 0,
-              0,
-              12 * fixedMath.sin(angle),
-          );
-    const body = joinPlayer(id, profile, point.x, point.z, label);
-    if (id === readLocalId()) setLocalBody(body);
-}
+    #addOnlineMember(event, id) {
+        const {
+            THREE,
+            players,
+            dungeon,
+            clock,
+            joinPlayer,
+            readLocalId,
+            setLocalBody,
+            replayProfile,
+        } = this.#ctx;
+        if (players.has(id)) return;
+        let profile;
+        try {
+            profile = replayProfile
+                ? replayProfile(event)
+                : {
+                      ...RaidLoadout.validateRaidLoadout(event.meta.loadout, event.meta.look),
+                      freshLoot: event.meta.freshLoot === true,
+                  };
+        } catch {
+            throw Error('참가자 장비 형식이 잘못됐어요.');
+        }
+        const guest = parseGuestProfile(event.meta?.guest);
+        const label = guest
+            ? guest.nickname + (formatGuestDisplayTag(guest.displayId) ?? '')
+            : '게스트';
+        const angle = players.size === 0 ? Math.PI / 2 : clock.nextUnitId * 2.399963;
+        const point = dungeon?.active
+            ? DungeonTraversal.arrival(THREE, SIDES[dungeon.entry], players.size)
+            : new THREE.Vector3(
+                  players.size ? 12 * fixedMath.cos(angle) : 0,
+                  0,
+                  12 * fixedMath.sin(angle),
+              );
+        const body = joinPlayer(id, profile, point.x, point.z, label);
+        if (id === readLocalId()) setLocalBody(body);
+    }
 
-export function createRaidRoster(context) {
-    const { actors, units, projectiles, remnants, players, raid, finishRaid } = context;
-    function clearEntity(unit) {
+    clearEntity = (unit) => {
+        const { actors } = this.#ctx;
         actors.destroy(unit);
         disposeGroup(unit.root);
-    }
+    };
 
-    function removeOwnedUnits(body, includeBody = false) {
+    removeOwnedUnits = (body, includeBody = false) => {
+        const { units, projectiles, remnants } = this.#ctx;
         const owned = new Set(
             units.filter(
                 (u) => (includeBody && u === body) || (u.isUserSoul && u.ownerId === body.id),
@@ -59,32 +70,34 @@ export function createRaidRoster(context) {
             // Area attacks iterate a precomputed list. Invalidate a removed
             // soul before a later hit in this same cast can leave a new wisp.
             units[i].hp = 0;
-            clearEntity(units[i]);
+            this.clearEntity(units[i]);
             units.splice(i, 1);
         }
-    }
+    };
 
-    function removePlayer(id) {
+    #removePlayer(id) {
+        const context = this.#ctx;
+        const { players, raid, finishRaid } = context;
         const body = players.get(id);
         if (!body) return;
-        removeOwnedUnits(body, true);
+        this.removeOwnedUnits(body, true);
         players.delete(id);
         if (id === context.readLocalId()) context.replacePlayer(context.placeholder());
         if (!context.isRestoring() && raid.lootUntil === null && raidExhausted(players))
             finishRaid('failed', 'eliminated');
     }
-    function applyMembership(event) {
+    applyMembership = (event) => {
+        const { players } = this.#ctx;
         const { playerId: id, type } = event;
         if (type === 'join') {
-            addOnlineMember(context, event, id);
+            this.#addOnlineMember(event, id);
         } else if (type === 'leave') {
-            removePlayer(id);
+            this.#removePlayer(id);
         } else {
             const body = players.get(id);
             if (!body) return;
             body.offline = type === 'offline';
             body.participant.neutralize();
         }
-    }
-    return { clearEntity, removeOwnedUnits, applyMembership };
+    };
 }

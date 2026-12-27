@@ -86,7 +86,7 @@ export class RaidArcherFactory {
                 ? ArcherSpecialties.forLook(look)
                 : null;
         const dash = RaidCombatRules.createDashRules(profile, specialty);
-        const id = opts.id ?? this.#clock.nextUnitId++;
+        const id = opts.id ?? this.#clock.issueUnitId();
         const prior = isUserSoul && this.#retiredSouls.get(id);
         const reuse =
             prior &&

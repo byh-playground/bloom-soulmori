@@ -1,5 +1,4 @@
-import { primeSoloBoss } from './simulation/raid-authority-state.js';
-import { prepareRaidOverlay } from '../ui/raid-hud.js';
+import { RaidOverlayPreparation } from '../ui/raid-hud.js';
 import { ART, ART_STYLE } from './diorama.js';
 import { RaidJoinError } from './entry.js';
 import { installRaidCapture } from '../debug/raid-capture.js';
@@ -135,7 +134,8 @@ async function launchRaidPlay(options) {
         if (dungeon?.active) boss.root.visible = false;
     }
     if (onlineConfig) loading.textContent = '레이드에 연결하는 중…';
-    if (!onlineConfig && !options.preview) await prepareRaidOverlay(loading);
+    if (!onlineConfig && !options.preview)
+        await new RaidOverlayPreparation(loading).prepareRaidOverlay();
     loading.hidden = Boolean(!onlineConfig);
     if (!onlineConfig) enableEmotes();
     if (onlineConfig) {
@@ -187,7 +187,7 @@ export async function startRaidView(THREE, options) {
     const { resizeView, updateRaidHud, boss, recordMotion, referenceArt } = options;
     resizeView();
     updateRaidHud();
-    primeSoloBoss(boss);
+    boss.primeSolo();
     recordMotion();
     try {
         if (referenceArt) await launchArtReference(THREE, options);

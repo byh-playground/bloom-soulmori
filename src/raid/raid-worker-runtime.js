@@ -2,7 +2,7 @@ import { RaidJournal } from './raid-journal.js';
 import { WorkerAuthorityInput } from './raid-authority-edge.js';
 import { createWorkerRaidSocketFactory } from './relay/worker-raid-socket.js';
 import { createRaidConnection } from './online-client.js';
-import { createRaidHeadlessWorld } from './raid-headless-world.js';
+import { RaidHeadlessWorld } from './raid-headless-world.js';
 import { writeRaidWorkerFrame } from './raid-worker-frame.js';
 import { ConfirmedRaidSettlement } from './settlement.js';
 import { projectRaidWorkerHud } from './raid-worker-hud-state.js';
@@ -181,7 +181,7 @@ export class RaidWorkerSession {
         this.#visibility.hidden = false;
         this.#recording = new WorkerRaidRecording(io, init);
         this.#projection = new RaidWorkerProjection(io);
-        this.#world = createRaidHeadlessWorld(init, {
+        this.#world = new RaidHeadlessWorld(init, {
             onFx: (kind, data) => this.#projection.effect(kind, data),
             onLoot: (data) => io.emit({ type: 'loot', data }),
         });

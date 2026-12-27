@@ -1,6 +1,3 @@
-import { time } from './simulation/rules.js';
-import { VolleyPattern } from './simulation/volley.js';
-import { CastVariation } from './simulation/pattern-variants.js';
 import {
     LOCAL_RAID_READER,
     RAID_CHECKPOINT_CAPTURE,
@@ -8,99 +5,90 @@ import {
     RaidCheckpointImage,
 } from './checkpoint.js';
 import {
-    validateRaidCheckpoint,
-    takeRaidActors,
-    restoreRaidBodies,
+    RaidCheckpointValidation,
+    RaidRestoreActors,
     RaidProjectileRestore,
 } from './checkpoint-restore.js';
 
-function restoreActionPattern(boss, form, combat) {
-    if (boss.action) {
-        boss.action.pattern = CastVariation.resolvePattern(
-            combat.bossPatterns[boss.action.kind],
-            boss.action.roll ?? 0.5,
-        );
-        if (boss.action.kind === 'BOLT')
-            boss.action.volley = VolleyPattern.createVolley(form, boss.action, combat.arenaEdge);
+export class RaidWorldCheckpoint {
+    #options;
+    constructor(options) {
+        this.#options = options;
     }
-}
-
-function restoreRaidGraph(options, data, retireSoul) {
-    const {
-        THREE,
-        units,
-        projectiles,
-        remnants,
-        players,
-        readPlayer,
-        readLocalId,
-        createArcher,
-        setLocalBody,
-        replacePlayer,
-        placeholder,
-        clearEntity,
-        dungeon,
-        fieldLoot,
-        boss,
-        syncDungeonBoss,
-        combat,
-        form,
-    } = options;
-    const { oldUnits, oldArrows, oldArrowIndices, oldWisps } = takeRaidActors(
-        units,
-        projectiles,
-        remnants,
-    );
-    const vector = (values) => new THREE.Vector3().fromArray(values);
-    const packed = data[LOCAL_RAID_READER];
-    const byId = restoreRaidBodies({
-        data,
-        packed,
-        oldUnits,
-        units,
-        players,
-        player: readPlayer(),
-        localPlayerId: readLocalId(),
-        vector,
-        createArcher,
-    });
-    const local = players.get(readLocalId());
-    if (local) setLocalBody(local);
-    else if (readPlayer().id !== -1) replacePlayer(placeholder());
-    for (const old of oldUnits.values()) {
-        if (retireSoul && old.isUserSoul) retireSoul(old);
-        else clearEntity(old);
+    #restoreGraph(data, retireSoul) {
+        const {
+            THREE,
+            units,
+            projectiles,
+            remnants,
+            players,
+            readPlayer,
+            readLocalId,
+            createArcher,
+            setLocalBody,
+            replacePlayer,
+            placeholder,
+            clearEntity,
+            dungeon,
+            fieldLoot,
+            boss,
+            syncDungeonBoss,
+            combat,
+            form,
+        } = this.#options;
+        const actors = new RaidRestoreActors(this.#options.population, projectiles, remnants);
+        const { oldUnits, oldArrows, oldArrowIndices, oldWisps } = actors.detach();
+        const vector = (values) => new THREE.Vector3().fromArray(values);
+        const packed = data[LOCAL_RAID_READER];
+        const byId = actors.restoreBodies({
+            data,
+            packed,
+            oldUnits,
+            units,
+            players,
+            player: readPlayer(),
+            localPlayerId: readLocalId(),
+            vector,
+            createArcher,
+        });
+        const local = players.get(readLocalId());
+        if (local) setLocalBody(local);
+        else if (readPlayer().id !== -1) replacePlayer(placeholder());
+        for (const old of oldUnits.values()) {
+            if (retireSoul && old.isUserSoul) retireSoul(old);
+            else clearEntity(old);
+        }
+        dungeon?.restore(data.dungeon);
+        fieldLoot?.restore(data.loot);
+        RaidCheckpointImage.restoreBoss(boss, data.boss, vector, packed?.values);
+        syncDungeonBoss();
+        boss.restoreActionPattern(form, combat);
+        RaidProjectileRestore.restore({
+            records: data.arrows,
+            packed,
+            byId,
+            oldArrows,
+            oldArrowIndices,
+            projectiles,
+            vector,
+        });
+        remnants.restoreCheckpoint(data.wisps, packed, byId, oldWisps);
     }
-    dungeon?.restore(data.dungeon);
-    fieldLoot?.restore(data.loot);
-    RaidCheckpointImage.restoreBoss(boss, data.boss, vector, packed?.values);
-    syncDungeonBoss();
-    restoreActionPattern(boss, form, combat);
-    RaidProjectileRestore.restore({
-        records: data.arrows,
-        packed,
-        byId,
-        oldArrows,
-        oldArrowIndices,
-        projectiles,
-        vector,
-    });
-    remnants.restoreCheckpoint(data.wisps, packed, byId, oldWisps);
-}
 
-function createCheckpointReader({
-    clock,
-    campaignRng,
-    dungeon,
-    fieldLoot,
-    raid,
-    boss,
-    players,
-    units,
-    arrows,
-    soulWisps,
-}) {
-    return function makeCheckpoint(format = RAID_CHECKPOINT_CAPTURE) {
+    makeCheckpoint = (format = RAID_CHECKPOINT_CAPTURE) => {
+        const {
+            clock,
+            campaignRng,
+            dungeon,
+            fieldLoot,
+            raid,
+            boss,
+            players,
+            units,
+            arrows,
+            soulWisps,
+        } = this.#options;
+
         return {
             version: RAID_CHECKPOINT_VERSION,
             simTick: clock.simTick,
@@ -122,36 +110,36 @@ function createCheckpointReader({
             wisps: soulWisps.map(format.wisp),
         };
     };
-}
 
-export function createWorldCheckpoint(options) {
-    const {
-        dungeon,
-        limitTicks,
-        lootTicks,
-        setRestoring,
-        clock,
-        campaignRng,
-        raid,
-        recordMotion,
-        telegraph,
-        sweepWind,
-        currentSoulHazard,
-        showWarning,
-        boss,
-        updateRaidHud,
-    } = options;
-    function loadCheckpoint(data, retireSoul) {
-        validateRaidCheckpoint(data, dungeon, Boolean(retireSoul), limitTicks + lootTicks);
+    loadCheckpoint = (data, retireSoul) => {
+        const {
+            dungeon,
+            limitTicks,
+            lootTicks,
+            setRestoring,
+            clock,
+            campaignRng,
+            raid,
+            recordMotion,
+            telegraph,
+            sweepWind,
+            currentSoulHazard,
+            showWarning,
+            boss,
+            updateRaidHud,
+        } = this.#options;
+        RaidCheckpointValidation.validate(
+            data,
+            dungeon,
+            Boolean(retireSoul),
+            limitTicks + lootTicks,
+        );
         setRestoring(true);
         try {
-            restoreRaidGraph(options, data, retireSoul);
-            clock.simTick = data.simTick;
-            clock.simTimeMs = time.tickToMs(clock.simTick);
-            clock.nextUnitId = data.nextUnitId;
-            clock.castSequence = data.castSequence;
+            this.#restoreGraph(data, retireSoul);
+            clock.restore(data);
             campaignRng.state = data.rng;
-            Object.assign(raid, data.raid);
+            raid.restore(data.raid);
             recordMotion();
             telegraph.visible = false;
             sweepWind.visible = false;
@@ -160,7 +148,5 @@ export function createWorldCheckpoint(options) {
         } finally {
             setRestoring(false);
         }
-    }
-
-    return { makeCheckpoint: createCheckpointReader(options), loadCheckpoint };
+    };
 }
