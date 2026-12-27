@@ -1,4 +1,4 @@
-import { artHash } from './diorama-art-math.js';
+import { DioramaSampling } from './diorama-art-math.js';
 
 // Artist-authored base channels; all derived textures use the same palette table.
 const PBR_PROFILES = {
@@ -124,142 +124,151 @@ const PBR_PROFILES = {
     },
 };
 
-function clamp255(v) {
-    return Math.max(0, Math.min(255, Math.round(v)));
-}
-function makeCanvasTexture(THREE, renderer, size, painter, colorSpace = THREE.NoColorSpace) {
-    const cvs = document.createElement('canvas');
-    cvs.width = cvs.height = size;
-    const ctx = cvs.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-    painter(ctx, size);
-    const t = new THREE.CanvasTexture(cvs);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.magFilter = THREE.NearestFilter;
-    t.minFilter = THREE.NearestMipmapLinearFilter;
-    t.generateMipmaps = true;
-    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    t.colorSpace = colorSpace;
-    t.needsUpdate = true;
-    return t;
-}
-function cloneTexture(base) {
-    const t = base.clone();
-    t.needsUpdate = true;
-    return t;
-}
+export class DioramaMaterials {
+    #T;
+    #sets;
+    static #clamp255(v) {
+        return Math.max(0, Math.min(255, Math.round(v)));
+    }
+    static #makeCanvasTexture(THREE, renderer, size, painter, colorSpace = THREE.NoColorSpace) {
+        const cvs = document.createElement('canvas');
+        cvs.width = cvs.height = size;
+        const ctx = cvs.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        painter(ctx, size);
+        const t = new THREE.CanvasTexture(cvs);
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.magFilter = THREE.NearestFilter;
+        t.minFilter = THREE.NearestMipmapLinearFilter;
+        t.generateMipmaps = true;
+        t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        t.colorSpace = colorSpace;
+        t.needsUpdate = true;
+        return t;
+    }
+    static #cloneTexture(base) {
+        const t = base.clone();
+        t.needsUpdate = true;
+        return t;
+    }
 
-function paintAlbedoPixel(ctx, p, kind, x, y) {
-    if (kind === 'grass') {
-        const tip = 1 - y / 63;
-        const r = clamp255(p.base[0] + tip * 14);
-        const g = clamp255(p.base[1] + tip * 18);
-        const b = clamp255(p.base[2] + tip * 8);
-        ctx.fillStyle = `rgb(${r},${g},${b})`;
+    static #paintAlbedoPixel(ctx, p, kind, x, y) {
+        if (kind === 'grass') {
+            const tip = 1 - y / 63;
+            const r = DioramaMaterials.#clamp255(p.base[0] + tip * 14);
+            const g = DioramaMaterials.#clamp255(p.base[1] + tip * 18);
+            const b = DioramaMaterials.#clamp255(p.base[2] + tip * 8);
+            ctx.fillStyle = `rgb(${r},${g},${b})`;
+            ctx.fillRect(x, y, 1, 1);
+            return;
+        }
+        const i = ((x >> 2) + (y >> 2)) & 1;
+        const n = (DioramaSampling.hash(x + 17, y + 37) - 0.5) * 18;
+        let r = p.base[0] + (i ? 8 : -8) + n,
+            g = p.base[1] + (i ? 6 : -6) + n,
+            b = p.base[2] + (i ? 4 : -4) + n;
+        if (kind === 'wood' && (x % 8 < 1 || x % 8 > 6)) {
+            r -= 18;
+            g -= 13;
+            b -= 8;
+        }
+        if ((kind === 'stone' || kind === 'building') && (x % 16 === 0 || y % 16 === 0)) {
+            r -= 20;
+            g -= 20;
+            b -= 20;
+        }
+        if (kind === 'leaves' && (x + y) % 11 < 2) {
+            r += 16;
+            g += 20;
+            b += 6;
+        }
+        ctx.fillStyle = `rgb(${DioramaMaterials.#clamp255(r)},${DioramaMaterials.#clamp255(g)},${DioramaMaterials.#clamp255(b)})`;
         ctx.fillRect(x, y, 1, 1);
-        return;
     }
-    const i = ((x >> 2) + (y >> 2)) & 1;
-    const n = (artHash(x + 17, y + 37) - 0.5) * 18;
-    let r = p.base[0] + (i ? 8 : -8) + n,
-        g = p.base[1] + (i ? 6 : -6) + n,
-        b = p.base[2] + (i ? 4 : -4) + n;
-    if (kind === 'wood' && (x % 8 < 1 || x % 8 > 6)) {
-        r -= 18;
-        g -= 13;
-        b -= 8;
-    }
-    if ((kind === 'stone' || kind === 'building') && (x % 16 === 0 || y % 16 === 0)) {
-        r -= 20;
-        g -= 20;
-        b -= 20;
-    }
-    if (kind === 'leaves' && (x + y) % 11 < 2) {
-        r += 16;
-        g += 20;
-        b += 6;
-    }
-    ctx.fillStyle = `rgb(${clamp255(r)},${clamp255(g)},${clamp255(b)})`;
-    ctx.fillRect(x, y, 1, 1);
-}
 
-function buildPBRSet(THREE, makeTexture, kind) {
-    const p = PBR_PROFILES[kind] || PBR_PROFILES.generic;
-    const map = makeTexture(
-        64,
-        (ctx, size) => {
+    static #buildPBRSet(THREE, makeTexture, kind) {
+        const p = PBR_PROFILES[kind] || PBR_PROFILES.generic;
+        const map = makeTexture(
+            64,
+            (ctx, size) => {
+                for (let y = 0; y < size; y++)
+                    for (let x = 0; x < size; x++) {
+                        DioramaMaterials.#paintAlbedoPixel(ctx, p, kind, x, y);
+                    }
+            },
+            THREE.SRGBColorSpace,
+        );
+        const normalMap = makeTexture(64, (ctx, size) => {
+            const img = ctx.createImageData(size, size);
             for (let y = 0; y < size; y++)
                 for (let x = 0; x < size; x++) {
-                    paintAlbedoPixel(ctx, p, kind, x, y);
+                    const i = (y * size + x) * 4;
+                    const fx = Math.sin(x * 0.55) * 0.5 + Math.sin((x + y) * 0.23) * 0.35;
+                    const fy = Math.cos(y * 0.47) * 0.5 + Math.sin((x - y) * 0.21) * 0.35;
+                    img.data[i] = DioramaMaterials.#clamp255(p.nx + fx * 28);
+                    img.data[i + 1] = DioramaMaterials.#clamp255(p.ny + fy * 28);
+                    img.data[i + 2] = p.nz;
+                    img.data[i + 3] = 255;
                 }
-        },
-        THREE.SRGBColorSpace,
-    );
-    const normalMap = makeTexture(64, (ctx, size) => {
-        const img = ctx.createImageData(size, size);
-        for (let y = 0; y < size; y++)
-            for (let x = 0; x < size; x++) {
-                const i = (y * size + x) * 4;
-                const fx = Math.sin(x * 0.55) * 0.5 + Math.sin((x + y) * 0.23) * 0.35;
-                const fy = Math.cos(y * 0.47) * 0.5 + Math.sin((x - y) * 0.21) * 0.35;
-                img.data[i] = clamp255(p.nx + fx * 28);
-                img.data[i + 1] = clamp255(p.ny + fy * 28);
-                img.data[i + 2] = p.nz;
-                img.data[i + 3] = 255;
+            ctx.putImageData(img, 0, 0);
+        });
+        const ormMap = makeTexture(64, (ctx, size) => {
+            const img = ctx.createImageData(size, size);
+            for (let y = 0; y < size; y++)
+                for (let x = 0; x < size; x++) {
+                    const i = (y * size + x) * 4;
+                    const pat = ((x >> 3) + (y >> 3)) & 1;
+                    img.data[i] = DioramaMaterials.#clamp255(
+                        p.ao + (pat ? 18 : -18) + (DioramaSampling.hash(x + 61, y + 71) - 0.5) * 18,
+                    );
+                    img.data[i + 1] = DioramaMaterials.#clamp255(
+                        p.rough + (DioramaSampling.hash(x + 97, y + 11) - 0.5) * 22,
+                    );
+                    img.data[i + 2] = DioramaMaterials.#clamp255(p.metal);
+                    img.data[i + 3] = 255;
+                }
+            ctx.putImageData(img, 0, 0);
+        });
+        if (kind === 'grass') {
+            for (const texture of [map, normalMap, ormMap]) {
+                texture.magFilter = THREE.LinearFilter;
+                texture.minFilter = THREE.LinearMipmapLinearFilter;
             }
-        ctx.putImageData(img, 0, 0);
-    });
-    const ormMap = makeTexture(64, (ctx, size) => {
-        const img = ctx.createImageData(size, size);
-        for (let y = 0; y < size; y++)
-            for (let x = 0; x < size; x++) {
-                const i = (y * size + x) * 4;
-                const pat = ((x >> 3) + (y >> 3)) & 1;
-                img.data[i] = clamp255(
-                    p.ao + (pat ? 18 : -18) + (artHash(x + 61, y + 71) - 0.5) * 18,
-                );
-                img.data[i + 1] = clamp255(p.rough + (artHash(x + 97, y + 11) - 0.5) * 22);
-                img.data[i + 2] = clamp255(p.metal);
-                img.data[i + 3] = 255;
-            }
-        ctx.putImageData(img, 0, 0);
-    });
-    if (kind === 'grass') {
-        for (const texture of [map, normalMap, ormMap]) {
-            texture.magFilter = THREE.LinearFilter;
-            texture.minFilter = THREE.LinearMipmapLinearFilter;
         }
+        return { map, normalMap, ormMap, normalScale: p.normalScale };
     }
-    return { map, normalMap, ormMap, normalScale: p.normalScale };
-}
 
-export function createDioramaMaterialFactory(THREE, renderer) {
-    const makeTexture = (size, painter, colorSpace) =>
-        makeCanvasTexture(THREE, renderer, size, painter, colorSpace);
-    const pbrSets = {
-        terrain: buildPBRSet(THREE, makeTexture, 'terrain'),
-        grass: buildPBRSet(THREE, makeTexture, 'grass'),
-        leaves: buildPBRSet(THREE, makeTexture, 'leaves'),
-        wood: buildPBRSet(THREE, makeTexture, 'wood'),
-        stone: buildPBRSet(THREE, makeTexture, 'stone'),
-        building: buildPBRSet(THREE, makeTexture, 'building'),
-        flowers: buildPBRSet(THREE, makeTexture, 'flowers'),
-        cloth: buildPBRSet(THREE, makeTexture, 'cloth'),
-        skin: buildPBRSet(THREE, makeTexture, 'skin'),
-        trim: buildPBRSet(THREE, makeTexture, 'trim'),
-        emissive: buildPBRSet(THREE, makeTexture, 'emissive'),
-        generic: buildPBRSet(THREE, makeTexture, 'generic'),
-    };
-    function createMaterial(kind = 'generic', opts = {}) {
+    constructor(THREE, renderer) {
+        this.#T = THREE;
+        const makeTexture = (size, painter, colorSpace) =>
+            DioramaMaterials.#makeCanvasTexture(THREE, renderer, size, painter, colorSpace);
+        this.#sets = {
+            terrain: DioramaMaterials.#buildPBRSet(THREE, makeTexture, 'terrain'),
+            grass: DioramaMaterials.#buildPBRSet(THREE, makeTexture, 'grass'),
+            leaves: DioramaMaterials.#buildPBRSet(THREE, makeTexture, 'leaves'),
+            wood: DioramaMaterials.#buildPBRSet(THREE, makeTexture, 'wood'),
+            stone: DioramaMaterials.#buildPBRSet(THREE, makeTexture, 'stone'),
+            building: DioramaMaterials.#buildPBRSet(THREE, makeTexture, 'building'),
+            flowers: DioramaMaterials.#buildPBRSet(THREE, makeTexture, 'flowers'),
+            cloth: DioramaMaterials.#buildPBRSet(THREE, makeTexture, 'cloth'),
+            skin: DioramaMaterials.#buildPBRSet(THREE, makeTexture, 'skin'),
+            trim: DioramaMaterials.#buildPBRSet(THREE, makeTexture, 'trim'),
+            emissive: DioramaMaterials.#buildPBRSet(THREE, makeTexture, 'emissive'),
+            generic: DioramaMaterials.#buildPBRSet(THREE, makeTexture, 'generic'),
+        };
+    }
+    createMaterial = (kind = 'generic', opts = {}) => {
+        const THREE = this.#T,
+            pbrSets = this.#sets;
         const set = pbrSets[kind] || pbrSets.generic;
         const m = new THREE.MeshStandardMaterial({
             color: opts.color ?? 0xffffff,
             vertexColors: !!opts.vertexColors,
-            map: opts.map === null ? null : cloneTexture(set.map),
-            normalMap: opts.transparent ? null : cloneTexture(set.normalMap),
-            aoMap: opts.transparent ? null : cloneTexture(set.ormMap),
-            roughnessMap: opts.transparent ? null : cloneTexture(set.ormMap),
-            metalnessMap: opts.transparent ? null : cloneTexture(set.ormMap),
+            map: opts.map === null ? null : DioramaMaterials.#cloneTexture(set.map),
+            normalMap: opts.transparent ? null : DioramaMaterials.#cloneTexture(set.normalMap),
+            aoMap: opts.transparent ? null : DioramaMaterials.#cloneTexture(set.ormMap),
+            roughnessMap: opts.transparent ? null : DioramaMaterials.#cloneTexture(set.ormMap),
+            metalnessMap: opts.transparent ? null : DioramaMaterials.#cloneTexture(set.ormMap),
             roughness: opts.roughness ?? 0.86,
             metalness: opts.metalness ?? 0.04,
             emissive: opts.emissive ?? 0x000000,
@@ -271,6 +280,5 @@ export function createDioramaMaterialFactory(THREE, renderer) {
         if (m.normalMap) m.normalScale = new THREE.Vector2(set.normalScale, set.normalScale);
         m.aoMapIntensity = opts.aoMapIntensity ?? 0.78;
         return m;
-    }
-    return createMaterial;
+    };
 }

@@ -266,66 +266,66 @@ src/raid/death-tumble.js,swayAccessories,domain-or-adapter-review,review,
 src/raid/death-tumble.js,saveAppliedPose,domain-or-adapter-review,review,
 src/raid/death-tumble.js,createTumblePoses,closure-api,review,
 src/raid/death-tumble.js,createDeathTumble,closure-api,review,
-src/raid/diorama-art-math.js,artRng,closure-api,review,
-src/raid/diorama-art-math.js,artClamp,domain-or-adapter-review,review,
-src/raid/diorama-art-math.js,artMix,domain-or-adapter-review,review,
-src/raid/diorama-art-math.js,artSmooth,domain-or-adapter-review,review,
-src/raid/diorama-art-math.js,artHash,domain-or-adapter-review,review,
-src/raid/diorama-art-math.js,artNoise,domain-or-adapter-review,review,
-src/raid/diorama-art-math.js,artRGB,domain-or-adapter-review,review,
-src/raid/diorama-art-math.js,artLin,domain-or-adapter-review,review,
-src/raid/diorama-art-math.js,artLinear,domain-or-adapter-review,review,
-src/raid/diorama-materials.js,clamp255,domain-or-adapter-review,review,
-src/raid/diorama-materials.js,makeCanvasTexture,factory-review,review,
-src/raid/diorama-materials.js,cloneTexture,domain-or-adapter-review,review,
-src/raid/diorama-materials.js,paintAlbedoPixel,domain-or-adapter-review,review,
-src/raid/diorama-materials.js,buildPBRSet,domain-or-adapter-review,review,
-src/raid/diorama-materials.js,createDioramaMaterialFactory,factory-review,review,
-src/raid/diorama-post.js,choosePostSamples,domain-or-adapter-review,review,
-src/raid/diorama-post.js,makePixelGrid,closure-api,review,
-src/raid/diorama-post.js,createPostTargets,factory-review,review,
-src/raid/diorama-post.js,colorGrade,domain-or-adapter-review,review,
-src/raid/diorama-post.js,makeOutputPass,factory-review,review,
-src/raid/diorama-post.js,createPostPasses,closure-api,review,
-src/raid/diorama-post.js,resizePostView,domain-or-adapter-review,review,
-src/raid/diorama-post.js,renderPostWorld,domain-or-adapter-review,review,
-src/raid/diorama-post.js,drawBloom,domain-or-adapter-review,review,
-src/raid/diorama-post.js,drawOutput,domain-or-adapter-review,review,
-src/raid/diorama-post.js,makeDioramaPost,closure-api,review,
-src/raid/diorama-render.js,applyUv2,domain-or-adapter-review,review,
-src/raid/diorama-render.js,makeGrainTexture,factory-review,review,
-src/raid/diorama-render.js,addGround,domain-or-adapter-review,review,
-src/raid/diorama-render.js,grassBlades,domain-or-adapter-review,review,
-src/raid/diorama-render.js,wind,domain-or-adapter-review,review,
-src/raid/diorama-render.js,addInstanceBatch,domain-or-adapter-review,review,
-src/raid/diorama-render.js,addSceneBatches,domain-or-adapter-review,review,
-src/raid/diorama-render.js,addContactShadows,domain-or-adapter-review,review,
-src/raid/diorama-render.js,addWaterMesh,domain-or-adapter-review,review,
-src/raid/diorama-render.js,addDust,domain-or-adapter-review,review,
-src/raid/diorama-render.js,buildDiorama,closure-api,review,
-src/raid/diorama-scenery.js,arenaRim,domain-or-adapter-review,review,
-src/raid/diorama-scenery.js,excludesMeadowCell,domain-or-adapter-review,review,
-src/raid/diorama-scenery.js,placeMeadowCell,domain-or-adapter-review,review,
-src/raid/diorama-scenery.js,scatterMeadow,domain-or-adapter-review,review,
-src/raid/diorama-scenery.js,scatterArenaGrass,domain-or-adapter-review,review,
-src/raid/diorama-scenery.js,tree,domain-or-adapter-review,review,
-src/raid/diorama-scenery.js,scatterTrees,domain-or-adapter-review,review,
-src/raid/diorama-scenery.js,scatterRocks,domain-or-adapter-review,review,
-src/raid/diorama-scenery.js,ruin,domain-or-adapter-review,review,
-src/raid/diorama-scenery.js,addSettlement,domain-or-adapter-review,review,
-src/raid/diorama-scenery.js,scatterSceneProps,domain-or-adapter-review,review,
-src/raid/diorama-terrain.js,riverX,domain-or-adapter-review,review,
-src/raid/diorama-terrain.js,riverW,domain-or-adapter-review,review,
-src/raid/diorama-terrain.js,landEdge,domain-or-adapter-review,review,
-src/raid/diorama-terrain.js,pathD,domain-or-adapter-review,review,
-src/raid/diorama-terrain.js,waterLevel,domain-or-adapter-review,review,
-src/raid/diorama-terrain.js,createGroundField,closure-api,review,
-src/raid/diorama-terrain.js,tessellateGround,domain-or-adapter-review,review,
-src/raid/diorama-world.js,waterVert,domain-or-adapter-review,review,
-src/raid/diorama-world.js,riverSurface,domain-or-adapter-review,review,
-src/raid/diorama-world.js,arenaStream,domain-or-adapter-review,review,
-src/raid/diorama-world.js,scatterDust,domain-or-adapter-review,review,
-src/raid/diorama-world.js,artWorld,domain-or-adapter-review,review,
+src/raid/diorama-art-math.js,artRng,instance-method,verified,DioramaRandom belongs to the procedural scene rather than battle state
+src/raid/diorama-art-math.js,artClamp,domain-static,verified,DioramaSampling belongs to the procedural scene rather than battle state
+src/raid/diorama-art-math.js,artMix,domain-static,verified,DioramaSampling belongs to the procedural scene rather than battle state
+src/raid/diorama-art-math.js,artSmooth,domain-static,verified,DioramaSampling belongs to the procedural scene rather than battle state
+src/raid/diorama-art-math.js,artHash,domain-static,verified,DioramaSampling belongs to the procedural scene rather than battle state
+src/raid/diorama-art-math.js,artNoise,domain-static,verified,DioramaSampling belongs to the procedural scene rather than battle state
+src/raid/diorama-art-math.js,artRGB,domain-static,verified,DioramaSampling belongs to the procedural scene rather than battle state
+src/raid/diorama-art-math.js,artLin,domain-static,verified,DioramaSampling belongs to the procedural scene rather than battle state
+src/raid/diorama-art-math.js,artLinear,domain-static,verified,DioramaSampling belongs to the procedural scene rather than battle state
+src/raid/diorama-materials.js,clamp255,domain-static,verified,DioramaMaterials belongs to the procedural scene rather than battle state
+src/raid/diorama-materials.js,makeCanvasTexture,domain-static,verified,DioramaMaterials belongs to the procedural scene rather than battle state
+src/raid/diorama-materials.js,cloneTexture,domain-static,verified,DioramaMaterials belongs to the procedural scene rather than battle state
+src/raid/diorama-materials.js,paintAlbedoPixel,domain-static,verified,DioramaMaterials belongs to the procedural scene rather than battle state
+src/raid/diorama-materials.js,buildPBRSet,domain-static,verified,DioramaMaterials belongs to the procedural scene rather than battle state
+src/raid/diorama-materials.js,createDioramaMaterialFactory,instance-method,verified,DioramaMaterials belongs to the procedural scene rather than battle state
+src/raid/diorama-post.js,choosePostSamples,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
+src/raid/diorama-post.js,makePixelGrid,instance-method,verified,DioramaPixelGrid belongs to the procedural scene rather than battle state
+src/raid/diorama-post.js,createPostTargets,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
+src/raid/diorama-post.js,colorGrade,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
+src/raid/diorama-post.js,makeOutputPass,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
+src/raid/diorama-post.js,createPostPasses,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
+src/raid/diorama-post.js,resizePostView,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
+src/raid/diorama-post.js,renderPostWorld,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
+src/raid/diorama-post.js,drawBloom,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
+src/raid/diorama-post.js,drawOutput,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
+src/raid/diorama-post.js,makeDioramaPost,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
+src/raid/diorama-render.js,applyUv2,instance-method,verified,DioramaLandscape belongs to the procedural scene rather than battle state
+src/raid/diorama-render.js,makeGrainTexture,instance-method,verified,DioramaLandscape belongs to the procedural scene rather than battle state
+src/raid/diorama-render.js,addGround,instance-method,verified,DioramaLandscape belongs to the procedural scene rather than battle state
+src/raid/diorama-render.js,grassBlades,instance-method,verified,DioramaLandscape belongs to the procedural scene rather than battle state
+src/raid/diorama-render.js,wind,instance-method,verified,DioramaLandscape belongs to the procedural scene rather than battle state
+src/raid/diorama-render.js,addInstanceBatch,instance-method,verified,DioramaLandscape belongs to the procedural scene rather than battle state
+src/raid/diorama-render.js,addSceneBatches,instance-method,verified,DioramaLandscape belongs to the procedural scene rather than battle state
+src/raid/diorama-render.js,addContactShadows,instance-method,verified,DioramaLandscape belongs to the procedural scene rather than battle state
+src/raid/diorama-render.js,addWaterMesh,instance-method,verified,DioramaLandscape belongs to the procedural scene rather than battle state
+src/raid/diorama-render.js,addDust,instance-method,verified,DioramaLandscape belongs to the procedural scene rather than battle state
+src/raid/diorama-render.js,buildDiorama,instance-method,verified,DioramaLandscape belongs to the procedural scene rather than battle state
+src/raid/diorama-scenery.js,arenaRim,instance-method,verified,SceneryPlacement belongs to the procedural scene rather than battle state
+src/raid/diorama-scenery.js,excludesMeadowCell,instance-method,verified,SceneryPlacement belongs to the procedural scene rather than battle state
+src/raid/diorama-scenery.js,placeMeadowCell,instance-method,verified,SceneryPlacement belongs to the procedural scene rather than battle state
+src/raid/diorama-scenery.js,scatterMeadow,instance-method,verified,SceneryPlacement belongs to the procedural scene rather than battle state
+src/raid/diorama-scenery.js,scatterArenaGrass,instance-method,verified,SceneryPlacement belongs to the procedural scene rather than battle state
+src/raid/diorama-scenery.js,tree,instance-method,verified,SceneryPlacement belongs to the procedural scene rather than battle state
+src/raid/diorama-scenery.js,scatterTrees,instance-method,verified,SceneryPlacement belongs to the procedural scene rather than battle state
+src/raid/diorama-scenery.js,scatterRocks,instance-method,verified,SceneryPlacement belongs to the procedural scene rather than battle state
+src/raid/diorama-scenery.js,ruin,instance-method,verified,SceneryPlacement belongs to the procedural scene rather than battle state
+src/raid/diorama-scenery.js,addSettlement,instance-method,verified,SceneryPlacement belongs to the procedural scene rather than battle state
+src/raid/diorama-scenery.js,scatterSceneProps,instance-method,verified,SceneryPlacement belongs to the procedural scene rather than battle state
+src/raid/diorama-terrain.js,riverX,domain-static,verified,GroundField belongs to the procedural scene rather than battle state
+src/raid/diorama-terrain.js,riverW,domain-static,verified,GroundField belongs to the procedural scene rather than battle state
+src/raid/diorama-terrain.js,landEdge,domain-static,verified,GroundField belongs to the procedural scene rather than battle state
+src/raid/diorama-terrain.js,pathD,domain-static,verified,GroundField belongs to the procedural scene rather than battle state
+src/raid/diorama-terrain.js,waterLevel,domain-static,verified,GroundField belongs to the procedural scene rather than battle state
+src/raid/diorama-terrain.js,createGroundField,instance-method,verified,GroundField belongs to the procedural scene rather than battle state
+src/raid/diorama-terrain.js,tessellateGround,instance-method,verified,GroundField belongs to the procedural scene rather than battle state
+src/raid/diorama-world.js,waterVert,instance-method,verified,WaterMeshData belongs to the procedural scene rather than battle state
+src/raid/diorama-world.js,riverSurface,instance-method,verified,DioramaWorld belongs to the procedural scene rather than battle state
+src/raid/diorama-world.js,arenaStream,instance-method,verified,DioramaWorld belongs to the procedural scene rather than battle state
+src/raid/diorama-world.js,scatterDust,instance-method,verified,DioramaWorld belongs to the procedural scene rather than battle state
+src/raid/diorama-world.js,artWorld,instance-method,verified,DioramaWorld belongs to the procedural scene rather than battle state
 src/raid/effect-presentation.js,createEffectTemplates,factory-review,review,
 src/raid/effect-presentation.js,clonePart,domain-or-adapter-review,review,
 src/raid/effect-presentation.js,retainEffectBatches,domain-or-adapter-review,review,

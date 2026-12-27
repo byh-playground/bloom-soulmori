@@ -2,9 +2,9 @@ import {
     ART,
     ART_RAID_FOG,
     ART_STYLE,
-    artWorld,
-    buildDiorama,
-    makeDioramaPost,
+    DioramaWorld,
+    DioramaLandscape,
+    DioramaPost,
 } from './diorama.js';
 
 function readArtProfile() {
@@ -122,9 +122,9 @@ export function createRaidStage(THREE, zoomLevel, appMode, preview) {
     );
     const renderer = createStageRenderer(THREE, container, qualityArt);
     const { sunLight, fillLight, bossCoreLight } = lightStage(THREE, scene, artMobile, camOffset);
-    const artData = artWorld(artMode, artMobile),
-        artLandscape = buildDiorama(THREE, renderer, scene, artData, artMobile),
-        artPost = makeDioramaPost(THREE, renderer, artMobile, pixelHeight);
+    const artData = DioramaWorld.create(artMode, artMobile),
+        artLandscape = new DioramaLandscape(THREE, renderer, scene, artData, artMobile),
+        artPost = new DioramaPost(THREE, renderer, artMobile, pixelHeight);
     const artControls = bindArtControls(paramsArt, artMode, appMode, preview);
     return {
         scene,
