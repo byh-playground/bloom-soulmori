@@ -1,10 +1,11 @@
-import { createPixelQuads, pixelBatchExtension, writePixelQuads } from './actor-pixel-surface.js';
-import { createActorTiles } from './actor-pixel-tiles.js';
+import { PixelQuads, ActorPixelShaderExtension } from './actor-pixel-surface.js';
+import { ActorTiles, ActorAtlasState } from './actor-pixel-tiles.js';
 export { PixelMotion } from './actor-pixel-motion.js';
 
 // The full instance batches still own archer meshes and normal shadows.
 const ACTORS = 3;
 
+// Fixed initial render-target allocation boundary recognized by the preload gate.
 function createAtlasTarget(T, hdr) {
     const target = new T.WebGLRenderTarget(1, 1, {
         type: hdr ? T.HalfFloatType : T.UnsignedByteType,
@@ -17,43 +18,56 @@ function createAtlasTarget(T, hdr) {
     return target;
 }
 
-function createActorUniforms(T) {
-    const mode = { value: 0 };
-    const worldSize = { value: new T.Vector2(1, 1) };
-    const actorRasterSize = { value: new T.Vector2(1, 1) };
-    const atlasSize = { value: new T.Vector2(1, 1) };
-    const tileSize = { value: 1 };
-    const worldDepth = { value: null };
-    const offset = { value: null };
-    const worldBlock = { value: 1 };
-    const actorBlock = { value: 1 };
-    const outputSize = { value: new T.Vector2() };
-    return {
-        mode,
-        worldSize,
-        actorRasterSize,
-        atlasSize,
-        tileSize,
-        worldDepth,
-        offset,
-        worldBlock,
-        actorBlock,
-        outputSize,
-    };
+class ActorPixelResources {
+    static createActorUniforms(T) {
+        const mode = { value: 0 };
+        const worldSize = { value: new T.Vector2(1, 1) };
+        const actorRasterSize = { value: new T.Vector2(1, 1) };
+        const atlasSize = { value: new T.Vector2(1, 1) };
+        const tileSize = { value: 1 };
+        const worldDepth = { value: null };
+        const offset = { value: null };
+        const worldBlock = { value: 1 };
+        const actorBlock = { value: 1 };
+        const outputSize = { value: new T.Vector2() };
+        return {
+            mode,
+            worldSize,
+            actorRasterSize,
+            atlasSize,
+            tileSize,
+            worldDepth,
+            offset,
+            worldBlock,
+            actorBlock,
+            outputSize,
+        };
+    }
 }
-
-function createAtlasRenderer(
-    T,
-    renderer,
-    target,
-    mode,
-    clearTiles,
-    screenCamera,
-    { dirty, tracked, state },
-) {
-    const atlasCamera = new T.OrthographicCamera();
-    const clearColor = new T.Color();
-    return function render(scene, archer, rasterCamera) {
+class ActorAtlasRenderer {
+    #ports;
+    #atlasCamera;
+    #clearColor;
+    constructor(T, renderer, target, mode, clearTiles, screenCamera, { dirty, tracked, state }) {
+        this.#ports = {
+            T,
+            renderer,
+            target,
+            mode,
+            clearTiles,
+            screenCamera,
+            dirty,
+            tracked,
+            state,
+        };
+        this.#atlasCamera = new T.OrthographicCamera();
+        this.#clearColor = new T.Color();
+    }
+    render(scene, archer, rasterCamera) {
+        const { T, renderer, target, mode, clearTiles, screenCamera, dirty, tracked, state } =
+            this.#ports;
+        const atlasCamera = this.#atlasCamera,
+            clearColor = this.#clearColor;
         if (!dirty.length) return;
         const previousBackground = scene.background;
         const beforeWorldRender = scene.onBeforeRender;
@@ -72,7 +86,7 @@ function createAtlasRenderer(
             renderer.setRenderTarget(target);
             if (!state.initialized) renderer.clear();
             else {
-                writePixelQuads(clearTiles, dirty);
+                clearTiles.write(dirty);
                 renderer.render(clearTiles.scene, screenCamera);
             }
             atlasCamera.copy(rasterCamera, false);
@@ -90,7 +104,7 @@ function createAtlasRenderer(
             // Only instance attributes and the separate atlas camera changed.
             scene.matrixWorldAutoUpdate = false;
             renderer.render(scene, atlasCamera);
-            state.initialized = true;
+            state.markInitialized();
         } finally {
             mode.value = 0;
             scene.background = previousBackground;
@@ -100,78 +114,106 @@ function createAtlasRenderer(
             renderer.autoClear = auto;
             renderer.setClearColor(clearColor, previousClearAlpha);
         }
-    };
+    }
 }
-
-function createAtlasCompositor(renderer, screenCamera, solid, soul, list) {
-    return function composite() {
+class ActorAtlasCompositor {
+    #ports;
+    constructor(renderer, screenCamera, solid, soul, list) {
+        this.#ports = { renderer, screenCamera, solid, soul, list };
+    }
+    composite() {
+        const { renderer, screenCamera, solid, soul, list } = this.#ports;
         const auto = renderer.autoClear;
         renderer.autoClear = false;
         try {
-            writePixelQuads(
-                solid,
-                list.filter((r) => !r.isUserSoul),
-            );
+            solid.write(list.filter((r) => !r.isUserSoul));
             if (solid.geom.instanceCount) renderer.render(solid.scene, screenCamera);
-            writePixelQuads(
-                soul,
-                list.filter((r) => r.isUserSoul).sort((a, b) => b.z - a.z),
-            );
+            soul.write(list.filter((r) => r.isUserSoul).sort((a, b) => b.z - a.z));
             if (soul.geom.instanceCount) renderer.render(soul.scene, screenCamera);
         } finally {
             renderer.autoClear = auto;
         }
-    };
+    }
 }
-
-export function createActorPixelLayer(T, renderer, maxActors, hdr, grade, density, reserveSlots) {
-    const target = createAtlasTarget(T, hdr);
-    const uniforms = createActorUniforms(T);
-    const { mode, actorRasterSize, atlasSize, tileSize, actorBlock } = uniforms;
-    const fragment = {
-        atlasSize,
-        tileSize,
-        worldSize: uniforms.worldSize,
-        outputSize: uniforms.outputSize,
-        worldDepth: uniforms.worldDepth,
-        offset: uniforms.offset,
-        worldBlock: uniforms.worldBlock,
-        actorBlock,
-        src: { value: target.texture },
-        srcDepth: { value: target.depthTexture },
-        ...grade.uniforms,
-    };
-    const clearTiles = createPixelQuads(T, 'clear', maxActors, { ...fragment }, grade.shader);
-    const solid = createPixelQuads(T, 'solid', maxActors, { ...fragment }, grade.shader);
-    const soul = createPixelQuads(T, 'soul', maxActors, { ...fragment }, grade.shader);
-    const screenCamera = new T.Camera();
-    const state = { initialized: false };
-    const { list, dirty, tracked, prepare } = createActorTiles(
-        T,
-        renderer,
-        maxActors,
-        uniforms,
-        target,
-        density,
-        state,
-        reserveSlots,
-    );
-    renderer.domElement.addEventListener('webglcontextrestored', () => {
-        state.initialized = false;
-    });
-    return {
-        mode,
-        layer: ACTORS,
-        get outputBlock() {
-            return actorBlock.value;
-        },
-        batchExtension: pixelBatchExtension({ mode, actorRasterSize, atlasSize, tileSize }),
-        prepare,
-        render: createAtlasRenderer(T, renderer, target, mode, clearTiles, screenCamera, {
-            dirty,
-            tracked,
+export class ActorPixelLayer {
+    #state = new ActorAtlasState();
+    #uniforms;
+    #tiles;
+    #renderer;
+    #compositor;
+    layer = ACTORS;
+    batchExtension;
+    constructor(T, renderer, maxActors, hdr, grade, density, reserveSlots) {
+        const target = createAtlasTarget(T, hdr);
+        const uniforms = ActorPixelResources.createActorUniforms(T);
+        this.#uniforms = uniforms;
+        const { mode, actorRasterSize, atlasSize, tileSize, actorBlock } = uniforms;
+        const fragment = {
+            atlasSize,
+            tileSize,
+            worldSize: uniforms.worldSize,
+            outputSize: uniforms.outputSize,
+            worldDepth: uniforms.worldDepth,
+            offset: uniforms.offset,
+            worldBlock: uniforms.worldBlock,
+            actorBlock,
+            src: { value: target.texture },
+            srcDepth: { value: target.depthTexture },
+            ...grade.uniforms,
+        };
+        const clearTiles = new PixelQuads(T, 'clear', maxActors, { ...fragment }, grade.shader);
+        const solid = new PixelQuads(T, 'solid', maxActors, { ...fragment }, grade.shader);
+        const soul = new PixelQuads(T, 'soul', maxActors, { ...fragment }, grade.shader);
+        const screenCamera = new T.Camera();
+        const state = this.#state;
+        const tiles = new ActorTiles(
+            T,
+            renderer,
+            maxActors,
+            uniforms,
+            target,
+            density,
             state,
-        }),
-        composite: createAtlasCompositor(renderer, screenCamera, solid, soul, list),
-    };
+            reserveSlots,
+        );
+        this.#tiles = tiles;
+        renderer.domElement.addEventListener('webglcontextrestored', () => state.invalidate());
+        this.batchExtension = new ActorPixelShaderExtension({
+            mode,
+            actorRasterSize,
+            atlasSize,
+            tileSize,
+        });
+        this.#renderer = new ActorAtlasRenderer(
+            T,
+            renderer,
+            target,
+            mode,
+            clearTiles,
+            screenCamera,
+            { dirty: tiles.dirty, tracked: tiles.tracked, state },
+        );
+        this.#compositor = new ActorAtlasCompositor(
+            renderer,
+            screenCamera,
+            solid,
+            soul,
+            tiles.list,
+        );
+    }
+    get mode() {
+        return this.#uniforms.mode;
+    }
+    get outputBlock() {
+        return this.#uniforms.actorBlock.value;
+    }
+    prepare(...args) {
+        return this.#tiles.prepare(...args);
+    }
+    render(...args) {
+        return this.#renderer.render(...args);
+    }
+    composite() {
+        return this.#compositor.composite();
+    }
 }

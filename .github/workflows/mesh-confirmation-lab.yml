@@ -140,6 +140,7 @@ jobs:
             - run: npm ci
             - run: npx playwright install --with-deps chromium
             - run: node scripts/qa-mesh-host-phase.mjs
+            - run: node scripts/smoke-boss-rig-tiers.mjs
 
     actual-mesh-cutover:
         runs-on: ubuntu-latest

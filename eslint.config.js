@@ -5,13 +5,21 @@ export default [
     {
         files: ['src/**/*.js'],
         languageOptions: { globals: globals.browser },
-        rules: { 'no-undef': 'error', 'no-unused-vars': ['warn', { args: 'none' }] },
+        rules: {
+            'no-undef': 'error',
+            'no-unreachable': 'error',
+            'no-unused-vars': ['warn', { args: 'none' }],
+        },
     },
     {
         files: ['server/**/*.js'],
         languageOptions: {
             globals: { ...globals.node, ...globals.browser, WebSocketPair: 'readonly' },
         },
-        rules: { 'no-undef': 'error', 'no-unused-vars': ['warn', { args: 'none' }] },
+        rules: {
+            'no-undef': 'error',
+            'no-unreachable': 'error',
+            'no-unused-vars': ['warn', { args: 'none' }],
+        },
     },
 ];

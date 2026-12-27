@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { VERSION } from '../src/version.js';
 import { RaidHeadlessWorld } from '../src/raid/raid-headless-world.js';
 import { RaidJournal, MAX_TICKS } from '../src/raid/raid-journal.js';
-import { createRaidUsage, raidMetricsEnabled } from '../src/raid/raid-usage.js';
+import { RaidUsage } from '../src/raid/raid-usage.js';
 import { RecordedRaid } from '../src/raid/raid-replay.js';
 const replay = new RecordedRaid();
 import { RaidLoadout, ProgressionProfile } from '../src/progression/model.js';
@@ -78,12 +78,12 @@ test('온라인 원정은 예측을 교체하고 완료 확정 뒤에만 익명 
 
 test('중간에 끊긴 원정과 시험·쇼케이스는 운영 경기를 만들지 않는다', () => {
     const loc = new URL('https://byh-playground.github.io/bloom-soulmori/');
-    assert.equal(raidMetricsEnabled(loc, loc.searchParams), true);
+    assert.equal(RaidUsage.enabled(loc, loc.searchParams), true);
     for (const key of ['debug', 'scene', 'preview', 'test', 'showcase', 'replay']) {
-        assert.equal(raidMetricsEnabled(loc, new URLSearchParams(key + '=1')), false);
+        assert.equal(RaidUsage.enabled(loc, new URLSearchParams(key + '=1')), false);
     }
     const events = [];
-    const usage = createRaidUsage({
+    const usage = new RaidUsage({
         metrics: { beginMatch: () => ({}), track: (category, target, event) => events.push(event) },
     });
     usage.receive({ type: 'record-start', meta: {} });

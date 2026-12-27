@@ -6,10 +6,11 @@ uniform vec2 atlasSize;
 uniform float tileSize;
 `;
 
-function quadShaders(clear, gradeShader) {
-    const vertexShader =
-        vertBase +
-        `
+export class PixelQuads {
+    static #quadShaders(clear, gradeShader) {
+        const vertexShader =
+            vertBase +
+            `
                 attribute vec3 destination;
                 varying float vDepth;
                 uniform vec2 outputSize;
@@ -21,10 +22,10 @@ function quadShaders(clear, gradeShader) {
                     vec2 pixel = ${clear ? 'vTile' : 'destination.xy + position.xy * tileSize * actorBlock'};
                     gl_Position = vec4(2. * pixel / ${clear ? 'atlasSize' : 'outputSize'} - 1., 0., 1.);
                 }`;
-    const fragmentShader = clear
-        ? `
+        const fragmentShader = clear
+            ? `
                 void main() { gl_FragColor = vec4(0.); gl_FragDepth = 1.; }`
-        : `
+            : `
                 uniform sampler2D src, srcDepth, worldDepth;
                 uniform vec2 atlasSize, worldSize, offset;
                 uniform float worldBlock, actorBlock, tileSize;
@@ -58,70 +59,93 @@ function quadShaders(clear, gradeShader) {
                     #include <tonemapping_fragment>
                     #include <colorspace_fragment>
                 }`;
-    return { vertexShader, fragmentShader };
-}
-export function createPixelQuads(T, kind, maxActors, uniforms, gradeShader) {
-    const clear = kind === 'clear';
-    const { vertexShader, fragmentShader } = quadShaders(clear, gradeShader);
-    const plane = new T.PlaneGeometry(1, 1);
-    const geom = new T.InstancedBufferGeometry().copy(plane);
-    plane.dispose();
-    const tiles = new T.InstancedBufferAttribute(new Float32Array(maxActors * 2), 2);
-    geom.setAttribute('tileCenter', tiles);
-    const dest = new T.InstancedBufferAttribute(new Float32Array(maxActors * 3), 3);
-    geom.setAttribute('destination', dest);
-    const material = new T.ShaderMaterial({
-        uniforms,
-        vertexShader,
-        fragmentShader,
-        depthFunc: clear ? T.AlwaysDepth : T.LessEqualDepth,
-        depthWrite: kind !== 'soul',
-        depthTest: true,
-        transparent: !clear,
-        toneMapped: !clear,
-    });
-    const scene = new T.Scene();
-    const mesh = new T.Mesh(geom, material);
-    mesh.frustumCulled = false;
-    scene.add(mesh);
-    return { scene, geom, tiles, dest };
-}
-export function writePixelQuads(quads, items) {
-    quads.geom.instanceCount = items.length;
-    if (!items.length) return;
-    for (let i = 0; i < items.length; i++) {
-        const r = items[i];
-        quads.tiles.setXY(i, r.tx, r.ty);
-        quads.dest.setXYZ(i, r.px, r.py, r.z);
+        return { vertexShader, fragmentShader };
     }
-    for (const attr of [quads.tiles, quads.dest]) {
-        attr.clearUpdateRanges();
-        attr.addUpdateRange(0, items.length * attr.itemSize);
-        attr.needsUpdate = true;
+    scene;
+    geom;
+    tiles;
+    dest;
+    static createPixelQuads(T, kind, maxActors, uniforms, gradeShader) {
+        const clear = kind === 'clear';
+        const { vertexShader, fragmentShader } = PixelQuads.#quadShaders(clear, gradeShader);
+        const plane = new T.PlaneGeometry(1, 1);
+        const geom = new T.InstancedBufferGeometry().copy(plane);
+        plane.dispose();
+        const tiles = new T.InstancedBufferAttribute(new Float32Array(maxActors * 2), 2);
+        geom.setAttribute('tileCenter', tiles);
+        const dest = new T.InstancedBufferAttribute(new Float32Array(maxActors * 3), 3);
+        geom.setAttribute('destination', dest);
+        const material = new T.ShaderMaterial({
+            uniforms,
+            vertexShader,
+            fragmentShader,
+            depthFunc: clear ? T.AlwaysDepth : T.LessEqualDepth,
+            depthWrite: kind !== 'soul',
+            depthTest: true,
+            transparent: !clear,
+            toneMapped: !clear,
+        });
+        const scene = new T.Scene();
+        const mesh = new T.Mesh(geom, material);
+        mesh.frustumCulled = false;
+        scene.add(mesh);
+        return { scene, geom, tiles, dest };
+    }
+    constructor(T, kind, maxActors, uniforms, gradeShader) {
+        const { scene, geom, tiles, dest } = PixelQuads.createPixelQuads(
+            T,
+            kind,
+            maxActors,
+            uniforms,
+            gradeShader,
+        );
+        this.scene = scene;
+        this.geom = geom;
+        this.tiles = tiles;
+        this.dest = dest;
+    }
+    write(items) {
+        const quads = this;
+        quads.geom.instanceCount = items.length;
+        if (!items.length) return;
+        for (let i = 0; i < items.length; i++) {
+            const r = items[i];
+            quads.tiles.setXY(i, r.tx, r.ty);
+            quads.dest.setXYZ(i, r.px, r.py, r.z);
+        }
+        for (const attr of [quads.tiles, quads.dest]) {
+            attr.clearUpdateRanges();
+            attr.addUpdateRange(0, items.length * attr.itemSize);
+            attr.needsUpdate = true;
+        }
     }
 }
-
-export function pixelBatchExtension({ mode, actorRasterSize, atlasSize, tileSize }) {
-    return {
-        key: 'raid-actor-pixel-atlas',
-        inject(s) {
-            Object.assign(s.uniforms, {
-                actorPixelMode: mode,
-                actorRasterSize,
-                actorAtlasSize: atlasSize,
-                actorTileSize: tileSize,
-            });
-            s.vertexShader =
-                `
+export class ActorPixelShaderExtension {
+    #uniforms;
+    key = 'raid-actor-pixel-atlas';
+    constructor(uniforms) {
+        this.#uniforms = uniforms;
+        this.inject = this.inject.bind(this);
+    }
+    inject(s) {
+        const { mode, actorRasterSize, atlasSize, tileSize } = this.#uniforms;
+        Object.assign(s.uniforms, {
+            actorPixelMode: mode,
+            actorRasterSize,
+            actorAtlasSize: atlasSize,
+            actorTileSize: tileSize,
+        });
+        s.vertexShader =
+            `
                     attribute vec3 actorRasterShift;
                     attribute vec2 actorTileCenter;
                     varying vec2 vActorTile;
                     uniform float actorPixelMode;
                     uniform vec2 actorRasterSize, actorAtlasSize;
                 ` +
-                s.vertexShader.replace(
-                    '#include <project_vertex>',
-                    `
+            s.vertexShader.replace(
+                '#include <project_vertex>',
+                `
                     #include <project_vertex>
                     vActorTile = actorTileCenter;
                     if(actorPixelMode < -.5) gl_Position.xy = vec2(2.) * gl_Position.w;
@@ -131,20 +155,19 @@ export function pixelBatchExtension({ mode, actorRasterSize, atlasSize, tileSize
                         gl_Position.z -= actorRasterShift.z * gl_Position.w;
                     }
                 `,
-                );
-            s.fragmentShader =
-                `
+            );
+        s.fragmentShader =
+            `
                     varying vec2 vActorTile;
                     uniform float actorPixelMode, actorTileSize;
                 ` +
-                s.fragmentShader.replace(
-                    'void main() {',
-                    `
+            s.fragmentShader.replace(
+                'void main() {',
+                `
                     void main() {
                         if(actorPixelMode > .5 &&
                            any(greaterThanEqual(abs(gl_FragCoord.xy - vActorTile), vec2(actorTileSize * .5)))) discard;
                 `,
-                );
-        },
-    };
+            );
+    }
 }

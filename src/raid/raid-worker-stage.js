@@ -1,12 +1,12 @@
 import { RaidClock } from './simulation/raid-clock.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { createRaidWorkerActorView, applyPose } from './raid-worker-actor-view.js';
-import { prepareRaidVisuals, prepareRaidFeedback } from './raid-mount-visual.js';
-import { prepareBossState, prepareBossWarnings, loadBossCreature } from './raid-mount-encounter.js';
+import { RaidVisualMount } from './raid-mount-visual.js';
+import { RaidEncounterMount } from './raid-mount-encounter.js';
 import { createBossVolleyWarnings } from './raid-volley-ports.js';
-import { createVolleyVisuals } from './volley-visuals.js';
+import { VolleyVisuals } from './volley-visuals.js';
 import { EncounterTelegraph } from './expedition-presentation.js';
-import { createRaidMarkers } from './raid-mount-markers.js';
+import { RaidMarkers } from './raid-mount-markers.js';
 import { createLootMarkers } from '../dungeon/loot-markers.js';
 import { LootBadges } from '../ui/loot-icons.js';
 import { createRaidPresentationStep } from './raid-combat-presentation.js';
@@ -52,13 +52,14 @@ function animateProjectedBoss(encounter, pose, endMs, triumph) {
 
 function createBossView({ visual, foundation, encounter }) {
     const { scene, reducedMotion } = visual;
+    const volleyPainter = new VolleyVisuals(THREE, scene, foundation.form);
     const drawVolley = createBossVolleyWarnings({
         raid: encounter.raid,
         reducedMotion,
         preview: false,
         referenceArt: false,
         scene,
-        drawShots: createVolleyVisuals(THREE, scene, foundation.form),
+        drawShots: volleyPainter.draw.bind(volleyPainter),
     });
     const sweep = createBossSweepPresentation({
         boss: encounter.boss,
@@ -195,7 +196,7 @@ function bindProjectedScene(visual, stuckArrows) {
 }
 
 function makeProjectedMarkers({ scene, readPlayer, hud, clock, deathFx }) {
-    return createRaidMarkers({
+    return new RaidMarkers({
         scene,
         showPointer: true,
         deathFx,
@@ -421,15 +422,15 @@ function createWorkerPainting({
 }
 
 export async function createRaidWorkerStage(options, foundation, readControls) {
-    const visual = {};
-    const encounter = {};
+    const visual = new RaidVisualMount();
+    const encounter = new RaidEncounterMount();
     const clock = new RaidClock();
     const presentation = { volleyNumberClock: () => performance.now() };
-    prepareRaidVisuals({ foundation, options, visual });
-    prepareRaidFeedback({ encounter, foundation, presentation, visual });
-    prepareBossState({ encounter, foundation, options, visual });
-    prepareBossWarnings({ encounter, options, population: { clock }, visual });
-    await loadBossCreature({ encounter, foundation, visual });
+    visual.prepareRaidVisuals({ foundation, options, visual });
+    visual.prepareRaidFeedback({ encounter, foundation, presentation, visual });
+    encounter.prepareBossState({ encounter, foundation, options, visual });
+    encounter.prepareBossWarnings({ encounter, options, population: { clock }, visual });
+    await encounter.loadBossCreature({ encounter, foundation, visual });
     encounter.boss.root.visible = visual.bossCoreLight.visible = false;
     const actorView = createRaidWorkerActorView({ ...visual, preload: foundation.preload });
     const bossView = createBossView({ encounter, foundation, visual });

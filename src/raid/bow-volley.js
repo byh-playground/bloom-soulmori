@@ -1,17 +1,25 @@
 import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { SHOT } from './simulation/archer-specialties.js';
 
-function arrowLanding(THREE, unit, angle, distance, height) {
-    return new THREE.Vector3(
-        unit.root.position.x + fixedMath.sin(angle) * distance,
-        height,
-        unit.root.position.z + fixedMath.cos(angle) * distance,
-    );
+class BowVolleyGeometry {
+    static arrowLanding(THREE, unit, angle, distance, height) {
+        return new THREE.Vector3(
+            unit.root.position.x + fixedMath.sin(angle) * distance,
+            height,
+            unit.root.position.z + fixedMath.cos(angle) * distance,
+        );
+    }
 }
 
 function specialtyVolley(THREE, spawn, unit, muzzle, yaw, dist, radius, height, group) {
     const { shot, power, gapMs } = unit.specialty;
-    const land = arrowLanding(THREE, unit, yaw, Math.max(0.8, dist - radius * 0.55), height);
+    const land = BowVolleyGeometry.arrowLanding(
+        THREE,
+        unit,
+        yaw,
+        Math.max(0.8, dist - radius * 0.55),
+        height,
+    );
     const damage = unit.participant.profile.power * power;
     spawn(unit, muzzle, land, true, damage, shot, 0, group);
     if (shot === SHOT.burst) spawn(unit, muzzle, land, true, damage, shot, gapMs, group);
@@ -19,7 +27,13 @@ function specialtyVolley(THREE, spawn, unit, muzzle, yaw, dist, radius, height, 
 }
 
 function normalVolley(THREE, spawn, unit, muzzle, yaw, dist, radius, height, group) {
-    const land = arrowLanding(THREE, unit, yaw, Math.max(0.8, dist - radius * 0.55), height);
+    const land = BowVolleyGeometry.arrowLanding(
+        THREE,
+        unit,
+        yaw,
+        Math.max(0.8, dist - radius * 0.55),
+        height,
+    );
     const profile = unit.participant.profile;
     const power = profile.power * (unit.isUserSoul ? profile.soulDamage : 1);
     spawn(unit, muzzle, land, false, power, SHOT.normal, 0, group);
@@ -38,7 +52,13 @@ function scatterVolley(THREE, spawn, unit, muzzle, yaw, dist, radius, group, spr
         const t = i / (count - 1) - 0.5;
         const angle = yaw + t * spread;
         const spreadDist = aimDist * (0.94 + Math.abs(t) * 0.18);
-        const land = arrowLanding(THREE, unit, angle, spreadDist, 1.1 + (i % 3) * 0.45);
+        const land = BowVolleyGeometry.arrowLanding(
+            THREE,
+            unit,
+            angle,
+            spreadDist,
+            1.1 + (i % 3) * 0.45,
+        );
         spawn(unit, muzzle, land, true, damage, SHOT.normal, 0, group && i === 0 ? group : null);
     }
     unit.recoilAnim = 1;

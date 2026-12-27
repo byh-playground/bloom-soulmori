@@ -108,7 +108,7 @@ export class RaidWorldPresentation {
     }
 
     #captureBossDebug(primary) {
-        const { debug, simTick, boss, THREE, creature, giant } = this.#view;
+        const { debug, simTick, boss, THREE, creature, twin, giant } = this.#view;
         if (!debug) return;
         this.#probeReader ??= new BossRigProbeReader(THREE);
         const { id, kind, phase, t, seconds, flash, armor } = primary;
@@ -122,6 +122,9 @@ export class RaidWorldPresentation {
             armor,
             simTick,
             renderFrame: ++this.#motionFrame,
+            rigClass: (creature ?? giant).constructor.name,
+            creatureMounted: creature?.root.parent === boss.root,
+            twinMounted: Boolean(twin?.root.parent),
             yaw: boss.root.rotation.y,
             probes: this.#probeReader.snapshot(
                 creature?.root ?? boss.root,
