@@ -12,8 +12,8 @@ import { GearMenuView } from './ui/menu-gear-views.js';
 import { preparePwaIsolationReload, registerPwa } from './vendor/gamekit/pwa.js';
 import { createGuestProfile, formatGuestDisplayTag } from './vendor/gamekit/transport.js';
 import { RaidEntryFeedback } from './ui/raid-entry-screen.js';
-import { openPanel } from './community/panel-session.js';
-import { openCommunitySession } from './community/session.js';
+import { CommunityPanelSession } from './community/panel-session.js';
+import { CommunitySession } from './community/session.js';
 import { ProductSaveSession, ProductRaidSession, MenuInteraction } from './ui/product-session.js';
 import { LOOT, ProgressionProfile } from './progression/model.js';
 
@@ -113,7 +113,11 @@ class SoulmoriApp {
         this.#artLab = artLab;
         const laboratory = preview || artLab;
         this.#laboratory = laboratory;
-        const community = laboratory ? null : await openCommunitySession(openPanel);
+        const community = laboratory
+            ? null
+            : await new CommunitySession((connection) =>
+                  new CommunityPanelSession(connection).openPanel(),
+              ).open();
         this.#community = community;
         const guestProfile = laboratory
             ? null

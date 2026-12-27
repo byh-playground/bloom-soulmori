@@ -151,6 +151,3 @@ export class CommunityPanelSession {
         if (!persistent) this.#timer = setTimeout(() => (status.hidden = true), 3000);
     }
 }
-export async function openPanel(community) {
-    return new CommunityPanelSession(community).openPanel();
-}

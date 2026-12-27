@@ -52,6 +52,3 @@ export class CommunitySession {
         this.#startGame({ ...connection, mode });
     }
 }
-export function openCommunitySession(openPanel) {
-    return new CommunitySession(openPanel).open();
-}
