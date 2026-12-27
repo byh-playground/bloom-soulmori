@@ -2,20 +2,11 @@ import { RaidPartyLeases } from './raid-party-leases.js';
 import { RaidRamSealMirror } from './raid-ram-seal-mirror.js';
 import { RaidBrowserStarControl } from './raid-browser-star-control.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
-import { createMeshIdentity, ExactRoomCutover } from '../src/vendor/gamekit/game-server.js';
+import { RaidBrowserMesh } from './raid-browser-mesh.js';
+import { ExactRoomCutover } from '../src/vendor/gamekit/game-server.js';
 import { RAID_CHANNELS } from '../src/raid/network-settings.js';
 import { createRaidRelay } from '../src/raid/relay/relay-core.js';
 import { RAID_RELAY_CLOCK } from '../src/raid/relay/relay-clock.js';
-
-const send = (socket, value) => {
-    if (socket?.readyState !== 1 || socket.bufferedAmount > 256_000) return false;
-    try {
-        socket.send(JSON.stringify(value));
-        return true;
-    } catch {
-        return false;
-    }
-};
 
 export class RaidBrowserPreview {
     #core;
@@ -32,8 +23,17 @@ export class RaidBrowserPreview {
     #leaving = false;
     #handoff;
     #meshEnabled;
-    #meshIdentity;
-    #meshScope;
+    #mesh;
+
+    #send(socket, value) {
+        if (socket?.readyState !== 1 || socket.bufferedAmount > 256_000) return false;
+        try {
+            socket.send(JSON.stringify(value));
+            return true;
+        } catch {
+            return false;
+        }
+    }
 
     constructor(core, { handoff = false, mesh = false } = {}) {
         this.#handoff = handoff;
@@ -47,7 +47,7 @@ export class RaidBrowserPreview {
         this.#parties.reset();
         this.#admissions.clear();
         this.#active = this.#leaving = false;
-        this.#owner = this.#first = this.#mirror = this.#meshIdentity = this.#meshScope = null;
+        this.#owner = this.#first = this.#mirror = this.#mesh = null;
         this.#control = new RaidBrowserStarControl({
             clock: () => performance.now(),
             makeToken: () => crypto.randomUUID(),
@@ -56,7 +56,7 @@ export class RaidBrowserPreview {
             socketForSeat: (id) =>
                 [...this.#sockets.values()].find((seat) => seat.id === id)?.socket,
             send: (socket, packet) =>
-                send(socket, {
+                this.#send(socket, {
                     ...packet,
                     channel: this.#sockets.get(socket)?.admission.channel,
                     ...(packet.type === 'raid-star-offer' && this.#handoff && this.#cutover
@@ -67,13 +67,23 @@ export class RaidBrowserPreview {
                 this.#active = assignment.host !== null;
                 if (!this.#active) {
                     this.#owner = null;
-                    this.#meshIdentity = this.#meshScope = null;
+                    this.#mesh = null;
                 } else {
                     this.#mirror = new RaidRamSealMirror({
                         id: assignment.groupId,
                         epoch: assignment.epoch,
                     });
-                    if (this.#meshEnabled) this.#activateMesh(assignment);
+                    if (this.#meshEnabled)
+                        this.#mesh = new RaidBrowserMesh(
+                            {
+                                sockets: this.#sockets,
+                                owner: () => this.#owner,
+                                authority: () => this.#control.cutoverOwner(),
+                                send: this.#send.bind(this),
+                                bound: (seat) => this.#parties.bound(seat),
+                            },
+                            assignment,
+                        );
                 }
             },
         });
@@ -85,58 +95,11 @@ export class RaidBrowserPreview {
             });
     }
 
-    #activateMesh({ groupId, epoch }) {
-        this.#meshScope = { roomId: groupId, epoch };
-        this.#meshIdentity = createMeshIdentity({
-            signalType: 'raid-mesh-signal',
-            authority: () => this.#control.cutoverOwner(),
-            roomId: groupId,
-            authSeat: (socket) => {
-                const candidate = this.#sockets.get(socket);
-                return candidate?.started || candidate?.edgeOpen ? candidate.id : null;
-            },
-            socketForSeat: (id) =>
-                [...this.#sockets.values()].find((seat) => seat.id === id)?.socket,
-            send,
-        });
-    }
-
-    #meshRoster() {
-        for (const entry of this.#sockets.values())
-            if (entry.started || entry.edgeOpen)
-                send(entry.socket, {
-                    type: 'raid-mesh-roster',
-                    ...this.#meshScope,
-                    host: this.#owner?.id,
-                    seats: this.#meshIdentity.snapshot(),
-                    you: entry.id,
-                });
-    }
-
-    #meshReceive(seat, message) {
-        if (!this.#meshIdentity) return false;
-        if (message.type === 'raid-mesh-bind') {
-            if (this.#meshIdentity.bind(seat.socket, message)) {
-                this.#meshRoster();
-                const bound = [...this.#sockets.values()].find(
-                    (entry) => entry.id === message.binding.controlSeat,
-                );
-                if (bound?.party) this.#parties.bound(bound);
-            }
-            return true;
-        }
-        if (message.type === 'raid-mesh-signal') {
-            this.#meshIdentity.signal(seat.socket, message);
-            return true;
-        }
-        return false;
-    }
-
     #cutoverPort() {
         return {
             readOwner: () => this.#control.cutoverOwner(),
             sendChallenge: (owner, challenge) =>
-                send(owner.socket, {
+                this.#send(owner.socket, {
                     type: 'raid-star-cutoff-request',
                     groupId: challenge.roomId,
                     epoch: challenge.epoch,
@@ -202,18 +165,18 @@ export class RaidBrowserPreview {
                 (entry) => entry !== seat && entry.edgeOpen && entry.socket.readyState === 1,
             )
         ) {
-            send(seat.socket, { type: 'raid-star-owner-leave-skipped' });
+            this.#send(seat.socket, { type: 'raid-star-owner-leave-skipped' });
             return;
         }
         this.#leaving = true;
         const cutover = this.#cutover;
         if (cutover.request()) setTimeout(() => cutover.expire(), 1000);
-        else send(seat.socket, { type: 'raid-star-owner-leave-skipped' });
+        else this.#send(seat.socket, { type: 'raid-star-owner-leave-skipped' });
     }
 
     #finishCutover(seat, terminal, snapshotHash) {
         const mirroredThrough = this.#mirror.freeze();
-        send(seat.socket, {
+        this.#send(seat.socket, {
             type: 'raid-star-cutoff-proven',
             epoch: terminal.epoch,
             through: terminal.through,
@@ -222,7 +185,7 @@ export class RaidBrowserPreview {
         });
         void this.#cutover.resume(terminal.epoch + 1).then((result) => {
             for (const entry of this.#sockets.values())
-                send(entry.socket, {
+                this.#send(entry.socket, {
                     type: 'raid-star-cutoff-outcome',
                     result: result.status,
                     epoch: terminal.epoch,
@@ -362,7 +325,7 @@ export class RaidBrowserPreview {
             const guest = [...this.#sockets.values()].find((entry) => entry.id === message.guest);
             if (guest && guest !== seat) {
                 if (message.type === 'raid-star-edge-open') guest.edgeOpen = true;
-                send(guest.socket, {
+                this.#send(guest.socket, {
                     type:
                         message.type === 'raid-star-edge-open'
                             ? 'raid-star-edge-open'
@@ -390,7 +353,7 @@ export class RaidBrowserPreview {
             this.#fallback(seat);
             return;
         }
-        if (this.#receiveCutover(seat, message) || this.#meshReceive(seat, message)) return;
+        if (this.#receiveCutover(seat, message) || this.#mesh?.receive(seat, message)) return;
         if (this.#forwardEdge(seat, message)) return;
         if (message.type === 'raid-star-mirror' && seat === this.#owner && seat.started) {
             this.#mirror?.append(message);
@@ -430,17 +393,12 @@ export class RaidBrowserPreview {
     #closeSeat(seat) {
         const { socket } = seat;
         if (!this.#sockets.delete(socket)) return;
-        if (this.#meshIdentity) {
-            const binding = this.#meshIdentity
-                .snapshot()
-                .find((entry) => entry.controlSeat === seat.id);
-            if (binding) this.#meshIdentity.unbind(socket, binding.connection);
-        }
+        this.#mesh?.disconnect(socket, seat);
         this.#control.disconnect(socket);
-        if (this.#meshIdentity) this.#meshRoster();
+        this.#mesh?.announce();
         if (this.#first !== seat) {
             if (this.#owner)
-                send(this.#owner.socket, { type: 'raid-star-guest-closed', guest: seat.id });
+                this.#send(this.#owner.socket, { type: 'raid-star-guest-closed', guest: seat.id });
             this.#retireOrphanedAuthority();
             return;
         }
@@ -452,7 +410,11 @@ export class RaidBrowserPreview {
         this.#first = null;
         this.#owner = null;
         for (const guest of this.#sockets.values()) {
-            send(guest.socket, { type: 'raid-star-frozen', epoch: seat.epoch, mirroredThrough });
+            this.#send(guest.socket, {
+                type: 'raid-star-frozen',
+                epoch: seat.epoch,
+                mirroredThrough,
+            });
             guest.socket.close(1012, 'Browser owner ended');
         }
         this.#retireOrphanedAuthority();
@@ -473,7 +435,7 @@ export class RaidBrowserPreview {
     #delegateGuest(seat) {
         const { admission, socket } = seat;
         if (
-            !send(this.#owner.socket, {
+            !this.#send(this.#owner.socket, {
                 type: 'raid-star-participant',
                 epoch: this.#owner.epoch,
                 guest: seat.id,

@@ -1,6 +1,6 @@
 import { RaidBrowserReservations } from './raid-browser-reservations.js';
 import { RaidOwnerFence } from './raid-owner-fence.js';
-import { createRaidStarSignalRouter } from './raid-star-signal.js';
+import { RaidStarSignalRouter } from './raid-star-signal.js';
 
 // Authenticated control-plane only. It never accepts or seals gameplay input.
 // Callers acquire the socket/seat pair through the existing WSS room admission.
@@ -15,25 +15,24 @@ export class RaidBrowserStarControl {
     #live = false;
     #reserves;
     #routeSignal;
-    #readOwner;
+    #readOwner() {
+        if (
+            !this.#live ||
+            !this.#owner ||
+            !this.#fence.allows(this.#owner.socket, this.#owner.epoch)
+        )
+            return null;
+        return this.#owner;
+    }
 
     constructor({ clock, makeToken, leaseMs, readSeat, socketForSeat, send, onAssignment }) {
         this.#readSeat = readSeat;
         this.#send = send;
         this.#onAssignment = onAssignment;
         this.#fence = new RaidOwnerFence({ server: this.#server, clock, makeToken, leaseMs });
-        const readOwner = () => {
-            if (
-                !this.#live ||
-                !this.#owner ||
-                !this.#fence.allows(this.#owner.socket, this.#owner.epoch)
-            )
-                return null;
-            return this.#owner;
-        };
-        this.#readOwner = readOwner;
+        const readOwner = this.#readOwner.bind(this);
         this.#reserves = new RaidBrowserReservations({ readOwner: readOwner, send });
-        this.#routeSignal = createRaidStarSignalRouter({
+        this.#routeSignal = new RaidStarSignalRouter({
             owner: readOwner,
             seatForSocket: readSeat,
             socketForSeat,
@@ -84,7 +83,7 @@ export class RaidBrowserStarControl {
         if (!this.#readSeat(socket)) return false;
         if (packet?.type === 'raid-star-ready') return this.#activate(socket, packet);
         if (packet?.type === 'raid-star-seat-reply') return this.#reserves.receive(socket, packet);
-        if (packet?.type === 'raid-star-signal') return this.#routeSignal(socket, packet);
+        if (packet?.type === 'raid-star-signal') return this.#routeSignal.route(socket, packet);
         if (packet?.type === 'raid-star-started') {
             if (!this.#fence.markLive(socket, packet.epoch)) return false;
             this.#live = true;

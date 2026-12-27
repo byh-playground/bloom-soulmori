@@ -1,17 +1,32 @@
 import { createChannelDirectory } from '../src/vendor/gamekit/game-server.js';
 
-export const raidRoomNames = (tier, count) =>
-    Array.from({ length: count }, (_, i) => 'raid-' + tier + '-' + i);
+// A directory owns one tier's placement policy; room runtimes retain actual capacity.
+export class RaidDirectory {
+    #names;
+    #inspect;
+    #reserve;
+    constructor({ tier, count, inspect, reserve }) {
+        this.#names = RaidDirectory.names(tier, count);
+        this.#inspect = inspect;
+        this.#reserve = reserve;
+    }
+    static names(tier, count) {
+        return Array.from({ length: count }, (_, index) => 'raid-' + tier + '-' + index);
+    }
+    has(channelId) {
+        return this.#names.includes(channelId);
+    }
 
-// The directory can wake up independently of a room. Rank actual room state on
-// every admission instead of treating a lower-numbered empty room as active.
-export function createRaidDirectory({ tier, count, inspect, reserve }) {
-    const names = raidRoomNames(tier, count);
-    async function assign(options) {
+    async assign(options) {
+        const reserve = this.#reserve;
         const rooms = await Promise.all(
-            names.map(async (channelId, i) => {
+            this.#names.map(async (channelId, i) => {
                 try {
-                    return { channelId, instanceId: String(i), ...(await inspect(channelId)) };
+                    return {
+                        channelId,
+                        instanceId: String(i),
+                        ...(await this.#inspect(channelId)),
+                    };
                 } catch {
                     return { channelId, instanceId: String(i), unavailable: true };
                 }
@@ -35,13 +50,10 @@ export function createRaidDirectory({ tier, count, inspect, reserve }) {
             },
             retire: () => false,
         }));
-        return createChannelDirectory({ instances, maxChannels: count, placements: rooms }).assign(
-            options,
-        );
+        return createChannelDirectory({
+            instances,
+            maxChannels: this.#names.length,
+            placements: rooms,
+        }).assign(options);
     }
-
-    return {
-        assign,
-        has: (channelId) => names.includes(channelId),
-    };
 }

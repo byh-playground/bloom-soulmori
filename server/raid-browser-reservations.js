@@ -1,34 +1,6 @@
 const PENDING = 64;
 const OPS = new Set(['reserve', 'occupancy', 'reserveParty']);
 
-function safeReply(kind, value, partySize) {
-    if (kind === 'reserveParty')
-        return (
-            value === null ||
-            (Array.isArray(value?.tickets) &&
-                value.tickets.length === partySize &&
-                new Set(value.tickets).size === partySize &&
-                value.tickets.every((ticket) =>
-                    safeReply('reserve', { ticket, expiresAt: value.expiresAt }),
-                ))
-        );
-    if (kind === 'reserve')
-        return (
-            value === null ||
-            (typeof value?.ticket === 'string' &&
-                value.ticket.length <= 256 &&
-                value.ticket.length > 0 &&
-                Number.isFinite(value.expiresAt))
-        );
-    return (
-        Number.isSafeInteger(value?.playing) &&
-        Number.isSafeInteger(value?.occupied) &&
-        value.playing >= 0 &&
-        value.occupied >= value.playing &&
-        value.occupied <= 30
-    );
-}
-
 /** The existing directory may request reservations from its one current seat owner. */
 export class RaidBrowserReservations {
     #readOwner;
@@ -36,6 +8,37 @@ export class RaidBrowserReservations {
     #timeout;
     #pending = new Map();
     #sequence = 0;
+
+    static #safeReply(kind, value, partySize) {
+        if (kind === 'reserveParty')
+            return (
+                value === null ||
+                (Array.isArray(value?.tickets) &&
+                    value.tickets.length === partySize &&
+                    new Set(value.tickets).size === partySize &&
+                    value.tickets.every((ticket) =>
+                        RaidBrowserReservations.#safeReply('reserve', {
+                            ticket,
+                            expiresAt: value.expiresAt,
+                        }),
+                    ))
+            );
+        if (kind === 'reserve')
+            return (
+                value === null ||
+                (typeof value?.ticket === 'string' &&
+                    value.ticket.length <= 256 &&
+                    value.ticket.length > 0 &&
+                    Number.isFinite(value.expiresAt))
+            );
+        return (
+            Number.isSafeInteger(value?.playing) &&
+            Number.isSafeInteger(value?.occupied) &&
+            value.playing >= 0 &&
+            value.occupied >= value.playing &&
+            value.occupied <= 30
+        );
+    }
 
     constructor({ readOwner, send, timeoutMs = 1200 }) {
         if (
@@ -95,7 +98,7 @@ export class RaidBrowserReservations {
             request.socket !== owner.socket ||
             request.epoch !== owner.epoch ||
             packet.epoch !== owner.epoch ||
-            !safeReply(request.kind, packet.value, request.partySize)
+            !RaidBrowserReservations.#safeReply(request.kind, packet.value, request.partySize)
         )
             return false;
         this.#settle(packet.id, (current) => current.resolve(packet.value));
