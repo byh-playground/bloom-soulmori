@@ -19,14 +19,7 @@ import { preparePartyRun } from './community/party-run.js';
 import { openPanel } from './community/panel-session.js';
 import { openCommunitySession } from './community/session.js';
 import { createProgressSave } from './progression/storage.js';
-import {
-    LOOT,
-    defaultProfile,
-    itemOf,
-    getLoadout,
-    getStageProgress,
-    computeProfile,
-} from './progression/model.js';
+import { LOOT, ProgressionProfile, RaidLoadout } from './progression/model.js';
 
 const query = new URLSearchParams(location.search);
 const preview = query.get('preview') === '1';
@@ -222,7 +215,7 @@ function renderMenu() {
     }
     const p = current();
     const blocked = changedElsewhere || pendingEntry !== null;
-    const { nextTier, completed } = getStageProgress(p);
+    const { nextTier, completed } = ProgressionProfile.getStageProgress(p);
     const title = {
         '/': 'SOULMORI',
         '/dungeons': '스테이지 선택',
@@ -395,7 +388,7 @@ if (!laboratory && !reloadingForIsolation) {
     });
 }
 function resultRaidAction(outcome, playedTier = dungeonTier) {
-    const { nextTier } = getStageProgress(current());
+    const { nextTier } = ProgressionProfile.getStageProgress(current());
     const tier = outcome === 'failed' ? Math.min(playedTier, nextTier) : nextTier;
     const label = tier === playedTier ? `${tier}단계 다시 도전` : `다음 도전 · ${tier}단계`;
     return { tier, label };
@@ -428,8 +421,9 @@ async function launchRaid(partyRun) {
             firstRaid: Boolean(activeRun && !save.data.clears.some(Boolean)),
             rehearsal,
             launchSeed: activeRun?.seed ?? 1209,
-            launchProfile: computeProfile(
-                activeRun?.loadout ?? getLoadout(defaultProfile(1)),
+            launchProfile: RaidLoadout.computeProfile(
+                activeRun?.loadout ??
+                    ProgressionProfile.getLoadout(ProgressionProfile.defaultProfile(1)),
                 laboratory ? query.get('look') : activeRun?.look,
             ),
             dungeonTier,
@@ -450,7 +444,7 @@ async function launchRaid(partyRun) {
             resultRaidAction,
             showStatus,
             readonlyTile: rewardTile,
-            getItem: (id) => itemOf(save.data, id),
+            getItem: (id) => ProgressionProfile.itemOf(save.data, id),
             reloadAfterConflict: async () => {
                 if (changedElsewhere) {
                     await save.load();

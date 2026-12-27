@@ -1,7 +1,7 @@
 import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { raidExhausted } from './simulation/participant.js';
 import { DUNGEON, time } from './simulation/rules.js';
-import { mitigatedDamage } from '../progression/model.js';
+import { RaidLoadout } from '../progression/model.js';
 import { integerText } from '../ui/numbers.js';
 
 function losePlayerLife(context, u, direction, deathPos) {
@@ -163,7 +163,7 @@ export function createArcherDamage(context) {
         if (u === player) cue('hurt');
         const raw = u.isUserSoul
             ? u.hp
-            : mitigatedDamage(
+            : RaidLoadout.mitigatedDamage(
                   Math.round(damage * tierCombat.scale),
                   u.participant.profile.armor,
                   u.participant.profile.reduction,

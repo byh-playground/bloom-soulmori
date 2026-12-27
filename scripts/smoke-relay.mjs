@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { defaultProfile, getLoadout } from '../src/progression/model.js';
+import { ProgressionProfile } from '../src/progression/model.js';
 import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
 import {
     CHANNEL_JOIN_CLOSE_CODES,
@@ -43,7 +43,10 @@ async function checkDefaultMeshAdmission() {
 
 const guest = parseGuestProfile({ nickname: '배포 확인', displayId: 'TEST' });
 assert.ok(guest);
-const meta = { guest, loadout: getLoadout(defaultProfile(42)) };
+const meta = {
+    guest,
+    loadout: ProgressionProfile.getLoadout(ProgressionProfile.defaultProfile(42)),
+};
 
 async function checkAdmission(version, expectedClose) {
     const socket = new WebSocket(wss);

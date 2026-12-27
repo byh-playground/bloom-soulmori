@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startLocalRelay } from '../server/local.js';
-import { SLOT, validateRaidLoadout } from '../src/progression/model.js';
+import { SLOT, RaidLoadout } from '../src/progression/model.js';
 import { createSimulationRuntime } from '../src/raid/raid-worker-runtime.js';
 import {
     RAID_FRAME_BYTES,
@@ -35,7 +35,7 @@ function observedPeer(server, nickname) {
         {
             dungeonTier: 1,
             launchSeed: 19,
-            launchProfile: validateRaidLoadout(loadout, 'feather'),
+            launchProfile: RaidLoadout.validateRaidLoadout(loadout, 'feather'),
             diagnostic: true,
             connection: {
                 tier: 1,

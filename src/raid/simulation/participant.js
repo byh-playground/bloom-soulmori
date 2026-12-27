@@ -1,6 +1,6 @@
 import { RAID_COMMAND_BYTES, RAID_EDGE, isRaidMoving } from '../network-settings.js';
 import { DUNGEON, time } from './rules.js';
-import { normalizeLook } from '../../progression/looks.js';
+import { ArcherLooks } from '../../progression/looks.js';
 
 // One integer unit per tick of decay, ten per tick of assistance at 30 TPS.
 const fullRescue = time.ceilTicks(DUNGEON.rescueDecayMs);
@@ -19,7 +19,7 @@ export class RaidParticipant {
     #profile;
 
     constructor(profile) {
-        this.#profile = Object.freeze({ ...profile, look: normalizeLook(profile.look) });
+        this.#profile = Object.freeze({ ...profile, look: ArcherLooks.normalize(profile.look) });
     }
     get profile() {
         return this.#profile;

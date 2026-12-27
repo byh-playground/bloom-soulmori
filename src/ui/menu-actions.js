@@ -1,14 +1,5 @@
 import { openArcherPicker } from './archer-picker.js';
-import { normalizeLook } from '../progression/looks.js';
-import {
-    DEFINITIONS,
-    itemOf,
-    equipped,
-    equipItem,
-    fuseItem,
-    previewFusion,
-    fusionSlots,
-} from '../progression/model.js';
+import { DEFINITIONS, ProgressionProfile, EquipmentFusion } from '../progression/model.js';
 import { gearComparison, statsStrip, fusionStatRows } from './menu-gear-views.js';
 
 export function mountMenuActions(ctx) {
@@ -47,7 +38,7 @@ async function installAppButton(button, pwa, appleMobile, syncInstallButton) {
 }
 
 async function commitGearSelection(id, { mutate, showStatus, renderMenu }) {
-    await mutate((p) => equipItem(p, id));
+    await mutate((p) => new ProgressionProfile(p).equipItem(id));
     showStatus('장착 완료');
     renderMenu();
     document.getElementById('gear-compare-title')?.focus({ preventScroll: true });
@@ -78,7 +69,7 @@ function handleUtilities(b, ctx) {
                 if (ctx.pendingEntry || routeNow() !== '/') return false;
                 try {
                     await mutate((p) => {
-                        p.look = normalizeLook(id);
+                        new ProgressionProfile(p).selectLook(id);
                     });
                     renderMenu();
                     return true;
@@ -154,7 +145,7 @@ function handleEquipment(b, ctx) {
     }
     if (b.dataset.gearDetails) {
         const profile = current();
-        const selected = itemOf(profile, menuState.item);
+        const selected = ProgressionProfile.itemOf(profile, menuState.item);
         const compare = b.dataset.gearDetails === 'compare' && selected;
         gearDialog.querySelector('h3').textContent = compare ? '장비 상세 및 비교' : '현재 능력치';
         gearDialog.querySelector('.gear-dialog-scroll').innerHTML = compare
@@ -225,12 +216,12 @@ function handleForge(b, ctx) {
 }
 function confirmForge(ctx) {
     const { current, menuState } = ctx;
-    const m = itemOf(current(), menuState.main),
-        d = itemOf(current(), menuState.donor);
+    const m = ProgressionProfile.itemOf(current(), menuState.main),
+        d = ProgressionProfile.itemOf(current(), menuState.donor);
     if (!m || !d) return;
-    const { remaining } = fusionSlots(m);
-    const rows = previewFusion(m, d);
-    if (!remaining || !rows.length || equipped(current(), d.id)) return;
+    const { remaining } = EquipmentFusion.fusionSlots(m);
+    const rows = EquipmentFusion.previewFusion(m, d);
+    if (!remaining || !rows.length || ProgressionProfile.equipped(current(), d.id)) return;
     const dialog = document.getElementById('forge-confirm');
     dialog.querySelector('p').textContent =
         `${DEFINITIONS[d.defId].name} 1개를 소모해요. 남은 합성 횟수 ${remaining} → ${remaining - 1}회.`;
@@ -277,7 +268,9 @@ function bindForgeDialog(ctx) {
             const button = dialog.querySelector('[data-commit]');
             button.disabled = true;
             try {
-                const rows = await mutate((p) => fuseItem(p, menuState.main, menuState.donor));
+                const rows = await mutate((p) =>
+                    new ProgressionProfile(p).fuseItem(menuState.main, menuState.donor),
+                );
                 dialog.close();
                 menuState.forgeResult = rows;
                 menuState.donor = null;

@@ -1,7 +1,7 @@
 import { isPrivateRaidChannel } from '../raid/relay/raid-transport-route.js';
 import { openParty } from '../vendor/community/community.generated.js';
 import { RAID_COMPATIBILITY } from '../raid/network-settings.js';
-import { beginProgressionRun, getStageProgress } from '../progression/model.js';
+import { ProgressionProfile } from '../progression/model.js';
 import { RaidJoinError } from '../raid/entry.js';
 
 // A group launch must not consume an unfinished attempt or write a new one
@@ -12,7 +12,7 @@ export async function preparePartyRun({ community, healthUrl, profile, mutate })
         throw new RaidJoinError('파티 레이드에 연결할 수 없어요.');
     const controller = new AbortController();
     const signal = AbortSignal.any([community.signal, controller.signal]);
-    const maxTier = getStageProgress(profile).nextTier;
+    const maxTier = ProgressionProfile.getStageProgress(profile).nextTier;
     const rendezvous = await openParty({
         ...RAID_COMPATIBILITY,
         healthUrl,
@@ -26,7 +26,10 @@ export async function preparePartyRun({ community, healthUrl, profile, mutate })
         const tier = rendezvous.negotiated;
         if (!Number.isInteger(tier) || tier < 1 || tier > maxTier)
             throw new RaidJoinError('파티의 도전 단계를 확인하지 못했어요.');
-        const run = beginProgressionRun(structuredClone(profile), tier, 'online');
+        const run = new ProgressionProfile(structuredClone(profile)).beginProgressionRun(
+            tier,
+            'online',
+        );
         return {
             run,
             signal,
@@ -46,7 +49,7 @@ export async function preparePartyRun({ community, healthUrl, profile, mutate })
                     signal.throwIfAborted();
                     if (data.run || data.nextRun !== profile.nextRun || data.seed !== profile.seed)
                         throw new RaidJoinError('도전 기록이 변경됐어요.');
-                    return beginProgressionRun(data, run.tier, 'online', {
+                    return new ProgressionProfile(data).beginProgressionRun(run.tier, 'online', {
                         privateChannel: run.privateChannel,
                     });
                 });

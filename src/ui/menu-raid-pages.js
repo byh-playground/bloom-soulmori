@@ -2,7 +2,7 @@ import { bossPortrait } from './raid-entry-screen.js';
 import { bossForTier } from '../raid/boss-roster.js';
 import { createCombatRules } from '../raid/simulation/rules.js';
 import { expeditionPattern } from '../raid/simulation/expedition.js';
-import { itemOf, tierInfo, LOOT } from '../progression/model.js';
+import { ProgressionProfile, DungeonTier, LOOT } from '../progression/model.js';
 
 export function renderStageMenu(shellContent, p, menuState, nextTier, changedElsewhere, blocked) {
     const replayable = nextTier - 1;
@@ -10,7 +10,7 @@ export function renderStageMenu(shellContent, p, menuState, nextTier, changedEls
         shellContent.innerHTML = `<div class="page"><section class="panel replay-empty" aria-labelledby="replay-title"><span aria-hidden="true">◇</span><h2 id="replay-title" tabindex="-1">아직 다시 도전할 보스가 없어요</h2><p>첫 번째 보스를 정복하면 여기서 다시 만날 수 있어요.</p><button type="button" class="primary" data-play data-entry-action ${changedElsewhere ? 'disabled' : ''}><span data-entry-label>게임 시작</span></button><span class="entry-sr-only" data-entry-live role="status"></span></section></div>`;
         return;
     }
-    const t = tierInfo(Math.min(menuState.tier ?? replayable, replayable));
+    const t = DungeonTier.tierInfo(Math.min(menuState.tier ?? replayable, replayable));
     menuState.tier = t.tier;
     const form = bossForTier(t.tier).form;
     const opener = expeditionPattern(form, 0, false, false) ?? 'BOLT';
@@ -18,7 +18,7 @@ export function renderStageMenu(shellContent, p, menuState, nextTier, changedEls
     const options = p.clears
         .slice(0, replayable)
         .map((count, index) => {
-            const stage = tierInfo(index + 1);
+            const stage = DungeonTier.tierInfo(index + 1);
             return `<button type="button" class="tier ${t.tier === stage.tier ? 'selected' : ''}" data-tier="${stage.tier}" aria-pressed="${t.tier === stage.tier}"><span class="stage-mark" aria-hidden="true">${bossPortrait(stage.tier)}</span><span class="stage-name"><b>${stage.tier}단계</b><small>${bossForTier(stage.tier).name}</small></span><strong>✓ 정복 ${count}회</strong></button>`;
         })
         .join('');
@@ -32,7 +32,7 @@ export function renderResultMenu(shellContent, p, blocked, resultRaidAction, rew
         r
             ? `<div class="panel"><p class="helptext">보스 체력 감소 ${r.damage}% · 영혼 ${r.souls}마리</p><h3 class="section-label">${r.status === 'cleared' ? `장비 ${r.items.length}개 획득 · 저장 완료` : '전투 결과 저장 완료'}</h3><div class="result-items">${
                   r.items
-                      .map((id) => itemOf(p, id))
+                      .map((id) => ProgressionProfile.itemOf(p, id))
                       .filter(Boolean)
                       .map(rewardTile)
                       .join('') || '<div class="empty">획득 장비 없음</div>'

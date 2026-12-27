@@ -1,5 +1,5 @@
 import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
-import { tierInfo } from '../../progression/model.js';
+import { DungeonTier } from '../../progression/model.js';
 import { createBossMotion } from '../boss-motion.js';
 import { buildGiantRig } from '../giant-rig.js';
 import { RAID_LOOT_GRACE_MS } from '../network-settings.js';
@@ -11,7 +11,7 @@ export function createRaidEncounterState(
     THREE,
     { dungeonTier, launchSeed, form, makePart = () => new THREE.Group() },
 ) {
-    const tierCombat = tierInfo(dungeonTier);
+    const tierCombat = DungeonTier.tierInfo(dungeonTier);
     const boss = {
         root: new THREE.Group(),
         torso: new THREE.Group(),

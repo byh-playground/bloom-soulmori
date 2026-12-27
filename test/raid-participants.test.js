@@ -7,7 +7,7 @@ import {
     applyRaidCommands,
     raidExhausted,
 } from '../src/raid/simulation/participant.js';
-import { computeProfile, defaultProfile, getLoadout } from '../src/progression/model.js';
+import { RaidLoadout, ProgressionProfile } from '../src/progression/model.js';
 import { createDashRules, DUNGEON, time } from '../src/raid/simulation/rules.js';
 
 test('two confirmed raid replicas preserve each participant input, equipment and lives', () => {
@@ -21,7 +21,9 @@ test('two confirmed raid replicas preserve each participant input, equipment and
         hostKind: 'server',
         players: ['alice', 'bob'],
     };
-    const base = computeProfile(getLoadout(defaultProfile(1)));
+    const base = RaidLoadout.computeProfile(
+        ProgressionProfile.getLoadout(ProgressionProfile.defaultProfile(1)),
+    );
     const profiles = [base, { ...base, power: 55, hp: 200, dashDistance: 10 }];
     const host = online.createHost({ group });
     const replicas = group.players.map(() => {

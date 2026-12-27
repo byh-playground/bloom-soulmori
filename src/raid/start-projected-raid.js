@@ -17,7 +17,7 @@ import {
     RaidJoinError,
     RaidSessionInvalidError,
 } from './entry.js';
-import { normalizeLook } from '../progression/looks.js';
+import { ArcherLooks } from '../progression/looks.js';
 import { time } from './simulation/rules.js';
 import { createRaidWorkerDebug } from './raid-worker-debug.js';
 import { createRaidEmoteLifecycle } from './raid-population-ports.js';
@@ -316,7 +316,7 @@ function workerInit(options) {
             tier: dungeonTier,
             meta: {
                 loadout: activeRun.loadout,
-                look: normalizeLook(activeRun.look),
+                look: ArcherLooks.normalize(activeRun.look),
                 freshLoot: activeRun.freshLoot === true,
                 guest,
             },

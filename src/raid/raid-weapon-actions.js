@@ -1,7 +1,7 @@
 import { integerText } from '../ui/numbers.js';
 import { time } from './simulation/rules.js';
 import * as THREE from '../vendor/three/three.module.js';
-import { mitigatedDamage } from '../progression/model.js';
+import { RaidLoadout } from '../progression/model.js';
 import { consumeSeed } from './raid-mount-shared.js';
 
 export function createBowTargeting({
@@ -45,7 +45,7 @@ export function createBossSeeds({
         const raw = consumeSeed(owner);
         if (!raw || boss.hp <= 0 || raid.status !== 'playing') return;
         const { pen, penRatio } = owner.participant.profile;
-        const damage = mitigatedDamage(raw, armor, 0, pen, penRatio);
+        const damage = RaidLoadout.mitigatedDamage(raw, armor, 0, pen, penRatio);
         if (preview) spawnDebris(pos, 0xa3e635, 6, 4);
         if (preview) {
             const label = pos.clone().add(new THREE.Vector3(0, 2, 0));

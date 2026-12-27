@@ -1,4 +1,4 @@
-import { normalizeLook } from '../../progression/looks.js';
+import { ArcherLooks } from '../../progression/looks.js';
 
 export const SHOT = Object.freeze({
     normal: 0,
@@ -51,7 +51,7 @@ const specialties = Object.freeze({
 
 export class ArcherSpecialties {
     static forLook(look) {
-        return specialties[normalizeLook(look)];
+        return specialties[ArcherLooks.normalize(look)];
     }
 
     static seedForHit(players, attacker) {

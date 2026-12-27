@@ -1,6 +1,6 @@
 import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { disposeGroup } from './raid-scene-resources.js';
-import { validateRaidLoadout } from '../progression/model.js';
+import { RaidLoadout } from '../progression/model.js';
 import { parseGuestProfile, formatGuestDisplayTag } from '../vendor/gamekit/transport.js';
 import { SIDES } from '../dungeon/simulation/route.js';
 import { raidExhausted } from './simulation/participant.js';
@@ -17,7 +17,7 @@ function addOnlineMember(
         profile = replayProfile
             ? replayProfile(event)
             : {
-                  ...validateRaidLoadout(event.meta.loadout, event.meta.look),
+                  ...RaidLoadout.validateRaidLoadout(event.meta.loadout, event.meta.look),
                   freshLoot: event.meta.freshLoot === true,
               };
     } catch {

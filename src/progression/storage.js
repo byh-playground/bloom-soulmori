@@ -1,6 +1,5 @@
 import { createSave, indexedDbAdapter } from '../vendor/gamekit/save.js';
-import { defaultProfile, validateProfile } from './model.js';
-import { normalizeLook } from './looks.js';
+import { ProgressionProfile, ProfileSchema } from './model.js';
 
 // Soulmori starts a new profile. No previous game key is read or migrated.
 export function createProgressSave(
@@ -11,12 +10,11 @@ export function createProgressSave(
         adapter,
         key: 'progress',
         version: 1,
-        create: () => defaultProfile(seedNow()),
+        create: () => ProgressionProfile.defaultProfile(seedNow()),
         validate(profile) {
-            validateProfile(profile);
+            ProfileSchema.validateProfile(profile);
             // Optional cosmetics never invalidate progress or change an existing raid's choice.
-            profile.look = normalizeLook(profile.look);
-            if (profile.run) profile.run.look = normalizeLook(profile.run.look);
+            new ProgressionProfile(profile).normalizeSavedLooks();
         },
     });
 }

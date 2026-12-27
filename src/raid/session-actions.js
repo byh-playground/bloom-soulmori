@@ -1,10 +1,5 @@
 import { resolveRaidEntry, removeRaidSession, RaidJoinError } from './entry.js';
-import {
-    beginProgressionRun,
-    getStageProgress,
-    collectFieldLoot,
-    settleRun,
-} from '../progression/model.js';
+import { ProgressionProfile } from '../progression/model.js';
 import { setEntryFeedback } from '../ui/raid-entry-screen.js';
 
 // One app entry owns its pending probe and its ordered loot writes.
@@ -34,7 +29,10 @@ class RaidSessionActions {
         if (mode === 'local' && previousRun?.mode === 'local' && previousRun.tier === tier)
             return previousRun;
         const run = await ctx.mutate((p) =>
-            beginProgressionRun(p, tier, mode, { id: previousRun?.id, channel: previousChannel }),
+            new ProgressionProfile(p).beginProgressionRun(tier, mode, {
+                id: previousRun?.id,
+                channel: previousChannel,
+            }),
         );
         if (previousRun?.mode === 'online') removeRaidSession(previousRun.id);
         return run;
@@ -87,7 +85,7 @@ class RaidSessionActions {
                 ctx.routeTo('/raid/' + previousRun.id, true);
                 return;
             }
-            const targetTier = tier ?? getStageProgress(ctx.current()).nextTier;
+            const targetTier = tier ?? ProgressionProfile.getStageProgress(ctx.current()).nextTier;
             const run =
                 previousRun?.tier === targetTier && previousRun.mode === 'online'
                     ? previousRun
@@ -115,7 +113,8 @@ class RaidSessionActions {
         const write = this.#lootWrites.then(() => {
             if (ctx.changedElsewhere) return;
             return ctx.updateSave((p) => {
-                if (!collectFieldLoot(p, ctx.activeRun.id, details)) return false;
+                if (!new ProgressionProfile(p).collectFieldLoot(ctx.activeRun.id, details))
+                    return false;
             });
         });
         this.#lootWrites = write.catch((error) => {
@@ -132,7 +131,7 @@ class RaidSessionActions {
         let result;
         try {
             await ctx.updateSave((p) => {
-                result = settleRun(p, ctx.activeRun.id, status, details);
+                result = new ProgressionProfile(p).settleRun(ctx.activeRun.id, status, details);
                 if (!result) return false;
             });
         } catch (error) {

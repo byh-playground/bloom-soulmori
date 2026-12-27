@@ -64,12 +64,12 @@ async function member(tier, occupied = false) {
     await page.evaluate(
         async ({ tier, occupied, relay }) => {
             const { createProgressSave } = await import('/src/progression/storage.js');
-            const { beginProgressionRun } = await import('/src/progression/model.js');
+            const { ProgressionProfile } = await import('/src/progression/model.js');
             const save = createProgressSave(() => 42);
             await save.load();
             await save.update((p) => {
                 p.clears.fill(1, 0, tier - 1);
-                if (occupied) beginProgressionRun(p, 1, 'online');
+                if (occupied) new ProgressionProfile(p).beginProgressionRun(1, 'online');
             });
             save.dispose();
             const { hostCommunityGame, communityEntry } =

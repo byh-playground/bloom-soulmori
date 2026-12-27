@@ -1,4 +1,4 @@
-import { SLOT, validateRaidLoadout } from '../../src/progression/model.js';
+import { SLOT, RaidLoadout } from '../../src/progression/model.js';
 import { createRaidCheckpointCodec } from '../../src/raid/checkpoint.js';
 import { createRaidHeadlessWorld } from '../../src/raid/raid-headless-world.js';
 import { RAID_RELAY_CLOCK } from '../../src/raid/relay/relay-clock.js';
@@ -104,7 +104,7 @@ export async function runNativeMesh({
     const controller = new MultiplayerController(RAID_NETWORK_SETTINGS);
     const launchSeed = 91;
     const loadout = Object.fromEntries(Object.keys(SLOT).map((slot) => [slot, null]));
-    const launchProfile = validateRaidLoadout(loadout, 'feather');
+    const launchProfile = RaidLoadout.validateRaidLoadout(loadout, 'feather');
     const members = ids.map((playerId) => ({
         type: 'join',
         playerId,

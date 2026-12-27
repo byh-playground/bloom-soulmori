@@ -19,7 +19,7 @@ async function seekVolley({ tier, party }) {
     const { bossForTier } = await import('/src/raid/boss-roster.js');
     const { createVolley } = await import('/src/raid/simulation/volley.js');
     const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
-    const { tierInfo, mitigatedDamage } = await import('/src/progression/model.js');
+    const { DungeonTier, RaidLoadout } = await import('/src/progression/model.js');
     const { Vector3 } = await import('three');
     const game = window.__soulmoriCapture;
     const codec = createRaidCheckpointCodec(game.checkpoint);
@@ -73,8 +73,8 @@ async function seekVolley({ tier, party }) {
             impact: s.impact,
         }));
     const profile = state.players[0].participant.profile;
-    const damage = mitigatedDamage(
-        Math.round(pattern.damage * tierInfo(tier).scale),
+    const damage = RaidLoadout.mitigatedDamage(
+        Math.round(pattern.damage * DungeonTier.tierInfo(tier).scale),
         profile.armor,
         profile.reduction,
     );

@@ -4,7 +4,7 @@ import { createRaidConnection } from '../src/raid/online-client.js';
 import { createRaidSessionActions } from '../src/raid/session-actions.js';
 import { loadRaidSession, storeRaidSession, RaidJoinError } from '../src/raid/entry.js';
 import { RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
-import { beginProgressionRun, defaultProfile, validateProfile } from '../src/progression/model.js';
+import { ProgressionProfile, ProfileSchema } from '../src/progression/model.js';
 
 const url = 'https://example.test/health';
 const channel = 'mesh-private-1-' + crypto.randomUUID();
@@ -24,10 +24,10 @@ test('a reloaded private run only resumes its own ticket or explicitly abandons 
         if (backup) Object.defineProperty(globalThis, 'sessionStorage', backup);
         else delete globalThis.sessionStorage;
     });
-    const initial = defaultProfile(40);
-    beginProgressionRun(initial, 1, 'online', { privateChannel: channel });
+    const initial = ProgressionProfile.defaultProfile(40);
+    new ProgressionProfile(initial).beginProgressionRun(1, 'online', { privateChannel: channel });
     const data = JSON.parse(JSON.stringify(initial));
-    validateProfile(data);
+    ProfileSchema.validateProfile(data);
     const run = data.run;
     assert.equal(run.privateChannel, channel);
     assert.throws(() => loadRaidSession(run, url), RaidJoinError);
@@ -61,8 +61,11 @@ test('a reloaded private run only resumes its own ticket or explicitly abandons 
     assert.equal(data.lastResult.status, 'abandoned');
     assert.deepEqual(routes, ['/']);
     assert.equal(storage.size, 0);
-    validateProfile(data);
-    assert.equal(beginProgressionRun(data, 1, 'online').privateChannel, undefined);
+    ProfileSchema.validateProfile(data);
+    assert.equal(
+        new ProgressionProfile(data).beginProgressionRun(1, 'online').privateChannel,
+        undefined,
+    );
 });
 
 test('private raid rejects a substituted public welcome before hello or fallback', async () => {
