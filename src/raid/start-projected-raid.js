@@ -4,19 +4,13 @@ import { WindowRaidSocketBridge } from './relay/worker-raid-socket.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { FramePacer } from '../vendor/gamekit/simloop.js';
 import { prepareRaidFoundation } from './raid-mount-foundation.js';
-import { mountRaidControls } from './raid-controls.js';
+import { RaidBrowserControls } from './raid-controls.js';
 import { createRaidWorkerStage } from './raid-worker-stage.js';
 import { RAID_FRAME_BYTES } from './raid-worker-frame.js';
 import { createRaidOutcome } from './raid-outcome.js';
 import { RaidOverlayPreparation } from '../ui/raid-hud.js';
 import { RaidRecoveryCard } from '../ui/online-raid-ui.js';
-import {
-    loadRaidSession,
-    removeRaidSession,
-    storeRaidSession,
-    RaidJoinError,
-    RaidSessionInvalidError,
-} from './entry.js';
+import { RaidJoinError, RaidSessionInvalidError, raidSessions } from './entry.js';
 import { ArcherLooks } from '../progression/looks.js';
 import { RaidWorkerDebug } from './raid-worker-debug.js';
 import { RaidEmoteLifecycle } from './raid-emote-lifecycle.js';
@@ -233,10 +227,10 @@ function createEventConsumer({
                 painting.setSeat(event.playerId);
                 break;
             case 'credentials':
-                storeRaidSession(options.activeRun, healthUrl, event.credentials);
+                raidSessions.store(options.activeRun, healthUrl, event.credentials);
                 break;
             case 'missed-round':
-                removeRaidSession(options.activeRun.id);
+                raidSessions.remove(options.activeRun.id);
                 location.reload();
                 break;
             case 'diagnostic':
@@ -274,7 +268,7 @@ function createEventConsumer({
 
 function bindProjectedControls({ options, visual, foundation, hud, send, emotes }) {
     const view = visual.renderer.domElement;
-    const controls = mountRaidControls(
+    const controls = new RaidBrowserControls(
         {
             ...visual,
             view,
@@ -301,7 +295,7 @@ function bindProjectedControls({ options, visual, foundation, hud, send, emotes 
 function workerInit(options) {
     const { activeRun, launchSeed, launchProfile, dungeonTier } = options;
     const { healthUrl, guest } = options.onlineConfig;
-    const previous = options.onlineConfig.partyRun ? null : loadRaidSession(activeRun, healthUrl);
+    const previous = options.onlineConfig.partyRun ? null : raidSessions.load(activeRun, healthUrl);
     return {
         launchSeed,
         launchProfile,

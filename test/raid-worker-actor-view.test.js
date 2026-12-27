@@ -4,7 +4,7 @@ import * as THREE from '../src/vendor/three/three.module.js';
 import { RaidViewActors } from '../src/raid/actors.js';
 import { RaidArcherFactory } from '../src/raid/raid-archer-authority.js';
 import { createRaidWorkerActorView } from '../src/raid/raid-worker-actor-view.js';
-import { RAID_FRAME_BYTES, writeRaidWorkerFrame } from '../src/raid/raid-worker-frame.js';
+import { RAID_FRAME_BYTES, RaidFrameCodec } from '../src/raid/raid-worker-frame.js';
 
 function box(w, h, d, color) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ color }));
@@ -64,18 +64,18 @@ test('projected raids paint real archer and dungeon art but never apply stale ro
         archers: [{ id: 8, look: 'feather', soul: false, player: true }],
     };
     view.setScene(metadata);
-    writeRaidWorkerFrame(frame, world, { epoch: 3, tick: 17, confirmedTick: 12 });
+    RaidFrameCodec.writeRaidWorkerFrame(frame, world, { epoch: 3, tick: 17, confirmedTick: 12 });
     assert.equal(view.readFrame(frame).tick, 17);
     assert.equal(view.archer(8).root.position.x, 4);
     assert.equal(actors.units.length, 2);
     archer.root.position.x = 7;
     view.setScene({ ...metadata, roomKey: 109, epoch: 4 });
-    writeRaidWorkerFrame(frame, world, { epoch: 3, tick: 18, confirmedTick: 13 });
+    RaidFrameCodec.writeRaidWorkerFrame(frame, world, { epoch: 3, tick: 18, confirmedTick: 13 });
     assert.equal(view.readFrame(frame), null);
     assert.equal(view.archer(8).root.position.x, 4);
     assert.equal(actors.units.length, 1);
     room.roomKey = 109;
-    writeRaidWorkerFrame(frame, world, { epoch: 4, tick: 18, confirmedTick: 13 });
+    RaidFrameCodec.writeRaidWorkerFrame(frame, world, { epoch: 4, tick: 18, confirmedTick: 13 });
     assert.equal(view.readFrame(frame).roomKey, 109);
     assert.equal(view.archer(8).root.position.x, 7);
     assert.equal(actors.units.length, 2);

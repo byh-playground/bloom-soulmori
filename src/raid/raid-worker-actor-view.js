@@ -10,7 +10,7 @@ import { PreloadRegistry } from '../vendor/gamekit/three-kit.js';
 import { TRAP_WARDEN } from '../dungeon/simulation/trap-warden.js';
 import { RaidArcherFactory } from './raid-archer-authority.js';
 import { RaidSceneResources } from './raid-scene-resources.js';
-import { LIFE_PHASES, MOB_PHASES, RAID_POSE, visitRaidWorkerFrame } from './raid-worker-frame.js';
+import { LIFE_PHASES, MOB_PHASES, RAID_POSE, RaidFrameCodec } from './raid-worker-frame.js';
 
 export function applyPose(node, pose, visible) {
     node.position.set(pose[0], pose[1], pose[2]);
@@ -362,7 +362,7 @@ export function createRaidWorkerActorView(visual) {
             return true;
         },
         readFrame(bytes, extraPose = () => {}, now = performance.now()) {
-            const state = visitRaidWorkerFrame(
+            const state = RaidFrameCodec.visitRaidWorkerFrame(
                 bytes,
                 epoch,
                 (kind, id, visible, pose) => {

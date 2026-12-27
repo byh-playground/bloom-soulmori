@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ActionState } from '../src/vendor/gamekit/input.js';
-import { createRaidInput, createRaidWorkerInput } from '../src/raid/raid-input.js';
+import { RaidInputCodec, WorkerRaidInput } from '../src/raid/raid-input.js';
 
 test('raid movement and dash submit immediately, including input release', () => {
     const actions = new ActionState();
     const joystick = { x: 0, y: 0 };
     const commands = [];
     let active = true;
-    const bridge = createRaidInput({
+    const bridge = RaidInputCodec.bridge({
         actions,
         joystick,
         isActive: () => active,
@@ -46,7 +46,7 @@ test('worker receives same-task movement and action without treating enqueue as 
     const actions = new ActionState();
     const joystick = { x: 0, y: 0 };
     const packets = [];
-    const bridge = createRaidWorkerInput({
+    const bridge = new WorkerRaidInput({
         actions,
         joystick,
         isActive: () => true,

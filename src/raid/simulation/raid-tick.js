@@ -1,5 +1,5 @@
 import { time, DT } from './rules.js';
-import { applyRaidCommands } from './participant.js';
+import { RaidCommandBatch } from './participant.js';
 import { RESONANCE } from './resonance.js';
 import { RaidCrowd, RaidSoulRescue } from './archer-runtime.js';
 
@@ -64,10 +64,17 @@ export class RaidAuthorityStep {
     #ports;
     #crowd;
     #rescue;
+    #commands;
     constructor(options) {
         this.#ports = options;
         this.#crowd = new RaidCrowd(options.archerCrowd);
         this.#rescue = new RaidSoulRescue(options.mainSoulRevival);
+        this.#commands = new RaidCommandBatch(
+            options.players,
+            (body, direction) =>
+                options.startDash(body, options.getInputDirection(body, direction)),
+            options.fireResonance,
+        );
     }
     #chargeResonance() {
         const players = this.#ports.players;
@@ -126,27 +133,12 @@ export class RaidAuthorityStep {
     }
 
     advance(commands) {
-        const {
-            raid,
-            clock,
-            players,
-            startDash,
-            getInputDirection,
-            fireResonance,
-            advanceArrows,
-            dungeon,
-            advanceSeeds,
-            advanceSoulRemnants,
-        } = this.#ports;
+        const { raid, clock, advanceArrows, dungeon, advanceSeeds, advanceSoulRemnants } =
+            this.#ports;
         if (raid.status !== 'playing') return false;
         const simTick = clock.advanceTick();
         const simTimeMs = clock.simTimeMs;
-        applyRaidCommands(
-            players,
-            commands,
-            (body, direction) => startDash(body, getInputDirection(body, direction)),
-            fireResonance,
-        );
+        this.#commands.apply(commands);
         this.#chargeResonance();
         if (!this.#moveRaidActors(simTick)) return false;
         advanceArrows(DT);

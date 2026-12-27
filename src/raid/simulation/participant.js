@@ -147,51 +147,65 @@ export class RaidParticipant {
     }
 }
 
-export function validRaidCommand(payload) {
-    return (
-        payload instanceof Uint8Array &&
-        payload.length === RAID_COMMAND_BYTES &&
-        payload[0] &&
-        payload[1] &&
-        payload[2] <= RAID_EDGE.resonance &&
-        (!payload[2] || (payload[0] === 128 && payload[1] === 128))
-    );
-}
-
-// Independent pointer events can be sealed in either order in the same tick.
-function followingRaidDirection(commands, start, playerId) {
-    for (let index = start; index < commands.length; index++) {
-        const { playerId: nextPlayer, payload } = commands[index];
-        if (
-            nextPlayer === playerId &&
-            validRaidCommand(payload) &&
-            !payload[2] &&
-            isRaidMoving(payload)
-        )
-            return payload;
+export class RaidCommandBatch {
+    #players;
+    #onDash;
+    #onResonance;
+    constructor(players, onDash, onResonance) {
+        this.#players = players;
+        this.#onDash = onDash;
+        this.#onResonance = onResonance;
     }
-    return null;
-}
+    static valid(payload) {
+        return (
+            payload instanceof Uint8Array &&
+            payload.length === RAID_COMMAND_BYTES &&
+            payload[0] &&
+            payload[1] &&
+            payload[2] <= RAID_EDGE.resonance &&
+            (!payload[2] || (payload[0] === 128 && payload[1] === 128))
+        );
+    }
 
-export function applyRaidCommands(players, commands, onDash, onResonance) {
-    for (let index = 0; index < commands.length; index++) {
-        const { playerId, payload } = commands[index];
-        const body = players.get(playerId);
-        if (!body || body.offline || !validRaidCommand(payload)) continue;
-        if (!body.participant.applyInput(payload)) continue;
-        if (payload[2] !== RAID_EDGE.resonance) {
-            onDash(body);
-            continue;
+    // Independent pointer events can be sealed in either order in the same tick.
+    static #followingDirection(commands, start, playerId) {
+        for (let index = start; index < commands.length; index++) {
+            const { playerId: nextPlayer, payload } = commands[index];
+            if (
+                nextPlayer === playerId &&
+                RaidCommandBatch.valid(payload) &&
+                !payload[2] &&
+                isRaidMoving(payload)
+            )
+                return payload;
         }
-        const direction = followingRaidDirection(commands, index + 1, playerId);
-        if (direction || body.participant.moveX || body.participant.moveY) onDash(body, direction);
-        else onResonance?.(body);
+        return null;
     }
-}
 
-export function raidExhausted(players) {
-    return (
-        players.size > 0 &&
-        [...players.values()].every((body) => body.participant.phase === 'eliminated')
-    );
+    apply(commands) {
+        const players = this.#players,
+            onDash = this.#onDash,
+            onResonance = this.#onResonance;
+        for (let index = 0; index < commands.length; index++) {
+            const { playerId, payload } = commands[index];
+            const body = players.get(playerId);
+            if (!body || body.offline || !RaidCommandBatch.valid(payload)) continue;
+            if (!body.participant.applyInput(payload)) continue;
+            if (payload[2] !== RAID_EDGE.resonance) {
+                onDash(body);
+                continue;
+            }
+            const direction = RaidCommandBatch.#followingDirection(commands, index + 1, playerId);
+            if (direction || body.participant.moveX || body.participant.moveY)
+                onDash(body, direction);
+            else onResonance?.(body);
+        }
+    }
+
+    static exhausted(players) {
+        return (
+            players.size > 0 &&
+            [...players.values()].every((body) => body.participant.phase === 'eliminated')
+        );
+    }
 }

@@ -1,4 +1,4 @@
-import { resolveRaidEntry, removeRaidSession, RaidJoinError } from './entry.js';
+import { RaidJoinError, RaidEntryProbe, raidSessions } from './entry.js';
 import { ProgressionProfile } from '../progression/model.js';
 import { setEntryFeedback } from '../ui/raid-entry-screen.js';
 
@@ -20,7 +20,7 @@ class RaidSessionActions {
         const { mode } =
             ctx.entryMode === 'local'
                 ? { mode: 'local' }
-                : await resolveRaidEntry({
+                : await RaidEntryProbe.check({
                       healthUrl: ctx.healthUrl,
                       requireOnline: ctx.entryMode === 'online' || previousRun?.mode === 'online',
                   });
@@ -34,7 +34,7 @@ class RaidSessionActions {
                 channel: previousChannel,
             }),
         );
-        if (previousRun?.mode === 'online') removeRaidSession(previousRun.id);
+        if (previousRun?.mode === 'online') raidSessions.remove(previousRun.id);
         return run;
     }
 
@@ -141,7 +141,7 @@ class RaidSessionActions {
         if (!result && ctx.current().lastResult?.id === ctx.activeRun.id)
             return ctx.current().lastResult;
         if (!result) throw Error('이미 종료된 도전입니다.');
-        if (ctx.activeRun.mode === 'online') removeRaidSession(ctx.activeRun.id);
+        if (ctx.activeRun.mode === 'online') raidSessions.remove(ctx.activeRun.id);
         return result;
     }
 }

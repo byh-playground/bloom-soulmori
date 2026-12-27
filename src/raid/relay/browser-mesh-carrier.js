@@ -1,7 +1,7 @@
 import { createMeshHostCommandPort } from '../../vendor/gamekit/multiplayer.js';
 import { MeshPeerFleet } from '../../vendor/gamekit/transport.js';
 import { RAID_CHANNELS, RAID_COMMAND_BYTES, RAID_SEQUENCE_STRIDE } from '../network-settings.js';
-import { validRaidCommand } from '../simulation/participant.js';
+import { RaidCommandBatch } from '../simulation/participant.js';
 import { MeshPreviewSocket } from './mesh-preview-socket.js';
 import { RAID_MESH_CLOCK } from './relay-clock.js';
 
@@ -16,7 +16,7 @@ export function createBrowserMeshCarrier({ send, localhost, broadcastToGuests, q
         signalType: 'raid-mesh-signal',
         snapshotBytes: RAID_CHANNELS.snapshotBytes,
         payloadBytes: RAID_COMMAND_BYTES,
-        validPayload: validRaidCommand,
+        validPayload: RaidCommandBatch.valid,
         hostSend: broadcastToGuests,
         receiveDirect: (binding, input) => decorated?.trustDirect(binding, input),
     });

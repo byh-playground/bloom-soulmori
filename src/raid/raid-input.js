@@ -5,20 +5,25 @@ import { createMultiplayerInputBridge } from '../vendor/gamekit/multiplayer.js';
 const AXIS_CENTER = 128;
 const AXIS_SCALE = 127;
 
-export function neutralRaidInput() {
-    return Uint8Array.of(AXIS_CENTER, AXIS_CENTER, 0);
-}
-
-function createRaidInputCodec({ actions, joystick, isActive, resonanceReady, onMovement }) {
-    const sample = {};
-    const held = (name) => Number(actions.sampleInto(name, sample).held);
-    function readHeld() {
-        if (!isActive()) {
-            onMovement(false);
-            return neutralRaidInput();
+export class RaidInputCodec {
+    #ports;
+    #sample = {};
+    constructor(ports) {
+        this.#ports = ports;
+    }
+    static neutral() {
+        return Uint8Array.of(AXIS_CENTER, AXIS_CENTER, 0);
+    }
+    #held(name) {
+        return Number(this.#ports.actions.sampleInto(name, this.#sample).held);
+    }
+    readHeld() {
+        if (!this.#ports.isActive()) {
+            this.#ports.onMovement(false);
+            return RaidInputCodec.neutral();
         }
-        let x = held('right') - held('left') + joystick.x;
-        let y = held('down') - held('up') + joystick.y;
+        let x = this.#held('right') - this.#held('left') + this.#ports.joystick.x;
+        let y = this.#held('down') - this.#held('up') + this.#ports.joystick.y;
         const length = fixedMath.hypot(x, y);
         if (length > 1) {
             x /= length;
@@ -29,87 +34,106 @@ function createRaidInputCodec({ actions, joystick, isActive, resonanceReady, onM
             Math.round(y * AXIS_SCALE) + AXIS_CENTER,
             0,
         );
-        onMovement(isRaidMoving(packet));
+        this.#ports.onMovement(isRaidMoving(packet));
         return packet;
     }
-    function encodeEdge(event, packet) {
-        if (!event || !isActive() || event.action !== 'dash' || event.kind === 'released')
+    encodeEdge(event, packet) {
+        if (
+            !event ||
+            !this.#ports.isActive() ||
+            event.action !== 'dash' ||
+            event.kind === 'released'
+        )
             return null;
-        const skill = !isRaidMoving(packet) && resonanceReady();
+        const skill = !isRaidMoving(packet) && this.#ports.resonanceReady();
         return Uint8Array.of(
             AXIS_CENTER,
             AXIS_CENTER,
             skill ? RAID_EDGE.resonance : RAID_EDGE.roll,
         );
     }
-    return { readHeld, encodeEdge };
-}
-
-// A press is encoded now, never after a hold timer or on release.
-export function createRaidInput({
-    actions,
-    joystick,
-    isActive,
-    resonanceReady = () => false,
-    onMovement = () => {},
-    submit,
-    onRejected,
-}) {
-    const { readHeld, encodeEdge } = createRaidInputCodec({
+    // A press is encoded now, never after a hold timer or on release.
+    static bridge({
         actions,
         joystick,
         isActive,
-        resonanceReady,
-        onMovement,
-    });
-    return createMultiplayerInputBridge({
-        actions,
-        readHeld,
-        encodeEdge: (event) =>
-            event.action === 'dash' && event.kind !== 'released'
-                ? encodeEdge(event, readHeld())
-                : null,
+        resonanceReady = () => false,
+        onMovement = () => {},
         submit,
         onRejected,
-    });
+    }) {
+        const codec = new RaidInputCodec({
+            actions,
+            joystick,
+            isActive,
+            resonanceReady,
+            onMovement,
+        });
+        return createMultiplayerInputBridge({
+            actions,
+            readHeld: codec.readHeld.bind(codec),
+            encodeEdge: (event) =>
+                event.action === 'dash' && event.kind !== 'released'
+                    ? codec.encodeEdge(event, codec.readHeld())
+                    : null,
+            submit,
+            onRejected,
+        });
+    }
 }
-
-export function createRaidWorkerInput({
-    actions,
-    joystick,
-    isActive,
-    resetInputs,
-    resonanceReady = () => false,
-    onMovement = () => {},
-    send,
-}) {
-    const codec = createRaidInputCodec({ actions, joystick, isActive, resonanceReady, onMovement });
-    let generation = -1;
-    let ready = false;
-    let disposed = false;
-    function publish(event) {
-        if (!ready || disposed) return false;
-        const held = codec.readHeld();
+export class WorkerRaidInput {
+    #ports;
+    #codec;
+    #generation = -1;
+    #ready = false;
+    #disposed = false;
+    #unsubscribe;
+    constructor({
+        actions,
+        joystick,
+        isActive,
+        resetInputs,
+        resonanceReady = () => false,
+        onMovement = () => {},
+        send,
+    }) {
+        this.#ports = { resetInputs, onMovement, send };
+        this.#codec = new RaidInputCodec({
+            actions,
+            joystick,
+            isActive,
+            resonanceReady,
+            onMovement,
+        });
+        this.#unsubscribe = actions.subscribe(this.#publish.bind(this));
+    }
+    flush() {
+        return this.#publish(null);
+    }
+    #publish(event) {
+        if (!this.#ready || this.#disposed) return false;
+        const held = this.#codec.readHeld();
         // Queueing is not an authority acknowledgement. The runtime owns acceptance
         // and deduplication and consumes held before the edge in one IPC message.
-        return send({ type: 'controls', generation, held, edge: codec.encodeEdge(event, held) });
+        return this.#ports.send({
+            type: 'controls',
+            generation: this.#generation,
+            held,
+            edge: this.#codec.encodeEdge(event, held),
+        });
     }
-    const unsubscribe = actions.subscribe(publish);
-    return {
-        flush: () => publish(null),
-        setAdmission(next) {
-            if (disposed || next.generation < generation) return;
-            if (next.generation === generation && next.ready === ready) return;
-            ready = false;
-            onMovement(false);
-            resetInputs();
-            generation = next.generation;
-            ready = next.ready;
-            if (ready) publish(null);
-        },
-        dispose() {
-            disposed = true;
-            unsubscribe();
-        },
-    };
+    setAdmission(next) {
+        if (this.#disposed || next.generation < this.#generation) return;
+        if (next.generation === this.#generation && next.ready === this.#ready) return;
+        this.#ready = false;
+        this.#ports.onMovement(false);
+        this.#ports.resetInputs();
+        this.#generation = next.generation;
+        this.#ready = next.ready;
+        if (this.#ready) this.#publish(null);
+    }
+    dispose() {
+        this.#disposed = true;
+        this.#unsubscribe();
+    }
 }

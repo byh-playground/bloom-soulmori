@@ -1,5 +1,5 @@
 import { RaidHudBridge } from '../ui/raid-hud-bridge.js';
-import { mountRaidControls } from './raid-controls.js';
+import { RaidBrowserControls } from './raid-controls.js';
 import { ResonanceRules } from './simulation/resonance.js';
 import { RaidArcherControls } from './raid-archer-controls.js';
 
@@ -31,7 +31,7 @@ export function bindRaidInputAndHud({
         commands: controls.commands,
         resizeView: controls.resizeView,
         resetInputs: controls.resetInputs,
-    } = mountRaidControls(
+    } = new RaidBrowserControls(
         {
             view: controls.view,
             camera: visual.camera,

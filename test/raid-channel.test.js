@@ -10,7 +10,7 @@ import {
     RAID_COMPATIBILITY,
     RAID_VERSION_MISMATCH,
 } from '../src/raid/network-settings.js';
-import { resolveRaidEntry } from '../src/raid/entry.js';
+import { RaidEntryProbe } from '../src/raid/entry.js';
 import { VERSION } from '../src/version.js';
 
 const workerEndpoint = process.env.SOULMORI_WORKER_TEST_URL;
@@ -44,7 +44,7 @@ test('online entry rejects stale and missing game versions at health and WebSock
         for (const version of mismatches) {
             const compatibility = { ...RAID_COMPATIBILITY, version };
             await assert.rejects(
-                resolveRaidEntry({
+                RaidEntryProbe.check({
                     healthUrl: server.url + '/health',
                     fetchImpl: async () => Response.json({ ...compatibility, available: false }),
                 }),
@@ -173,7 +173,7 @@ test('native WebSocket without a document: late admission, confirmed commands, r
             for (const item of clients) item.conn.advance(performance.now());
         }, 10);
         assert.equal(
-            (await resolveRaidEntry({ healthUrl: server.url + '/health' })).mode,
+            (await RaidEntryProbe.check({ healthUrl: server.url + '/health' })).mode,
             'online',
         );
         const a = client();
@@ -250,7 +250,7 @@ test('native WebSocket without a document: late admission, confirmed commands, r
         if (!workerEndpoint) {
             server.setAvailable(false);
             assert.equal(
-                (await resolveRaidEntry({ healthUrl: server.url + '/health' })).mode,
+                (await RaidEntryProbe.check({ healthUrl: server.url + '/health' })).mode,
                 'local',
             );
         }

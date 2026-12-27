@@ -1,5 +1,5 @@
 import { raidNetworkSimulationPorts } from './raid-mount-network-simulation.js';
-import { createRaidAdmission } from './raid-online-lobby.js';
+import { RaidAdmission } from './raid-online-lobby.js';
 import { createRaidOnlineView } from './raid-online-view.js';
 import { runRaidOnline } from './raid-online-runtime.js';
 
@@ -15,7 +15,7 @@ function attachRaidAdmission({
     visual,
 }) {
     const readEmotes = () => foundation.emoteLifecycle?.current;
-    return createRaidAdmission({
+    return new RaidAdmission({
         healthUrl: options.onlineConfig.healthUrl,
         activeRun: options.activeRun,
         tier: options.dungeonTier,

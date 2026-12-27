@@ -2,11 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MultiplayerController } from '../src/vendor/gamekit/multiplayer.js';
 import { RAID_NETWORK_SETTINGS } from '../src/raid/network-settings.js';
-import {
-    RaidParticipant,
-    applyRaidCommands,
-    raidExhausted,
-} from '../src/raid/simulation/participant.js';
+import { RaidParticipant, RaidCommandBatch } from '../src/raid/simulation/participant.js';
 import { RaidLoadout, ProgressionProfile } from '../src/progression/model.js';
 import { DUNGEON, time, RaidCombatRules } from '../src/raid/simulation/rules.js';
 
@@ -37,9 +33,9 @@ test('two confirmed raid replicas preserve each participant input, equipment and
         const replica = online.createReplica({
             group,
             step({ commands }) {
-                applyRaidCommands(players, commands, (body) => {
+                new RaidCommandBatch(players, (body) => {
                     dashes.push([body.id, body.participant.moveX, body.participant.moveY]);
-                });
+                }).apply(commands);
             },
         });
         return { players, dashes, replica };
@@ -75,10 +71,10 @@ test('two confirmed raid replicas preserve each participant input, equipment and
         assert.equal(alice.phase, 'eliminated');
         assert.equal(alice.revive(), false);
         assert.equal(bob.revivesRemaining, initialRevives);
-        assert.equal(raidExhausted(players), false);
+        assert.equal(RaidCommandBatch.exhausted(players), false);
 
         assert.equal(bob.loseLife(), true);
-        assert.equal(raidExhausted(players), false);
+        assert.equal(RaidCommandBatch.exhausted(players), false);
         assert.equal(bob.revive(), true);
     }
 });

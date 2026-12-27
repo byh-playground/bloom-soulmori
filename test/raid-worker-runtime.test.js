@@ -4,11 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { startLocalRelay } from '../server/local.js';
 import { SLOT, RaidLoadout } from '../src/progression/model.js';
 import { createSimulationRuntime, RaidWorkerSession } from '../src/raid/raid-worker-runtime.js';
-import {
-    RAID_FRAME_BYTES,
-    RAID_POSE,
-    visitRaidWorkerFrame,
-} from '../src/raid/raid-worker-frame.js';
+import { RAID_FRAME_BYTES, RAID_POSE, RaidFrameCodec } from '../src/raid/raid-worker-frame.js';
 
 async function waitFor(read, name) {
     for (let i = 0; i < 200; i++) {
@@ -57,7 +53,7 @@ function observedPeer(server, nickname) {
             return status?.status === '온라인' && status;
         },
         tick() {
-            return visitRaidWorkerFrame(frame, this.scene()?.epoch, () => {})?.tick;
+            return RaidFrameCodec.visitRaidWorkerFrame(frame, this.scene()?.epoch, () => {})?.tick;
         },
         open() {
             owner.command({ type: 'open' });
@@ -98,13 +94,20 @@ test('headless raid session owns real relay, input, checkpoints and epoch-tagged
         assert.equal(first.players.find((p) => p.id === a.seat()).participant.x, 255);
         assert.equal(first.players.find((p) => p.id === b.seat()).participant.y, 1);
         const scene = a.scene();
-        assert.equal(visitRaidWorkerFrame(a.frame, scene.epoch + 1, assert.fail), null);
+        assert.equal(
+            RaidFrameCodec.visitRaidWorkerFrame(a.frame, scene.epoch + 1, assert.fail),
+            null,
+        );
         let archerCount = 0;
-        const view = visitRaidWorkerFrame(a.frame, scene.epoch, (kind, id, visible, pose) => {
-            assert.ok(Number.isSafeInteger(id));
-            assert.ok(pose.every(Number.isFinite));
-            if (kind === RAID_POSE.archer && visible) archerCount++;
-        });
+        const view = RaidFrameCodec.visitRaidWorkerFrame(
+            a.frame,
+            scene.epoch,
+            (kind, id, visible, pose) => {
+                assert.ok(Number.isSafeInteger(id));
+                assert.ok(pose.every(Number.isFinite));
+                if (kind === RAID_POSE.archer && visible) archerCount++;
+            },
+        );
         assert.equal(view.roomKey, scene.roomKey);
         assert.ok(archerCount >= 2);
         assert.ok(!a.events.some((e) => e.type === 'join-error' || e.failed));

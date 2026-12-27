@@ -1,5 +1,5 @@
 import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
-import { raidExhausted } from './simulation/participant.js';
+import { RaidCommandBatch } from './simulation/participant.js';
 import { DUNGEON, time } from './simulation/rules.js';
 import { RaidLoadout } from '../progression/model.js';
 import { RaidNumbers } from '../ui/numbers.js';
@@ -52,7 +52,8 @@ function losePlayerLife(context, u, direction, deathPos) {
     // The main soul belongs to the fallen body. No ordinary soul
     // from this life cycle survives into spectating or rescue.
     removeOwnedUnits(u);
-    if (raid.lootUntil === null && raidExhausted(players)) finishRaid('failed', 'eliminated');
+    if (raid.lootUntil === null && RaidCommandBatch.exhausted(players))
+        finishRaid('failed', 'eliminated');
 }
 
 function loseSoul({ readPlayer, spawnSoulBurst, cue, spawnSoulWisp }, u, deathPos) {
