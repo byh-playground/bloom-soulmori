@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createMeshAuthorityTiming } from '../src/raid/relay/mesh-authority-timing.js';
 import { RAID_MESH_CLOCK, RAID_RELAY_CLOCK } from '../src/raid/relay/relay-clock.js';
-import { processAuthorityEdge, retryAuthorityEdge } from '../src/raid/raid-authority-edge.js';
+import { WorkerAuthorityInput } from '../src/raid/raid-authority-edge.js';
 
 test('bootstrap needs a matching authority sample; expired offers neither invent a tick nor block canonical frames', () => {
     let now = 0;
@@ -57,19 +57,19 @@ test('unsent one-shot edge retries once on recovery, preserves TTL, and never re
             return ready;
         },
     };
-    const state = {};
+    const input = new WorkerAuthorityInput();
     const roll = Uint8Array.of(128, 128, 1);
-    assert.equal(processAuthorityEdge(session, state, roll, true, 0), false);
-    assert.ok(state.pendingAuthorityEdge);
-    assert.equal(retryAuthorityEdge(session, state, 50), false);
+    assert.equal(input.processAuthorityEdge(session, roll, true, 0), false);
+    assert.equal(input.hasPendingEdge, true);
+    assert.equal(input.retryAuthorityEdge(session, 50), false);
     ready = true;
-    assert.equal(retryAuthorityEdge(session, state, 90), true);
-    assert.equal(retryAuthorityEdge(session, state, 91), false);
+    assert.equal(input.retryAuthorityEdge(session, 90), true);
+    assert.equal(input.retryAuthorityEdge(session, 91), false);
     assert.deepEqual(attempts, [[128, 128, 1]]);
     ready = false;
-    processAuthorityEdge(session, state, roll, true, 100);
+    input.processAuthorityEdge(session, roll, true, 100);
     ready = true;
-    assert.equal(retryAuthorityEdge(session, state, 281), false);
+    assert.equal(input.retryAuthorityEdge(session, 281), false);
     assert.equal(attempts.length, 1);
 });
 
@@ -119,4 +119,45 @@ test('only the Star pulse binds provisional forwarding; both clocks preserve due
     mesh(1);
     mesh(2);
     assert.deepEqual(calls, { starForward: 2, meshForward: 0, starSeal: 3, meshSeal: 3 });
+});
+
+test('generation and background changes discard private pending edges and send held neutral in order', () => {
+    const input = new WorkerAuthorityInput();
+    const attempts = [];
+    let allow = false;
+    const session = {
+        ready: true,
+        connection: { authorityClockActive: true },
+        submit(bytes) {
+            attempts.push([...bytes]);
+            return allow;
+        },
+    };
+    const held = Uint8Array.of(255, 128, 0),
+        edge = Uint8Array.of(128, 128, 1);
+    input.resetGeneration();
+    input.handleControls(session, { generation: 0, held, edge });
+    assert.equal(attempts.length, 0);
+    input.handleControls(session, { generation: 1, held, edge });
+    // Failed movement keeps the unsent edge from passing it.
+    assert.deepEqual(attempts, [[255, 128, 0]]);
+    assert.equal(input.hasPendingEdge, true);
+    input.setHidden(session, true);
+    assert.equal(input.hasPendingEdge, false);
+    assert.deepEqual(attempts.at(-1), [128, 128, 0]);
+    input.handleControls(session, { generation: 1, held, edge });
+    assert.equal(attempts.length, 2);
+    assert.equal(input.retryAuthorityEdge(session), false);
+    allow = true;
+    assert.equal(input.flushHeld(session), true);
+    input.setHidden(session, false);
+    assert.equal(input.resetGeneration(), 2);
+    input.handleControls(session, { generation: 1, held, edge });
+    assert.deepEqual(attempts.at(-1), [128, 128, 0]);
+    input.handleControls(session, { generation: 2, held, edge });
+    assert.deepEqual(attempts.slice(-2), [
+        [255, 128, 0],
+        [128, 128, 1],
+    ]);
+    assert.equal(input.hasPendingEdge, false);
 });

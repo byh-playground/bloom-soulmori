@@ -386,8 +386,8 @@ src/raid/raid-archer-controls.js,createRaidArcherControls,closure-api,instance-o
 src/raid/raid-archer-factory.js,createRaidArcherFactory,factory-review,instance-owner,PresentedArcherFactory extends RaidArcherFactory
 src/raid/raid-archer-reset.js,resetArcherAction,domain-or-adapter-review,instance-owner,RaidArcher
 src/raid/raid-arrow-projectiles.js,createRaidProjectiles,factory-review,instance-owner,PresentedProjectileAuthority IS-A RaidProjectileAuthority; renderer hooks injected.
-src/raid/raid-authority-edge.js,processAuthorityEdge,domain-or-adapter-review,review,
-src/raid/raid-authority-edge.js,retryAuthorityEdge,domain-or-adapter-review,review,
+src/raid/raid-authority-edge.js,processAuthorityEdge,domain-or-adapter-review,instance-owner,WorkerAuthorityInput.processAuthorityEdge owns one unsent edge and TTL; copies payload only on queue.
+src/raid/raid-authority-edge.js,retryAuthorityEdge,domain-or-adapter-review,instance-owner,"WorkerAuthorityInput.retryAuthorityEdge owns retry expiry, visibility/held gating and pending lifetime."
 src/raid/raid-boss-damage.js,createBossDamage,factory-review,instance-owner,RaidBossDamage
 src/raid/raid-boss-damage.js,createBossFinish,factory-review,instance-owner,RaidBossDefeat
 src/raid/raid-combat-actions.js,updateDeathPose,domain-or-adapter-review,review,
@@ -581,14 +581,14 @@ src/raid/raid-worker-hud-view.js,createRaidWorkerHudView,closure-api,review,
 src/raid/raid-worker-interpolator.js,copyPose,domain-or-adapter-review,review,
 src/raid/raid-worker-interpolator.js,createWorkerPoseInterpolation,closure-api,review,
 src/raid/raid-worker-network-badge.js,createWorkerRaidBadge,closure-api,review,
-src/raid/raid-worker-runtime.js,handleControls,domain-or-adapter-review,review,
-src/raid/raid-worker-runtime.js,flushHeld,domain-or-adapter-review,review,
-src/raid/raid-worker-runtime.js,startRecording,domain-or-adapter-review,review,
-src/raid/raid-worker-runtime.js,createAuthorityConnection,factory-review,review,
-src/raid/raid-worker-runtime.js,bindCommands,closure-api,review,
-src/raid/raid-worker-runtime.js,readProjectedScene,closure-api,review,
-src/raid/raid-worker-runtime.js,publishProjection,domain-or-adapter-review,review,
-src/raid/raid-worker-runtime.js,createSimulationRuntime,factory-review,review,
+src/raid/raid-worker-runtime.js,handleControls,domain-or-adapter-review,instance-owner,WorkerAuthorityInput.handleControls owns generation gate and held/one-shot edge priority.
+src/raid/raid-worker-runtime.js,flushHeld,domain-or-adapter-review,instance-owner,WorkerAuthorityInput.flushHeld owns held and pending payload state; no caller state bag.
+src/raid/raid-worker-runtime.js,startRecording,domain-or-adapter-review,instance-owner,"WorkerRaidRecording owns live RaidJournal start/rewind/observe/confirm, first-seat rule unchanged."
+src/raid/raid-worker-runtime.js,createAuthorityConnection,factory-review,instance-owner,RaidWorkerSession composes GameKit connection and routes callbacks through actual input/recording/projection owners.
+src/raid/raid-worker-runtime.js,bindCommands,closure-api,instance-owner,"RaidWorkerSession.command/close own timer, visibility lifecycle, checkpoint request and connection dispatch."
+src/raid/raid-worker-runtime.js,readProjectedScene,closure-api,static-domain,RaidWorkerProjection.#snapshot read-only worker DTO; scene signature maintained by projection instance.
+src/raid/raid-worker-runtime.js,publishProjection,domain-or-adapter-review,instance-owner,"RaidWorkerProjection owns epoch, scene/trap/loot revisions and effect queue."
+src/raid/raid-worker-runtime.js,createSimulationRuntime,factory-review,interop-entrypoint,Exact GameKit-required named ESM entrypoint now returns live RaidWorkerSession owner; vendor uses runtime.command/close.
 src/raid/raid-worker-stage.js,vec,domain-or-adapter-review,review,
 src/raid/raid-worker-stage.js,shots,domain-or-adapter-review,review,
 src/raid/raid-worker-stage.js,animateProjectedBoss,domain-or-adapter-review,review,

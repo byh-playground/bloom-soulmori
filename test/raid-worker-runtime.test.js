@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startLocalRelay } from '../server/local.js';
 import { SLOT, RaidLoadout } from '../src/progression/model.js';
-import { createSimulationRuntime } from '../src/raid/raid-worker-runtime.js';
+import { createSimulationRuntime, RaidWorkerSession } from '../src/raid/raid-worker-runtime.js';
 import {
     RAID_FRAME_BYTES,
     RAID_POSE,
@@ -37,6 +37,7 @@ function observedPeer(server, nickname) {
             launchSeed: 19,
             launchProfile: RaidLoadout.validateRaidLoadout(loadout, 'feather'),
             diagnostic: true,
+            record: true,
             connection: {
                 tier: 1,
                 healthUrl: server.url + '/health',
@@ -44,6 +45,7 @@ function observedPeer(server, nickname) {
             },
         },
     );
+    assert.ok(owner instanceof RaidWorkerSession);
     return {
         events,
         frame,
@@ -106,6 +108,23 @@ test('headless raid session owns real relay, input, checkpoints and epoch-tagged
         assert.equal(view.roomKey, scene.roomKey);
         assert.ok(archerCount >= 2);
         assert.ok(!a.events.some((e) => e.type === 'join-error' || e.failed));
+        assert.equal(a.events.filter((e) => e.type === 'record-start').length, 1);
+        assert.equal(a.events.find((e) => e.type === 'record-start').meta.mode, 'online');
+        assert.equal(b.events.filter((e) => e.type === 'record-start').length, 0);
+        // A hidden renderer still confirms combat; stale/hidden-generation input cannot revive movement.
+        a.owner.command({ type: 'visibility', hidden: true });
+        a.input(readyA.generation, [1, 1, 0]);
+        a.input(readyA.generation - 1, [1, 1, 0]);
+        const hiddenTick = tick + 20;
+        const [hiddenA, hiddenB] = await Promise.all([
+            a.capture(hiddenTick),
+            b.capture(hiddenTick),
+        ]);
+        assert.deepEqual(hiddenA, hiddenB);
+        const hiddenPlayer = hiddenA.players.find((p) => p.id === a.seat());
+        assert.equal(hiddenPlayer.participant.x, 128);
+        assert.equal(hiddenPlayer.participant.y, 128);
+        a.owner.command({ type: 'visibility', hidden: false });
     } finally {
         a.owner.close();
         b.owner.close();
