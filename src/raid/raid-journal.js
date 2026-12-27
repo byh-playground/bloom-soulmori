@@ -70,8 +70,8 @@ export class RaidJournal {
         this.#inputs = new ReplayInputStream(initial.mode);
     }
     // 채팅·좌석·이름·장비 인스턴스 ID를 보관하지 않는다. 전투 수치만 전달한다.
-    static #member(event, stream) {
-        const data = { type: event.type, slot: stream.slot(event.playerId) };
+    #member(event) {
+        const data = { type: event.type, slot: this.#inputs.slot(event.playerId) };
         if (event.type === 'join') {
             const { loadout, look, freshLoot } = event.meta;
             data.profile = { ...validateRaidLoadout(loadout, look), freshLoot: freshLoot === true };
@@ -167,7 +167,7 @@ export class RaidJournal {
                     playerId,
                     payload: payload.slice(),
                 })),
-                membership: membership.map((event) => RaidJournal.#member(event, this.#inputs)),
+                membership: membership.map((event) => this.#member(event)),
                 hash,
                 terminal,
                 status: raid.status,
