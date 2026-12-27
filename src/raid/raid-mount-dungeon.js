@@ -65,11 +65,16 @@ export function prepareDungeon({ dungeon, encounter, foundation, options, popula
 
 export function bindDungeonRender({ attacks, dungeon, encounter, foundation, visual }) {
     dungeon.syncDungeonBoss();
-    dungeon.telegraph = new EncounterTelegraph(THREE, visual.scene, {
-        charge: foundation.charge,
-        twins: foundation.twins,
-        wave: foundation.wave,
-    });
+    dungeon.drawEncounter = EncounterTelegraph.prepare(
+        THREE,
+        visual.scene,
+        {
+            charge: foundation.charge,
+            twins: foundation.twins,
+            wave: foundation.wave,
+        },
+        foundation.preload,
+    );
     dungeon.stuckArrows = createStuckArrowPresentation(THREE, encounter.boss.torso, visual.makeBox);
     visual.scene.onBeforeRender = (_renderer, _scene, drawCamera) => {
         dungeon.dungeon?.paintFloor();

@@ -67,7 +67,7 @@ function createBossView({ visual, foundation, encounter }) {
         segments: encounter.WIND_SEGMENTS,
         sweepHalfAngleRad: foundation.COMBAT.sweepHalfAngleRad,
     });
-    const telegraph = new EncounterTelegraph(THREE, scene, foundation);
+    const drawEncounter = EncounterTelegraph.prepare(THREE, scene, foundation, foundation.preload);
     let current = null;
     function draw(ending, endMs, triumph) {
         const { action, pose, telegraph } = current ?? {};
@@ -79,7 +79,7 @@ function createBossView({ visual, foundation, encounter }) {
             encounter.telegraph.visible = false;
             return;
         }
-        telegraph.render(action, action?.pattern, pose?.t ?? 0, encounter.boss.root.position);
+        drawEncounter(action, action?.pattern, pose?.t ?? 0, encounter.boss.root.position);
         drawVolley(action, pose?.t ?? 0);
         encounter.telegraph.visible = Boolean(action && telegraph?.visible);
         if (!encounter.telegraph.visible) return;

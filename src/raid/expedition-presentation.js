@@ -7,53 +7,93 @@ export class EncounterTelegraph {
     #quickEdge;
     #wideEdge;
     #waveOpacity;
-    constructor(THREE, scene, { charge, twins, wave }) {
+    constructor(lanes, ring, twins, quickEdge, wideEdge) {
+        this.#lanes = lanes;
+        this.#ring = ring;
         this.#twins = twins;
+        this.#quickEdge = quickEdge;
+        this.#wideEdge = wideEdge;
+        this.#waveOpacity = 0.92;
+    }
+
+    static prepare(THREE, scene, { charge, twins, wave }, preload) {
         const group = new THREE.Group();
         scene.add(group);
-        const lanes = (this.#lanes = []);
-        this.#quickEdge = new THREE.Color(0xfff78a);
-        this.#wideEdge = new THREE.Color(0xff9580);
-        if (charge) {
-            for (let i = 0; i < (twins ? 2 : 1); i++) {
-                const lane = EncounterTelegraph.#floor(
-                    THREE,
-                    group,
-                    new THREE.PlaneGeometry(2, 1),
-                    i ? 0xe83368 : 0xff641c,
-                    0.39,
+        const read = preload.registerFactory(
+            'expedition-telegraphs',
+            () => {
+                const lanes = [];
+                const shapes = [];
+                if (charge)
+                    for (let i = 0; i < (twins ? 2 : 1); i++) {
+                        const pair = {};
+                        lanes.push(pair);
+                        shapes.push(
+                            [
+                                pair,
+                                'lane',
+                                new THREE.PlaneGeometry(2, 1),
+                                i ? 0xe83368 : 0xff641c,
+                                0.39,
+                            ],
+                            [pair, 'stripe', new THREE.PlaneGeometry(2, 1), 0xffdb65, 0.85],
+                        );
+                    }
+                const ringSlot = { ring: null };
+                if (wave)
+                    shapes.push([
+                        ringSlot,
+                        'ring',
+                        new THREE.RingGeometry(0.01, 1, 80),
+                        0xffc132,
+                        0.92,
+                    ]);
+                for (const [owner, key, geometry, color, opacity] of shapes) {
+                    const mesh = new THREE.Mesh(
+                        geometry,
+                        new THREE.MeshBasicMaterial({
+                            color,
+                            transparent: true,
+                            opacity,
+                            depthWrite: false,
+                        }),
+                    );
+                    mesh.rotation.x = -Math.PI / 2;
+                    mesh.visible = false;
+                    group.add(mesh);
+                    owner[key] = mesh;
+                }
+                const { ring } = ringSlot;
+                return new EncounterTelegraph(
+                    lanes,
+                    ring,
+                    twins,
+                    new THREE.Color(0xfff78a),
+                    new THREE.Color(0xff9580),
                 );
-                const stripe = EncounterTelegraph.#floor(
-                    THREE,
-                    group,
-                    new THREE.PlaneGeometry(2, 1),
-                    0xffdb65,
-                    0.85,
-                );
-                lanes.push({ lane, stripe });
-            }
-        }
-        const waveOpacity = (this.#waveOpacity = 0.92);
-        this.#ring = wave
-            ? EncounterTelegraph.#floor(
-                  THREE,
-                  group,
-                  new THREE.RingGeometry(0.01, 1, 80),
-                  0xffc132,
-                  waveOpacity,
-              )
-            : null;
-    }
-    static #floor(THREE, group, geometry, color, opacity) {
-        const m = new THREE.Mesh(
-            geometry,
-            new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }),
+            },
+            { sample: (resource, draw) => resource.sample(draw) },
         );
-        m.rotation.x = -Math.PI / 2;
-        m.visible = false;
-        group.add(m);
-        return m;
+        return (...args) => read().render(...args);
     }
+
+    sample(draw) {
+        const meshes = this.#lanes.flatMap(({ lane, stripe }) => [lane, stripe]);
+        if (this.#ring) meshes.push(this.#ring);
+        const previous = meshes.map((mesh) => [mesh.visible, mesh.frustumCulled]);
+        try {
+            for (const mesh of meshes) {
+                mesh.visible = true;
+                mesh.frustumCulled = false;
+            }
+            return draw();
+        } finally {
+            meshes.forEach((mesh, i) => {
+                [mesh.visible, mesh.frustumCulled] = previous[i];
+            });
+        }
+    }
+
     #drawCharge(a, p, t) {
         for (const [i, pair] of this.#lanes.entries()) this.#drawLane(pair, i, a, p, t);
     }

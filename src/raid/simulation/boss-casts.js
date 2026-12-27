@@ -1,5 +1,5 @@
 import { nextRoll, resolvePattern } from './pattern-variants.js';
-import { ExpeditionContact, ExpeditionTactics } from './expedition.js';
+import { ExpeditionContact } from './expedition.js';
 
 export class RaidBossCasts {
     #options;
