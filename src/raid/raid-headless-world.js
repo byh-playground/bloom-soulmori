@@ -15,9 +15,11 @@ import { RaidWeaponMount } from './raid-mount-weapons.js';
 import { raidNetworkSimulationPorts } from './raid-mount-network-simulation.js';
 
 const noop = () => {};
-const group = () => new THREE.Group();
 
 export class RaidHeadlessWorld {
+    static #group() {
+        return new THREE.Group();
+    }
     #suppress = false;
     #onFx;
     #foundation;
@@ -30,9 +32,15 @@ export class RaidHeadlessWorld {
         return {
             referenceArt: false,
             actors: { destroy: noop, addEffect: noop, removeEffect: noop },
-            effects: { makeWisp: () => ({ core: group(), halo: group() }), removeWisp: noop },
+            effects: {
+                makeWisp: () => ({
+                    core: RaidHeadlessWorld.#group(),
+                    halo: RaidHeadlessWorld.#group(),
+                }),
+                removeWisp: noop,
+            },
             screenEffects: {},
-            bossCoreLight: group(),
+            bossCoreLight: RaidHeadlessWorld.#group(),
             arrows: [],
             advanceEffects: noop,
             triggerShake: (amount) => emit('shake', [amount]),
@@ -116,9 +124,9 @@ export class RaidHeadlessWorld {
         const encounter = Object.assign(
             new RaidEncounter(THREE, { dungeonTier, launchSeed, form }),
             {
-                telegraph: group(),
-                sweepWind: group(),
-                twin: twins ? { root: group() } : null,
+                telegraph: RaidHeadlessWorld.#group(),
+                sweepWind: RaidHeadlessWorld.#group(),
+                twin: twins ? { root: RaidHeadlessWorld.#group() } : null,
                 creature: form !== 'storm' ? {} : null,
                 deathFx: {
                     fall: (unit, direction) =>
