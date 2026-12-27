@@ -90,7 +90,7 @@ export class BrowserRaidOwner {
                 epoch: this.#offer.epoch,
                 permit: this.#permit,
                 ...this.#relayOptions,
-                onSeal: this.#mirror.append,
+                onSeal: this.#mirror.append.bind(this.#mirror),
             });
             // The WSS owner marks the epoch live before the first SIM client sees start.
             if (!this.#send({ type: 'raid-star-started', epoch: this.#offer.epoch })) this.close();
