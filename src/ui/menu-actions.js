@@ -1,6 +1,6 @@
 import { openArcherPicker } from './archer-picker.js';
 import { DEFINITIONS, ProgressionProfile, EquipmentFusion } from '../progression/model.js';
-import { gearComparison, statsStrip, fusionStatRows } from './menu-gear-views.js';
+import { GearMenuView } from './menu-gear-views.js';
 
 export function mountMenuActions(ctx) {
     const { shellContent, showStatus } = ctx;
@@ -149,7 +149,7 @@ function handleEquipment(b, ctx) {
         const compare = b.dataset.gearDetails === 'compare' && selected;
         gearDialog.querySelector('h3').textContent = compare ? '장비 상세 및 비교' : '현재 능력치';
         gearDialog.querySelector('.gear-dialog-scroll').innerHTML = compare
-            ? gearComparison(
+            ? GearMenuView.gearComparison(
                   profile,
                   selected,
                   profile.items.some(
@@ -158,7 +158,7 @@ function handleEquipment(b, ctx) {
                           DEFINITIONS[item.defId].slot === menuState.slot,
                   ),
               )
-            : statsStrip(profile);
+            : GearMenuView.statsStrip(profile);
         ctx.setDialogFocus(b);
         gearDialog.showModal();
         return true;
@@ -225,7 +225,7 @@ function confirmForge(ctx) {
     const dialog = document.getElementById('forge-confirm');
     dialog.querySelector('p').textContent =
         `${DEFINITIONS[d.defId].name} 1개를 소모해요. 남은 합성 횟수 ${remaining} → ${remaining - 1}회.`;
-    dialog.querySelector('.forge-confirm-stats').innerHTML = fusionStatRows(
+    dialog.querySelector('.forge-confirm-stats').innerHTML = GearMenuView.fusionStatRows(
         rows,
         DEFINITIONS[m.defId],
     );

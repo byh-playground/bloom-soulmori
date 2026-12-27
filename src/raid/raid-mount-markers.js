@@ -1,5 +1,5 @@
 import { projectLabel } from '../ui/online-raid-ui.js';
-import { createMainSouls } from '../ui/main-souls.js';
+import { MainSoulMarkers } from '../ui/main-souls.js';
 import { createSoulOwners } from '../ui/soul-owners.js';
 import { createSoulTimers } from '../ui/soul-timers.js';
 import * as THREE from 'three';
@@ -87,9 +87,10 @@ export function createRaidMarkers({
     const labels = document.getElementById('multiplayer-labels');
     const soulOwners = createSoulOwners(labels, new THREE.Vector3());
     const drawSoulTimers = showPointer ? createSoulTimers(labels, new THREE.Vector3()) : null;
-    const drawMainSouls = showPointer
-        ? createMainSouls(document.body, new THREE.Vector3(), deathFx.returning)
+    const mainSouls = showPointer
+        ? new MainSoulMarkers(document.body, new THREE.Vector3(), deathFx.returning)
         : null;
+    const drawMainSouls = mainSouls?.draw.bind(mainSouls) ?? null;
     const pointer = makePointer(labels, showPointer);
     return {
         playerRing,

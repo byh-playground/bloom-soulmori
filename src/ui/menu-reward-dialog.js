@@ -1,5 +1,5 @@
 import { DEFINITIONS, ProgressionProfile } from '../progression/model.js';
-import { gearComparison } from './menu-gear-views.js';
+import { GearMenuView } from './menu-gear-views.js';
 
 export function showRewardComparison(tile, ctx) {
     const { current, gearDialog, mutate, showStatus, rewardTile } = ctx;
@@ -13,7 +13,7 @@ export function showRewardComparison(tile, ctx) {
     const worn = ProgressionProfile.equipped(profile, id);
     ctx.setDialogFocus(tile);
     dialog.querySelector('h3').textContent = worn ? '장착한 보상' : '보상 장비 비교';
-    content.innerHTML = gearComparison(profile, selected, null);
+    content.innerHTML = GearMenuView.gearComparison(profile, selected, null);
     if (!worn && !profile.run && !ctx.changedElsewhere) {
         const equip = document.createElement('button');
         equip.type = 'button';
