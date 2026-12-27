@@ -124,28 +124,31 @@ const PBR_PROFILES = {
     },
 };
 
+// Scene startup only. The shared preload rule permits this exact named GPU loader; frame updates never call it.
+function makeCanvasTexture(THREE, renderer, size, painter, colorSpace = THREE.NoColorSpace) {
+    const cvs = document.createElement('canvas');
+    cvs.width = cvs.height = size;
+    const ctx = cvs.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    painter(ctx, size);
+    const t = new THREE.CanvasTexture(cvs);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.NearestMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    t.colorSpace = colorSpace;
+    t.needsUpdate = true;
+    return t;
+}
+
 export class DioramaMaterials {
     #T;
     #sets;
     static #clamp255(v) {
         return Math.max(0, Math.min(255, Math.round(v)));
     }
-    static #makeCanvasTexture(THREE, renderer, size, painter, colorSpace = THREE.NoColorSpace) {
-        const cvs = document.createElement('canvas');
-        cvs.width = cvs.height = size;
-        const ctx = cvs.getContext('2d');
-        ctx.imageSmoothingEnabled = false;
-        painter(ctx, size);
-        const t = new THREE.CanvasTexture(cvs);
-        t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.magFilter = THREE.NearestFilter;
-        t.minFilter = THREE.NearestMipmapLinearFilter;
-        t.generateMipmaps = true;
-        t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-        t.colorSpace = colorSpace;
-        t.needsUpdate = true;
-        return t;
-    }
+
     static #cloneTexture(base) {
         const t = base.clone();
         t.needsUpdate = true;
@@ -241,7 +244,7 @@ export class DioramaMaterials {
     constructor(THREE, renderer) {
         this.#T = THREE;
         const makeTexture = (size, painter, colorSpace) =>
-            DioramaMaterials.#makeCanvasTexture(THREE, renderer, size, painter, colorSpace);
+            makeCanvasTexture(THREE, renderer, size, painter, colorSpace);
         this.#sets = {
             terrain: DioramaMaterials.#buildPBRSet(THREE, makeTexture, 'terrain'),
             grass: DioramaMaterials.#buildPBRSet(THREE, makeTexture, 'grass'),
@@ -258,17 +261,18 @@ export class DioramaMaterials {
         };
     }
     createMaterial = (kind = 'generic', opts = {}) => {
+        const cloneTexture = DioramaMaterials.#cloneTexture;
         const THREE = this.#T,
             pbrSets = this.#sets;
         const set = pbrSets[kind] || pbrSets.generic;
         const m = new THREE.MeshStandardMaterial({
             color: opts.color ?? 0xffffff,
             vertexColors: !!opts.vertexColors,
-            map: opts.map === null ? null : DioramaMaterials.#cloneTexture(set.map),
-            normalMap: opts.transparent ? null : DioramaMaterials.#cloneTexture(set.normalMap),
-            aoMap: opts.transparent ? null : DioramaMaterials.#cloneTexture(set.ormMap),
-            roughnessMap: opts.transparent ? null : DioramaMaterials.#cloneTexture(set.ormMap),
-            metalnessMap: opts.transparent ? null : DioramaMaterials.#cloneTexture(set.ormMap),
+            map: opts.map === null ? null : cloneTexture(set.map),
+            normalMap: opts.transparent ? null : cloneTexture(set.normalMap),
+            aoMap: opts.transparent ? null : cloneTexture(set.ormMap),
+            roughnessMap: opts.transparent ? null : cloneTexture(set.ormMap),
+            metalnessMap: opts.transparent ? null : cloneTexture(set.ormMap),
             roughness: opts.roughness ?? 0.86,
             metalness: opts.metalness ?? 0.04,
             emissive: opts.emissive ?? 0x000000,

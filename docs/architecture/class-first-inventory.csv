@@ -276,14 +276,14 @@ src/raid/diorama-art-math.js,artRGB,domain-static,verified,DioramaSampling belon
 src/raid/diorama-art-math.js,artLin,domain-static,verified,DioramaSampling belongs to the procedural scene rather than battle state
 src/raid/diorama-art-math.js,artLinear,domain-static,verified,DioramaSampling belongs to the procedural scene rather than battle state
 src/raid/diorama-materials.js,clamp255,domain-static,verified,DioramaMaterials belongs to the procedural scene rather than battle state
-src/raid/diorama-materials.js,makeCanvasTexture,domain-static,verified,DioramaMaterials belongs to the procedural scene rather than battle state
+src/raid/diorama-materials.js,makeCanvasTexture,preload-adapter,verified,Named loading-only constructor adapter required by existing BLOOM preset; scene classes own all subsequent resource use
 src/raid/diorama-materials.js,cloneTexture,domain-static,verified,DioramaMaterials belongs to the procedural scene rather than battle state
 src/raid/diorama-materials.js,paintAlbedoPixel,domain-static,verified,DioramaMaterials belongs to the procedural scene rather than battle state
 src/raid/diorama-materials.js,buildPBRSet,domain-static,verified,DioramaMaterials belongs to the procedural scene rather than battle state
 src/raid/diorama-materials.js,createDioramaMaterialFactory,instance-method,verified,DioramaMaterials belongs to the procedural scene rather than battle state
 src/raid/diorama-post.js,choosePostSamples,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
 src/raid/diorama-post.js,makePixelGrid,instance-method,verified,DioramaPixelGrid belongs to the procedural scene rather than battle state
-src/raid/diorama-post.js,createPostTargets,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
+src/raid/diorama-post.js,createPostTargets,preload-adapter,verified,Named loading-only constructor adapter required by existing BLOOM preset; scene classes own all subsequent resource use
 src/raid/diorama-post.js,colorGrade,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
 src/raid/diorama-post.js,makeOutputPass,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
 src/raid/diorama-post.js,createPostPasses,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
@@ -293,7 +293,7 @@ src/raid/diorama-post.js,drawBloom,instance-method,verified,DioramaPost belongs 
 src/raid/diorama-post.js,drawOutput,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
 src/raid/diorama-post.js,makeDioramaPost,instance-method,verified,DioramaPost belongs to the procedural scene rather than battle state
 src/raid/diorama-render.js,applyUv2,instance-method,verified,DioramaLandscape belongs to the procedural scene rather than battle state
-src/raid/diorama-render.js,makeGrainTexture,instance-method,verified,DioramaLandscape belongs to the procedural scene rather than battle state
+src/raid/diorama-render.js,makeGrainTexture,preload-adapter,verified,Named loading-only constructor adapter required by existing BLOOM preset; scene classes own all subsequent resource use
 src/raid/diorama-render.js,addGround,instance-method,verified,DioramaLandscape belongs to the procedural scene rather than battle state
 src/raid/diorama-render.js,grassBlades,instance-method,verified,DioramaLandscape belongs to the procedural scene rather than battle state
 src/raid/diorama-render.js,wind,instance-method,verified,DioramaLandscape belongs to the procedural scene rather than battle state

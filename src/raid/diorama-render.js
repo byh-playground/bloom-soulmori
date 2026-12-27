@@ -5,36 +5,35 @@ import { DioramaMaterials } from './diorama-materials.js';
 
 const BATCH_ROUGHNESS = { stone: 0.92, wood: 0.84, building: 0.88, flowers: 0.96 };
 
+// Scene startup only. The shared preload rule permits this exact named GPU loader; frame updates never call it.
+function makeGrainTexture(THREE, renderer) {
+    const texData = new Uint8Array(64 * 64 * 4);
+    for (let z = 0; z < 64; z++)
+        for (let x = 0; x < 64; x++) {
+            const r = DioramaSampling.hash(Math.floor(x / 3) + 312, Math.floor(z / 3) + 91),
+                q = DioramaSampling.hash(x + 822, z + 41);
+            const c = Math.floor(
+                ART.texture.grayBase + r * ART.texture.clusterRange + q * ART.texture.detailRange,
+            );
+            let i = (z * 64 + x) * 4;
+            texData.set([c, c, c, 255], i);
+        }
+    const texture = new THREE.DataTexture(texData, 64, 64, THREE.RGBAFormat);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    texture.needsUpdate = true;
+    return texture;
+}
+
 export class DioramaLandscape {
     #applyUv2(geo) {
         const uv = geo.getAttribute('uv');
         if (uv && !geo.getAttribute('uv2')) geo.setAttribute('uv2', uv.clone());
         return geo;
-    }
-
-    #makeGrainTexture(THREE, renderer) {
-        const texData = new Uint8Array(64 * 64 * 4);
-        for (let z = 0; z < 64; z++)
-            for (let x = 0; x < 64; x++) {
-                const r = DioramaSampling.hash(Math.floor(x / 3) + 312, Math.floor(z / 3) + 91),
-                    q = DioramaSampling.hash(x + 822, z + 41);
-                const c = Math.floor(
-                    ART.texture.grayBase +
-                        r * ART.texture.clusterRange +
-                        q * ART.texture.detailRange,
-                );
-                let i = (z * 64 + x) * 4;
-                texData.set([c, c, c, 255], i);
-            }
-        const texture = new THREE.DataTexture(texData, 64, 64, THREE.RGBAFormat);
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-        texture.magFilter = THREE.NearestFilter;
-        texture.minFilter = THREE.NearestMipmapLinearFilter;
-        texture.generateMipmaps = true;
-        texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-        texture.needsUpdate = true;
-        return texture;
     }
 
     #addGround(THREE, root, data, createMaterial) {
@@ -243,7 +242,12 @@ export class DioramaLandscape {
     }
 
     // Three.js adapter for the immutable procedural world data.
-    constructor(THREE, renderer, scene, data, mobile) {
+    static create(THREE, renderer, scene, data, mobile) {
+        const landscape = new DioramaLandscape();
+        landscape.#buildDiorama(THREE, renderer, scene, data, mobile);
+        return landscape;
+    }
+    #buildDiorama(THREE, renderer, scene, data, mobile) {
         const root = new THREE.Group();
         root.name = 'Diorama / ' + data.kind;
         scene.add(root);
@@ -260,7 +264,7 @@ export class DioramaLandscape {
             color = new THREE.Color();
         if (cube.getAttribute('uv') && !cube.getAttribute('uv2'))
             cube.setAttribute('uv2', cube.getAttribute('uv').clone());
-        const texture = this.#makeGrainTexture(THREE, renderer);
+        const texture = makeGrainTexture(THREE, renderer);
         const createMaterial = new DioramaMaterials(THREE, renderer).createMaterial;
         this.#addGround(THREE, root, data, createMaterial);
         const total = this.#addSceneBatches(

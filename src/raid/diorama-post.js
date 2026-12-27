@@ -67,6 +67,26 @@ class DioramaPixelGrid {
     }
 }
 
+// Scene startup only. The shared preload rule permits this exact named GPU loader; frame updates never call it.
+function createPostTargets(THREE, hdr, pixelGrid, samples) {
+    // All offscreen passes stay linear; tone mapping and sRGB happen at final display.
+    const type = hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
+
+    const filter = pixelGrid ? THREE.NearestFilter : THREE.LinearFilter;
+    const rt = new THREE.WebGLRenderTarget(1, 1, {
+        type,
+        samples,
+        depthBuffer: true,
+        minFilter: filter,
+        magFilter: filter,
+    });
+    rt.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+    rt.texture.colorSpace = THREE.LinearSRGBColorSpace;
+    const bloomA = new THREE.WebGLRenderTarget(1, 1, { type, depthBuffer: false }),
+        bloomB = new THREE.WebGLRenderTarget(1, 1, { type, depthBuffer: false });
+    return { rt, bloomA, bloomB, samples, hdr };
+}
+
 export class DioramaPost {
     #THREE;
     #renderer;
@@ -100,24 +120,6 @@ export class DioramaPost {
                     depth.includes(n),
             ),
         );
-    }
-    #createPostTargets(THREE, renderer, mobile, hdr, pixelGrid) {
-        // All offscreen passes stay linear; tone mapping and sRGB happen at final display.
-        const type = hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
-        const samples = pixelGrid ? 0 : this.#choosePostSamples(renderer, hdr, mobile);
-        const filter = pixelGrid ? THREE.NearestFilter : THREE.LinearFilter;
-        const rt = new THREE.WebGLRenderTarget(1, 1, {
-            type,
-            samples,
-            depthBuffer: true,
-            minFilter: filter,
-            magFilter: filter,
-        });
-        rt.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
-        rt.texture.colorSpace = THREE.LinearSRGBColorSpace;
-        const bloomA = new THREE.WebGLRenderTarget(1, 1, { type, depthBuffer: false }),
-            bloomB = new THREE.WebGLRenderTarget(1, 1, { type, depthBuffer: false });
-        return { rt, bloomA, bloomB, samples, hdr };
     }
 
     #colorGrade(p) {
@@ -321,7 +323,12 @@ export class DioramaPost {
         const p = ART.post;
         const hdr = renderer.extensions.has('EXT_color_buffer_float');
         const pixelGrid = pixelHeight ? new DioramaPixelGrid(THREE, pixelHeight) : null;
-        const targets = this.#createPostTargets(THREE, renderer, mobile, hdr, pixelGrid);
+        const targets = createPostTargets(
+            THREE,
+            hdr,
+            pixelGrid,
+            pixelGrid ? 0 : this.#choosePostSamples(renderer, hdr, mobile),
+        );
         const { rt, samples } = targets;
         const passes = this.#createPostPasses(THREE, renderer, targets, pixelGrid, p);
 

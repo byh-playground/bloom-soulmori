@@ -123,7 +123,7 @@ export function createRaidStage(THREE, zoomLevel, appMode, preview) {
     const renderer = createStageRenderer(THREE, container, qualityArt);
     const { sunLight, fillLight, bossCoreLight } = lightStage(THREE, scene, artMobile, camOffset);
     const artData = DioramaWorld.create(artMode, artMobile),
-        artLandscape = new DioramaLandscape(THREE, renderer, scene, artData, artMobile),
+        artLandscape = DioramaLandscape.create(THREE, renderer, scene, artData, artMobile),
         artPost = new DioramaPost(THREE, renderer, artMobile, pixelHeight);
     const artControls = bindArtControls(paramsArt, artMode, appMode, preview);
     return {
