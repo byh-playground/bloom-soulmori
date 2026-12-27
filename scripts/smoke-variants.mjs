@@ -32,17 +32,17 @@ async function prepare(look) {
     await page.evaluate(
         async ({ tier, look }) => {
             const { createProgressSave } = await import('/src/progression/storage.js');
-            const { beginRun, settleRun, equipItem, DEFINITIONS } =
-                await import('/src/progression/model.js');
+            const { ProgressionProfile, DEFINITIONS } = await import('/src/progression/model.js');
             const save = createProgressSave(() => 724);
             await save.load();
             await save.update((profile) => {
-                profile.look = look;
+                const owner = new ProgressionProfile(profile);
+                owner.selectLook(look);
                 profile.clears.fill(1, 0, tier - 1);
                 // A starter can die on every charge and be absent when each
                 // volley locks on. Use normal defensive drops from tier four.
                 for (let i = 0; i < 14; i++)
-                    settleRun(profile, beginRun(profile, tier - 1).id, 'cleared');
+                    owner.settleRun(owner.beginRun(tier - 1).id, 'cleared');
                 const defense = (item) =>
                     (item.stats.hp?.current ?? 0) +
                     (item.stats.armor?.current ?? 0) +
@@ -51,7 +51,7 @@ async function prepare(look) {
                     const [best] = profile.items
                         .filter((item) => DEFINITIONS[item.defId].slot === slot)
                         .sort((a, b) => defense(b) - defense(a));
-                    equipItem(profile, best.id);
+                    owner.equipItem(best.id);
                 }
             });
         },

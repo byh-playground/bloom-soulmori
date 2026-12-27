@@ -18,14 +18,14 @@ relay.setAvailable(false);
 
 async function measure({ tier, starter, orbit }) {
     const game = window.__soulmoriCapture;
-    const { tierInfo } = await import('/src/progression/model.js');
+    const { DungeonTier } = await import('/src/progression/model.js');
     const { RUNTIME, DUNGEON } = await import('/src/raid/simulation/rules.js');
     const tps = RUNTIME.tickRate;
     const start = game.checkpoint();
     const [x, , z] = start.boss.poses.root.position;
     const profile = start.players[0].participant.profile;
     if (!starter) {
-        const scale = tierInfo(tier).scale;
+        const scale = DungeonTier.tierInfo(tier).scale;
         profile.hp = Math.round(profile.hp * scale);
         profile.power = Math.round(profile.power * scale);
     }
