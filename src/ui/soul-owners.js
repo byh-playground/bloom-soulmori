@@ -119,11 +119,3 @@ export class SoulOwners {
         this.#visible = count;
     }
 }
-export function createSoulOwners(...args) {
-    const owner = new SoulOwners(...args);
-    return {
-        prepare: owner.prepare.bind(owner),
-        drawDrops: owner.drawDrops.bind(owner),
-        owners: owner.owners,
-    };
-}

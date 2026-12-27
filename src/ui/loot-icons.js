@@ -163,4 +163,3 @@ export class LootBadges {
         return (loot, camera, playing) => readBadges().draw(loot, camera, playing);
     }
 }
-export const createLootIcons = LootBadges.createLootIcons;

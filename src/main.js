@@ -12,7 +12,7 @@ import { GearForgeAvailability, GearMenuView } from './ui/menu-gear-views.js';
 import { preparePwaIsolationReload, registerPwa } from './vendor/gamekit/pwa.js';
 import { createGuestProfile, formatGuestDisplayTag } from './vendor/gamekit/transport.js';
 import { RaidJoinError, RaidSessionInvalidError } from './raid/entry.js';
-import { showRaidRecovery } from './ui/online-raid-ui.js';
+import { RaidRecoveryCard } from './ui/online-raid-ui.js';
 import { raidEntryHome, setEntryFeedback } from './ui/raid-entry-screen.js';
 import { VERSION } from './version.js';
 import { RAID_COMPATIBILITY } from './raid/network-settings.js';
@@ -432,7 +432,7 @@ try {
         if (parent !== window) parent.postMessage({ type: 'soulmori-demo-failed' }, '*');
     } else {
         loadingEl.hidden = false;
-        showRaidRecovery(
+        new RaidRecoveryCard(
             loadingEl,
             error instanceof RaidJoinError ? error.message : '게임 실행 오류: ' + error.message,
             true,
@@ -440,7 +440,7 @@ try {
             product.run?.mode === 'online' && error instanceof RaidJoinError
                 ? abandonDisconnectedRaid
                 : undefined,
-        );
+        ).showRaidRecovery();
         if (community) {
             loadingEl.querySelector('[data-recovery-back]').textContent = '마을로 돌아가기';
             community.ready();

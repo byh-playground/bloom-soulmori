@@ -1,19 +1,16 @@
 // Keep projected labels anchored at the origin and only move the composited layer.
 export class ScreenLabel {
-    static projectLabel(entry, point) {
+    project(point) {
         const x = Math.round((point.x + 1) * innerWidth * 0.5);
         const y = Math.round((1 - point.y) * innerHeight * 0.5);
-        if (entry.x === x && entry.y === y) return;
-        entry.x = x;
-        entry.y = y;
-        entry.label.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%, -100%)`;
+        if (this.x === x && this.y === y) return;
+        this.x = x;
+        this.y = y;
+        this.label.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%, -100%)`;
     }
 
     constructor(label) {
         this.label = label;
-    }
-    project(point) {
-        ScreenLabel.projectLabel(this, point);
     }
     updateIdentity(body, style) {
         if (this.style === style && this.nickname === body.nickname) return;
@@ -23,7 +20,7 @@ export class ScreenLabel {
         this.nickname = body.nickname;
     }
 }
-export const projectLabel = ScreenLabel.projectLabel;
+
 export class OnlineNameLabels {
     #names = new Map();
     #beacons = [];
@@ -80,10 +77,6 @@ export class OnlineNameLabels {
     }
 }
 
-export function createOnlineNameLabels(...args) {
-    const owner = new OnlineNameLabels(...args);
-    return owner.syncNames.bind(owner);
-}
 export class RaidRecoveryCard {
     #args;
     #nodes;
@@ -127,7 +120,4 @@ export class RaidRecoveryCard {
             abandon.focus();
         }
     }
-}
-export function showRaidRecovery(...args) {
-    return new RaidRecoveryCard(...args).showRaidRecovery();
 }

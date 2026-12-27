@@ -1,3 +1,4 @@
+import { RaidEmoteLifecycle } from './raid-emote-lifecycle.js';
 import { RaidAuthorityClock } from './simulation/raid-clock.js';
 import { RaidArcherFactory } from './raid-archer-authority.js';
 import { SoulRemnants } from './soul-remnants.js';
@@ -5,12 +6,7 @@ import { SoulHazard } from './simulation/soul-hazard.js';
 import { SoulLanding } from './simulation/soul-landing.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { PresentedArcherFactory } from './raid-archer-factory.js';
-import {
-    createRaidEmoteLifecycle,
-    createArenaConstraint,
-    createSoulBurst,
-    isSoulEmerging,
-} from './raid-population-ports.js';
+import { createArenaConstraint, createSoulBurst, isSoulEmerging } from './raid-population-ports.js';
 
 function setupPopulationPorts({ combat, encounter, foundation, options, population, visual }) {
     population.clock = new RaidAuthorityClock();
@@ -51,22 +47,18 @@ function setupPopulationPorts({ combat, encounter, foundation, options, populati
         launchProfile: options.launchProfile,
         clearEntity: (actor) => combat.clearEntity(actor),
     });
-    Object.assign(
-        population,
-        createRaidEmoteLifecycle({
-            preview: options.preview,
-            referenceArt: visual.referenceArt,
-            readRaidStatus: () => encounter.raid.status,
-            readEmotes: () => foundation.emotes,
-            writeEmotes(value) {
-                foundation.emotes = value;
-            },
-            players: population.players,
-            readLocalId: () => population.localPlayerId,
-            online: Boolean(options.onlineConfig),
-            send: (bytes) => foundation.online?.sendEmote(bytes) === true,
-        }),
-    );
+    const lifecycle = new RaidEmoteLifecycle({
+        preview: options.preview,
+        referenceArt: visual.referenceArt,
+        readRaidStatus: () => encounter.raid.status,
+        players: population.players,
+        readLocalId: () => population.localPlayerId,
+        online: Boolean(options.onlineConfig),
+        send: (bytes) => foundation.online?.sendEmote(bytes) === true,
+    });
+    foundation.emoteLifecycle = lifecycle;
+    population.enableEmotes = lifecycle.enableEmotes.bind(lifecycle);
+    population.destroyEmotes = lifecycle.destroyEmotes.bind(lifecycle);
 }
 
 export function preparePopulation({

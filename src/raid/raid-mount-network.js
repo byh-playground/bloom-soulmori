@@ -14,7 +14,7 @@ function attachRaidAdmission({
     combat,
     visual,
 }) {
-    const readEmotes = () => foundation.emotes;
+    const readEmotes = () => foundation.emoteLifecycle?.current;
     return createRaidAdmission({
         healthUrl: options.onlineConfig.healthUrl,
         activeRun: options.activeRun,

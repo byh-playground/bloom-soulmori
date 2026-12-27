@@ -1,4 +1,4 @@
-import { createOnlineNameLabels } from '../ui/online-raid-ui.js';
+import { OnlineNameLabels } from '../ui/online-raid-ui.js';
 import { RaidVisualCorrections } from './raid-visual-corrections.js';
 import { DUNGEON, DT } from './simulation/rules.js';
 import { RAID_RENDER_MIN_HZ } from './render-presentation.js';
@@ -29,7 +29,7 @@ function onlineViewFrames(options, corrections) {
         debug,
         qaGraphics,
     } = options;
-    const syncNames = createOnlineNameLabels(labels, new THREE.Vector3(), DUNGEON.rescueRadius);
+    const nameLabels = new OnlineNameLabels(labels, new THREE.Vector3(), DUNGEON.rescueRadius);
     const localDebug = debug && ['localhost', '127.0.0.1'].includes(location.hostname);
     return {
         minHz: localDebug && qaGraphics ? 5 : RAID_RENDER_MIN_HZ,
@@ -39,7 +39,7 @@ function onlineViewFrames(options, corrections) {
             actors.registry.present(viewFrame, () => {
                 corrections.present(now, () => {
                     renderActorFrame(now, viewFrame);
-                    syncNames(players, readPlayerId(), readSoulOwners(), camera);
+                    nameLabels.syncNames(players, readPlayerId(), readSoulOwners(), camera);
                 });
             });
         },

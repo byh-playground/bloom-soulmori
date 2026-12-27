@@ -4,7 +4,7 @@ import { createLootMarkers } from '../dungeon/loot-markers.js';
 import { EncounterTelegraph } from './expedition-presentation.js';
 import { createRaidBossTargets } from './simulation/raid-boss-targets.js';
 import { RaidLootConfirmation } from './raid-loot-confirmation.js';
-import { createLootIcons } from '../ui/loot-icons.js';
+import { LootBadges } from '../ui/loot-icons.js';
 import { EmbeddedArrowBatch } from './arrow-presentation.js';
 import * as THREE from 'three';
 
@@ -34,7 +34,7 @@ export function prepareDungeon({ dungeon, encounter, foundation, options, popula
         ? createLootMarkers(THREE, visual.scene, foundation.preload)
         : null;
     dungeon.drawLootIcons = dungeon.fieldLoot
-        ? createLootIcons(
+        ? LootBadges.createLootIcons(
               document.getElementById('loot-labels'),
               new THREE.Vector3(),
               foundation.preload,

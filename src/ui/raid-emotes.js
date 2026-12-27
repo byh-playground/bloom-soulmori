@@ -163,13 +163,3 @@ export class RaidEmotes {
         this.#clearAnchors();
     }
 }
-
-export function createRaidEmotes(options) {
-    const owner = new RaidEmotes(options);
-    return Object.fromEntries(
-        ['receive', 'draw', 'assignLocalId', 'setConnected', 'destroy'].map((name) => [
-            name,
-            owner[name].bind(owner),
-        ]),
-    );
-}

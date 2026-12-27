@@ -1,7 +1,5 @@
 import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { RaidParticipant } from './simulation/participant.js';
-import { createRaidEmotes } from '../ui/raid-emotes.js';
-import * as THREE from '../vendor/three/three.module.js';
 
 export function createSoulBurst({ spawnShockwaveRing, spawnDebris, spawnComicText }) {
     function spawnSoulBurst(pos, label) {
@@ -111,40 +109,4 @@ export class RaidPopulation {
         }
         this.#player = body;
     };
-}
-export function createRaidEmoteLifecycle({
-    preview,
-    referenceArt,
-    readRaidStatus,
-    readEmotes,
-    writeEmotes,
-    players,
-    readLocalId,
-    online,
-    send,
-}) {
-    function enableEmotes() {
-        if (preview || referenceArt || readRaidStatus() !== 'playing') return;
-        const emotes = readEmotes();
-        if (emotes) {
-            emotes.setConnected(true);
-            return;
-        }
-        writeEmotes(
-            createRaidEmotes({
-                controls: document.getElementById('raid-emotes'),
-                players: players,
-                localId: readLocalId(),
-                send: (bytes) => readRaidStatus() === 'playing' && (!online || send(bytes)),
-                point: new THREE.Vector3(),
-            }),
-        );
-    }
-
-    function destroyEmotes() {
-        readEmotes()?.destroy();
-        writeEmotes(null);
-    }
-
-    return { enableEmotes, destroyEmotes };
 }

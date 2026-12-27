@@ -61,8 +61,3 @@ export class RaidComicText {
         }
     }
 }
-export function createRaidComicText(options) {
-    const owner = new RaidComicText(options);
-    return owner.spawnComicText.bind(owner);
-}
-export const resetRaidComicText = RaidComicText.resetRaidComicText;

@@ -1,5 +1,5 @@
 import { createRaidHitEffects, createRaidScreenEffects } from './raid-hit-effects.js';
-import { createRaidComicText } from '../ui/raid-comic-text.js';
+import { RaidComicText } from '../ui/raid-comic-text.js';
 import { createRaidStage } from './raid-stage.js';
 import { createRaidSceneResources } from './raid-scene-resources.js';
 import * as THREE from 'three';
@@ -69,11 +69,12 @@ export function prepareRaidFeedback({ encounter, foundation, presentation, visua
         () => visual.reducedMotion.matches,
     );
     ({ triggerShake: visual.triggerShake } = visual.screenEffects);
-    visual.spawnComicText = createRaidComicText({
+    const comic = new RaidComicText({
         camera: visual.camera,
         isReplaying: () => foundation.replayingRaid,
         volleyNumbers: visual.volleyNumbers,
         volleyNumberClock: () => presentation.volleyNumberClock(),
         clamp: (value, low, high) => encounter.clamp(value, low, high),
     });
+    visual.spawnComicText = comic.spawnComicText.bind(comic);
 }

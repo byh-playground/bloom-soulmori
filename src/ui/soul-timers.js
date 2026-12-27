@@ -124,8 +124,3 @@ export class SoulTimers {
         this.#visible = count;
     }
 }
-
-export function createSoulTimers(...args) {
-    const owner = new SoulTimers(...args);
-    return owner.drawSoulTimers.bind(owner);
-}

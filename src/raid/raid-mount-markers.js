@@ -1,7 +1,7 @@
-import { projectLabel } from '../ui/online-raid-ui.js';
+import { ScreenLabel } from '../ui/online-raid-ui.js';
 import { MainSoulMarkers } from '../ui/main-souls.js';
-import { createSoulOwners } from '../ui/soul-owners.js';
-import { createSoulTimers } from '../ui/soul-timers.js';
+import { SoulOwners } from '../ui/soul-owners.js';
+import { SoulTimers } from '../ui/soul-timers.js';
 import * as THREE from 'three';
 
 function createPlayerRing(scene) {
@@ -41,7 +41,7 @@ function makePlayerIndicator({
     readRaidStatus,
     readSimTimeMs,
 }) {
-    const entry = { label: pointer };
+    const entry = new ScreenLabel(pointer);
     const point = new THREE.Vector3();
     let revealedAt = null;
     let revealedDeath = -1;
@@ -57,7 +57,7 @@ function makePlayerIndicator({
         point.copy(player.root.position);
         point.y += 2.95;
         point.project(view);
-        projectLabel(entry, point);
+        entry.project(point);
         pointer.style.color = charging ? '#ffdf4c' : release ? '#fffbe5' : '#72fcff';
         // Identify the local body again on its first visible frame after a death.
         const now = readSimTimeMs();
@@ -85,8 +85,8 @@ export function createRaidMarkers({
 }) {
     const playerRing = createPlayerRing(scene);
     const labels = document.getElementById('multiplayer-labels');
-    const soulOwners = createSoulOwners(labels, new THREE.Vector3());
-    const drawSoulTimers = showPointer ? createSoulTimers(labels, new THREE.Vector3()) : null;
+    const soulOwners = new SoulOwners(labels, new THREE.Vector3());
+    const soulTimers = showPointer ? new SoulTimers(labels, new THREE.Vector3()) : null;
     const mainSouls = showPointer
         ? new MainSoulMarkers(document.body, new THREE.Vector3(), deathFx.returning)
         : null;
@@ -96,7 +96,7 @@ export function createRaidMarkers({
         playerRing,
         labels,
         soulOwners,
-        drawSoulTimers,
+        drawSoulTimers: soulTimers?.drawSoulTimers.bind(soulTimers),
         drawMainSouls,
         pointToPlayer: makePlayerIndicator({
             pointer,

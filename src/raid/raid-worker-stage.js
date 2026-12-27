@@ -8,7 +8,7 @@ import { createVolleyVisuals } from './volley-visuals.js';
 import { EncounterTelegraph } from './expedition-presentation.js';
 import { createRaidMarkers } from './raid-mount-markers.js';
 import { createLootMarkers } from '../dungeon/loot-markers.js';
-import { createLootIcons } from '../ui/loot-icons.js';
+import { LootBadges } from '../ui/loot-icons.js';
 import { createRaidPresentationStep } from './raid-combat-presentation.js';
 import { EmbeddedArrowBatch, ArrowPresentation } from './arrow-presentation.js';
 import { createRaidArrowPainter } from './raid-frame-painter.js';
@@ -20,7 +20,7 @@ import { BossMotion } from './boss-motion.js';
 import { paintFinaleFade } from './raid-world-presentation.js';
 import { createBossSweepPresentation } from './raid-sweep-presentation.js';
 import { DT, time, DUNGEON } from './simulation/rules.js';
-import { createOnlineNameLabels } from '../ui/online-raid-ui.js';
+import { OnlineNameLabels } from '../ui/online-raid-ui.js';
 import { RAID_POSE } from './raid-worker-frame.js';
 import { DashRollPose, DashRollTrail, DASH_ROLL_RECOVERY_MS } from './dash-roll.js';
 
@@ -176,7 +176,7 @@ function createWorkerArrowPainter({ visual, encounter, actorView, readPlayer }) 
 
 function createDropDisplay(scene, foundation) {
     const drawLoot = createLootMarkers(THREE, scene, foundation.preload);
-    const drawLootIcons = createLootIcons(
+    const drawLootIcons = LootBadges.createLootIcons(
         document.getElementById('loot-labels'),
         new THREE.Vector3(),
         foundation.preload,
@@ -206,7 +206,7 @@ function makeProjectedMarkers({ scene, readPlayer, hud, clock, deathFx }) {
 }
 
 function createProjectedOverlays({ markers, visual, actorView, hud }) {
-    const drawNames = createOnlineNameLabels(
+    const nameLabels = new OnlineNameLabels(
         markers.labels,
         new THREE.Vector3(),
         DUNGEON.rescueRadius,
@@ -245,7 +245,7 @@ function createProjectedOverlays({ markers, visual, actorView, hud }) {
         const { units } = visual.actors;
         const { players, wisps } = actorView;
         const { owners } = markers.soulOwners;
-        drawNames(players, localSeat, owners, camera);
+        nameLabels.syncNames(players, localSeat, owners, camera);
         markers.soulOwners.drawDrops(wisps, camera, hud.isPlaying());
         markers.drawSoulTimers?.(units, player, camera, hud.isPlaying(), owners);
         markers.drawMainSouls?.(players, player, camera, hud.isPlaying(), owners);
@@ -320,7 +320,7 @@ function renderProjectedFrame({
         }
         markers.pointToPlayer(view, false, 0);
         overlays.overlay(player, view, seat());
-        foundation.emotes?.draw(view);
+        foundation.emoteLifecycle?.current?.draw(view);
         drawLootIcons(loot, view, hud.isPlaying());
     };
 }
