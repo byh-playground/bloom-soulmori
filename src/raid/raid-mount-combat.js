@@ -195,8 +195,7 @@ export function bindCheckpoint({
         actors: visual.actors,
         units: population.units,
         projectiles: weapons.projectiles,
-        soulWisps: population.soulWisps,
-        removeWisp: population.removeWisp,
+        remnants: population.remnants,
         players: population.players,
         raid: encounter.raid,
         finishRaid: outcome.finishRaid,
@@ -244,8 +243,7 @@ export function bindCheckpoint({
             combat: foundation.COMBAT,
             form: foundation.form,
             projectiles: weapons.projectiles,
-            spawnSoulWisp: population.spawnSoulWisp,
-            removeWisp: population.removeWisp,
+            remnants: population.remnants,
         }));
 }
 

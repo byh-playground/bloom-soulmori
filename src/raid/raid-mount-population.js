@@ -82,7 +82,7 @@ export function preparePopulation({
     visual,
 }) {
     setupPopulationPorts({ combat, encounter, foundation, options, population, visual });
-    const remnants=new SoulRemnants(THREE, {
+    const remnants = new SoulRemnants(THREE, {
         actors: visual.actors,
         effects: visual.effects,
         scene: visual.scene,
@@ -97,11 +97,12 @@ export function preparePopulation({
         combat: foundation.COMBAT,
         cue: foundation.cue,
     });
-    population.soulWisps=remnants.soulWisps;
-    population.removeWisp=remnants.removeWisp.bind(remnants);
-    population.spawnSoulWisp=remnants.spawnSoulWisp.bind(remnants);
-    population.restoreOwnedSouls=remnants.restoreOwnedSouls.bind(remnants);
-    population.advanceSoulRemnants=remnants.advanceSoulRemnants.bind(remnants);
+    population.remnants = remnants;
+    population.soulWisps = remnants.soulWisps;
+    population.removeWisp = remnants.removeWisp.bind(remnants);
+    population.spawnSoulWisp = remnants.spawnSoulWisp.bind(remnants);
+    population.restoreOwnedSouls = remnants.restoreOwnedSouls.bind(remnants);
+    population.advanceSoulRemnants = remnants.advanceSoulRemnants.bind(remnants);
 }
 
 export function prepareSoulEmergence({ controls, dungeon, encounter, foundation, population }) {

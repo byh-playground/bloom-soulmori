@@ -43,7 +43,7 @@ export function validateRaidCheckpoint(data, dungeon, localCorrection, maxTick) 
         throw Error('유효하지 않은 전장 상태');
 }
 
-export function takeRaidActors(units, projectiles, wisps) {
+export function takeRaidActors(units, projectiles, remnants) {
     const oldUnits = new Map(units.splice(0).map((unit) => [unit.id, unit]));
     const oldArrows = projectiles.detachAll();
     const oldArrowIndices = new Map();
@@ -56,7 +56,7 @@ export function takeRaidActors(units, projectiles, wisps) {
         }
         indices.push(i);
     }
-    const oldWisps = new Map(wisps.splice(0).map((wisp) => [wisp.soul.id, wisp]));
+    const oldWisps = remnants.detachForCheckpoint();
     return { oldUnits, oldArrows, oldArrowIndices, oldWisps };
 }
 
@@ -184,24 +184,4 @@ export class RaidProjectileRestore {
             if (arrow) projectiles.releaseDetached(arrow);
         }
     }
-}
-
-export function restoreRaidWisps({ records, packed, byId, oldWisps, wisps, spawn, remove }) {
-    const wispRecord = {};
-    for (const item of records) {
-        const saved = packed ? packed.wisp(item, wispRecord) : item;
-        const soul = byId.get(saved.soulId);
-        if (!soul?.isUserSoul || soul.hp > 0) throw Error('잘못된 영혼 잔해');
-        let wisp = oldWisps.get(saved.soulId);
-        if (wisp?.soul === soul) {
-            oldWisps.delete(saved.soulId);
-            wisps.push(wisp);
-        } else {
-            spawn(soul);
-            wisp = wisps.at(-1);
-        }
-        wisp.group.position.fromArray(saved.position);
-        wisp.vel.fromArray(saved.vel);
-    }
-    for (const wisp of oldWisps.values()) remove(wisp);
 }

@@ -229,7 +229,7 @@ src/raid/checkpoint-restore.js,restoreOrCreateBody,domain-or-adapter-review,revi
 src/raid/checkpoint-restore.js,restoreRaidBodies,domain-or-adapter-review,review,
 src/raid/checkpoint-restore.js,arrowMatches,domain-or-adapter-review,static-domain,RaidProjectileRestore.#matches compares DTO identity without changing entities.
 src/raid/checkpoint-restore.js,restoreRaidArrows,domain-or-adapter-review,static-domain,RaidProjectileRestore.restore decodes ordered detached records with owner adopt/spawn/release and RaidProjectile.restoreFlight; pose adapter and DTO shape unchanged.
-src/raid/checkpoint-restore.js,restoreRaidWisps,domain-or-adapter-review,review,
+src/raid/checkpoint-restore.js,restoreRaidWisps,instance-method,verified,SoulRemnants.restoreCheckpoint
 src/raid/checkpoint-words.js,readArrowRecord,domain-or-adapter-review,review,
 src/raid/checkpoint-words.js,readWispRecord,domain-or-adapter-review,review,
 src/raid/checkpoint-words.js,createRaidWordReader,closure-api,review,
