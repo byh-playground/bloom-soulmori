@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
-import { createBear } from '../src/raid/bear.js';
+import { BearRig } from '../src/raid/bear.js';
 import { RaidCombatRules } from '../src/raid/simulation/rules.js';
 import { CastVariation } from '../src/raid/simulation/pattern-variants.js';
 
 const patterns = Object.entries(RaidCombatRules.createCombatRules(1).bossPatterns);
 
 test('bear walk, windup, active and recovery poses meet without snapping any box or light', () => {
-    const bear = createBear(THREE);
+    const bear = BearRig.createBear(THREE);
+    assert.ok(bear instanceof BearRig);
     const mesh = bear.root.children[0];
     for (const [kind, range] of patterns) {
         for (const stride of [-1, 0, 1]) {
@@ -43,7 +44,8 @@ test('bear walk, windup, active and recovery poses meet without snapping any box
 });
 
 test('bear claw and armor motion stays bounded both at 30 TPS and between ticks', () => {
-    const bear = createBear(THREE);
+    const bear = BearRig.createBear(THREE);
+    assert.ok(bear instanceof BearRig);
     const mesh = bear.root.children[0];
     const current = mesh.instanceMatrix.array;
     const previous = new Float32Array(current.length);
@@ -93,7 +95,8 @@ test('bear claw and armor motion stays bounded both at 30 TPS and between ticks'
 });
 
 test('slam plants both paws at the damage threshold and holds until recovery', () => {
-    const bear = createBear(THREE);
+    const bear = BearRig.createBear(THREE);
+    assert.ok(bear instanceof BearRig);
     const claw = new THREE.Vector3();
     const sample = (phase, t) => {
         bear.animate({ kind: 'SLAM', phase, t });

@@ -178,32 +178,32 @@ src/raid/audio.js,tone,domain-or-adapter-review,review,
 src/raid/audio.js,noise,domain-or-adapter-review,review,
 src/raid/audio.js,chime,domain-or-adapter-review,review,
 src/raid/audio.js,createRaidAudio,closure-api,review,
-src/raid/bear.js,ease,domain-or-adapter-review,review,
-src/raid/bear.js,swing,domain-or-adapter-review,review,
-src/raid/bear.js,sculptBearBody,domain-or-adapter-review,review,
-src/raid/bear.js,sculptBearLimbs,domain-or-adapter-review,review,
-src/raid/bear.js,sculptBearCrown,domain-or-adapter-review,review,
-src/raid/bear.js,strikeImpact,domain-or-adapter-review,review,
-src/raid/bear.js,attackBlend,domain-or-adapter-review,review,
-src/raid/bear.js,phaseBlend,domain-or-adapter-review,review,
-src/raid/bear.js,poseBearBody,domain-or-adapter-review,review,
-src/raid/bear.js,poseBearArm,domain-or-adapter-review,review,
-src/raid/bear.js,poseBearLegs,domain-or-adapter-review,review,
-src/raid/bear.js,createBear,closure-api,review,
-src/raid/boar.js,smooth,domain-or-adapter-review,review,
-src/raid/boar.js,boarPalette,domain-or-adapter-review,review,
-src/raid/boar.js,sculptBoarCore,domain-or-adapter-review,review,
-src/raid/boar.js,sculptBoarSide,domain-or-adapter-review,review,
-src/raid/boar.js,sculptBoarFeet,domain-or-adapter-review,review,
-src/raid/boar.js,sculptBoarArmor,domain-or-adapter-review,review,
-src/raid/boar.js,sculptBoarFace,domain-or-adapter-review,review,
-src/raid/boar.js,moveSlam,domain-or-adapter-review,review,
-src/raid/boar.js,moveSweep,domain-or-adapter-review,review,
-src/raid/boar.js,moveBolt,domain-or-adapter-review,review,
-src/raid/boar.js,moveBoarAttack,domain-or-adapter-review,review,
-src/raid/boar.js,poseBoarHoof,domain-or-adapter-review,review,
-src/raid/boar.js,poseBoarBody,domain-or-adapter-review,review,
-src/raid/boar.js,createBoar,closure-api,review,
+src/raid/bear.js,ease,domain-or-adapter-review,static-domain,BearRig.#ease scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/bear.js,swing,domain-or-adapter-review,static-domain,BearRig.#swing scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/bear.js,sculptBearBody,domain-or-adapter-review,static-domain,BearRig.#sculptBearBody scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/bear.js,sculptBearLimbs,domain-or-adapter-review,static-domain,BearRig.#sculptBearLimbs scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/bear.js,sculptBearCrown,domain-or-adapter-review,static-domain,BearRig.#sculptBearCrown scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/bear.js,strikeImpact,domain-or-adapter-review,static-domain,BearRig.#strikeImpact scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/bear.js,attackBlend,domain-or-adapter-review,instance-owner,BearRig.#attackBlend owns live rig pose/appearance updates
+src/raid/bear.js,phaseBlend,domain-or-adapter-review,instance-owner,BearRig.#phaseBlend owns live rig pose/appearance updates
+src/raid/bear.js,poseBearBody,domain-or-adapter-review,instance-owner,BearRig.#poseBearBody owns live rig pose/appearance updates
+src/raid/bear.js,poseBearArm,domain-or-adapter-review,instance-owner,BearRig.#poseBearArm owns live rig pose/appearance updates
+src/raid/bear.js,poseBearLegs,domain-or-adapter-review,instance-owner,BearRig.#poseBearLegs owns live rig pose/appearance updates
+src/raid/bear.js,createBear,closure-api,instance-owner,BearRig: canonical class constructor or factory
+src/raid/boar.js,smooth,domain-or-adapter-review,static-domain,BoarRig.#smooth scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/boar.js,boarPalette,domain-or-adapter-review,static-domain,BoarRig.#boarPalette scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/boar.js,sculptBoarCore,domain-or-adapter-review,static-domain,BoarRig.#sculptBoarCore scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/boar.js,sculptBoarSide,domain-or-adapter-review,static-domain,BoarRig.#sculptBoarSide scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/boar.js,sculptBoarFeet,domain-or-adapter-review,static-domain,BoarRig.#sculptBoarFeet scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/boar.js,sculptBoarArmor,domain-or-adapter-review,static-domain,BoarRig.#sculptBoarArmor scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/boar.js,sculptBoarFace,domain-or-adapter-review,static-domain,BoarRig.#sculptBoarFace scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/boar.js,moveSlam,domain-or-adapter-review,instance-owner,BoarRig.#moveSlam owns live rig pose/appearance updates
+src/raid/boar.js,moveSweep,domain-or-adapter-review,instance-owner,BoarRig.#moveSweep owns live rig pose/appearance updates
+src/raid/boar.js,moveBolt,domain-or-adapter-review,instance-owner,BoarRig.#moveBolt owns live rig pose/appearance updates
+src/raid/boar.js,moveBoarAttack,domain-or-adapter-review,instance-owner,BoarRig.#moveBoarAttack owns live rig pose/appearance updates
+src/raid/boar.js,poseBoarHoof,domain-or-adapter-review,instance-owner,BoarRig.#poseBoarHoof owns live rig pose/appearance updates
+src/raid/boar.js,poseBoarBody,domain-or-adapter-review,instance-owner,BoarRig.#poseBoarBody owns live rig pose/appearance updates
+src/raid/boar.js,createBoar,closure-api,instance-owner,BoarRig: canonical class constructor or factory
 src/raid/boss-hit-effects.js,hitShake,domain-or-adapter-review,review,
 src/raid/boss-hit-effects.js,numberSize,domain-or-adapter-review,review,
 src/raid/boss-hit-effects.js,numberClass,domain-or-adapter-review,review,
@@ -340,17 +340,17 @@ src/raid/entry.js,resolveRaidEntry,domain-or-adapter-review,review,
 src/raid/expedition-presentation.js,createEncounterFx,closure-api,instance-owner,EncounterTelegraph
 src/raid/giant-gait.js,poseLeg,domain-or-adapter-review,review,
 src/raid/giant-gait.js,createGiantGait,closure-api,review,
-src/raid/giant-rig.js,ease,domain-or-adapter-review,review,
-src/raid/giant-rig.js,swing,domain-or-adapter-review,review,
-src/raid/giant-rig.js,buildGiantLegs,domain-or-adapter-review,review,
-src/raid/giant-rig.js,buildGiantArmor,domain-or-adapter-review,review,
-src/raid/giant-rig.js,buildGiantTorso,domain-or-adapter-review,review,
-src/raid/giant-rig.js,buildGiantArms,domain-or-adapter-review,review,
-src/raid/giant-rig.js,deriveStormContact,domain-or-adapter-review,review,
-src/raid/giant-rig.js,poseGiantTorso,domain-or-adapter-review,review,
-src/raid/giant-rig.js,poseGiantLimbs,domain-or-adapter-review,review,
-src/raid/giant-rig.js,createGiantMotion,closure-api,review,
-src/raid/giant-rig.js,buildGiantRig,domain-or-adapter-review,review,
+src/raid/giant-rig.js,ease,domain-or-adapter-review,static-domain,GiantRig.#ease scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/giant-rig.js,swing,domain-or-adapter-review,static-domain,GiantRig.#swing scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/giant-rig.js,buildGiantLegs,domain-or-adapter-review,static-domain,GiantRig.#buildGiantLegs scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/giant-rig.js,buildGiantArmor,domain-or-adapter-review,static-domain,GiantRig.#buildGiantArmor scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/giant-rig.js,buildGiantTorso,domain-or-adapter-review,static-domain,GiantRig.#buildGiantTorso scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/giant-rig.js,buildGiantArms,domain-or-adapter-review,static-domain,GiantRig.#buildGiantArms scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/giant-rig.js,deriveStormContact,domain-or-adapter-review,instance-owner,GiantRig.#deriveStormContact owns live rig pose/appearance updates
+src/raid/giant-rig.js,poseGiantTorso,domain-or-adapter-review,instance-owner,GiantRig.#poseGiantTorso owns live rig pose/appearance updates
+src/raid/giant-rig.js,poseGiantLimbs,domain-or-adapter-review,instance-owner,GiantRig.#poseGiantLimbs owns live rig pose/appearance updates
+src/raid/giant-rig.js,createGiantMotion,closure-api,instance-owner,GiantRig.animate owns pose cache and composed gait
+src/raid/giant-rig.js,buildGiantRig,domain-or-adapter-review,instance-owner,GiantRig constructor
 src/raid/ground-warning.js,createGroundWarning,closure-api,review,
 src/raid/mount-raid.js,createRaidOwners,factory-review,review,
 src/raid/mount-raid.js,setupRaidScene,domain-or-adapter-review,review,
@@ -807,20 +807,20 @@ src/raid/start-projected-raid.js,visualDebugAllowed,domain-or-adapter-review,rev
 src/raid/start-projected-raid.js,makeWorkerEmotes,factory-review,review,
 src/raid/start-projected-raid.js,wireHost,domain-or-adapter-review,review,
 src/raid/start-projected-raid.js,startProjectedRaid,domain-or-adapter-review,review,
-src/raid/toad.js,createToadAssembler,closure-api,review,
-src/raid/toad.js,sculptToadBody,domain-or-adapter-review,review,
-src/raid/toad.js,sculptToadLimbs,domain-or-adapter-review,review,
-src/raid/toad.js,sculptBellShell,domain-or-adapter-review,review,
-src/raid/toad.js,sculptBellAttachments,domain-or-adapter-review,review,
-src/raid/toad.js,createToadProbes,factory-review,review,
-src/raid/toad.js,raisedFor,domain-or-adapter-review,review,
-src/raid/toad.js,bellImpact,domain-or-adapter-review,review,
-src/raid/toad.js,strikeBell,domain-or-adapter-review,review,
-src/raid/toad.js,jumpCrouch,domain-or-adapter-review,review,
-src/raid/toad.js,poseToadBody,domain-or-adapter-review,review,
-src/raid/toad.js,poseToadLimbs,domain-or-adapter-review,review,
-src/raid/toad.js,tintToad,domain-or-adapter-review,review,
-src/raid/toad.js,createToad,closure-api,review,
+src/raid/toad.js,createToadAssembler,closure-api,instance-owner,ToadAssembler owns geometry scratch and dispose; static entry builds cube
+src/raid/toad.js,sculptToadBody,domain-or-adapter-review,static-domain,ToadRig.#sculptToadBody scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/toad.js,sculptToadLimbs,domain-or-adapter-review,static-domain,ToadRig.#sculptToadLimbs scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/toad.js,sculptBellShell,domain-or-adapter-review,static-domain,ToadRig.#sculptBellShell scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/toad.js,sculptBellAttachments,domain-or-adapter-review,static-domain,ToadRig.#sculptBellAttachments scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/toad.js,createToadProbes,factory-review,static-domain,ToadRig.#createToadProbes scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/toad.js,raisedFor,domain-or-adapter-review,static-domain,ToadRig.#raisedFor scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/toad.js,bellImpact,domain-or-adapter-review,static-domain,ToadRig.#bellImpact scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/toad.js,strikeBell,domain-or-adapter-review,instance-owner,ToadRig.#strikeBell owns live rig pose/appearance updates
+src/raid/toad.js,jumpCrouch,domain-or-adapter-review,static-domain,ToadRig.#jumpCrouch scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/toad.js,poseToadBody,domain-or-adapter-review,instance-owner,ToadRig.#poseToadBody owns live rig pose/appearance updates
+src/raid/toad.js,poseToadLimbs,domain-or-adapter-review,instance-owner,ToadRig.#poseToadLimbs owns live rig pose/appearance updates
+src/raid/toad.js,tintToad,domain-or-adapter-review,instance-owner,ToadRig.#tintToad owns live rig pose/appearance updates
+src/raid/toad.js,createToad,closure-api,instance-owner,ToadRig: canonical class constructor or factory
 src/raid/volley-numbers.js,overlaps,domain-or-adapter-review,review,
 src/raid/volley-numbers.js,projectVolleyNumber,domain-or-adapter-review,review,
 src/raid/volley-numbers.js,replaceOlderContact,domain-or-adapter-review,review,
@@ -835,17 +835,17 @@ src/raid/volley-visuals.js,createThrownShot,closure-api,review,
 src/raid/volley-visuals.js,createLightning,closure-api,review,
 src/raid/volley-visuals.js,createVolleyVisuals,closure-api,review,
 src/raid/voxel-rig.js,createVoxelRig,closure-api,review,
-src/raid/wyvern.js,bindWyvern,factory-review,review,
-src/raid/wyvern.js,newWyvernGeometry,closure-api,review,
-src/raid/wyvern.js,sculptWyvern,domain-or-adapter-review,review,
-src/raid/wyvern.js,sculptHorn,domain-or-adapter-review,review,
-src/raid/wyvern.js,sculptClaws,domain-or-adapter-review,review,
-src/raid/wyvern.js,sculptWing,domain-or-adapter-review,review,
-src/raid/wyvern.js,wyvernStrike,domain-or-adapter-review,review,
-src/raid/wyvern.js,phasePose,domain-or-adapter-review,review,
-src/raid/wyvern.js,poseWyvernCore,domain-or-adapter-review,review,
-src/raid/wyvern.js,poseWyvernLimb,domain-or-adapter-review,review,
-src/raid/wyvern.js,createWyvern,closure-api,review,
+src/raid/wyvern.js,bindWyvern,factory-review,static-domain,WyvernMeshBuilder.#bindWyvern finalizes its own construction data
+src/raid/wyvern.js,newWyvernGeometry,closure-api,instance-owner,"WyvernMeshBuilder owns geometry staging, anchors, bones, and bound construction ports"
+src/raid/wyvern.js,sculptWyvern,domain-or-adapter-review,static-domain,WyvernRig.#sculptWyvern scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/wyvern.js,sculptHorn,domain-or-adapter-review,static-domain,WyvernRig.#sculptHorn scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/wyvern.js,sculptClaws,domain-or-adapter-review,static-domain,WyvernRig.#sculptClaws scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/wyvern.js,sculptWing,domain-or-adapter-review,static-domain,WyvernRig.#sculptWing scoped deterministic computation or construction-only helper (no exposed live state mutation)
+src/raid/wyvern.js,wyvernStrike,domain-or-adapter-review,instance-owner,WyvernRig.#wyvernStrike owns live rig pose/appearance updates
+src/raid/wyvern.js,phasePose,domain-or-adapter-review,instance-owner,WyvernRig.#phasePose owns live rig pose/appearance updates
+src/raid/wyvern.js,poseWyvernCore,domain-or-adapter-review,instance-owner,WyvernRig.#poseWyvernCore owns live rig pose/appearance updates
+src/raid/wyvern.js,poseWyvernLimb,domain-or-adapter-review,instance-owner,WyvernRig.#poseWyvernLimb owns live rig pose/appearance updates
+src/raid/wyvern.js,createWyvern,closure-api,instance-owner,WyvernRig: canonical class constructor or factory
 src/ui/archer-picker.js,describe,domain-or-adapter-review,review,
 src/ui/archer-picker.js,archerCard,domain-or-adapter-review,review,
 src/ui/archer-picker.js,openArcherPicker,domain-or-adapter-review,review,

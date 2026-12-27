@@ -2,7 +2,7 @@ import { RaidBoss } from './boss-runtime.js';
 import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { DungeonTier } from '../../progression/model.js';
 import { BossMotion } from '../boss-motion.js';
-import { buildGiantRig } from '../giant-rig.js';
+import { GiantRig } from '../giant-rig.js';
 import { RAID_LOOT_GRACE_MS } from '../network-settings.js';
 import { DUNGEON, time } from './rules.js';
 
@@ -24,7 +24,7 @@ export class RaidEncounter {
     constructor(THREE, { dungeonTier, launchSeed, form, makePart = () => new THREE.Group() }) {
         const tierCombat = DungeonTier.tierInfo(dungeonTier);
         const boss = new RaidBoss(THREE, tierCombat, launchSeed);
-        const giant = buildGiantRig(THREE, boss, { makePart }, form);
+        const giant = new GiantRig(THREE, boss, { makePart }, form);
         Object.assign(this, {
             tierCombat,
             boss,

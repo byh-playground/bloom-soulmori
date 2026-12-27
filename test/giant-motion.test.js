@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { BOSS_POSES, capturePose } from '../src/raid/checkpoint.js';
-import { buildGiantRig } from '../src/raid/giant-rig.js';
+import { GiantRig } from '../src/raid/giant-rig.js';
 import { CastVariation } from '../src/raid/simulation/pattern-variants.js';
 import { RaidCombatRules } from '../src/raid/simulation/rules.js';
 
@@ -18,7 +18,7 @@ function fixture(form = 'storm') {
             return mesh;
         },
     };
-    const { probes, animate } = buildGiantRig(THREE, boss, presentation, form);
+    const { probes, animate } = new GiantRig(THREE, boss, presentation, form);
     const sample = (pose) => {
         animate(pose);
         boss.root.updateMatrixWorld(true);

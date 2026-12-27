@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../src/vendor/three/three.module.js';
-import { createBoar } from '../src/raid/boar.js';
+import { BoarRig } from '../src/raid/boar.js';
 import { RaidCombatRules } from '../src/raid/simulation/rules.js';
 import { CastVariation } from '../src/raid/simulation/pattern-variants.js';
 
@@ -11,7 +11,7 @@ function batch(boar) {
 
 test('boar and twin keep their local pose and glow across each phase boundary', () => {
     for (const silver of [false, true]) {
-        const boar = createBoar(THREE, silver);
+        const boar = BoarRig.createBoar(THREE, silver);
         const mesh = batch(boar);
         const sample = (pose) => {
             boar.animate({ seconds: 2.7, stride: 0.7, ...pose });
@@ -52,7 +52,7 @@ test('boar and twin keep their local pose and glow across each phase boundary', 
 });
 
 test('split hooves stay above the floor and have a planted pair at every stride', () => {
-    const boar = createBoar(THREE);
+    const boar = BoarRig.createBoar(THREE);
     const mesh = batch(boar);
     const toe = new THREE.Color(0x302433);
     const color = new THREE.Color();
@@ -78,7 +78,7 @@ test('split hooves stay above the floor and have a planted pair at every stride'
 });
 
 test('a short slam starts the hoof descent before launch and lands at contact', () => {
-    const { animate, probes } = createBoar(THREE);
+    const { animate, probes } = BoarRig.createBoar(THREE);
     const pattern = CastVariation.resolvePattern(
         RaidCombatRules.createCombatRules(2).bossPatterns.SLAM,
         0,
