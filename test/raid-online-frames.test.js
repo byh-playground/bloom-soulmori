@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRaidPresentationFeed } from '../src/raid/raid-online-frames.js';
+import { RaidPresentationFeed } from '../src/raid/raid-online-frames.js';
 
 test('presentation feed discards backlog, resets rooms, and preserves the pose cache on rollback', () => {
     let room = 'mob-room';
@@ -26,7 +26,7 @@ test('presentation feed discards backlog, resets rooms, and preserves the pose c
             readPresentation: (stream) => stream.at(-1),
         },
     };
-    const feed = createRaidPresentationFeed(actors, visuals, () => room);
+    const feed = new RaidPresentationFeed(actors, visuals, () => room);
     feed.reset(online);
     assert.deepEqual(feed.read(online, 0), {
         revision: 2,

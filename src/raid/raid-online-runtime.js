@@ -1,9 +1,9 @@
-import { createRaidPresentationFeed, startRaidOnlineFrames } from './raid-online-frames.js';
+import { RaidPresentationFeed, RaidOnlineFrames } from './raid-online-frames.js';
 
 // The session owns admission/transport. It only sees the simulation and rendered-view contracts.
 export async function runRaidOnline({ admission, simulation, presentation, publishConnection }) {
     const { corrections, readRoomKey, actors } = presentation;
-    const feed = createRaidPresentationFeed(actors, corrections, readRoomKey);
+    const feed = new RaidPresentationFeed(actors, corrections, readRoomKey);
     let online;
     online = admission.open({
         onTick: simulation.tick.bind(simulation),
@@ -23,6 +23,6 @@ export async function runRaidOnline({ admission, simulation, presentation, publi
     const frames = presentation.frames();
     await admission.prepareLobby(online);
     const connected = online.connect();
-    startRaidOnlineFrames(online, feed, frames);
+    new RaidOnlineFrames(online, feed, frames).start();
     await connected;
 }

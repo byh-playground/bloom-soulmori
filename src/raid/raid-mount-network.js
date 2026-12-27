@@ -1,6 +1,6 @@
 import { raidNetworkSimulationPorts } from './raid-mount-network-simulation.js';
 import { RaidAdmission } from './raid-online-lobby.js';
-import { createRaidOnlineView } from './raid-online-view.js';
+import { RaidOnlineView } from './raid-online-view.js';
 import { runRaidOnline } from './raid-online-runtime.js';
 
 export class RaidOnlineStart {
@@ -60,7 +60,7 @@ export class RaidOnlineStart {
         population,
         presentation,
     }) {
-        return createRaidOnlineView({
+        return new RaidOnlineView({
             actors: visual.actors,
             camera: visual.camera,
             playerRing: markers.playerRing,

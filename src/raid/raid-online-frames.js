@@ -1,143 +1,166 @@
 import { FramePacer } from '../vendor/gamekit/simloop.js';
 
-export function createRaidPresentationFeed(actors, visualCorrections, readRoomKey) {
-    let presentation;
-    let revision = 0;
-    let sequence = 0;
-    let correction = null;
-    let lastRoomKey = null;
-    function capture(online, now, reason) {
-        const roomKey = readRoomKey();
-        const changedRoom = roomKey !== lastRoomKey;
+export class RaidPresentationFeed {
+    #actors;
+    #visualCorrections;
+    #readRoomKey;
+    #presentation;
+    #revision = 0;
+    #sequence = 0;
+    #correction = null;
+    #lastRoomKey = null;
+    constructor(actors, visualCorrections, readRoomKey) {
+        this.#actors = actors;
+        this.#visualCorrections = visualCorrections;
+        this.#readRoomKey = readRoomKey;
+    }
+    #capture(online, now, reason) {
+        const roomKey = this.#readRoomKey();
+        const changedRoom = roomKey !== this.#lastRoomKey;
         if (changedRoom) {
-            lastRoomKey = roomKey;
-            revision++;
-            sequence = 0;
-            visualCorrections.resetVisualCorrections();
+            this.#lastRoomKey = roomKey;
+            this.#revision++;
+            this.#sequence = 0;
+            this.#visualCorrections.resetVisualCorrections();
         }
         // A new presentation revision snaps every pose. Within the same room a
         // reconciliation keeps live actor identities and their reusable sample buffers.
         const reset = changedRoom || Boolean(reason);
-        if (reset && (changedRoom || reason !== 'reconciled')) actors.registry.reset();
+        if (reset && (changedRoom || reason !== 'reconciled')) this.#actors.registry.reset();
         online.controller.capturePresentation(
-            presentation,
+            this.#presentation,
             {
-                revision,
-                sequence: sequence++,
+                revision: this.#revision,
+                sequence: this.#sequence++,
                 timeMs: online.tick * online.controller.settings.tickMs,
                 mode: reset ? 'reset' : 'continuous',
-                entities: actors.capture(),
+                entities: this.#actors.capture(),
             },
             now,
             online.connection,
         );
     }
-    return {
-        reset(online) {
-            revision++;
-            sequence = 0;
-            presentation = online.controller.createPresentation();
-            capture(online, performance.now(), 'start');
-            correction = null;
-        },
-        correct(reason) {
-            revision++;
-            sequence = 0;
-            correction = reason;
-        },
-        applied(online, now, updateRaidHud) {
-            // Skip display-only poses while replaying behind the load overlay.
-            if (!online.ready && online.connection.confirmedBacklog > 6) return;
-            updateRaidHud(!correction);
-            capture(online, now, correction);
-            correction = null;
-        },
-        read(online, now) {
-            return (
-                presentation &&
-                online.controller.readPresentation(presentation, now, online.connection)
-            );
-        },
-    };
+    reset(online) {
+        this.#revision++;
+        this.#sequence = 0;
+        this.#presentation = online.controller.createPresentation();
+        this.#capture(online, performance.now(), 'start');
+        this.#correction = null;
+    }
+    correct(reason) {
+        this.#revision++;
+        this.#sequence = 0;
+        this.#correction = reason;
+    }
+    applied(online, now, updateRaidHud) {
+        // Skip display-only poses while replaying behind the load overlay.
+        if (!online.ready && online.connection.confirmedBacklog > 6) return;
+        updateRaidHud(!this.#correction);
+        this.#capture(online, now, this.#correction);
+        this.#correction = null;
+    }
+    read(online, now) {
+        return (
+            this.#presentation &&
+            online.controller.readPresentation(this.#presentation, now, online.connection)
+        );
+    }
 }
 
-export function updateOnlineBadge(online, now) {
-    online.controller.updateBadge({
-        now,
-        connection: online.connection,
-        visible: true,
-        locale: 'ko',
-    });
-}
-
-function captureOnlineDebug(online, { getPlayerId, makeCheckpoint }) {
-    let requestedTick = -1;
-    let capturedCheckpoint = null;
-    window.__soulmoriOnline = {
-        get tick() {
-            return online.tick;
-        },
-        get ready() {
-            return online.ready;
-        },
-        get playerId() {
-            return getPlayerId();
-        },
-        checkpoint: () => online.saveConfirmed(),
-        predictedCheckpoint: makeCheckpoint,
-        get confirmedTick() {
-            return online.confirmedTick;
-        },
-        get lastClose() {
-            return online.lastClose;
-        },
-        suspend: () => online.suspend(),
-        captureAt(tick) {
-            if (!Number.isSafeInteger(tick) || tick <= online.tick)
-                throw Error('Invalid capture tick');
-            requestedTick = tick;
-            capturedCheckpoint = null;
-        },
-        get capturedCheckpoint() {
-            return capturedCheckpoint;
-        },
-        disconnect: () => online.close(),
-    };
-
-    return function capture() {
-        if (requestedTick === online.confirmedTick) {
-            capturedCheckpoint = online.saveConfirmed();
-            requestedTick = -1;
-        }
-    };
-}
-
-function paintOnlineFrame(online, feed, now, paintActors) {
-    const viewFrame = feed.read(online, now);
-    paintActors(now, viewFrame);
-    updateOnlineBadge(online, now);
-    if (viewFrame)
-        online.controller.noteRendered({
+export class OnlineBadge {
+    static update(online, now) {
+        online.controller.updateBadge({
             now,
-            frame: viewFrame,
-            appliedTick: online.tick,
-            elapsedMs: online.tick * online.controller.settings.tickMs,
             connection: online.connection,
+            visible: true,
+            locale: 'ko',
         });
+    }
+}
+class OnlineDebugCapture {
+    #requestedTick = -1;
+    #capturedCheckpoint = null;
+    #online;
+    constructor(online, { getPlayerId, makeCheckpoint }) {
+        this.#online = online;
+        const owner = this;
+        window.__soulmoriOnline = {
+            get tick() {
+                return online.tick;
+            },
+            get ready() {
+                return online.ready;
+            },
+            get playerId() {
+                return getPlayerId();
+            },
+            checkpoint: () => online.saveConfirmed(),
+            predictedCheckpoint: makeCheckpoint,
+            get confirmedTick() {
+                return online.confirmedTick;
+            },
+            get lastClose() {
+                return online.lastClose;
+            },
+            suspend: () => online.suspend(),
+            captureAt(tick) {
+                if (!Number.isSafeInteger(tick) || tick <= online.tick)
+                    throw Error('Invalid capture tick');
+                owner.#requestedTick = tick;
+                owner.#capturedCheckpoint = null;
+            },
+            get capturedCheckpoint() {
+                return owner.#capturedCheckpoint;
+            },
+            disconnect: () => online.close(),
+        };
+    }
+    capture() {
+        const online = this.#online;
+        if (this.#requestedTick === online.confirmedTick) {
+            this.#capturedCheckpoint = online.saveConfirmed();
+            this.#requestedTick = -1;
+        }
+    }
 }
 
-export function startRaidOnlineFrames(online, feed, options) {
-    const { minHz, updateRaidHud, paintFinale, paintActors, debug } = options;
-    const paintOnline = new FramePacer({ minHz });
-    const captureDebug = debug ? captureOnlineDebug(online, options) : null;
-    function frame(now) {
+export class RaidOnlineFrames {
+    #ports;
+    #pacer;
+    #debug;
+    #boundFrame;
+    #paintOnlineFrame(online, feed, now, paintActors) {
+        const viewFrame = feed.read(online, now);
+        paintActors(now, viewFrame);
+        OnlineBadge.update(online, now);
+        if (viewFrame)
+            online.controller.noteRendered({
+                now,
+                frame: viewFrame,
+                appliedTick: online.tick,
+                elapsedMs: online.tick * online.controller.settings.tickMs,
+                connection: online.connection,
+            });
+    }
+
+    constructor(online, feed, options) {
+        this.#ports = { online, feed, options };
+        this.#pacer = new FramePacer({ minHz: options.minHz });
+        this.#debug = options.debug ? new OnlineDebugCapture(online, options) : null;
+        this.#boundFrame = this.#frame.bind(this);
+    }
+    #frame(now) {
+        const { online, feed, options } = this.#ports;
+        const { updateRaidHud, paintFinale, paintActors } = options;
         if (online.connection.ended) return;
         online.advance(now, () => feed.applied(online, now, updateRaidHud));
-        captureDebug?.();
-        if (online.ready && paintOnline.accept(now) && !paintFinale(now)) {
-            paintOnlineFrame(online, feed, now, paintActors);
+        this.#debug?.capture();
+        if (online.ready && this.#pacer.accept(now) && !paintFinale(now)) {
+            this.#paintOnlineFrame(online, feed, now, paintActors);
         }
-        requestAnimationFrame(frame);
+        requestAnimationFrame(this.#boundFrame);
     }
-    requestAnimationFrame(frame);
+    start() {
+        requestAnimationFrame(this.#boundFrame);
+    }
 }
