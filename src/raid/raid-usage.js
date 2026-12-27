@@ -2,106 +2,112 @@ import { createGameMetrics, GameReplayRecorder } from '../vendor/gamekit/metrics
 import { VERSION } from '../version.js';
 import { RaidJournal } from './raid-journal.js';
 
-export function raidMetricsEnabled(location, query) {
-    return (
-        location.origin === 'https://byh-playground.github.io' &&
-        location.pathname.startsWith('/bloom-soulmori/') &&
-        ![
-            'preview',
-            'manual',
-            'showcaseDemo',
-            'guide',
-            'debug',
-            'showcase',
-            'scene',
-            'test',
-            'qa',
-            'rehearsal',
-            'demo',
-            'replay',
-        ].some((key) => query.has(key))
-    );
-}
-
-// 브라우저 설정이 지표 초기화를 막아도 입장과 정산에는 영향이 없다.
-export function openRaidUsage(location, query) {
-    try {
-        if (typeof crypto.randomUUID !== 'function') return null;
-        return createRaidUsage({ live: raidMetricsEnabled(location, query) });
-    } catch {
-        return null;
+export class RaidUsage {
+    #metrics;
+    #recorder;
+    static enabled(location, query) {
+        return (
+            location.origin === 'https://byh-playground.github.io' &&
+            location.pathname.startsWith('/bloom-soulmori/') &&
+            ![
+                'preview',
+                'manual',
+                'showcaseDemo',
+                'guide',
+                'debug',
+                'showcase',
+                'scene',
+                'test',
+                'qa',
+                'rehearsal',
+                'demo',
+                'replay',
+            ].some((key) => query.has(key))
+        );
     }
-}
 
-export function createRaidUsage({
-    live,
-    metrics = createGameMetrics({ game: 'bloom-soulmori', version: VERSION, locale: 'ko', live }),
-}) {
-    let recorder;
-    function track(reason) {
+    // 브라우저 설정이 지표 초기화를 막아도 입장과 정산에는 영향이 없다.
+    static open(location, query) {
         try {
-            metrics.track('raid', 'recording', reason);
+            if (typeof crypto.randomUUID !== 'function') return null;
+            return new RaidUsage({ live: RaidUsage.enabled(location, query) });
+        } catch {
+            return null;
+        }
+    }
+
+    constructor({
+        live,
+        metrics = createGameMetrics({
+            game: 'bloom-soulmori',
+            version: VERSION,
+            locale: 'ko',
+            live,
+        }),
+    }) {
+        this.#metrics = metrics;
+    }
+    #track(reason) {
+        try {
+            this.#metrics.track('raid', 'recording', reason);
         } catch {
             /* 전투와 보상은 지표 전송과 독립적이다. */
         }
     }
-    function begin(info) {
-        if (recorder) track('interrupted');
-        recorder = null;
+    #begin(info) {
+        if (this.#recorder) this.#track('interrupted');
+        this.#recorder = null;
         try {
-            recorder = metrics.beginMatch(info, GameReplayRecorder);
+            this.#recorder = this.#metrics.beginMatch(info, GameReplayRecorder);
         } catch {
-            track('failed');
+            this.#track('failed');
         }
     }
-    async function close(result) {
-        const current = recorder;
-        recorder = null;
+    async #close(result) {
+        const current = this.#recorder;
+        this.#recorder = null;
         if (!current) return;
         if (result.truncated) {
-            track('truncated');
+            this.#track('truncated');
             return;
         }
         try {
             await current.prepare(result.payload);
-            await metrics.recordMatch(current, result.summary);
+            await this.#metrics.recordMatch(current, result.summary);
         } catch (error) {
-            track(error instanceof RangeError ? 'truncated' : 'failed');
+            this.#track(error instanceof RangeError ? 'truncated' : 'failed');
         }
     }
-    function interrupt() {
-        if (recorder) track('interrupted');
-        recorder = null;
+    interrupt() {
+        if (this.#recorder) this.#track('interrupted');
+        this.#recorder = null;
     }
-    return {
-        receive(event) {
-            if (event.type === 'record-start') begin(event.meta);
-            else if (event.type === 'record-interrupted') interrupt();
-            else if (event.type === 'record-complete') void close(event.record);
-        },
-        interrupt,
-        solo(options, world) {
-            const { launchSeed: seed } = options;
-            begin({ mode: 'solo', seed });
-            if (!recorder) return null;
-            const { matchId } = recorder;
-            let journal = new RaidJournal({
-                ...options,
-                mode: 'solo',
-                seed,
-                matchId,
-                freshLoot: options.activeRun.freshLoot,
-            });
-            return (commands) => {
-                if (!journal) return;
-                const tick = world.clock.simTick - 1;
-                journal.observe(tick, commands, [], world);
-                const result = journal.confirm(tick + 1);
-                if (result) {
-                    journal = null;
-                    void close(result);
-                }
-            };
-        },
-    };
+    receive(event) {
+        if (event.type === 'record-start') this.#begin(event.meta);
+        else if (event.type === 'record-interrupted') this.interrupt();
+        else if (event.type === 'record-complete') void this.#close(event.record);
+    }
+    solo(options, world) {
+        const { launchSeed: seed } = options;
+        this.#begin({ mode: 'solo', seed });
+        if (!this.#recorder) return null;
+        const { matchId } = this.#recorder;
+        let journal = new RaidJournal({
+            ...options,
+            mode: 'solo',
+            seed,
+            matchId,
+            freshLoot: options.activeRun.freshLoot,
+        });
+        return (commands) => {
+            if (!journal) return;
+            const tick = world.clock.simTick - 1;
+            journal.observe(tick, commands, [], world);
+            const result = journal.confirm(tick + 1);
+            if (result) {
+                journal = null;
+                void this.#close(result);
+            }
+        };
+    }
 }

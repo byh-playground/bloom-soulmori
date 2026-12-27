@@ -6,7 +6,7 @@ import { RaidEncounterMount } from './raid-mount-encounter.js';
 import { createBossVolleyWarnings } from './raid-volley-ports.js';
 import { VolleyVisuals } from './volley-visuals.js';
 import { EncounterTelegraph } from './expedition-presentation.js';
-import { createRaidMarkers } from './raid-mount-markers.js';
+import { RaidMarkers } from './raid-mount-markers.js';
 import { createLootMarkers } from '../dungeon/loot-markers.js';
 import { LootBadges } from '../ui/loot-icons.js';
 import { createRaidPresentationStep } from './raid-combat-presentation.js';
@@ -196,7 +196,7 @@ function bindProjectedScene(visual, stuckArrows) {
 }
 
 function makeProjectedMarkers({ scene, readPlayer, hud, clock, deathFx }) {
-    return createRaidMarkers({
+    return new RaidMarkers({
         scene,
         showPointer: true,
         deathFx,

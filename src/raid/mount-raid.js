@@ -1,19 +1,19 @@
-import { openRaidUsage } from './raid-usage.js';
+import { RaidUsage } from './raid-usage.js';
 import { prepareRaidFoundation } from './raid-mount-foundation.js';
 import { RaidVisualMount } from './raid-mount-visual.js';
 import { RaidEncounterMount } from './raid-mount-encounter.js';
 import { RaidDungeonMount } from './raid-mount-dungeon.js';
 import { RaidOutcomeMount } from './raid-mount-outcome.js';
 import { MountedRaidPopulation } from './raid-mount-population.js';
-import { createRaidMarkers } from './raid-mount-markers.js';
+import { RaidMarkers } from './raid-mount-markers.js';
 import { RaidWeaponMount } from './raid-mount-weapons.js';
 import { RaidControlsMount } from './raid-mount-controls.js';
 import { RaidAttackMount } from './raid-mount-attacks.js';
 import { RaidCombatMount } from './raid-mount-combat.js';
 import { RaidPresentationMount } from './raid-mount-presentation.js';
 import { createOnlineRaidStart } from './raid-mount-network.js';
-import { raidLaunchInputs } from './raid-mount-launch.js';
-import { startRaidView } from './raid-launch.js';
+import { RaidLaunchInputs } from './raid-mount-launch.js';
+import { RaidLaunch } from './raid-launch.js';
 import * as THREE from 'three';
 import { createSimulationHost, workerUrl, runtimeModuleUrl } from './raid-worker-urls.js';
 import { startProjectedRaid } from './start-projected-raid.js';
@@ -83,7 +83,7 @@ export class MountedRaid {
         });
         population.prepareSoulEmergence({ controls, dungeon, encounter, foundation, population });
         population.createLocalParticipant({ options, population });
-        return createRaidMarkers({
+        return new RaidMarkers({
             scene: visual.scene,
             deathFx: encounter.deathFx,
             showPointer: !options.preview && !visual.referenceArt,
@@ -259,9 +259,9 @@ export class MountedRaid {
             foundation,
             outcome,
         });
-        await startRaidView(
+        await RaidLaunch.startRaidView(
             THREE,
-            raidLaunchInputs(
+            RaidLaunchInputs.from(
                 {
                     attacks,
                     combat,
@@ -293,7 +293,7 @@ export class MountedRaid {
 export async function mountRaid(options) {
     if (options.activeRun && !options.preview && !options.rehearsal) {
         const query = new URLSearchParams(location.search);
-        const usage = openRaidUsage(location, query);
+        const usage = RaidUsage.open(location, query);
         // SDK의 pagehide 전송 전에 끊긴 경기 상태를 같은 배치에 기록한다.
         window.addEventListener(
             'pagehide',
