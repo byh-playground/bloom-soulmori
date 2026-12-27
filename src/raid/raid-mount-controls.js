@@ -1,20 +1,17 @@
 import { createRaidHudBridge } from '../ui/raid-hud-bridge.js';
 import { mountRaidControls } from './raid-controls.js';
 import { canUseResonance } from './simulation/resonance.js';
-import { createRaidArcherControls } from './raid-archer-controls.js';
+import { RaidArcherControls } from './raid-archer-controls.js';
 
 function wireArcherControlPorts({ controls, encounter, population, foundation, visual }) {
-    Object.assign(
-        controls,
-        createRaidArcherControls({
-            readRaidStatus: () => encounter.raid.status,
-            isSoulEmerging: population.isSoulEmerging,
-            readPlayer: () => population.player,
-            cue: foundation.cue,
-            triggerShake: visual.triggerShake,
-            spawnDebris: visual.spawnDebris,
-        }),
-    );
+    controls.archers = new RaidArcherControls({
+        readRaidStatus: () => encounter.raid.status,
+        isSoulEmerging: population.isSoulEmerging,
+        readPlayer: () => population.player,
+        cue: foundation.cue,
+        triggerShake: visual.triggerShake,
+        spawnDebris: visual.spawnDebris,
+    });
 }
 
 export function bindRaidInputAndHud({
@@ -113,7 +110,7 @@ function wireRaidHudView({
             isSoulEmerging: population.isSoulEmerging,
             currentSoulHazard: population.currentSoulHazard,
             planarDistance: encounter.planarDistance,
-            canStartDash: controls.canStartDash,
+            canStartDash: controls.archers.canStartDash.bind(controls.archers),
             findBowTarget: weapons.findBowTarget,
             soulWisps: population.soulWisps,
             shouldDraw: () =>

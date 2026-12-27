@@ -2,7 +2,6 @@ import { integerText } from '../ui/numbers.js';
 import { time } from './simulation/rules.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { RaidLoadout } from '../progression/model.js';
-import { consumeSeed } from './raid-mount-shared.js';
 
 export function createBowTargeting({
     dungeon,
@@ -42,7 +41,7 @@ export function createBossSeeds({
     players,
 }) {
     function burstSeed(owner, pos) {
-        const raw = consumeSeed(owner);
+        const raw = owner.consumeSeed();
         if (!raw || boss.hp <= 0 || raid.status !== 'playing') return;
         const { pen, penRatio } = owner.participant.profile;
         const damage = RaidLoadout.mitigatedDamage(raw, armor, 0, pen, penRatio);

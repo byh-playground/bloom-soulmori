@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createRaidActors } from '../src/raid/actors.js';
-import { createArcherRig } from '../src/raid/raid-archer-authority.js';
+import { RaidArcherFactory } from '../src/raid/raid-archer-authority.js';
 import { createRaidWorkerActorView } from '../src/raid/raid-worker-actor-view.js';
 import { RAID_FRAME_BYTES, writeRaidWorkerFrame } from '../src/raid/raid-worker-frame.js';
 
@@ -17,7 +17,7 @@ test('projected raids paint real archer and dungeon art but never apply stale ro
     const actors = createRaidActors({ makePart: box, register() {}, unregister() {} });
     const view = createRaidWorkerActorView({ scene, makeBox: box, actors });
     const archer = {
-        ...createArcherRig(box, 'feather', false),
+        ...RaidArcherFactory.rig(box, 'feather', false),
         id: 8,
         hp: 100,
         dashRemaining: 0,

@@ -70,9 +70,9 @@ function attachRaidOnlineView({
         writeFlash: (strength) => {
             presentation.correctedFlash = strength;
         },
-        saveRetiredSoul: population.saveRetiredSoul,
+        saveRetiredSoul: population.archers.saveRetiredSoul.bind(population.archers),
         readRoomKey: () => dungeon.dungeon?.roomKey ?? null,
-        releaseRetiredSouls: population.releaseRetiredSouls,
+        releaseRetiredSouls: population.archers.releaseRetiredSouls.bind(population.archers),
         resetRaidEffects: combat.resetRaidEffects,
         updatePresentation: combat.updatePresentation,
         updateRaidHud: controls.updateRaidHud,

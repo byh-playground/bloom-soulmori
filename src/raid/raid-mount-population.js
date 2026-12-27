@@ -1,10 +1,10 @@
-import { createRaidArcherAuthorityFactory } from './raid-archer-authority.js';
+import { RaidArcherFactory } from './raid-archer-authority.js';
 import { createArcherEmergence } from './simulation/archer-emergence.js';
 import { createSoulRemnants } from './soul-remnants.js';
 import { createSoulHazard } from './simulation/soul-hazard.js';
 import { createSoulLanding } from './simulation/soul-landing.js';
 import * as THREE from '../vendor/three/three.module.js';
-import { createRaidArcherFactory } from './raid-archer-factory.js';
+import { PresentedArcherFactory } from './raid-archer-factory.js';
 import {
     createRaidPopulation,
     createRaidEmoteLifecycle,
@@ -31,25 +31,22 @@ function setupPopulationPorts({ combat, encounter, foundation, options, populati
         referenceArt: visual.referenceArt,
         clock: population.clock,
     };
-    Object.assign(
-        population,
-        visual.archerPresentation
-            ? createRaidArcherFactory({
-                  ...archerOptions,
-                  archerPresentation: visual.archerPresentation,
-                  actors: visual.actors,
-              })
-            : createRaidArcherAuthorityFactory({
-                  ...archerOptions,
-                  onCreate(unit) {
-                      unit.body.userData.workerVisual = ['archer', unit.id, 'body'];
-                      unit.head.userData.workerVisual = ['archer', unit.id, 'head'];
-                  },
-              }),
-    );
+    population.archers = visual.archerPresentation
+        ? new PresentedArcherFactory({
+              ...archerOptions,
+              archerPresentation: visual.archerPresentation,
+              actors: visual.actors,
+          })
+        : new RaidArcherFactory({
+              ...archerOptions,
+              onCreate(unit) {
+                  unit.body.userData.workerVisual = ['archer', unit.id, 'body'];
+                  unit.head.userData.workerVisual = ['archer', unit.id, 'head'];
+              },
+          });
     const roster = createRaidPopulation({
         clock: population.clock,
-        createArcher: population.createArcher,
+        createArcher: population.archers.createArcher.bind(population.archers),
         beginEmergence: (...args) => population.beginEmergence(...args),
         spawnSoulBurst: population.spawnSoulBurst,
         launchProfile: options.launchProfile,

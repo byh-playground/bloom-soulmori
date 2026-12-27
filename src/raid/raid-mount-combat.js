@@ -1,9 +1,9 @@
 import { createWorldCheckpoint } from './raid-world-checkpoint.js';
-import { createDungeonTraversal } from './simulation/raid-tick.js';
-import { createRaidCombatStep } from './raid-combat-step.js';
+import { DungeonTraversal } from './simulation/raid-tick.js';
+import { RaidCombatStep } from './raid-combat-step.js';
 import { createRaidRoster } from './raid-roster.js';
 import { createArrowFlight } from './simulation/arrow-flight.js';
-import { createArcherSteering } from './simulation/archer-steering.js';
+import { RaidArcherSteering } from './simulation/archer-steering.js';
 import * as THREE from '../vendor/three/three.module.js';
 import {
     createArcherRevive,
@@ -123,13 +123,13 @@ export function bindArcherTick({
         dungeon,
         combat,
     });
-    combat.getBotDirection = createArcherSteering(THREE, {
+    const steering = new RaidArcherSteering(THREE, {
         boss: encounter.boss,
         dungeon: dungeon.dungeon,
         units: population.units,
         isSoulEmerging: population.isSoulEmerging,
         currentSoulHazard: population.currentSoulHazard,
-        startDash: controls.startDash,
+        startDash: controls.archers.startDash.bind(controls.archers),
         clampArena: population.clampArena,
         nearestBody: dungeon.nearestBody,
         planarDistance: encounter.planarDistance,
@@ -139,6 +139,7 @@ export function bindArcherTick({
         launchSeed: options.launchSeed,
         readTick: () => population.clock.simTick,
     });
+    combat.getBotDirection = steering.direction.bind(steering);
     combat.archerTick = {
         combat: foundation.COMBAT,
         preview: options.preview,
@@ -148,7 +149,7 @@ export function bindArcherTick({
         revivePlayer: combat.revivePlayer,
         isSoulEmerging: population.isSoulEmerging,
         advanceEmergence: population.advanceEmergence,
-        getInputDirection: controls.getInputDirection,
+        getInputDirection: controls.archers.getInputDirection.bind(controls.archers),
         getBotDirection: combat.getBotDirection,
         setFlip: controls.setFlip,
         spawnDebris: visual.spawnDebris,
@@ -235,7 +236,7 @@ export function bindCheckpoint({
             updateRaidHud: controls.updateRaidHud,
             readPlayer: () => population.player,
             readLocalId: () => population.localPlayerId,
-            createArcher: population.createArcher,
+            createArcher: population.archers.createArcher.bind(population.archers),
             setLocalBody: population.setLocalBody,
             replacePlayer: population.replacePlayer,
             placeholder: population.placeholder,
@@ -271,7 +272,7 @@ function wireWorldFlightAndTraversal({
         raid: encounter.raid,
         stuckArrows: dungeon.stuckArrows,
     });
-    combat.advanceDungeonDoor = createDungeonTraversal(THREE, {
+    const traversal = new DungeonTraversal(THREE, {
         dungeon: dungeon.dungeon,
         players: population.players,
         fieldLoot: dungeon.fieldLoot,
@@ -280,12 +281,12 @@ function wireWorldFlightAndTraversal({
         isReplaying: () => foundation.replayingRaid,
         resetRaidEffects: combat.resetRaidEffects,
         units: population.units,
-        setFlip: controls.setFlip,
         soulWisps: population.soulWisps,
         syncDungeonBoss: dungeon.syncDungeonBoss,
         spawnComicText: visual.spawnComicText,
         boss: encounter.boss,
     });
+    combat.advanceDungeonDoor = () => traversal.advance();
 }
 
 export function bindRaidCombatTick({
@@ -352,14 +353,14 @@ export function bindRaidAuthorityTick({
         visual,
         weapons,
     });
-    combat.simulateRaidTick = createRaidCombatStep({
+    const combatStep = new RaidCombatStep({
         raid: encounter.raid,
         onlineConfig: options.onlineConfig,
         advanceTerminalPresentation: combat.advanceTerminalPresentation,
         clock: population.clock,
         players: population.players,
-        startDash: controls.startDash,
-        getInputDirection: controls.getInputDirection,
+        startDash: controls.archers.startDash.bind(controls.archers),
+        getInputDirection: controls.archers.getInputDirection.bind(controls.archers),
         fireResonance: weapons.fireResonance,
         dungeon: dungeon.dungeon,
         units: population.units,
@@ -382,6 +383,7 @@ export function bindRaidAuthorityTick({
         updatePresentation: combat.updatePresentation,
         updateRaidHud: controls.updateRaidHud,
     });
+    combat.simulateRaidTick = combatStep.advance.bind(combatStep);
     setupRaidCommandInput({
         combat,
         controls,

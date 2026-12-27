@@ -6,8 +6,8 @@ import {
     createRaidTerminalState,
 } from '../src/raid/simulation/raid-authority-state.js';
 import { createRaidEncounterState } from '../src/raid/simulation/raid-encounter-state.js';
-import { createRaidAuthorityStep } from '../src/raid/simulation/raid-tick.js';
-import { createRaidCombatStep } from '../src/raid/raid-combat-step.js';
+import { RaidAuthorityStep } from '../src/raid/simulation/raid-tick.js';
+import { RaidCombatStep } from '../src/raid/raid-combat-step.js';
 import { DT } from '../src/raid/simulation/rules.js';
 import { BOSS_POSES, capturePose } from '../src/raid/checkpoint.js';
 import { BossRigProbeReader } from '../src/raid/boss-motion.js';
@@ -90,24 +90,24 @@ test('authority-only and presented ticks advance the same clock; replay skips pr
     const visual = makeStepOptions();
     const calls = [];
     let replaying = false;
-    const step = createRaidAuthorityStep(authority);
-    const drawStep = createRaidCombatStep({
+    const step = new RaidAuthorityStep(authority);
+    const drawStep = new RaidCombatStep({
         ...visual,
         isReplaying: () => replaying,
         advanceEffects: (dt) => calls.push(['effects', dt]),
         updatePresentation: (dt) => calls.push(['view', dt]),
         updateRaidHud: (value) => calls.push(['hud', value]),
     });
-    step([]);
-    drawStep([]);
+    step.advance([]);
+    drawStep.advance([]);
     assert.deepEqual(calls, [
         ['effects', DT],
         ['view', DT],
         ['hud', true],
     ]);
     replaying = true;
-    step([]);
-    drawStep([]);
+    step.advance([]);
+    drawStep.advance([]);
     assert.deepEqual(authority.clock, visual.clock);
     assert.deepEqual(calls, [
         ['effects', DT],

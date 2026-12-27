@@ -12,8 +12,6 @@ import {
 import { createRaidMarkers } from './raid-mount-markers.js';
 import { prepareArrowPool, prepareBowAttacks } from './raid-mount-weapons.js';
 import { bindRaidInputAndHud } from './raid-mount-controls.js';
-import { setRaidArcherFlip } from './raid-archer-controls.js';
-import { resetArcherAction } from './raid-archer-reset.js';
 import { bindBossSweep, bindBossCastAndDamage, bindBossActionClock } from './raid-mount-attacks.js';
 import { bindArcherTick, bindCheckpoint, bindRaidCombatTick } from './raid-mount-combat.js';
 import {
@@ -39,8 +37,8 @@ function createRaidOwners(options) {
         outcome: {},
         population: {},
         weapons: {},
-        controls: { setFlip: setRaidArcherFlip },
-        attacks: { resetArcherAction },
+        controls: { setFlip: (unit, angle) => unit.setFlip(angle) },
+        attacks: { resetArcherAction: (unit) => unit.resetAction() },
         combat: {},
         presentation: {},
     };

@@ -17,7 +17,7 @@ function raidGraphicsInputs({
         renderer: visual.renderer,
         referenceArt: visual.referenceArt,
         units: population.units,
-        createArcher: population.createArcher,
+        createArcher: population.archers.createArcher.bind(population.archers),
         get player() {
             return population.player;
         },
