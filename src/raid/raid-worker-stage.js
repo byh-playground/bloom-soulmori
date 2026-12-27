@@ -249,7 +249,7 @@ function createProjectedOverlays({ markers, visual, actorView, hud }) {
         markers.drawSoulTimers?.(units, player, camera, hud.isPlaying(), owners);
         markers.drawMainSouls?.(players, player, camera, hud.isPlaying(), owners);
     }
-    return { decorate, overlay, restore: roll.restore };
+    return { decorate, overlay, restore: () => roll.restore() };
 }
 
 function renderProjectedFrame({
