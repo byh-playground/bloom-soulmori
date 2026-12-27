@@ -11,8 +11,7 @@ import {
     validateRaidCheckpoint,
     takeRaidActors,
     restoreRaidBodies,
-    restoreRaidArrows,
-    restoreRaidWisps,
+    RaidProjectileRestore,
 } from './checkpoint-restore.js';
 
 function restoreActionPattern(boss, form, combat) {
@@ -30,8 +29,8 @@ function restoreRaidGraph(options, data, retireSoul) {
     const {
         THREE,
         units,
-        arrows,
-        soulWisps,
+        projectiles,
+        remnants,
         players,
         readPlayer,
         readLocalId,
@@ -46,15 +45,11 @@ function restoreRaidGraph(options, data, retireSoul) {
         syncDungeonBoss,
         combat,
         form,
-        spawnArrowProjectile,
-        releaseArrow,
-        spawnSoulWisp,
-        removeWisp,
     } = options;
     const { oldUnits, oldArrows, oldArrowIndices, oldWisps } = takeRaidActors(
         units,
-        arrows,
-        soulWisps,
+        projectiles,
+        remnants,
     );
     const vector = (values) => new THREE.Vector3().fromArray(values);
     const packed = data[LOCAL_RAID_READER];
@@ -81,26 +76,16 @@ function restoreRaidGraph(options, data, retireSoul) {
     RaidCheckpointImage.restoreBoss(boss, data.boss, vector, packed?.values);
     syncDungeonBoss();
     restoreActionPattern(boss, form, combat);
-    restoreRaidArrows({
+    RaidProjectileRestore.restore({
         records: data.arrows,
         packed,
         byId,
         oldArrows,
         oldArrowIndices,
-        arrows,
+        projectiles,
         vector,
-        spawn: spawnArrowProjectile,
-        release: releaseArrow,
     });
-    restoreRaidWisps({
-        records: data.wisps,
-        packed,
-        byId,
-        oldWisps,
-        wisps: soulWisps,
-        spawn: spawnSoulWisp,
-        remove: removeWisp,
-    });
+    remnants.restoreCheckpoint(data.wisps, packed, byId, oldWisps);
 }
 
 function createCheckpointReader({

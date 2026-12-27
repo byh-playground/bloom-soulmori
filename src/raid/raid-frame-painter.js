@@ -1,7 +1,7 @@
 import { SHOT } from './simulation/archer-specialties.js';
 import { RUNTIME } from './simulation/rules.js';
 import { GAMEKIT_VERSION } from '../version.js';
-import { isResonance, resonanceBowPose } from './simulation/resonance.js';
+import { ResonanceRules } from './simulation/resonance.js';
 
 export function createRaidArrowPainter({
     resonanceDraws,
@@ -14,7 +14,7 @@ export function createRaidArrowPainter({
     readPlayer,
 }) {
     function recordResonancePose(shot) {
-        const pose = resonanceBowPose(shot.age, shot.shot === SHOT.resonanceEncore);
+        const pose = ResonanceRules.resonanceBowPose(shot.age, shot.shot === SHOT.resonanceEncore);
         if (!pose) return;
         const previous = resonanceDraws.get(shot.shooter);
         // During rabbit's second shot use the newest release, not the earlier recoil.
@@ -32,7 +32,7 @@ export function createRaidArrowPainter({
             arrowProgress,
             presentedFlight,
             (shot) => {
-                if (isResonance(shot.shot)) recordResonancePose(shot);
+                if (ResonanceRules.isResonance(shot.shot)) recordResonancePose(shot);
                 const player = readPlayer();
                 resonanceVfx.add(
                     shot,

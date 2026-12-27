@@ -160,13 +160,13 @@ src/raid/archer-props.js,addArcherProps,domain-or-adapter-review,review,
 src/raid/archer-state.js,freshArcherActions,domain-or-adapter-review,instance-owner,RaidArcher
 src/raid/archer-state.js,freshSoulState,domain-or-adapter-review,instance-owner,RaidArcher
 src/raid/archer-state.js,createArcherState,factory-review,instance-owner,RaidArcher
-src/raid/arrow-impact.js,resolveDungeonArrow,domain-or-adapter-review,review,
-src/raid/arrow-impact.js,withinBossReach,domain-or-adapter-review,review,
-src/raid/arrow-impact.js,applyResonanceMark,domain-or-adapter-review,review,
-src/raid/arrow-impact.js,resolveResonanceArrow,domain-or-adapter-review,review,
-src/raid/arrow-impact.js,applyBasicMark,domain-or-adapter-review,review,
-src/raid/arrow-impact.js,resolveBasicArrow,domain-or-adapter-review,review,
-src/raid/arrow-impact.js,createArrowImpact,closure-api,review,
+src/raid/arrow-impact.js,resolveDungeonArrow,domain-or-adapter-review,instance-owner,ArrowImpactResolver resolves dungeon damage while DungeonEncounter owns seed records and RaidArcher owns heal.
+src/raid/arrow-impact.js,withinBossReach,domain-or-adapter-review,static-domain,ArrowImpactResolver.#withinBossReach reads reach rules without updating state.
+src/raid/arrow-impact.js,applyResonanceMark,domain-or-adapter-review,instance-owner,ArrowImpactResolver.#applyResonanceMark owns routed ally seed impact and effect dispatch.
+src/raid/arrow-impact.js,resolveResonanceArrow,domain-or-adapter-review,instance-owner,ArrowImpactResolver.#resolveResonanceArrow mediates damage; RaidArcher.heal owns caster HP.
+src/raid/arrow-impact.js,applyBasicMark,domain-or-adapter-review,instance-owner,ArrowImpactResolver.#applyBasicMark delegates seed clock/damage to RaidArcher.markSeed.
+src/raid/arrow-impact.js,resolveBasicArrow,domain-or-adapter-review,instance-owner,"ArrowImpactResolver.#resolveBasicArrow delegates hit, heal, volley credit to owners."
+src/raid/arrow-impact.js,createArrowImpact,closure-api,instance-owner,ArrowImpactResolver.resolve bound once at weapon composition root (no state factory wrapper).
 src/raid/arrow-presentation.js,upload,domain-or-adapter-review,review,
 src/raid/arrow-presentation.js,createArrowMeshes,closure-api,review,
 src/raid/arrow-presentation.js,trailOpacity,domain-or-adapter-review,review,
@@ -227,9 +227,9 @@ src/raid/checkpoint-restore.js,takeRaidActors,domain-or-adapter-review,review,
 src/raid/checkpoint-restore.js,reuseBody,domain-or-adapter-review,review,
 src/raid/checkpoint-restore.js,restoreOrCreateBody,domain-or-adapter-review,review,
 src/raid/checkpoint-restore.js,restoreRaidBodies,domain-or-adapter-review,review,
-src/raid/checkpoint-restore.js,arrowMatches,domain-or-adapter-review,review,
-src/raid/checkpoint-restore.js,restoreRaidArrows,domain-or-adapter-review,review,
-src/raid/checkpoint-restore.js,restoreRaidWisps,domain-or-adapter-review,review,
+src/raid/checkpoint-restore.js,arrowMatches,domain-or-adapter-review,static-domain,RaidProjectileRestore.#matches compares DTO identity without changing entities.
+src/raid/checkpoint-restore.js,restoreRaidArrows,domain-or-adapter-review,static-domain,RaidProjectileRestore.restore decodes ordered detached records with owner adopt/spawn/release and RaidProjectile.restoreFlight; pose adapter and DTO shape unchanged.
+src/raid/checkpoint-restore.js,restoreRaidWisps,instance-method,verified,SoulRemnants.restoreCheckpoint
 src/raid/checkpoint-words.js,readArrowRecord,domain-or-adapter-review,review,
 src/raid/checkpoint-words.js,readWispRecord,domain-or-adapter-review,review,
 src/raid/checkpoint-words.js,createRaidWordReader,closure-api,review,
@@ -385,7 +385,7 @@ src/raid/raid-archer-controls.js,setRaidArcherFlip,domain-or-adapter-review,inst
 src/raid/raid-archer-controls.js,createRaidArcherControls,closure-api,instance-owner,RaidArcherControls
 src/raid/raid-archer-factory.js,createRaidArcherFactory,factory-review,instance-owner,PresentedArcherFactory extends RaidArcherFactory
 src/raid/raid-archer-reset.js,resetArcherAction,domain-or-adapter-review,instance-owner,RaidArcher
-src/raid/raid-arrow-projectiles.js,createRaidProjectiles,factory-review,review,
+src/raid/raid-arrow-projectiles.js,createRaidProjectiles,factory-review,instance-owner,PresentedProjectileAuthority IS-A RaidProjectileAuthority; renderer hooks injected.
 src/raid/raid-authority-edge.js,processAuthorityEdge,domain-or-adapter-review,review,
 src/raid/raid-authority-edge.js,retryAuthorityEdge,domain-or-adapter-review,review,
 src/raid/raid-boss-damage.js,createBossDamage,factory-review,instance-owner,RaidBossDamage
@@ -520,7 +520,7 @@ src/raid/raid-population-ports.js,createArenaConstraint,factory-review,review,
 src/raid/raid-population-ports.js,createOwnedSoulSpawn,factory-review,review,
 src/raid/raid-population-ports.js,createRaidPopulation,closure-api,review,
 src/raid/raid-population-ports.js,createRaidEmoteLifecycle,closure-api,review,
-src/raid/raid-projectile-authority.js,createRaidProjectileAuthority,closure-api,review,
+src/raid/raid-projectile-authority.js,createRaidProjectileAuthority,closure-api,instance-owner,"RaidProjectileAuthority owns registry, detached checkpoint transfer, group pool and order; RaidProjectile owns flight/charge/pose state."
 src/raid/raid-replay.js,check,domain-or-adapter-review,static-domain,ReplayRecordFormat scopes archive validation and decoding
 src/raid/raid-replay.js,seat,domain-or-adapter-review,static-domain,ReplayRecordFormat scopes archive validation and decoding
 src/raid/raid-replay.js,movement,domain-or-adapter-review,static-domain,ReplayRecordFormat scopes archive validation and decoding
@@ -692,9 +692,9 @@ src/raid/simulation/archer-steering.js,addSeparation,domain-or-adapter-review,in
 src/raid/simulation/archer-steering.js,chooseHeading,domain-or-adapter-review,instance-owner,RaidArcherSteering
 src/raid/simulation/archer-steering.js,keepRange,domain-or-adapter-review,instance-owner,RaidArcherSteering
 src/raid/simulation/archer-steering.js,createArcherSteering,closure-api,instance-owner,RaidArcherSteering
-src/raid/simulation/arrow-arc.js,sampleArrowArc,domain-or-adapter-review,review,
-src/raid/simulation/arrow-flight.js,cueResonanceLaunch,domain-or-adapter-review,review,
-src/raid/simulation/arrow-flight.js,createArrowFlight,closure-api,review,
+src/raid/simulation/arrow-arc.js,sampleArrowArc,domain-or-adapter-review,static-domain,RaidArrowPath.sample writes only supplied scratch vector; shared exact simulation/render arc.
+src/raid/simulation/arrow-flight.js,cueResonanceLaunch,domain-or-adapter-review,instance-owner,RaidArrowFlight.#cueResonanceLaunch scoped presentation callback invoked by flight owner.
+src/raid/simulation/arrow-flight.js,createArrowFlight,closure-api,instance-owner,RaidArrowFlight composes projectile owner and reuses its own per-world trace scratch.
 src/raid/simulation/boss-casts.js,chargeDestination,domain-or-adapter-review,static-domain,RaidBossCasts.aim
 src/raid/simulation/boss-casts.js,aimBossCast,domain-or-adapter-review,static-domain,RaidBossCasts.aim
 src/raid/simulation/boss-casts.js,attachBossVolley,domain-or-adapter-review,instance-owner,RaidBoss.attachVolley
@@ -748,16 +748,16 @@ src/raid/simulation/raid-tick.js,chargeResonance,domain-or-adapter-review,instan
 src/raid/simulation/raid-tick.js,moveRaidActors,domain-or-adapter-review,instance-owner,RaidAuthorityStep
 src/raid/simulation/raid-tick.js,settleEndOfTick,domain-or-adapter-review,instance-owner,RaidAuthorityStep
 src/raid/simulation/raid-tick.js,createRaidAuthorityStep,closure-api,instance-owner,RaidAuthorityStep
-src/raid/simulation/resonance-cast.js,aimResonanceMuzzle,domain-or-adapter-review,review,
-src/raid/simulation/resonance-cast.js,styleResonanceArrow,domain-or-adapter-review,review,
-src/raid/simulation/resonance-cast.js,eligibleShooters,domain-or-adapter-review,review,
-src/raid/simulation/resonance-cast.js,createResonanceCast,closure-api,review,
-src/raid/simulation/resonance.js,canUseResonance,domain-or-adapter-review,review,
-src/raid/simulation/resonance.js,creditResonance,domain-or-adapter-review,review,
-src/raid/simulation/resonance.js,isResonance,domain-or-adapter-review,review,
-src/raid/simulation/resonance.js,arrowFamily,domain-or-adapter-review,review,
-src/raid/simulation/resonance.js,resonanceBowPose,domain-or-adapter-review,review,
-src/raid/simulation/resonance.js,resonanceDamageShare,domain-or-adapter-review,review,
+src/raid/simulation/resonance-cast.js,aimResonanceMuzzle,domain-or-adapter-review,static-domain,ResonanceCast.aimMuzzle deterministic projection into caller scratch.
+src/raid/simulation/resonance-cast.js,styleResonanceArrow,domain-or-adapter-review,instance-owner,"RaidProjectile.configureResonance owns its actual height, time and boosted damage fields."
+src/raid/simulation/resonance-cast.js,eligibleShooters,domain-or-adapter-review,static-domain,ResonanceCast.#eligibleShooters derives living owner-linked shooters in existing order.
+src/raid/simulation/resonance-cast.js,createResonanceCast,closure-api,instance-owner,ResonanceCast.fire owns injected cast ports; RaidArcher spends charge and each RaidProjectile owns configuration.
+src/raid/simulation/resonance.js,canUseResonance,domain-or-adapter-review,static-domain,ResonanceRules.canUseResonance owns stateless resonance policy or presentation timing.
+src/raid/simulation/resonance.js,creditResonance,domain-or-adapter-review,instance-owner,RaidProjectileAuthority.creditResonance owns volley sibling credit; RaidArcher gainResonance and RaidProjectile.clearCharge mutate own fields.
+src/raid/simulation/resonance.js,isResonance,domain-or-adapter-review,static-domain,ResonanceRules.isResonance owns stateless resonance policy or presentation timing.
+src/raid/simulation/resonance.js,arrowFamily,domain-or-adapter-review,static-domain,ResonanceRules.arrowFamily owns stateless resonance policy or presentation timing.
+src/raid/simulation/resonance.js,resonanceBowPose,domain-or-adapter-review,static-domain,ResonanceRules.resonanceBowPose owns stateless resonance policy or presentation timing.
+src/raid/simulation/resonance.js,resonanceDamageShare,domain-or-adapter-review,static-domain,ResonanceRules.resonanceDamageShare owns stateless resonance policy or presentation timing.
 src/raid/simulation/rules.js,createBaseRules,factory-review,static-domain,RaidCombatRules.createBaseRules
 src/raid/simulation/rules.js,nameBearPatterns,domain-or-adapter-review,static-domain,RaidCombatRules.nameBearPatterns
 src/raid/simulation/rules.js,createChargingBossRules,factory-review,static-domain,RaidCombatRules.createChargingBossRules
@@ -777,10 +777,10 @@ src/raid/simulation/soul-landing.js,createLandingSearch,closure-api,review,
 src/raid/simulation/soul-landing.js,createSoulLanding,factory-review,review,
 src/raid/simulation/volley.js,createVolley,factory-review,static-domain,VolleyPattern.createVolley
 src/raid/simulation/volley.js,volleyHazard,domain-or-adapter-review,static-domain,VolleyPattern.volleyHazard
-src/raid/soul-remnants.js,moveRemnant,domain-or-adapter-review,review,
-src/raid/soul-remnants.js,createRemnantObjects,closure-api,review,
-src/raid/soul-remnants.js,collectRemnant,domain-or-adapter-review,review,
-src/raid/soul-remnants.js,createSoulRemnants,closure-api,review,
+src/raid/soul-remnants.js,moveRemnant,instance-method,verified,SoulRemnant.move
+src/raid/soul-remnants.js,createRemnantObjects,instance-method,verified,SoulRemnants.spawnSoulWisp
+src/raid/soul-remnants.js,collectRemnant,instance-method,verified,SoulRemnant.collect
+src/raid/soul-remnants.js,createSoulRemnants,instance-method,verified,SoulRemnants
 src/raid/soul-return.js,clamp,domain-or-adapter-review,review,
 src/raid/soul-return.js,smooth,domain-or-adapter-review,review,
 src/raid/soul-return.js,prepareSoulBatch,domain-or-adapter-review,review,

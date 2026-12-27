@@ -1,8 +1,8 @@
 import { SHOT } from './simulation/archer-specialties.js';
-import { arrowFamily, isResonance } from './simulation/resonance.js';
+import { ResonanceRules } from './simulation/resonance.js';
 import { InstanceLayer } from '../vendor/gamekit/three-kit.js';
 import { ObjectPool } from '../vendor/gamekit/object-pool.js';
-import { sampleArrowArc } from './simulation/arrow-arc.js';
+import { RaidArrowPath } from './simulation/arrow-arc.js';
 
 // Room for a 2,048-arrow checkpoint and the live overlap of 30 seven-unit rosters.
 const ARROW_CAPACITY = 8192;
@@ -169,7 +169,11 @@ function createArrowTrails(THREE, scene) {
         let record = trailRecords.get(arrow);
         const head = arrow.group.position;
         if (!record) {
-            const tail = sampleArrowArc(new THREE.Vector3(), arrow, Math.max(0, progress - window));
+            const tail = RaidArrowPath.sample(
+                new THREE.Vector3(),
+                arrow,
+                Math.max(0, progress - window),
+            );
             // The independent lines sorted around their first rendered bounds.
             const center = new THREE.Vector3(
                 (Math.fround(tail.x) + Math.fround(head.x)) * 0.5,
@@ -179,7 +183,7 @@ function createArrowTrails(THREE, scene) {
             record = { arrow, tail, center, depth: 0, family };
             trailRecords.set(arrow, record);
         } else {
-            sampleArrowArc(record.tail, arrow, Math.max(0, progress - window));
+            RaidArrowPath.sample(record.tail, arrow, Math.max(0, progress - window));
         }
         record.depth = projected.copy(record.center).applyMatrix4(cameraProjection).z;
         orderedTrails.push(record);
@@ -196,7 +200,7 @@ function createArrowTrails(THREE, scene) {
             const { arrow, tail } = orderedTrails[i];
             const head = arrow.group.position;
             const { isUserSoul, isPlayer } = arrow.shooter;
-            const echo = isResonance(arrow.shot) && arrow.shot !== SHOT.resonance;
+            const echo = ResonanceRules.isResonance(arrow.shot) && arrow.shot !== SHOT.resonance;
             const color =
                 accentTrails[orderedTrails[i].family] ??
                 (isUserSoul ? soulTrail : arrow.isScatter ? scatterTrail : normalTrail);
@@ -236,7 +240,7 @@ export function createArrowPresentation(THREE, scene, makeBox) {
             for (const arrow of arrows) {
                 onArrow?.(arrow);
                 if (!arrow.group.visible || arrow.age < -1e-8) continue;
-                const family = arrowFamily(arrow);
+                const family = ResonanceRules.arrowFamily(arrow);
                 meshes.add(arrow, family);
                 trails.add(arrow, presentedFlight?.(arrow) ?? progressOf(arrow), family);
             }

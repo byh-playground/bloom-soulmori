@@ -268,11 +268,20 @@ export class DungeonEncounter {
         this.#presentation?.poseMob(m, this.#clock, 1);
     }
 
+    takeSeed(mob) {
+        const seed = mob.seed;
+        mob.seed = null;
+        return seed;
+    }
+
+    markSeed(mob, attackerId, amount, seconds) {
+        mob.seed = { attackerId, amount, time: seconds };
+    }
+
     #advanceSeed(m, dt, onSeed) {
         m.seed.time -= dt;
         if (!(m.seed.time <= 0)) return;
-        const seed = m.seed;
-        m.seed = null;
+        const seed = this.takeSeed(m);
         onSeed(m, seed);
     }
 

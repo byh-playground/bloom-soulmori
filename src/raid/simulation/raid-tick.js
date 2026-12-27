@@ -23,8 +23,7 @@ export class DungeonTraversal {
             dungeon,
             players,
             fieldLoot,
-            arrows,
-            releaseArrow,
+            projectiles,
             isReplaying,
             resetRaidEffects,
             units,
@@ -37,7 +36,7 @@ export class DungeonTraversal {
         const next = dungeon.tryCross(players.values());
         if (!next) return;
         fieldLoot?.nextRoom();
-        for (const arrow of arrows.splice(0)) releaseArrow(arrow);
+        projectiles.clear();
         if (!isReplaying()) resetRaidEffects(false);
 
         // Carry the shared bodies, souls and rescue anchors, not old room projectiles.

@@ -151,7 +151,7 @@ export function createLocalRaidLoop({
         arrowPresentation: weapons.arrowPresentation,
         finaleClock: encounter.finaleClock,
         arrows: visual.arrows,
-        arrowProgress: weapons.arrowProgress,
+        arrowProgress: weapons.projectiles.arrowProgress,
         readPlayer: () => population.player,
     });
     Object.assign(

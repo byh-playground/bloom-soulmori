@@ -43,9 +43,9 @@ export function validateRaidCheckpoint(data, dungeon, localCorrection, maxTick) 
         throw Error('유효하지 않은 전장 상태');
 }
 
-export function takeRaidActors(units, arrows, wisps) {
+export function takeRaidActors(units, projectiles, remnants) {
     const oldUnits = new Map(units.splice(0).map((unit) => [unit.id, unit]));
-    const oldArrows = arrows.splice(0);
+    const oldArrows = projectiles.detachAll();
     const oldArrowIndices = new Map();
     for (let i = 0; i < oldArrows.length; i++) {
         const { shooter } = oldArrows[i];
@@ -56,7 +56,7 @@ export function takeRaidActors(units, arrows, wisps) {
         }
         indices.push(i);
     }
-    const oldWisps = new Map(wisps.splice(0).map((wisp) => [wisp.soul.id, wisp]));
+    const oldWisps = remnants.detachForCheckpoint();
     return { oldUnits, oldArrows, oldArrowIndices, oldWisps };
 }
 
@@ -135,85 +135,53 @@ export function restoreRaidBodies({
     return byId;
 }
 
-function arrowMatches(arrow, shooter, saved) {
-    return (
-        arrow?.shooter === shooter &&
-        arrow.isScatter === saved.isScatter &&
-        arrow.shot === saved.shot &&
-        arrow.damage === saved.damage &&
-        arrow.start.x === saved.start[0] &&
-        arrow.start.y === saved.start[1] &&
-        arrow.start.z === saved.start[2] &&
-        arrow.end.x === saved.end[0] &&
-        arrow.end.y === saved.end[1] &&
-        arrow.end.z === saved.end[2]
-    );
-}
+// Numeric checkpoint rows and detached rollback entities remain plain snapshot data.
+export class RaidProjectileRestore {
+    static #matches(arrow, shooter, saved) {
+        return (
+            arrow?.shooter === shooter &&
+            arrow.isScatter === saved.isScatter &&
+            arrow.shot === saved.shot &&
+            arrow.damage === saved.damage &&
+            arrow.start.x === saved.start[0] &&
+            arrow.start.y === saved.start[1] &&
+            arrow.start.z === saved.start[2] &&
+            arrow.end.x === saved.end[0] &&
+            arrow.end.y === saved.end[1] &&
+            arrow.end.z === saved.end[2]
+        );
+    }
 
-export function restoreRaidArrows({
-    records,
-    packed,
-    byId,
-    oldArrows,
-    oldArrowIndices,
-    arrows,
-    vector,
-    spawn,
-    release,
-}) {
-    const arrowRecord = {};
-    for (const item of records) {
-        const saved = packed ? packed.arrow(item, arrowRecord) : item;
-        const shooter = byId.get(saved.shooterId);
-        if (!shooter) throw Error('화살 소유자 없음');
-        // Find in the old order, only among arrows from the same body.
-        const at = oldArrowIndices
-            .get(shooter)
-            ?.find((index) => arrowMatches(oldArrows[index], shooter, saved));
-        let arrow;
-        if (at !== undefined) {
-            arrow = oldArrows[at];
-            oldArrows[at] = null;
-            arrows.push(arrow);
-        } else {
-            spawn(
-                shooter,
-                vector(saved.start),
-                vector(saved.end),
-                saved.isScatter,
-                saved.damage,
-                saved.shot,
-            );
-            arrow = arrows.at(-1);
+    static restore({ records, packed, byId, oldArrows, oldArrowIndices, projectiles, vector }) {
+        const arrowRecord = {};
+        for (const item of records) {
+            const saved = packed ? packed.arrow(item, arrowRecord) : item;
+            const shooter = byId.get(saved.shooterId);
+            if (!shooter) throw Error('화살 소유자 없음');
+            // Find in the old order, only among arrows from the same body.
+            const at = oldArrowIndices
+                .get(shooter)
+                ?.find((index) => RaidProjectileRestore.#matches(oldArrows[index], shooter, saved));
+            let arrow;
+            if (at !== undefined) {
+                arrow = oldArrows[at];
+                oldArrows[at] = null;
+                projectiles.adopt(arrow);
+            } else {
+                arrow = projectiles.spawnArrowProjectile(
+                    shooter,
+                    vector(saved.start),
+                    vector(saved.end),
+                    saved.isScatter,
+                    saved.damage,
+                    saved.shot,
+                );
+            }
+            arrow.restoreFlight(saved);
+            RaidCheckpointImage.restorePose(arrow.group, saved.pose, packed?.values);
         }
-        arrow.age = saved.age;
-        arrow.flightTime = saved.flightTime;
-        arrow.arcHeight = saved.arcHeight;
-        arrow.chargeGroup = saved.chargeGroup;
-        arrow.resonanceBoosted = saved.resonanceBoosted;
-        RaidCheckpointImage.restorePose(arrow.group, saved.pose, packed?.values);
-    }
-    for (const arrow of oldArrows) {
-        if (arrow) release(arrow);
-    }
-}
-
-export function restoreRaidWisps({ records, packed, byId, oldWisps, wisps, spawn, remove }) {
-    const wispRecord = {};
-    for (const item of records) {
-        const saved = packed ? packed.wisp(item, wispRecord) : item;
-        const soul = byId.get(saved.soulId);
-        if (!soul?.isUserSoul || soul.hp > 0) throw Error('잘못된 영혼 잔해');
-        let wisp = oldWisps.get(saved.soulId);
-        if (wisp?.soul === soul) {
-            oldWisps.delete(saved.soulId);
-            wisps.push(wisp);
-        } else {
-            spawn(soul);
-            wisp = wisps.at(-1);
+        for (const arrow of oldArrows) {
+            if (arrow) projectiles.releaseDetached(arrow);
         }
-        wisp.group.position.fromArray(saved.position);
-        wisp.vel.fromArray(saved.vel);
     }
-    for (const wisp of oldWisps.values()) remove(wisp);
 }

@@ -1,5 +1,5 @@
 import { DUNGEON, time } from './simulation/rules.js';
-import { canUseResonance } from './simulation/resonance.js';
+import { ResonanceRules } from './simulation/resonance.js';
 
 function hudPlayer(player) {
     const {
@@ -138,7 +138,8 @@ export function projectRaidWorkerHud(world) {
             markedSeeds,
             inRange,
             ready: world.canStartDash(local),
-            resonanceReady: canUseResonance(local) && (!world.dungeon.dungeon.active || inRange),
+            resonanceReady:
+                ResonanceRules.canUseResonance(local) && (!world.dungeon.dungeon.active || inRange),
             hasRemnants: wisps.some((wisp) => wisp.soul.ownerId === local.id),
         },
     };

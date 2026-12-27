@@ -18,7 +18,7 @@ import {
     createLocalParticipant,
 } from './raid-mount-population.js';
 import { bindHitEffects, wireBossDamage } from './raid-mount-outcome.js';
-import { createRaidProjectileAuthority } from './raid-projectile-authority.js';
+import { RaidProjectileAuthority } from './raid-projectile-authority.js';
 import { prepareBowAttacks } from './raid-mount-weapons.js';
 import { raidNetworkSimulationPorts } from './raid-mount-network-simulation.js';
 
@@ -173,7 +173,9 @@ export function createRaidHeadlessWorld(
             },
         }),
     };
-    const weapons = createRaidProjectileAuthority({ clamp, planarDistance, arrows: visual.arrows });
+    const weapons = {
+        projectiles: new RaidProjectileAuthority({ clamp, planarDistance, arrows: visual.arrows }),
+    };
     const context = {
         attacks,
         combat,

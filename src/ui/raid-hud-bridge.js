@@ -1,5 +1,5 @@
 import { createRaidHud } from './raid-hud.js';
-import { canUseResonance } from '../raid/simulation/resonance.js';
+import { ResonanceRules } from '../raid/simulation/resonance.js';
 import { DUNGEON, time } from '../raid/simulation/rules.js';
 import { BOSS_DEPTH } from '../dungeon/simulation/route.js';
 
@@ -112,7 +112,7 @@ function canShowResonance(outcome, raid, ready, commands, player, dungeon, findB
         raid.status === 'playing' &&
         ready &&
         !commands.moving &&
-        canUseResonance(player) &&
+        ResonanceRules.canUseResonance(player) &&
         (!dungeon?.active || Boolean(findBowTarget(player)))
     );
 }

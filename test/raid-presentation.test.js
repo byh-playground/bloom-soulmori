@@ -1,4 +1,4 @@
-import { sampleArrowArc } from '../src/raid/simulation/arrow-arc.js';
+import { RaidArrowPath } from '../src/raid/simulation/arrow-arc.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Group, Vector3 } from '../src/vendor/three/three.module.js';
@@ -62,7 +62,7 @@ test('GameKit paces the raid in equal refresh intervals after warm-up', () => {
 test('projectile arc stays continuous between confirmed flight phases', () => {
     const a = { start: new Vector3(0, 1, 0), end: new Vector3(10, 1, 0), arcHeight: 4 };
     const out = new Vector3();
-    assert.deepEqual(sampleArrowArc(out, a, 0).toArray(), [0, 1, 0]);
-    assert.deepEqual(sampleArrowArc(out, a, 0.5).toArray(), [5, 5, 0]);
-    assert.equal(sampleArrowArc(out, a, 0.55).x, 5.5);
+    assert.deepEqual(RaidArrowPath.sample(out, a, 0).toArray(), [0, 1, 0]);
+    assert.deepEqual(RaidArrowPath.sample(out, a, 0.5).toArray(), [5, 5, 0]);
+    assert.equal(RaidArrowPath.sample(out, a, 0.55).x, 5.5);
 });

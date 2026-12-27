@@ -2,7 +2,7 @@ import { createWorldCheckpoint } from './raid-world-checkpoint.js';
 import { DungeonTraversal } from './simulation/raid-tick.js';
 import { RaidCombatStep } from './raid-combat-step.js';
 import { createRaidRoster } from './raid-roster.js';
-import { createArrowFlight } from './simulation/arrow-flight.js';
+import { RaidArrowFlight } from './simulation/arrow-flight.js';
 import { RaidArcherSteering } from './simulation/archer-steering.js';
 import * as THREE from '../vendor/three/three.module.js';
 import {
@@ -194,10 +194,8 @@ export function bindCheckpoint({
         THREE,
         actors: visual.actors,
         units: population.units,
-        arrows: visual.arrows,
-        releaseArrow: weapons.releaseArrow,
-        soulWisps: population.soulWisps,
-        removeWisp: population.removeWisp,
+        projectiles: weapons.projectiles,
+        remnants: population.remnants,
         players: population.players,
         raid: encounter.raid,
         finishRaid: outcome.finishRaid,
@@ -244,10 +242,8 @@ export function bindCheckpoint({
             syncDungeonBoss: dungeon.syncDungeonBoss,
             combat: foundation.COMBAT,
             form: foundation.form,
-            spawnArrowProjectile: weapons.spawnArrowProjectile,
-            releaseArrow: weapons.releaseArrow,
-            spawnSoulWisp: population.spawnSoulWisp,
-            removeWisp: population.removeWisp,
+            projectiles: weapons.projectiles,
+            remnants: population.remnants,
         }));
 }
 
@@ -261,23 +257,21 @@ function wireWorldFlightAndTraversal({
     visual,
     weapons,
 }) {
-    combat.advanceArrows = createArrowFlight(THREE, {
-        arrows: visual.arrows,
+    const flight = new RaidArrowFlight(THREE, {
+        projectiles: weapons.projectiles,
         readPlayer: () => population.player,
         cue: foundation.cue,
-        arrowProgress: weapons.arrowProgress,
         isReplaying: () => foundation.replayingRaid,
         resolveArrowImpact: weapons.resolveArrowImpact,
-        releaseArrow: weapons.releaseArrow,
         raid: encounter.raid,
         stuckArrows: dungeon.stuckArrows,
     });
+    combat.advanceArrows = flight.advance.bind(flight);
     const traversal = new DungeonTraversal(THREE, {
         dungeon: dungeon.dungeon,
         players: population.players,
         fieldLoot: dungeon.fieldLoot,
-        arrows: visual.arrows,
-        releaseArrow: weapons.releaseArrow,
+        projectiles: weapons.projectiles,
         isReplaying: () => foundation.replayingRaid,
         resetRaidEffects: combat.resetRaidEffects,
         units: population.units,

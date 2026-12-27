@@ -40,17 +40,7 @@ function addOnlineMember(
 }
 
 export function createRaidRoster(context) {
-    const {
-        actors,
-        units,
-        arrows,
-        releaseArrow,
-        soulWisps,
-        removeWisp,
-        players,
-        raid,
-        finishRaid,
-    } = context;
+    const { actors, units, projectiles, remnants, players, raid, finishRaid } = context;
     function clearEntity(unit) {
         actors.destroy(unit);
         disposeGroup(unit.root);
@@ -62,18 +52,8 @@ export function createRaidRoster(context) {
                 (u) => (includeBody && u === body) || (u.isUserSoul && u.ownerId === body.id),
             ),
         );
-        for (let i = arrows.length - 1; i >= 0; i--) {
-            const arrow = arrows[i];
-            if (!owned.has(arrow.shooter)) continue;
-            releaseArrow(arrow);
-            arrows.splice(i, 1);
-        }
-        for (let i = soulWisps.length - 1; i >= 0; i--) {
-            const wisp = soulWisps[i];
-            if (!owned.has(wisp.soul)) continue;
-            removeWisp(wisp);
-            soulWisps.splice(i, 1);
-        }
+        projectiles.removeShooters(owned);
+        remnants.removeOwned(owned);
         for (let i = units.length - 1; i >= 0; i--) {
             if (!owned.has(units[i])) continue;
             // Area attacks iterate a precomputed list. Invalidate a removed
