@@ -1,7 +1,7 @@
 import { createArcherState } from './archer-state.js';
 import { ArcherSpecialties } from './simulation/archer-specialties.js';
 import { ArcherLooks } from '../progression/looks.js';
-import { ArcherLooks } from './archer-looks.js';
+import { createArcherLook } from './archer-looks.js';
 import { addArcherProps } from './archer-props.js';
 import { createDashRules, DUNGEON } from './simulation/rules.js';
 import { UNIT_POSES, capturePose, restorePose } from './checkpoint.js';
