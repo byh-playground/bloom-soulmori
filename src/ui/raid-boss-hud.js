@@ -1,5 +1,5 @@
-import { integerText } from './numbers.js';
-import { pips, setText } from './raid-hud-dom.js';
+import { RaidNumbers } from './numbers.js';
+import { HudDom } from './raid-hud-dom.js';
 import { time } from '../raid/simulation/rules.js';
 
 const rangedAdvice = {
@@ -22,7 +22,7 @@ class BossMeters {
         phase.after(seedCount);
         const stagger = byId('stagger-fill');
         const staggerMeter = stagger.parentElement;
-        const armor = pips('armor-pips', boss.armorChunks.length);
+        const armor = HudDom.pips('armor-pips', boss.armorChunks.length);
         return {
             byId,
             boss,
@@ -56,8 +56,11 @@ class BossMeters {
         } = this.#ports;
         const percent = (boss.hp / boss.maxHp) * 100;
         bossHp.style.transform = 'scaleX(' + percent / 100 + ')';
-        setText(bossPercent, percent > 0 && percent < 0.5 ? '1% 미만' : integerText(percent) + '%');
-        setText(phase, outcome === 'cleared' ? '토벌 완료' : phases[boss.phase2 ? 1 : 0]);
+        HudDom.setText(
+            bossPercent,
+            percent > 0 && percent < 0.5 ? '1% 미만' : RaidNumbers.integerText(percent) + '%',
+        );
+        HudDom.setText(phase, outcome === 'cleared' ? '토벌 완료' : phases[boss.phase2 ? 1 : 0]);
         const progress = Math.min(
             1,
             down
@@ -79,7 +82,7 @@ class BossMeters {
         byId('armor-pips').setAttribute('aria-label', `갑주 ${intact}/${armor.length}`);
 
         seedCount.toggleAttribute('hidden', !markedSeeds || Boolean(outcome));
-        if (!seedCount.hidden) setText(seedCount, `씨앗 ${markedSeeds}`);
+        if (!seedCount.hidden) HudDom.setText(seedCount, `씨앗 ${markedSeeds}`);
     }
 }
 
@@ -87,9 +90,9 @@ export class BossHud {
     static paintBossCall(call, variantTag, callText, message, danger, roll) {
         call.toggleAttribute('hidden', !message);
         call.classList.toggle('danger', danger);
-        setText(variantTag, roll < 0.25 ? '속공' : roll > 0.75 ? '대형' : '');
+        HudDom.setText(variantTag, roll < 0.25 ? '속공' : roll > 0.75 ? '대형' : '');
         variantTag.classList.toggle('wide-attack', roll > 0.75);
-        setText(callText, message);
+        HudDom.setText(callText, message);
     }
 
     static #afterBossCallPaint() {

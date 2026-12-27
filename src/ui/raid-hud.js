@@ -60,7 +60,8 @@ export class RaidOverlayPreparation {
 
 import { RaidDashHud } from './raid-dash-hud.js';
 import { RaidPlayerHud } from './raid-player-hud.js';
-import { setText, seconds } from './raid-hud-dom.js';
+import { HudDom } from './raid-hud-dom.js';
+import { RaidNumbers } from './numbers.js';
 // Only the first volley tips are remembered. The current world always decides
 // whether a movement cue is safe, including on reconnect or rollback.
 export class RaidGuidance {
@@ -90,7 +91,7 @@ export class RaidGuidance {
         if (hasRemnants) return danger ? '' : RaidGuidance.#rescueTip(ready);
         if (!inRange) return danger ? '' : '사거리 밖 · 다가가면 자동 사격';
         if (this.#explainSoul && souls)
-            return `영혼이 최대 ${seconds(participant.profile.soulDurationMs)} 함께 싸워요`;
+            return `영혼이 최대 ${RaidNumbers.seconds(participant.profile.soulDurationMs)} 함께 싸워요`;
         if (this.#explainBow) {
             const { every = scatterEvery, attack = '확산' } = player.specialty ?? {};
             return `이동해도 자동 사격 · ${every}타마다 ${attack}`;
@@ -110,7 +111,7 @@ class RaidClock {
         const secondsLeft = Math.max(0, Math.ceil(remainingMs / 1000));
         const minutes = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
         const seconds = String(secondsLeft % 60).padStart(2, '0');
-        setText(timer, `${minutes}:${seconds}`);
+        HudDom.setText(timer, `${minutes}:${seconds}`);
         timer.parentElement.classList.toggle('urgent', secondsLeft <= 30);
     }
 }
@@ -150,9 +151,9 @@ class RaidSpectatorHud {
         spectatorPanel.toggleAttribute('hidden', !eliminated);
         if (!eliminated) return;
         nextSpectator.toggleAttribute('hidden', !(spectating?.count > 1 && onNextSpectator));
-        setText(spectatorName, spectating?.name || '동료 대기 중');
+        HudDom.setText(spectatorName, spectating?.name || '동료 대기 중');
         const percent = Math.floor((spectating?.progress ?? 0) * 100) + '%';
-        setText(rescuePercent, percent);
+        HudDom.setText(rescuePercent, percent);
         rescueFill.style.width = percent;
     }
 }
@@ -222,13 +223,13 @@ export class RaidHud {
             Boolean(state.resonanceReady),
         );
         updatePlayer.updatePlayer(player);
-        setText(party, online ? `${fighters}명` : `전력 ${fighters}`);
+        HudDom.setText(party, online ? `${fighters}명` : `전력 ${fighters}`);
         soulCount.toggleAttribute('hidden', souls === 0);
-        setText(soulCount, `영혼 ${activeSouls}/${souls}`);
+        HudDom.setText(soulCount, `영혼 ${activeSouls}/${souls}`);
         guide.classList.toggle(
             'soul-tip',
             player.hp <= 0 || state.hasRemnants || (souls > 0 && state.inRange),
         );
-        setText(guide, guidance.guidance(state, danger));
+        HudDom.setText(guide, guidance.guidance(state, danger));
     }
 }

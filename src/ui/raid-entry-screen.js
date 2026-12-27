@@ -193,53 +193,56 @@ const portraitArt = {
     },
 };
 
-function drawPortrait({ colors, rows }) {
-    const paths = colors.map(() => '');
-    rows.forEach((row, y) => {
-        for (const match of row.matchAll(/([0-9a-z])\1*/g)) {
-            const color = parseInt(match[1], 36);
-            paths[color] += `M${match.index} ${y}h${match[0].length}v1h-${match[0].length}Z`;
-        }
-    });
-    const half = paths.map((d, i) => `<path fill="${colors[i]}" d="${d}"/>`).join('');
-    return `<g transform="translate(0 ${Math.floor((22 - rows.length) / 2)})">${half}<g transform="translate(24 0) scale(-1 1)">${half}</g></g>`;
-}
+export class RaidEntryScreen {
+    static #drawPortrait({ colors, rows }) {
+        const paths = colors.map(() => '');
+        rows.forEach((row, y) => {
+            for (const match of row.matchAll(/([0-9a-z])\1*/g)) {
+                const color = parseInt(match[1], 36);
+                paths[color] += `M${match.index} ${y}h${match[0].length}v1h-${match[0].length}Z`;
+            }
+        });
+        const half = paths.map((d, i) => `<path fill="${colors[i]}" d="${d}"/>`).join('');
+        return `<g transform="translate(0 ${Math.floor((22 - rows.length) / 2)})">${half}<g transform="translate(24 0) scale(-1 1)">${half}</g></g>`;
+    }
 
-export function bossPortrait(tier) {
-    const { form } = bossForTier(tier);
-    const twins = form === 'twins';
-    const art = drawPortrait(portraitArt[twins ? 'boar' : form]);
-    const pair = twins
-        ? `<g transform="translate(0 3) scale(.61)">${art}</g><g transform="translate(9 7) scale(.61)">${art}</g>`
-        : art;
-    return `<svg viewBox="0 0 24 22" shape-rendering="crispEdges" aria-hidden="true">${pair}</svg>`;
-}
+    static bossPortrait(tier) {
+        const { form } = bossForTier(tier);
+        const twins = form === 'twins';
+        const art = RaidEntryScreen.#drawPortrait(portraitArt[twins ? 'boar' : form]);
+        const pair = twins
+            ? `<g transform="translate(0 3) scale(.61)">${art}</g><g transform="translate(9 7) scale(.61)">${art}</g>`
+            : art;
+        return `<svg viewBox="0 0 24 22" shape-rendering="crispEdges" aria-hidden="true">${pair}</svg>`;
+    }
 
-export function raidStill(tier, look) {
-    return `raid-entry${tier === 1 ? '' : '-' + tier}${look === 'feather' ? '' : '-' + look}.webp`;
-}
+    static raidStill(tier, look) {
+        return `raid-entry${tier === 1 ? '' : '-' + tier}${look === 'feather' ? '' : '-' + look}.webp`;
+    }
 
-export function raidEntryHome({
-    look,
-    guest,
-    version,
-    nextTier,
-    completed,
-    totalClears,
-    canForge,
-    blocked,
-}) {
-    const archer = ArcherLooks.entries.find((entry) => entry.id === ArcherLooks.normalize(look));
-    const still = raidStill(nextTier, archer.id);
-    const caption = completed ? '최종 보스' : '다음 보스';
-    const stages =
-        nextTier > 1
-            ? '<button type="button" class="stage-select" data-nav="/dungeons">스테이지 선택</button>'
-            : `<div class="stage-locked">
+    static raidEntryHome({
+        look,
+        guest,
+        version,
+        nextTier,
+        completed,
+        totalClears,
+        canForge,
+        blocked,
+    }) {
+        const archer = ArcherLooks.entries.find(
+            (entry) => entry.id === ArcherLooks.normalize(look),
+        );
+        const still = RaidEntryScreen.raidStill(nextTier, archer.id);
+        const caption = completed ? '최종 보스' : '다음 보스';
+        const stages =
+            nextTier > 1
+                ? '<button type="button" class="stage-select" data-nav="/dungeons">스테이지 선택</button>'
+                : `<div class="stage-locked">
                 <svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="8" width="12" height="9" rx="2"/><path d="M4 8V5a4 4 0 0 1 8 0v3M8 11v3"/></svg>
                 <span>스테이지 선택<small>1단계 정복 후</small></span>
             </div>`;
-    return `<section class="hero" data-tier="${nextTier}" data-look="${archer.id}" id="home-hero" style="background-image:url('./src/assets/${still}')" aria-labelledby="soulmori-title">
+        return `<section class="hero" data-tier="${nextTier}" data-look="${archer.id}" id="home-hero" style="background-image:url('./src/assets/${still}')" aria-labelledby="soulmori-title">
         <button type="button" class="archer-trigger" data-archer-picker aria-haspopup="dialog" aria-label="궁수 선택, 현재 ${archer.name}" ${blocked ? 'disabled' : ''}>
             <img src="./src/assets/archer-${archer.id}.png" width="38" height="38" alt="">
             <span>${archer.name}</span><svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m4 2 4 4-4 4"/></svg>
@@ -252,7 +255,7 @@ export function raidEntryHome({
     <section class="home-actions" aria-label="레이드 입장">
         <div class="raid-target">
             <small class="raid-target-caption">${caption}</small>
-            <span class="raid-portrait" aria-hidden="true">${bossPortrait(nextTier)}</span>
+            <span class="raid-portrait" aria-hidden="true">${RaidEntryScreen.bossPortrait(nextTier)}</span>
             <div class="raid-target-info"><h3>${bossForTier(nextTier).name}</h3><span>${nextTier}단계</span></div>
             ${totalClears ? `<div class="raid-clear-total"><span>누적 정복</span> <strong>${totalClears.toLocaleString('ko-KR')}회</strong></div>` : ''}
         </div>
@@ -274,15 +277,26 @@ export function raidEntryHome({
             </nav>
         </div>
     </section>`;
+    }
 }
-
+export const raidEntryHome = RaidEntryScreen.raidEntryHome;
+export class RaidEntryFeedback {
+    #root;
+    constructor(root) {
+        this.#root = root;
+    }
+    setEntryFeedback(pending) {
+        const root = this.#root;
+        const control = root.querySelector('[data-entry-action]');
+        if (!control) return false;
+        control.toggleAttribute('data-entry-pending', pending);
+        control.setAttribute('aria-disabled', String(pending));
+        control.setAttribute('aria-busy', String(pending));
+        const status = root.querySelector('[data-entry-live]');
+        if (status) status.textContent = pending ? '레이드에 연결하는 중입니다.' : '';
+        return true;
+    }
+}
 export function setEntryFeedback(root, pending) {
-    const control = root.querySelector('[data-entry-action]');
-    if (!control) return false;
-    control.toggleAttribute('data-entry-pending', pending);
-    control.setAttribute('aria-disabled', String(pending));
-    control.setAttribute('aria-busy', String(pending));
-    const status = root.querySelector('[data-entry-live]');
-    if (status) status.textContent = pending ? '레이드에 연결하는 중입니다.' : '';
-    return true;
+    return new RaidEntryFeedback(root).setEntryFeedback(pending);
 }

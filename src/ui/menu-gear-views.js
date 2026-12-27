@@ -1,6 +1,6 @@
-import { formatStat, integerText } from './numbers.js';
-import { iconMarkup } from './equipment-icons.js';
-import { escapeHTML } from './html-text.js';
+import { RaidNumbers } from './numbers.js';
+import { EquipmentIcons } from './equipment-icons.js';
+import { HtmlText } from './html-text.js';
 import { ArcherLooks } from '../progression/looks.js';
 import {
     SLOT,
@@ -103,14 +103,14 @@ export class GearForgeAvailability {
 
 export class GearMenuView {
     static #statText(id, value, def) {
-        return formatStat(id, value, !(id === 'power' && def.slot === 'weapon'));
+        return RaidNumbers.formatStat(id, value, !(id === 'power' && def.slot === 'weapon'));
     }
 
     static #itemTile(i, action, selected = false, extra = '', compact = false) {
         const d = DEFINITIONS[i.defId],
             r = RARITY[i.rarity],
             base = i.stats[d.base];
-        return `<button type="button" class="item-tile${selected ? ' selected' : ''}" ${action} style="border-color:${selected ? '#e9cd8a' : r.color + '77'}">${iconMarkup(d.slot, r.color)}<span class="tile-text"><b style="color:${r.color}">${escapeHTML(d.name)}</b><small>${r.name} · ${compact ? '' : `${i.tier}단계 · ${STAT[d.base].name} `}${GearMenuView.#statText(d.base, base.current, d)}</small>${extra}</span></button>`;
+        return `<button type="button" class="item-tile${selected ? ' selected' : ''}" ${action} style="border-color:${selected ? '#e9cd8a' : r.color + '77'}">${EquipmentIcons.iconMarkup(d.slot, r.color)}<span class="tile-text"><b style="color:${r.color}">${HtmlText.escapeHTML(d.name)}</b><small>${r.name} · ${compact ? '' : `${i.tier}단계 · ${STAT[d.base].name} `}${GearMenuView.#statText(d.base, base.current, d)}</small>${extra}</span></button>`;
     }
 
     static rewardTileFor(profile, item) {
@@ -120,11 +120,11 @@ export class GearMenuView {
         const stats = GearStatPreview.gearComparisonStats(profile, item);
         const preview = stats.find(({ key }) => key === def.base);
         const summary = preview.diff
-            ? `${preview.name} ${integerText(preview.from)}${preview.unit} → <strong class="${preview.gain ? 'gain' : 'loss'}">${integerText(preview.to)}${preview.unit}</strong>`
-            : `${preview.name} ${integerText(preview.to)}${preview.unit}`;
+            ? `${preview.name} ${RaidNumbers.integerText(preview.from)}${preview.unit} → <strong class="${preview.gain ? 'gain' : 'loss'}">${RaidNumbers.integerText(preview.to)}${preview.unit}</strong>`
+            : `${preview.name} ${RaidNumbers.integerText(preview.to)}${preview.unit}`;
         return `<button type="button" class="item-tile" data-reward="${item.id}" aria-haspopup="dialog" style="border-color:${rarity.color}77">
-        ${iconMarkup(def.slot, rarity.color)}
-        <span class="tile-text"><b style="color:${rarity.color}">${escapeHTML(def.name)} · ${rarity.name}</b><small>${summary}</small></span>
+        ${EquipmentIcons.iconMarkup(def.slot, rarity.color)}
+        <span class="tile-text"><b style="color:${rarity.color}">${HtmlText.escapeHTML(def.name)} · ${rarity.name}</b><small>${summary}</small></span>
         <span class="reward-action">${worn ? '장착 중' : '비교 ›'}</span>
     </button>`;
     }
@@ -139,7 +139,7 @@ export class GearMenuView {
         ]
             .map(
                 ([n, v]) =>
-                    `<div class="stat-box"><small>${n}</small><b>${integerText(v)}</b></div>`,
+                    `<div class="stat-box"><small>${n}</small><b>${RaidNumbers.integerText(v)}</b></div>`,
             )
             .join('')}</div>`;
     }
@@ -149,7 +149,7 @@ export class GearMenuView {
         const name = item ? DEFINITIONS[item.defId].name : '미장착';
         const color = item ? RARITY[item.rarity].color : '#9daebf';
         const selected = selection === slot;
-        return `<button type="button" data-slot="${slot}" class="slot-btn ${selected ? 'selected' : ''}${item ? '' : ' empty-slot'}" aria-pressed="${selected}" aria-label="${SLOT[slot]} · ${escapeHTML(name)}${item ? ' 장착 중' : ''}" ${compact ? `style="--slot-rarity:${color}"` : ''}>${iconMarkup(slot, color)}<span class="slot-name">${SLOT[slot]}</span><span class="slot-item" style="color:${color}">${escapeHTML(name)}</span></button>`;
+        return `<button type="button" data-slot="${slot}" class="slot-btn ${selected ? 'selected' : ''}${item ? '' : ' empty-slot'}" aria-pressed="${selected}" aria-label="${SLOT[slot]} · ${HtmlText.escapeHTML(name)}${item ? ' 장착 중' : ''}" ${compact ? `style="--slot-rarity:${color}"` : ''}>${EquipmentIcons.iconMarkup(slot, color)}<span class="slot-name">${SLOT[slot]}</span><span class="slot-item" style="color:${color}">${HtmlText.escapeHTML(name)}</span></button>`;
     }
 
     static slotStrip(profile, selection) {
@@ -163,7 +163,7 @@ export class GearMenuView {
         const slots = (list) =>
             list.map((slot) => GearMenuView.#slotButton(profile, slot, selection, true)).join('');
         return `<section class="gear-overview" aria-labelledby="gear-hero-title">
-        <header class="gear-overview-head"><h2 id="gear-hero-title">내 궁수</h2><span>${escapeHTML(nickname)}</span></header>
+        <header class="gear-overview-head"><h2 id="gear-hero-title">내 궁수</h2><span>${HtmlText.escapeHTML(nickname)}</span></header>
         <div class="gear-paper-doll" role="group" aria-label="착용 중인 장비 슬롯">
             <div class="gear-side-slots">${slots(['weapon', 'armor', 'accessory'])}</div>
             <div class="gear-portrait">
@@ -171,7 +171,7 @@ export class GearMenuView {
             </div>
             <div class="gear-side-slots">${slots(['head', 'boots', 'soul'])}</div>
         </div>
-        <div class="gear-overview-stats" aria-label="현재 전투 능력치"><span>공격력 <strong>${formatStat('power', power, false)}</strong></span><span>최대 체력 <strong>${formatStat('hp', hp, false)}</strong></span></div>
+        <div class="gear-overview-stats" aria-label="현재 전투 능력치"><span>공격력 <strong>${RaidNumbers.formatStat('power', power, false)}</strong></span><span>최대 체력 <strong>${RaidNumbers.formatStat('hp', hp, false)}</strong></span></div>
     </section>`;
     }
 
@@ -199,7 +199,7 @@ export class GearMenuView {
         return `<ul class="forge-stat-rows">${rows
             .map(
                 ({ id, from, to, capped }) =>
-                    `<li><span>${STAT[id].name}</span><span>${GearMenuView.#statText(id, from, definition)} → <strong>${GearMenuView.#statText(id, to, definition)}</strong> <b class="gain forge-gain">${formatStat(id, to - from)}${capped ? ' (상한)' : ''}</b></span></li>`,
+                    `<li><span>${STAT[id].name}</span><span>${GearMenuView.#statText(id, from, definition)} → <strong>${GearMenuView.#statText(id, to, definition)}</strong> <b class="gain forge-gain">${RaidNumbers.formatStat(id, to - from)}${capped ? ' (상한)' : ''}</b></span></li>`,
             )
             .join('')}</ul>`;
     }
@@ -211,7 +211,7 @@ export class GearMenuView {
         const rarity = RARITY[item.rarity];
         return `<article class="gear-item-card ${selected ? 'gear-candidate' : ''}" style="--item-tier:${rarity.color}">
         <small>${label}</small>
-        <div>${iconMarkup(def.slot, rarity.color)}<span><b>${escapeHTML(def.name)}</b><small>${rarity.name} · ${item.tier}단계</small></span></div>
+        <div>${EquipmentIcons.iconMarkup(def.slot, rarity.color)}<span><b>${HtmlText.escapeHTML(def.name)}</b><small>${rarity.name} · ${item.tier}단계</small></span></div>
         <p>${STAT[def.base].name} <strong>${GearMenuView.#statText(def.base, item.stats[def.base].current, def)}</strong></p>
     </article>`;
     }
@@ -221,10 +221,10 @@ export class GearMenuView {
             .filter(({ diff }) => diff)
             .map(({ name, from, to, unit, diff, gain }) => {
                 const deltaUnit = unit === '%' ? '%p' : unit;
-                const change = integerText(diff, { signed: true });
+                const change = RaidNumbers.integerText(diff, { signed: true });
                 const label =
                     change === '0' ? (diff > 0 ? '소폭 증가' : '소폭 감소') : change + deltaUnit;
-                return `<div class="gear-delta-row"><span>${name}</span><span>${integerText(from)}${unit} <span aria-hidden="true">→</span> <b>${integerText(to)}${unit}</b></span><strong class="${gain ? 'gain' : 'loss'}"><span class="entry-sr-only">${gain ? '개선' : '악화'}</span>${label}</strong></div>`;
+                return `<div class="gear-delta-row"><span>${name}</span><span>${RaidNumbers.integerText(from)}${unit} <span aria-hidden="true">→</span> <b>${RaidNumbers.integerText(to)}${unit}</b></span><strong class="${gain ? 'gain' : 'loss'}"><span class="entry-sr-only">${gain ? '개선' : '악화'}</span>${label}</strong></div>`;
             });
     }
 
@@ -242,7 +242,7 @@ export class GearMenuView {
         ${same && alternatives !== null ? `<p class="gear-hint">${alternatives ? '보관함에서 다른 장비를 고르면 바뀌는 수치만 보여줘요.' : '이 슬롯에 비교할 장비가 없어요. 레이드 보상에서 장비를 얻을 수 있어요.'}</p>` : ''}
         ${!same ? `<div class="gear-deltas" aria-label="장착 시 능력치 변화">${changes.join('') || '<p class="gear-hint">장착 후 달라지는 능력치가 없어요.</p>'}</div>` : ''}
         <details class="gear-effect"${changedEffect ? ' open' : ''}><summary>고유 효과${changedEffect ? ' 변화' : ''}</summary>
-            ${changedEffect ? `<p>현재 · ${escapeHTML(currentEffect)}</p>` : ''}<p>${changedEffect ? '장착 후 · ' : ''}${escapeHTML(def.effect)}</p>
+            ${changedEffect ? `<p>현재 · ${HtmlText.escapeHTML(currentEffect)}</p>` : ''}<p>${changedEffect ? '장착 후 · ' : ''}${HtmlText.escapeHTML(def.effect)}</p>
         </details>
     </section>`;
     }
@@ -256,7 +256,7 @@ export class GearMenuView {
         const locked = profile.run || blocked;
         const hint = GearForgeAvailability.gearActionHint(profile, blocked, slots, canForge);
         return `<div class="gear-dock" aria-label="선택 장비 작업">${hint ? `<p>${hint}</p>` : ''}<div class="gear-dock-actions">
-        <button type="button" ${same ? 'class="gear-worn" disabled' : 'class="primary"'} data-equip="${selected.id}" ${!same && locked ? 'disabled' : ''}>${same ? '장착 중' : `${escapeHTML(def.name)} 장착`}</button>
+        <button type="button" ${same ? 'class="gear-worn" disabled' : 'class="primary"'} data-equip="${selected.id}" ${!same && locked ? 'disabled' : ''}>${same ? '장착 중' : `${HtmlText.escapeHTML(def.name)} 장착`}</button>
         <button type="button" data-forge-main="${selected.id}" ${locked || !canForge ? 'disabled' : ''}>합성 ${slots.used}/${slots.max}</button>
     </div></div>`;
     }
@@ -269,7 +269,7 @@ export class GearMenuView {
         const def = DEFINITIONS[selected.defId];
         const same = ProgressionProfile.equipped(profile, selected.id);
         return `<div class="gear-selection">
-        <span><small>${same ? '장착 중' : '선택 장비'}</small><b>${escapeHTML(def.name)}</b></span>
+        <span><small>${same ? '장착 중' : '선택 장비'}</small><b>${HtmlText.escapeHTML(def.name)}</b></span>
         <button type="button" id="gear-compare-title" data-gear-details="compare">${same ? '장비 상세' : '교체 비교'}</button>
         <button type="button" data-gear-details="stats">능력치</button>
     </div>`;

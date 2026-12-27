@@ -1,11 +1,25 @@
-export const routeNow = () => location.hash.slice(1) || '/';
-export function openPanelRoute(action) {
-    const path = action === 'equipment' ? (routeNow() === '/forge' ? '/forge' : '/equipment') : '/';
-    history.replaceState(null, '', '#' + path);
-}
-export const raidRoute = (r) => /^\/raid\/([1-9]\d*)$/.exec(r);
-export function createNavigation({ community, laboratory, appMode, renderMenu, shellContent }) {
-    function routeTo(path, replace = false, state = null) {
+export class Navigation {
+    static routeNow() {
+        return location.hash.slice(1) || '/';
+    }
+    static openPanelRoute(action) {
+        const path =
+            action === 'equipment'
+                ? Navigation.routeNow() === '/forge'
+                    ? '/forge'
+                    : '/equipment'
+                : '/';
+        history.replaceState(null, '', '#' + path);
+    }
+    static raidRoute(r) {
+        return /^\/raid\/([1-9]\d*)$/.exec(r);
+    }
+    constructor(options) {
+        this.#ports = options;
+    }
+    #ports;
+    routeTo(path, replace = false, state = null) {
+        const { community, laboratory, appMode, renderMenu } = this.#ports;
         if (community && path === '/') return community.requestReturn();
         if (community?.surface === 'panel' && !['/equipment', '/forge'].includes(path)) return;
         if (laboratory) {
@@ -15,27 +29,39 @@ export function createNavigation({ community, laboratory, appMode, renderMenu, s
             location.href = u.href;
             return;
         }
-        if (routeNow() === path) {
+        if (Navigation.routeNow() === path) {
             if (appMode === 'menu') renderMenu();
             return;
         }
-        changeLocation(path, replace, state);
+        this.#changeLocation(path, replace, state);
     }
-    function changeLocation(path, replace, state) {
+    #changeLocation(path, replace, state) {
+        const { appMode, renderMenu } = this.#ports;
         if (replace) {
             history.replaceState(state, '', '#' + path);
-            if (appMode === 'menu' && !raidRoute(path)) renderMenu();
+            if (appMode === 'menu' && !Navigation.raidRoute(path)) renderMenu();
             else location.reload();
         } else if (state && appMode === 'menu') {
             history.pushState(state, '', '#' + path);
             renderMenu();
-            focusMenuHeading(path);
+            this.focusMenuHeading(path);
         } else location.hash = path;
     }
-    function focusMenuHeading(path) {
+    focusMenuHeading(path) {
+        const { shellContent } = this.#ports;
         if (path === '/') shellContent.querySelector('.main-play')?.focus();
         else if (path === '/dungeons') document.getElementById('replay-title')?.focus();
         else document.getElementById('app-title')?.focus();
     }
-    return { routeTo, focusMenuHeading };
+}
+
+export const routeNow = Navigation.routeNow,
+    raidRoute = Navigation.raidRoute,
+    openPanelRoute = Navigation.openPanelRoute;
+export function createNavigation(options) {
+    const owner = new Navigation(options);
+    return {
+        routeTo: owner.routeTo.bind(owner),
+        focusMenuHeading: owner.focusMenuHeading.bind(owner),
+    };
 }

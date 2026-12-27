@@ -1,4 +1,5 @@
-import { setText, seconds } from './raid-hud-dom.js';
+import { HudDom } from './raid-hud-dom.js';
+import { RaidNumbers } from './numbers.js';
 import { time } from '../raid/simulation/rules.js';
 
 const dashLabels = {
@@ -61,7 +62,7 @@ export class RaidDashHud {
 
     static #dashCaption(slots, charged, ready, state, remainingMs) {
         if (slots > 1 && (ready || state === 'cooldown')) return `${charged}/${slots}`;
-        if (state === 'cooldown') return seconds(remainingMs);
+        if (state === 'cooldown') return RaidNumbers.seconds(remainingMs);
         return dashLabels[state];
     }
 
@@ -91,16 +92,16 @@ export class RaidDashHud {
         const ariaDisabled = String(!ready && !resonanceReady);
         if (dash.getAttribute('aria-disabled') !== ariaDisabled)
             dash.setAttribute('aria-disabled', ariaDisabled);
-        setText(actionLabel, resonanceReady ? '공명' : '대시');
+        HudDom.setText(actionLabel, resonanceReady ? '공명' : '대시');
         if (resonanceReady) {
             dash.setAttribute('aria-label', '영혼 공명');
-            setText(caption, '발동');
-            setText(status, '영혼 공명 · Space');
+            HudDom.setText(caption, '발동');
+            HudDom.setText(status, '영혼 공명 · Space');
             return;
         }
         dash.setAttribute('aria-label', slots > 1 ? `대시 ${player.dashCharges}/${slots}` : '대시');
-        setText(caption, label);
-        setText(status, ready || state === 'cooldown' ? '대시 ' + label : label);
+        HudDom.setText(caption, label);
+        HudDom.setText(status, ready || state === 'cooldown' ? '대시 ' + label : label);
         const progress = remainingMs > 0 ? 1 - remainingMs / player.dash.cooldownMs : 0;
         const fill = slots > 1 ? (player.dashCharges + progress) / slots : ready ? 1 : progress;
         const width = Math.max(0, fill) * 100 + '%';

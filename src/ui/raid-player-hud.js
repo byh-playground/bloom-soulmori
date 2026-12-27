@@ -1,5 +1,6 @@
-import { integerText } from './numbers.js';
-import { pips, setText, seconds } from './raid-hud-dom.js';
+import { RaidNumbers } from './numbers.js';
+import { HudDom } from './raid-hud-dom.js';
+
 import { RESONANCE } from '../raid/simulation/resonance.js';
 import { DUNGEON, time } from '../raid/simulation/rules.js';
 
@@ -11,7 +12,7 @@ class PlayerVitals {
 
     #ports;
     constructor(byId, root) {
-        const lives = pips('life-pips', DUNGEON.maxRevives);
+        const lives = HudDom.pips('life-pips', DUNGEON.maxRevives);
         const hp = byId('player-hp-bar');
         const hpLabel = byId('hp-label');
         const hpValue = byId('player-hp-text');
@@ -24,29 +25,32 @@ class PlayerVitals {
         const reviving = player.participant.phase === 'reviving';
         const shield = player.shieldHp;
         const reviveMs = time.remainingMs(player.reviveRemaining);
-        const maxHp = integerText(player.maxHp);
-        const value = integerText(Math.max(1, player.hp));
+        const maxHp = RaidNumbers.integerText(player.maxHp);
+        const value = RaidNumbers.integerText(Math.max(1, player.hp));
         root.classList.toggle('spirit-mode', down);
-        setText(hpLabel, down ? '복귀' : 'HP');
-        setText(hpValue, down ? (reviving ? seconds(reviveMs) : '전사') : `${value}/${maxHp}`);
-        setText(
+        HudDom.setText(hpLabel, down ? '복귀' : 'HP');
+        HudDom.setText(
+            hpValue,
+            down ? (reviving ? RaidNumbers.seconds(reviveMs) : '전사') : `${value}/${maxHp}`,
+        );
+        HudDom.setText(
             shieldValue,
             !down && shield > 0
-                ? `보호막 ${integerText(shield, { signed: true, small: true })}`
+                ? `보호막 ${RaidNumbers.integerText(shield, { signed: true, small: true })}`
                 : '',
         );
         const fraction = PlayerVitals.#remainingHealth(player, down, reviving, reviveMs);
         hp.style.transform = 'scaleX(' + fraction + ')';
         const revives = player.participant.revivesRemaining;
         lives.forEach((pip, i) => pip.classList.toggle('active', i < revives));
-        setText(lifeCount, `${revives}/${lives.length}`);
+        HudDom.setText(lifeCount, `${revives}/${lives.length}`);
     }
 }
 
 class PlayerShotMeter {
     #ports;
     constructor(byId, root, combat) {
-        const shots = pips('shot-pips', Math.max(5, combat.scatterEvery));
+        const shots = HudDom.pips('shot-pips', Math.max(5, combat.scatterEvery));
         this.#ports = { byId, root, combat, shots };
     }
     updateShots(player, down) {

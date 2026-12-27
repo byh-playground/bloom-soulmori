@@ -1,6 +1,6 @@
 import { MAX_FIELD_DROPS } from '../dungeon/loot.js';
 import { EquipmentRoll, RARITY } from '../progression/model.js';
-import { equipmentSvg } from './equipment-icons.js';
+import { EquipmentIcons } from './equipment-icons.js';
 import { SLOT } from '../progression/equipment-catalog.js';
 
 export class LootBadges {
@@ -150,7 +150,7 @@ export class LootBadges {
                     for (const slot of Object.keys(SLOT)) {
                         const icon = document.createElement('span');
                         icon.hidden = true;
-                        icon.innerHTML = equipmentSvg(slot);
+                        icon.innerHTML = EquipmentIcons.equipmentSvg(slot);
                         content.append(icon);
                         icons[slot] = icon;
                     }
