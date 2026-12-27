@@ -338,8 +338,8 @@ src/raid/entry.js,storeRaidSession,domain-or-adapter-review,review,
 src/raid/entry.js,removeRaidSession,domain-or-adapter-review,review,
 src/raid/entry.js,resolveRaidEntry,domain-or-adapter-review,review,
 src/raid/expedition-presentation.js,createEncounterFx,closure-api,instance-owner,EncounterTelegraph
-src/raid/giant-gait.js,poseLeg,domain-or-adapter-review,review,
-src/raid/giant-gait.js,createGiantGait,closure-api,review,
+src/raid/giant-gait.js,poseLeg,instance-method,verified,GiantGait.#poseLeg mutates the owned nodes
+src/raid/giant-gait.js,createGiantGait,instance-method,verified,GiantGait owns support state and solver
 src/raid/giant-rig.js,ease,domain-or-adapter-review,static-domain,GiantRig.#ease scoped deterministic computation or construction-only helper (no exposed live state mutation)
 src/raid/giant-rig.js,swing,domain-or-adapter-review,static-domain,GiantRig.#swing scoped deterministic computation or construction-only helper (no exposed live state mutation)
 src/raid/giant-rig.js,buildGiantLegs,domain-or-adapter-review,static-domain,GiantRig.#buildGiantLegs scoped deterministic computation or construction-only helper (no exposed live state mutation)
@@ -834,7 +834,7 @@ src/raid/volley-visuals.js,paintThrowTrail,domain-or-adapter-review,review,
 src/raid/volley-visuals.js,createThrownShot,closure-api,review,
 src/raid/volley-visuals.js,createLightning,closure-api,review,
 src/raid/volley-visuals.js,createVolleyVisuals,closure-api,review,
-src/raid/voxel-rig.js,createVoxelRig,closure-api,review,
+src/raid/voxel-rig.js,createVoxelRig,instance-method,verified,VoxelRig and VoxelBatch own part geometry and upload cache
 src/raid/wyvern.js,bindWyvern,factory-review,static-domain,WyvernMeshBuilder.#bindWyvern finalizes its own construction data
 src/raid/wyvern.js,newWyvernGeometry,closure-api,instance-owner,"WyvernMeshBuilder owns geometry staging, anchors, bones, and bound construction ports"
 src/raid/wyvern.js,sculptWyvern,domain-or-adapter-review,static-domain,WyvernRig.#sculptWyvern scoped deterministic computation or construction-only helper (no exposed live state mutation)

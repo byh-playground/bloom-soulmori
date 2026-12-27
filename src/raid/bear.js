@@ -1,4 +1,4 @@
-import { createVoxelRig } from './voxel-rig.js';
+import { VoxelRig } from './voxel-rig.js';
 
 const stone = 0x746975,
     shade = 0x493f50,
@@ -206,14 +206,14 @@ export class BearRig {
         }
     }
     static createBear(THREE) {
-        const rig = createVoxelRig(THREE);
+        const rig = new VoxelRig(THREE);
         const { body, head } = BearRig.#sculptBearBody(rig);
         const probes = { body, head };
         const limbs = BearRig.#sculptBearLimbs(rig, probes, probes);
         const flower = BearRig.#sculptBearCrown(rig, head);
         const nodes = { body, head, flower };
-        const { material, submit } = rig.build();
-        return new BearRig({ root: rig.root, probes }, { nodes, limbs, material, submit });
+        const batch = rig.build();
+        return new BearRig({ root: rig.root, probes }, { nodes, limbs, batch });
     }
     animate({
         seconds = 0,
@@ -234,7 +234,8 @@ export class BearRig {
         phase2Amount = phase2 ? 1 : 0,
     } = {}) {
         const pose = this.#pose;
-        const { nodes, limbs, material, submit } = this.#resources;
+        const { nodes, limbs, batch } = this.#resources;
+        const { material } = batch;
         this.#phaseBlend(pose, phase, t);
         const { ready, active } = pose;
         const breath = Math.sin(seconds * 3.1) * (1 + 0.15 * phase2Amount);
@@ -263,7 +264,7 @@ export class BearRig {
         this.#poseBearBody(nodes, pose);
         this.#poseBearLegs(limbs, pose);
         material.emissive.setRGB(flash * 0.95, flash * 0.74, flash * 0.43);
-        submit(armor, (1 - deadAmount) * (0.6 + ready * 1.4 + phase2Amount * 0.8));
+        batch.submit(armor, (1 - deadAmount) * (0.6 + ready * 1.4 + phase2Amount * 0.8));
     }
 }
 

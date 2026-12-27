@@ -1,4 +1,4 @@
-import { createVoxelRig } from './voxel-rig.js';
+import { VoxelRig } from './voxel-rig.js';
 
 // A split toe is yawed by ±0.08 before the entire leg pitches around X.
 const toeDepth = (1.04 * Math.cos(0.08) + 0.431 * Math.sin(0.08)) / 2;
@@ -302,7 +302,7 @@ export class BoarRig {
         for (const leg of legs) this.#poseBoarHoof(leg, pose);
     }
     static createBoar(THREE, silver = false) {
-        const voxels = createVoxelRig(THREE);
+        const voxels = new VoxelRig(THREE);
         voxels.rig.position.z = -0.4;
         const palette = BoarRig.#boarPalette(silver);
         const nodes = BoarRig.#sculptBoarCore(voxels, palette);
@@ -314,11 +314,8 @@ export class BoarRig {
         BoarRig.#sculptBoarArmor(voxels, nodes.back, palette);
         BoarRig.#sculptBoarFace(voxels, nodes, palette, silver);
         nodes.legs = legs;
-        const { material, submit } = voxels.build();
-        return new BoarRig(
-            { root: voxels.root, probes: nodes.probes },
-            { nodes, material, submit },
-        );
+        const batch = voxels.build();
+        return new BoarRig({ root: voxels.root, probes: nodes.probes }, { nodes, batch });
     }
     animate({
         seconds = 0,
@@ -339,7 +336,8 @@ export class BoarRig {
         triumph = false,
     } = {}) {
         const pose = this.#pose;
-        const { nodes, material, submit } = this.#resources;
+        const { nodes, batch } = this.#resources;
+        const { material } = batch;
         pose.wind = phase === 'WINDUP';
         pose.active = phase === 'ACTIVE';
         pose.ready = pose.wind ? BoarRig.#smooth(t) : 0;
@@ -353,7 +351,7 @@ export class BoarRig {
         this.#poseBoarBody(nodes, pose);
         material.emissive.setRGB(flash * 0.95, flash * 0.7, flash * 0.48);
         const heat = pose.ready + (pose.active ? 1 - BoarRig.#smooth(t) : 0);
-        submit(
+        batch.submit(
             armor,
             pose.living * (0.45 + phase2Amount * 0.45) +
                 1.4 * heat * pose.standing +

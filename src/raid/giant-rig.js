@@ -1,5 +1,5 @@
 import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
-import { createGiantGait } from './giant-gait.js';
+import { GiantGait } from './giant-gait.js';
 
 // The checkpoint rig is built for every tier. Only the storm giant uses it
 // for display, and the caller restores the simulation transforms after drawing.
@@ -38,7 +38,7 @@ export class GiantRig {
         this.probes = probes;
         this.#boss = boss;
         this.#form = form;
-        this.#gait = form === 'storm' ? createGiantGait(boss) : null;
+        this.#gait = form === 'storm' ? new GiantGait(boss) : null;
         this.animate = this.animate.bind(this);
     }
 
@@ -304,6 +304,6 @@ export class GiantRig {
         pose.seconds = seconds;
         this.#poseGiantTorso(boss, pose);
         this.#poseGiantLimbs(boss, pose);
-        this.#gait(pose);
+        this.#gait.advance(pose);
     }
 }
