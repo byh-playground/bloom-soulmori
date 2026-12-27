@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { twinPoint } from './expedition.js';
 
 // Every landing is determined when the warning starts. Times are fractions of
@@ -10,8 +11,8 @@ export function createVolley(form, action, arenaEdge) {
         pattern: { radius },
         secondaryPoint,
     } = action;
-    const dx = Math.sin(yaw),
-        dz = Math.cos(yaw);
+    const dx = fixedMath.sin(yaw),
+        dz = fixedMath.cos(yaw);
     function offset(forward, side) {
         const p = point.clone();
         p.x += radius * (dx * forward + dz * side);
@@ -31,7 +32,7 @@ export function createVolley(form, action, arenaEdge) {
         // by turning the secondary impact towards the centre.
         return point
             .clone()
-            .multiplyScalar(1 - Math.min(1, (1.16 * radius) / Math.hypot(point.x, point.z)));
+            .multiplyScalar(1 - Math.min(1, (1.16 * radius) / fixedMath.hypot(point.x, point.z)));
     }
     switch (form) {
         case 'bear':
@@ -84,7 +85,7 @@ export function volleyHazard(action, pos, remainingMs) {
         const until = active ? remainingMs - pattern.activeMs + flight : remainingMs + flight;
         if (until <= 0) continue;
         const clearance = pos
-            ? Math.hypot(pos.x - shot.point.x, pos.z - shot.point.z) - shot.radius
+            ? fixedMath.hypot(pos.x - shot.point.x, pos.z - shot.point.z) - shot.radius
             : 0;
         if (clearance < nearest) {
             nearest = clearance;

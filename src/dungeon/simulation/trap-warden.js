@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { BASE } from '../../progression/equipment-catalog.js';
 import { createCombatRules } from '../../raid/simulation/rules.js';
 import { ROSTER, MOB_EDGE, MOB_GROUND } from './mob-rules.js';
@@ -16,7 +17,7 @@ export function launchTrapWarden(mob, origin) {
     let dx = p.x - origin.x;
     const dz = p.z - origin.z;
     if (!dx && !dz) dx = 1;
-    const push = FLOOR_TRAP.push / Math.hypot(dx, dz);
+    const push = FLOOR_TRAP.push / fixedMath.hypot(dx, dz);
     mob.flight = { x: dx * push, z: dz * push, y: FLOOR_TRAP.lift, age: 0 };
     mob.warn.visible = false;
     mob.phase = 'recover';
@@ -38,7 +39,7 @@ export function stepTrapWarden(mob, dt) {
     p.x = drift(p.x, f.x, dt);
     p.z = drift(p.z, f.z, dt);
     mob.velocity.set(f.x, 0, f.z);
-    const drag = Math.exp(-1.3 * dt);
+    const drag = fixedMath.exp(-1.3 * dt);
     f.x *= drag;
     f.z *= drag;
     if (p.y > MOB_GROUND) return;
@@ -53,7 +54,7 @@ export function validateWardenFlight(flight) {
         ![flight.x, flight.z, flight.y, flight.age].every(Number.isFinite) ||
         flight.age < 0 ||
         flight.age > 2 ||
-        Math.hypot(flight.x, flight.z) > FLOOR_TRAP.push + 1e-9 ||
+        fixedMath.hypot(flight.x, flight.z) > FLOOR_TRAP.push + 1e-9 ||
         Math.abs(flight.y) > FLOOR_TRAP.lift * 2
     )
         throw Error('잘못된 함정방 몹 넉백 상태');

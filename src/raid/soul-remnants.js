@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { DUNGEON } from './simulation/rules.js';
 import { BASE } from '../progression/model.js';
 
@@ -7,14 +8,14 @@ function moveRemnant(w, dt, simTimeMs) {
     w.group.position.addScaledVector(w.vel, dt);
     if (w.group.position.y < 0.75) {
         w.group.position.y = 0.75;
-        w.vel.x *= Math.exp(-9 * dt);
-        w.vel.z *= Math.exp(-9 * dt);
+        w.vel.x *= fixedMath.exp(-9 * dt);
+        w.vel.z *= fixedMath.exp(-9 * dt);
         w.vel.y = 0;
     }
     w.core.rotation.y += dt * 4.2;
     w.core.rotation.x += dt * 2.5;
     w.halo.rotation.y -= dt * 3.0;
-    const bob = Math.sin(simTimeMs * 0.008 + w.soul.id) * 0.14;
+    const bob = fixedMath.sin(simTimeMs * 0.008 + w.soul.id) * 0.14;
     w.core.position.y = bob;
     w.halo.position.y = -0.15 + bob;
 }
@@ -40,7 +41,7 @@ function createRemnantObjects(THREE, actors, effects, scene, soulWisps) {
             core,
             halo,
             soul,
-            vel: new THREE.Vector3(Math.cos(a) * 3.0, 5.8, Math.sin(a) * 3.0),
+            vel: new THREE.Vector3(fixedMath.cos(a) * 3.0, 5.8, fixedMath.sin(a) * 3.0),
         });
     }
 

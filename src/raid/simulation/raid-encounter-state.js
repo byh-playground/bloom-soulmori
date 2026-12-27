@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { tierInfo } from '../../progression/model.js';
 import { createBossMotion } from '../boss-motion.js';
 import { buildGiantRig } from '../giant-rig.js';
@@ -53,8 +54,8 @@ export function createRaidEncounterState(
         limitTicks: time.ceilTicks(DUNGEON.raidLimitMs),
         lootTicks: time.ceilTicks(RAID_LOOT_GRACE_MS),
         clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v)),
-        planarDistance: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
-        wrapAngle: (a) => Math.atan2(Math.sin(a), Math.cos(a)),
+        planarDistance: (a, b) => fixedMath.hypot(a.x - b.x, a.z - b.z),
+        wrapAngle: (a) => fixedMath.atan2(fixedMath.sin(a), fixedMath.cos(a)),
         toward: (a, b) => new THREE.Vector3(b.x - a.x, 0, b.z - a.z),
         giant,
         chestMain: giant.chestMain,

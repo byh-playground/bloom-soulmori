@@ -208,6 +208,7 @@ function createEventConsumer({
     const { hud, actorView, painting, bossView } = stage;
     const healthUrl = options.onlineConfig.healthUrl;
     return function onEvent(event) {
+        if (event.type?.startsWith('record-')) return options.usage?.receive(event);
         switch (event.type) {
             case 'status':
                 applyAdmission(event, {
@@ -307,6 +308,7 @@ function workerInit(options) {
         launchSeed,
         launchProfile,
         dungeonTier,
+        record: Boolean(options.usage),
         connection: {
             healthUrl,
             privateChannel: activeRun.privateChannel,
@@ -421,6 +423,7 @@ export async function startProjectedRaid(options, createSimulationHost, workerUr
     function close() {
         if (state.closed) return;
         state.closed = true;
+        options.usage?.interrupt();
         document.removeEventListener('visibilitychange', visibility);
         controls.setWorkerAdmission({ generation: state.generation ?? 0, ready: false });
         stopPaint?.();

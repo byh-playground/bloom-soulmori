@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three/three.module.js';
 import { createDungeonAuthority } from '../dungeon/simulation/encounter.js';
 import { createFieldLoot } from '../dungeon/loot.js';
 import {
+    primeSoloBoss,
     createRaidAuthorityState,
     createRaidTerminalState,
 } from './simulation/raid-authority-state.js';
@@ -140,12 +141,26 @@ function createHeadlessEncounter({ dungeonTier, launchSeed, form, twins, emit })
     return encounter;
 }
 
-export function createRaidHeadlessWorld(init, { onFx = noop, onLoot = noop } = {}) {
-    const options = { ...init, onlineConfig: true, preview: false };
+export function createRaidHeadlessWorld(
+    init,
+    { onFx = noop, onLoot = noop, playback = false } = {},
+) {
+    const solo = playback && init.mode === 'solo';
+    const options = {
+        ...init,
+        onlineConfig: !solo,
+        preview: false,
+        activeRun: { freshLoot: init.freshLoot },
+    };
     const { dungeonTier, launchSeed } = options;
     const foundation = createRaidAuthorityState({ dungeonTier, launchSeed });
     const { form, twins } = foundation;
-    const combat = { resetRaidEffects: noop, updatePresentation: noop };
+    const combat = {
+        resetRaidEffects: noop,
+        updatePresentation: noop,
+        advanceTerminalPresentation: noop,
+    };
+    if (playback) combat.replayProfile = (event) => event.profile;
     const population = {};
     const attacks = { resetArcherAction };
     const controls = { setFlip: setRaidArcherFlip, updateRaidHud: noop };
@@ -161,7 +176,8 @@ export function createRaidHeadlessWorld(init, { onFx = noop, onLoot = noop } = {
     const outcome = {
         finishRaid: createRaidTerminalState({
             raid,
-            online: true,
+            online: !solo,
+            onOfflineFinish: noop,
             readAuthorityTick: () => foundation.authorityTick,
             onFinished() {
                 encounter.telegraph.visible = encounter.sweepWind.visible = false;
@@ -183,8 +199,27 @@ export function createRaidHeadlessWorld(init, { onFx = noop, onLoot = noop } = {
         weapons,
     };
     wireAuthority(context);
+    if (solo) primeSoloBoss(encounter.boss);
+    return ports(context, (muted) => {
+        suppress = muted;
+    });
+}
+
+function ports(context, mute) {
+    const {
+        foundation,
+        population,
+        visual,
+        controls,
+        weapons,
+        attacks,
+        encounter,
+        dungeon,
+        combat,
+    } = context;
     const simulation = raidNetworkSimulationPorts(context);
     return {
+        rng: foundation.campaignRng,
         clock: population.clock,
         units: population.units,
         arrows: visual.arrows,
@@ -203,15 +238,16 @@ export function createRaidHeadlessWorld(init, { onFx = noop, onLoot = noop } = {
         },
         welcome: population.writeLocalId,
         prime(message) {
-            suppress = true;
+            mute(true);
             try {
                 simulation.prime(message);
             } finally {
-                suppress = false;
+                mute(false);
             }
         },
         restore: simulation.restore,
         tick: simulation.tick,
+        soloTick: combat.advanceRaidTick,
         checkpoint: combat.makeCheckpoint,
         publishLoot: dungeon.publishLoot,
     };

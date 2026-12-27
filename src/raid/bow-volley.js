@@ -1,10 +1,11 @@
+import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { SHOT } from './simulation/archer-specialties.js';
 
 function arrowLanding(THREE, unit, angle, distance, height) {
     return new THREE.Vector3(
-        unit.root.position.x + Math.sin(angle) * distance,
+        unit.root.position.x + fixedMath.sin(angle) * distance,
         height,
-        unit.root.position.z + Math.cos(angle) * distance,
+        unit.root.position.z + fixedMath.cos(angle) * distance,
     );
 }
 
@@ -73,8 +74,8 @@ export function createBowVolley(
             const height = isMob ? 1 : 1.35;
             const dx = aim.x - unit.root.position.x;
             const dz = aim.z - unit.root.position.z;
-            const dist = Math.max(0.5, Math.hypot(dx, dz));
-            const yaw = Math.atan2(dx, dz);
+            const dist = Math.max(0.5, fixedMath.hypot(dx, dz));
+            const yaw = fixedMath.atan2(dx, dz);
             unit.root.rotation.y = yaw;
             unit.shotCount = (unit.shotCount + 1) % (unit.specialty?.every ?? combat.scatterEvery);
             const isScatter = unit.shotCount === 0;
@@ -84,7 +85,7 @@ export function createBowVolley(
             unit.lastShotScatter = isScatter;
             const muzzle = unit.root.position
                 .clone()
-                .add(new THREE.Vector3(Math.sin(yaw) * 0.7, 1.15, Math.cos(yaw) * 0.7));
+                .add(new THREE.Vector3(fixedMath.sin(yaw) * 0.7, 1.15, fixedMath.cos(yaw) * 0.7));
 
             if (!isScatter) {
                 normalVolley(THREE, spawn, unit, muzzle, yaw, dist, radius, height, group);

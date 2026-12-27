@@ -1,8 +1,8 @@
 {
     "repository": "byh-playground/bloom-gamekit",
-    "version": "v0.74.0",
-    "sourceCommit": "cd5e14a04cde77d4adb49ee746455aab949da198",
-    "distCommit": "3f44007cd696ad207b4f31e05f2bb0e53efbe5a3",
+    "version": "v0.80.1",
+    "sourceCommit": "2a86626349ebd93d4da9effe96dc5fb75a40c140",
+    "distCommit": "e2246c0de8114081ada4e5b7d3a2bb2b99738438",
     "modules": {
         "audio": {
             "file": "audio.js",
@@ -14,11 +14,11 @@
         },
         "input": {
             "file": "input.js",
-            "sha256": "7cc493422795042cf504b4a30004d947c4ef972040645b3b1660242aedcb4e76"
+            "sha256": "bed90f7e7a38e9bbdfcfad8f51fa78bac36a517b3ccbf36c206713265b4cc7c2"
         },
         "deterministic": {
             "file": "deterministic.js",
-            "sha256": "fa267aa2732e6cad497d642e4fbe651441aca281c288df02ef517b7bae264e5b"
+            "sha256": "7c17463d030cc2164a7c1cc363e1585c393c480f416d4281dd251bdb4d580d06"
         },
         "three-kit": {
             "file": "three-kit.js",
@@ -38,7 +38,7 @@
         },
         "multiplayer": {
             "file": "multiplayer.js",
-            "sha256": "89e8f228d133b268493d36be41a2b29c619486a24c837c2d30f1a604ce3436f6"
+            "sha256": "f321342ec1fae360ff2b7d8d300f92f1653a4ee107eb31e8cb2e6280af48e7a6"
         },
         "game-server": {
             "file": "game-server.js",
@@ -70,11 +70,19 @@
         },
         "kinematics": {
             "file": "kinematics.js",
-            "sha256": "102882cc9f197e6e0d2df508cc5aa1a7ed59eb9b71b38ebdc72b5107cdb2dbe8"
+            "sha256": "e2a5b6a4a2f58763591cfa9d88ed22cdf7fbf5c61e0005c4ac993b6ed13ef9bb"
         },
         "procedural-motion": {
             "file": "procedural-motion.js",
-            "sha256": "7f650dd56126618215e50068b8f94f4a1dda6c7e878cd2c8d2b7839025d9a370"
+            "sha256": "8458fb64ade1e759b06d4a3acb9f682ddeb6d75795e76c154595afa2d98ad24c"
+        },
+        "metrics": {
+            "file": "metrics.js",
+            "sha256": "be554629cc726e2232a00c2ec35fbba48e6644b292d3c07fcb0a98f23b81b17a"
+        },
+        "replay": {
+            "file": "replay.js",
+            "sha256": "cb6ade81f0433844337db5edc49167b1522fc527eb544cb6f09882c06149b65f"
         }
     },
     "tools": {
@@ -89,6 +97,10 @@
         "browser-loader": {
             "file": "browser-loader.js",
             "sha256": "2a9ad0639e3a0eb1a13d9a46f31467281bbb33ffb3be025151279f36852045ed"
+        },
+        "replay-build": {
+            "file": "replay-build.mjs",
+            "sha256": "948081ecef55e39d602284bcf8c7063bfeb92dbe228d70129b6575c114e28b5f"
         }
     }
 }

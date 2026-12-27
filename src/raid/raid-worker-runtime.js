@@ -1,3 +1,4 @@
+import { createRaidJournal } from './raid-journal.js';
 import { processAuthorityEdge, retryAuthorityEdge } from './raid-authority-edge.js';
 import { createWorkerRaidSocketFactory } from './relay/worker-raid-socket.js';
 import { createRaidConnection } from './online-client.js';
@@ -28,7 +29,22 @@ function flushHeld(online, state) {
     return true;
 }
 
-function createAuthorityConnection({ io, connection, visibility, world, state }) {
+function startRecording(io, init, message, playerId) {
+    if (
+        !init.record ||
+        message.tick !== 0 ||
+        message.snapshot ||
+        message.group.players[0] !== playerId
+    )
+        return null;
+    const meta = { mode: 'online', matchId: message.group.id, seed: message.seed };
+    const journal = createRaidJournal({ ...init, ...meta });
+    io.emit({ type: 'record-start', meta });
+    return journal;
+}
+
+function createAuthorityConnection({ io, init, connection, visibility, world, state }) {
+    let journal;
     let finished = false;
     const { encounter } = world;
     const online = createRaidConnection({
@@ -61,14 +77,27 @@ function createAuthorityConnection({ io, connection, visibility, world, state })
         },
         onStart(message) {
             world.prime(message);
+            if (journal) io.emit({ type: 'record-interrupted' });
+            journal = startRecording(io, init, message, online.playerId);
             finished = false;
             state.roomKey = undefined;
         },
-        onRestore: world.restore,
-        onTick: world.tick,
+        onRestore(snapshot) {
+            journal?.rewind(snapshot.simTick);
+            world.restore(snapshot);
+        },
+        onTick(commands, context) {
+            world.tick(commands, context);
+            journal?.observe(context.tick, commands, context.membership, world);
+        },
         onCheckpoint: world.checkpoint,
         onConfirmedBoundary(boundary) {
             world.publishLoot(boundary);
+            const record = journal?.confirm(boundary);
+            if (record) {
+                journal = null;
+                io.emit({ type: 'record-complete', record });
+            }
             const { raid, boss } = encounter;
             if (!finished && raid.finishedAt != null && raid.finishedAt < boundary) {
                 finished = true;
@@ -233,6 +262,7 @@ export function createSimulationRuntime(io, init) {
         : null;
     const online = createAuthorityConnection({
         io,
+        init,
         connection: { ...init.connection, openSocket: carrier?.openSocket },
         visibility,
         world,

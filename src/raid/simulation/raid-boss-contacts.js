@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { chargeProgress, chargeTouches, twinPoint } from './expedition.js';
 
 function createSweepContact({
@@ -18,7 +19,7 @@ function createSweepContact({
                 planarDistance(u.root.position, boss.root.position) > p.radius
             )
                 continue;
-            const angle = Math.atan2(
+            const angle = fixedMath.atan2(
                 u.root.position.x - boss.root.position.x,
                 u.root.position.z - boss.root.position.z,
             );

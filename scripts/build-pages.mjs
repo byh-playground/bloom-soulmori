@@ -6,6 +6,7 @@ import { selectRoomProfile } from '../src/vendor/gamekit/game-server.js';
 import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
 import { communityActions } from '../src/community/session.js';
 import { sdkVersion, validAction } from '../src/vendor/community/bridge.js';
+import { publishRaidReplay } from './build-replay.mjs';
 import { packageRaidWorker } from './build-raid-worker.mjs';
 
 if (RAID_COMPATIBILITY.version !== VERSION)
@@ -143,6 +144,7 @@ for (const file of [
     cpSync('community/' + file, '_site/community/' + file);
 }
 await packageRaidWorker('_site', lock);
+await publishRaidReplay('_site', sha, lock.distCommit);
 writeFileSync('_site/.nojekyll', '');
 writeFileSync(
     '_site/bloom-game.json',

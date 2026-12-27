@@ -1,9 +1,10 @@
+import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { ROOM_EDGE } from './route.js';
 import { BETWEEN_CASTS, MOB_EDGE, ROSTER } from './mob-rules.js';
 import { time } from '../../raid/simulation/rules.js';
 
 export const reached = (age, duration) => age + 1e-9 >= duration;
-export const mobDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+export const mobDistance = (a, b) => fixedMath.hypot(a.x - b.x, a.z - b.z);
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 
 export function edgeDistance(p, direction, edge) {
@@ -50,7 +51,7 @@ export class DungeonMobCombat {
                   )
                 : m.root.position;
             const delta = this.#cursor.copy(unit.root.position).sub(contact);
-            if (Math.hypot(delta.x, delta.z) > radius || unit.root.position.y > 1.75) continue;
+            if (fixedMath.hypot(delta.x, delta.z) > radius || unit.root.position.y > 1.75) continue;
             if (directional && delta.x * m.dir.x + delta.z * m.dir.z < 0) continue;
             m.struck.add(unit.id);
             hit(unit, m.spec.damage, contact, 2, 0);
@@ -112,7 +113,7 @@ export class DungeonMobCombat {
         }
         this.#aim.copy(target.root.position).sub(p).setY(0);
         if (this.#aim.lengthSq() > 0.01) m.dir.copy(this.#aim).normalize();
-        m.root.rotation.y = Math.atan2(m.dir.x, m.dir.z);
+        m.root.rotation.y = fixedMath.atan2(m.dir.x, m.dir.z);
         if (gap <= m.spec.range && m.cooldown <= 0) {
             m.phase = 'windup';
             m.age = 0;

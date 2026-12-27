@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { angleDelta } from '../vendor/gamekit/input.js';
 import { InstanceLayer } from '../vendor/gamekit/three-kit.js';
 import {
@@ -69,7 +70,7 @@ export function createDashRollPresentation() {
             // Land along the roll axis, then blend only the visible facing.
             // Foot movement and the first shot still use the normal simulation pose.
             if (!roll && unit.recoilAnim <= 0.1) {
-                const dashYaw = Math.atan2(unit.dashDirection.x, unit.dashDirection.z);
+                const dashYaw = fixedMath.atan2(unit.dashDirection.x, unit.dashDirection.z);
                 const turn = 1 - recovered * recovered * (3 - 2 * recovered);
                 root.rotation.y -= angleDelta(root.rotation.y, dashYaw) * turn;
             }
@@ -78,10 +79,11 @@ export function createDashRollPresentation() {
                 roll ? progress : recovered,
                 !roll,
             );
-            const s = Math.sin(angle);
+            const s = fixedMath.sin(angle);
             // T(pivot) * R * S * T(-pivot): feet on the floor, torso axis in the air.
             rig.rotation.x = angle;
-            rig.position.y = pivot * (1 - sy * Math.cos(angle)) + 0.2 * Math.abs(s) * (1 - pivot);
+            rig.position.y =
+                pivot * (1 - sy * fixedMath.cos(angle)) + 0.2 * Math.abs(s) * (1 - pivot);
             rig.position.z = -pivot * sy * s;
             rig.scale.x *= sx;
             rig.scale.y *= sy;

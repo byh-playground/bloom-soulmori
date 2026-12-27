@@ -1,6 +1,6 @@
+import { primeSoloBoss } from './simulation/raid-authority-state.js';
 import { prepareRaidOverlay } from '../ui/raid-hud.js';
 import { ART, ART_STYLE } from './diorama.js';
-import { time } from './simulation/rules.js';
 import { RaidJoinError } from './entry.js';
 import { installRaidCapture } from '../debug/raid-capture.js';
 import { bindShowcasePause } from '../vendor/community/bridge.js';
@@ -187,7 +187,7 @@ export async function startRaidView(THREE, options) {
     const { resizeView, updateRaidHud, boss, recordMotion, referenceArt } = options;
     resizeView();
     updateRaidHud();
-    boss.stateTimer = time.start(550);
+    primeSoloBoss(boss);
     recordMotion();
     try {
         if (referenceArt) await launchArtReference(THREE, options);

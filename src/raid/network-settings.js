@@ -16,7 +16,7 @@ export const RAID_JOIN_LEAD_TICKS = ceilTicks(100);
 export const RAID_SNAPSHOT_INTERVAL_TICKS = ceilTicks(100);
 
 export const RAID_NETWORK_SETTINGS = Object.freeze({
-    protocol: 'soulmori-raid-17',
+    protocol: 'soulmori-raid-18',
     tickRate: RAID_COMBAT_TPS,
     topology: 'star-command',
     profile: 'interpolated',

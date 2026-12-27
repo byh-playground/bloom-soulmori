@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { disposeGroup } from './raid-scene-resources.js';
 import { validateRaidLoadout } from '../progression/model.js';
 import { parseGuestProfile, formatGuestDisplayTag } from '../vendor/gamekit/transport.js';
@@ -6,28 +7,34 @@ import { raidExhausted } from './simulation/participant.js';
 import { dungeonArrival } from './simulation/raid-tick.js';
 
 function addOnlineMember(
-    { THREE, players, dungeon, clock, joinPlayer, readLocalId, setLocalBody },
+    { THREE, players, dungeon, clock, joinPlayer, readLocalId, setLocalBody, replayProfile },
     event,
     id,
 ) {
     if (players.has(id)) return;
     let profile;
     try {
-        profile = {
-            ...validateRaidLoadout(event.meta.loadout, event.meta.look),
-            freshLoot: event.meta.freshLoot === true,
-        };
+        profile = replayProfile
+            ? replayProfile(event)
+            : {
+                  ...validateRaidLoadout(event.meta.loadout, event.meta.look),
+                  freshLoot: event.meta.freshLoot === true,
+              };
     } catch {
         throw Error('참가자 장비 형식이 잘못됐어요.');
     }
-    const guest = parseGuestProfile(event.meta.guest);
+    const guest = parseGuestProfile(event.meta?.guest);
     const label = guest
         ? guest.nickname + (formatGuestDisplayTag(guest.displayId) ?? '')
         : '게스트';
     const angle = players.size === 0 ? Math.PI / 2 : clock.nextUnitId * 2.399963;
     const point = dungeon?.active
         ? dungeonArrival(THREE, SIDES[dungeon.entry], players.size)
-        : new THREE.Vector3(players.size ? 12 * Math.cos(angle) : 0, 0, 12 * Math.sin(angle));
+        : new THREE.Vector3(
+              players.size ? 12 * fixedMath.cos(angle) : 0,
+              0,
+              12 * fixedMath.sin(angle),
+          );
     const body = joinPlayer(id, profile, point.x, point.z, label);
     if (id === readLocalId()) setLocalBody(body);
 }

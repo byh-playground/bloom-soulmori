@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { statelessRandom } from '../../vendor/gamekit/deterministic.js';
 import { SOUL_AI, DT, time } from './rules.js';
 
@@ -15,15 +16,15 @@ function soulEscapeDirection(
 ) {
     const pos = u.root.position;
     const away = soulDesired.set(pos.x - hazard.center.x, 0, pos.z - hazard.center.z);
-    if (away.lengthSq() < 0.0001) away.set(Math.cos(u.id * 2.4), 0, Math.sin(u.id * 2.4));
+    if (away.lengthSq() < 0.0001) away.set(fixedMath.cos(u.id * 2.4), 0, fixedMath.sin(u.id * 2.4));
     away.normalize();
-    const yaw = Math.atan2(away.z, away.x);
+    const yaw = fixedMath.atan2(away.z, away.x);
     const best = result.dir.set(0, 0, 0);
     let bestScore = -Infinity,
         bestClearance = planarDistance(pos, hazard.center) - hazard.radius;
     for (let i = 0; i < 16; i++) {
         const a = yaw + (i * Math.PI * 2) / 16;
-        const dir = soulHeading.set(Math.cos(a), 0, Math.sin(a));
+        const dir = soulHeading.set(fixedMath.cos(a), 0, fixedMath.sin(a));
         const end = clampArena(soulEndpoint.copy(pos).addScaledVector(dir, distance));
         const moved = planarDistance(pos, end);
         const clearance = planarDistance(end, hazard.center) - hazard.radius;
@@ -119,7 +120,7 @@ function addSeparation({ units, isSoulEmerging, soulNeighbor }, u, pos, desired)
         const delta = soulNeighbor.set(dx, 0, dz);
         const d = delta.length();
         if (d >= SOUL_AI.spacing) continue;
-        if (d < 0.001) delta.set(Math.cos(u.id * 2.4), 0, Math.sin(u.id * 2.4));
+        if (d < 0.001) delta.set(fixedMath.cos(u.id * 2.4), 0, fixedMath.sin(u.id * 2.4));
         else delta.multiplyScalar(1 / d);
         desired.addScaledVector(delta, (1 - d / SOUL_AI.spacing) * 1.1);
     }
@@ -140,13 +141,13 @@ function chooseHeading(
     const strength = Math.min(1, desired.length());
     desired.normalize();
     const look = u.moveSpeed * SOUL_AI.steerLookAheadSec * strength;
-    const yaw = Math.atan2(desired.z, desired.x),
+    const yaw = fixedMath.atan2(desired.z, desired.x),
         currentDanger = hazard ? planarDistance(pos, hazard.center) - hazard.radius : Infinity;
     const best = soulBest.set(0, 0, 0);
     let bestScore = -Infinity;
     for (let i = 0; i < 12; i++) {
         const a = yaw + (i * Math.PI * 2) / 12;
-        const dir = soulHeading.set(Math.cos(a), 0, Math.sin(a));
+        const dir = soulHeading.set(fixedMath.cos(a), 0, fixedMath.sin(a));
         const end = clampArena(soulEndpoint.copy(pos).addScaledVector(dir, look));
         const alignment = desired.dot(dir) * 2;
         const shortfall = (look - planarDistance(pos, end)) * 1.5;
@@ -174,7 +175,7 @@ function keepRange(scratch, u, pos, hazard) {
     const target = nearestBody(pos);
     const toBoss = soulDesired.set(target.x - pos.x, 0, target.z - pos.z);
     const distance = toBoss.length();
-    if (distance < 0.001) toBoss.set(Math.cos(u.id * 2.4), 0, Math.sin(u.id * 2.4));
+    if (distance < 0.001) toBoss.set(fixedMath.cos(u.id * 2.4), 0, fixedMath.sin(u.id * 2.4));
     else toBoss.normalize();
     const inner = u.attackRange * SOUL_AI.rangeMinRatio,
         outer = u.attackRange * SOUL_AI.rangeMaxRatio;

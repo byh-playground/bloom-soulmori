@@ -1,3 +1,4 @@
+import { openRaidUsage } from './raid-usage.js';
 import { prepareRaidFoundation } from './raid-mount-foundation.js';
 import { prepareRaidVisuals, prepareRaidFeedback } from './raid-mount-visual.js';
 import { prepareBossState, prepareBossWarnings, loadBossCreature } from './raid-mount-encounter.js';
@@ -287,6 +288,14 @@ async function startRaidPresentation({
 }
 
 export async function mountRaid(options) {
+    if (options.activeRun && !options.preview && !options.rehearsal) {
+        const query = new URLSearchParams(location.search);
+        const usage = openRaidUsage(location, query);
+        window.addEventListener('pagehide', (event) => {
+            if (!event.persisted) usage?.interrupt();
+        });
+        options = { ...options, usage };
+    }
     if (options.onlineConfig && options.activeRun && !options.preview)
         return startProjectedRaid(options, createSimulationHost, { workerUrl, runtimeModuleUrl });
     const owners = createRaidOwners(options);

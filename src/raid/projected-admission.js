@@ -38,6 +38,7 @@ export async function prepareAdmission(config) {
             return true;
         }
         if (
+            event.type?.startsWith('record-') ||
             event.type === 'credentials' ||
             event.type === 'loot' ||
             (event.type === 'status' && event.ready)
