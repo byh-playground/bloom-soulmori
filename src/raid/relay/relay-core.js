@@ -22,7 +22,7 @@ import {
 
 import { RAID_RELAY_CLOCK } from './relay-clock.js';
 import { RaidPeerRoster } from './raid-relay-checkpoint-start.js';
-import { captureRaidCutover, prepareRaidCutover } from './raid-relay-recovery.js';
+import { RaidCutover } from './raid-relay-recovery.js';
 import { RaidRelayPeer } from './relay-wire.js';
 import { limitTicks, roundEndTicks, RaidSeatPolicy } from './relay-facade.js';
 
@@ -414,7 +414,7 @@ export class RaidRelayRoom {
     }
     async stageRecovery(boundary, nextEpoch, capsule, snapshotHash) {
         if (this.#host) throw Error('Cannot overwrite a live room');
-        const state = await prepareRaidCutover({
+        const state = await RaidCutover.prepare({
             boundary,
             nextEpoch,
             capsule,
@@ -436,7 +436,7 @@ export class RaidRelayRoom {
     }
     pauseForCutover({ leave = false } = {}) {
         if (this.#cutoff !== null) return null;
-        const capture = captureRaidCutover({
+        const capture = RaidCutover.capture({
             host: this.#host,
             seats: this.#seats,
             leave,
@@ -450,7 +450,7 @@ export class RaidRelayRoom {
         });
         if (capture) {
             this.#cutoff = capture.through;
-            this.#cutoffCapture = capture.accept;
+            this.#cutoffCapture = capture.accept.bind(capture);
         }
         return capture;
     }

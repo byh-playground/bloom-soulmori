@@ -449,7 +449,7 @@ class SoulmoriApp {
         await this.#installBrowserEvents();
         await new ProductRaidLaunch({
             loadBrowserSocket: async () =>
-                (await import('./raid/relay/browser-star-preview.js')).openPreferredRaidSocket,
+                (await import('./raid/relay/browser-star-preview.js')).PreferredRaidSocket.open,
             startAttempt: this.#startAttempt,
             resultRaidAction: this.#resultRaidAction.bind(this),
             product: this.#product,

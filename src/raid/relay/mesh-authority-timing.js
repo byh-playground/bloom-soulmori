@@ -5,84 +5,93 @@ const PROBE_PERIOD_MS = 240;
 const MAX_SAMPLE_AGE_MS = 800;
 const MAX_PROBE_RTT_MS = 600;
 
-export function createMeshAuthorityTiming({
-    socket,
-    group,
-    send,
-    now = () => performance.now(),
-    makeClock = gamekit.createAuthorityTickClock,
-}) {
-    if (!socket.meshClock) return null;
-    if (typeof makeClock !== 'function')
-        throw new Error('Mesh authority clock requires the verified GameKit timing adapter');
-    const clock = makeClock({
-        epoch: group.epoch,
-        tickRate: RAID_NETWORK_SETTINGS.tickRate,
-        reservationWindowTicks: RAID_NETWORK_SETTINGS.inputLimits.reservationWindowTicks,
-        maxSampleAgeMs: MAX_SAMPLE_AGE_MS,
-        maxRttMs: MAX_PROBE_RTT_MS,
-    });
-    let outstanding = null;
-    let previousProbe = -Infinity;
-    let lastSample = null;
-    let rejectSamples = 0;
-    let rejectedOffers = 0;
-    let lastOffer = null;
-    let awaitingSafeOffer = false;
-    const fresh = (at = now()) => lastSample !== null && at - lastSample <= MAX_SAMPLE_AGE_MS;
-    return {
-        advance(at = now()) {
-            if (at - previousProbe < PROBE_PERIOD_MS) return;
-            if (outstanding !== null && at - outstanding <= MAX_PROBE_RTT_MS) return;
-            // This is phase metadata, not input relay/ACK and never gates a seal.
-            previousProbe = outstanding = at;
-            send({ type: 'ping', at });
-        },
-        observe({ at, authority }, receivedAtMs = now()) {
-            if (at !== outstanding || authority?.epoch !== group.epoch) {
-                rejectSamples++;
-                return false;
-            }
-            outstanding = null;
-            const ok = clock.observe({
-                epoch: authority.epoch,
-                tick: authority.tick,
-                sentAtMs: at,
-                receivedAtMs,
-            });
-            if (ok) lastSample = receivedAtMs;
-            else rejectSamples++;
-            return ok;
-        },
-        ready: fresh,
-        diagnostics(at = now()) {
-            return {
-                usable: fresh(at) && !awaitingSafeOffer,
-                sampleAgeMs: lastSample === null ? null : at - lastSample,
-                rejectedSamples: rejectSamples,
-                rejectedOffers,
-                lastOffer,
-            };
-        },
-        resolveReservationTick(demand) {
-            const at = now();
-            const tick = fresh(at) ? clock.resolveTick(demand, at) : null;
-            lastOffer = {
-                requestedTick: tick,
-                localHead: demand.localTick,
-                lastKnownSeal: demand.sealedThrough,
-                sampleAgeMs: lastSample === null ? null : at - lastSample,
-            };
-            awaitingSafeOffer = tick === null;
-            if (awaitingSafeOffer) rejectedOffers++;
-            return tick;
-        },
-        resolvePredictionTarget({ nowMs, confirmedBoundary, maxTargetTick }) {
-            if (!fresh(nowMs)) return null;
-            const tick = clock.readEstimate(nowMs)?.estimatedNextTick;
-            if (!Number.isFinite(tick)) return null;
-            const adaptive = Math.floor(tick) + RAID_NETWORK_SETTINGS.rollback.primeHeadroomTicks;
-            return Math.min(maxTargetTick, Math.max(confirmedBoundary, adaptive));
-        },
-    };
+export class MeshAuthorityTiming {
+    #clock;
+    #group;
+    #send;
+    #now;
+    #outstanding = null;
+    #previousProbe = -Infinity;
+    #lastSample = null;
+    #rejectSamples = 0;
+    #rejectedOffers = 0;
+    #lastOffer = null;
+    #awaitingSafeOffer = false;
+    static forSocket(options) {
+        return options.socket.meshClock ? new MeshAuthorityTiming(options) : null;
+    }
+    constructor({
+        group,
+        send,
+        now = () => performance.now(),
+        makeClock = gamekit.createAuthorityTickClock,
+    }) {
+        if (typeof makeClock !== 'function')
+            throw new Error('Mesh authority clock requires the verified GameKit timing adapter');
+        this.#group = group;
+        this.#send = send;
+        this.#now = now;
+        this.#clock = makeClock({
+            epoch: group.epoch,
+            tickRate: RAID_NETWORK_SETTINGS.tickRate,
+            reservationWindowTicks: RAID_NETWORK_SETTINGS.inputLimits.reservationWindowTicks,
+            maxSampleAgeMs: MAX_SAMPLE_AGE_MS,
+            maxRttMs: MAX_PROBE_RTT_MS,
+        });
+    }
+    advance(at = this.#now()) {
+        if (at - this.#previousProbe < PROBE_PERIOD_MS) return;
+        if (this.#outstanding !== null && at - this.#outstanding <= MAX_PROBE_RTT_MS) return;
+        // This is phase metadata, not input relay/ACK and never gates a seal.
+        this.#previousProbe = this.#outstanding = at;
+        this.#send({ type: 'ping', at });
+    }
+    observe({ at, authority }, receivedAtMs = this.#now()) {
+        if (at !== this.#outstanding || authority?.epoch !== this.#group.epoch) {
+            this.#rejectSamples++;
+            return false;
+        }
+        this.#outstanding = null;
+        const ok = this.#clock.observe({
+            epoch: authority.epoch,
+            tick: authority.tick,
+            sentAtMs: at,
+            receivedAtMs,
+        });
+        if (ok) this.#lastSample = receivedAtMs;
+        else this.#rejectSamples++;
+        return ok;
+    }
+    ready(at = this.#now()) {
+        return this.#lastSample !== null && at - this.#lastSample <= MAX_SAMPLE_AGE_MS;
+    }
+    diagnostics(at = this.#now()) {
+        return {
+            usable: this.ready(at) && !this.#awaitingSafeOffer,
+            sampleAgeMs: this.#lastSample === null ? null : at - this.#lastSample,
+            rejectedSamples: this.#rejectSamples,
+            rejectedOffers: this.#rejectedOffers,
+            lastOffer: this.#lastOffer,
+        };
+    }
+    resolveReservationTick(demand) {
+        const at = this.#now();
+        const tick = this.ready(at) ? this.#clock.resolveTick(demand, at) : null;
+        this.#lastOffer = {
+            requestedTick: tick,
+            localHead: demand.localTick,
+            lastKnownSeal: demand.sealedThrough,
+            sampleAgeMs: this.#lastSample === null ? null : at - this.#lastSample,
+        };
+        this.#awaitingSafeOffer = tick === null;
+        if (this.#awaitingSafeOffer) this.#rejectedOffers++;
+        return tick;
+    }
+    resolvePredictionTarget({ nowMs, confirmedBoundary, maxTargetTick }) {
+        if (!this.ready(nowMs)) return null;
+        const tick = this.#clock.readEstimate(nowMs)?.estimatedNextTick;
+        if (!Number.isFinite(tick)) return null;
+        const adaptive = Math.floor(tick) + RAID_NETWORK_SETTINGS.rollback.primeHeadroomTicks;
+        return Math.min(maxTargetTick, Math.max(confirmedBoundary, adaptive));
+    }
 }

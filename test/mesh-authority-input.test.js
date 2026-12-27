@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createMeshAuthorityTiming } from '../src/raid/relay/mesh-authority-timing.js';
+import { MeshAuthorityTiming } from '../src/raid/relay/mesh-authority-timing.js';
 import { RAID_MESH_CLOCK, RAID_RELAY_CLOCK } from '../src/raid/relay/relay-clock.js';
 import { WorkerAuthorityInput } from '../src/raid/raid-authority-edge.js';
 
@@ -12,7 +12,7 @@ test('bootstrap needs a matching authority sample; expired offers neither invent
         resolveTick: () => 24,
         readEstimate: () => ({ estimatedNextTick: 20.5 }),
     };
-    const timing = createMeshAuthorityTiming({
+    const timing = MeshAuthorityTiming.forSocket({
         socket: { meshClock: true },
         group: { epoch: 7 },
         send: (message) => probes.push(message),
@@ -77,7 +77,7 @@ test('a valid slow authenticated probe is not replaced prematurely by the period
     let now = 0;
     let sample;
     const probes = [];
-    const timing = createMeshAuthorityTiming({
+    const timing = MeshAuthorityTiming.forSocket({
         socket: { meshClock: true },
         group: { epoch: 4 },
         send: (message) => probes.push(message),

@@ -1,4 +1,4 @@
-import { createMeshAuthorityTiming } from './relay/mesh-authority-timing.js';
+import { MeshAuthorityTiming } from './relay/mesh-authority-timing.js';
 import {
     bindProvisionalRaidInput,
     canPrimeOnlineRaid,
@@ -199,7 +199,7 @@ class RaidConnection {
         this.#state('동기화 중…');
     }
     #bootReplica(message) {
-        this.#timing = createMeshAuthorityTiming({
+        this.#timing = MeshAuthorityTiming.forSocket({
             socket: this.#socket,
             group: message.group,
             send: (packet) => this.#control(packet),

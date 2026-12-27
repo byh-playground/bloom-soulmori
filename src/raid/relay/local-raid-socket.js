@@ -2,7 +2,7 @@ import { RAID_CHANNELS } from '../network-settings.js';
 
 const LIMIT = 2 * RAID_CHANNELS.snapshotBytes;
 
-class LocalRaidSocket extends EventTarget {
+export class LocalRaidSocket extends EventTarget {
     #other;
     #state = 1;
     #bytes = 0;
@@ -53,10 +53,9 @@ class LocalRaidSocket extends EventTarget {
         Object.assign(event, { code, reason });
         queueMicrotask(() => this.dispatchEvent(event));
     }
-}
-
-export function createLocalRaidSocketPair() {
-    const client = new LocalRaidSocket(() => owner);
-    const owner = new LocalRaidSocket(() => client);
-    return { client, owner };
+    static pair() {
+        const client = new LocalRaidSocket(() => owner);
+        const owner = new LocalRaidSocket(() => client);
+        return { client, owner };
+    }
 }

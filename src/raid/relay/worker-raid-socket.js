@@ -7,10 +7,12 @@ const PROVISIONAL_SEND = 'publish-mesh';
 const LIMIT = RAID_CHANNELS.snapshotBytes * 2;
 const ENCODER = new TextEncoder();
 
-function messageSize(data) {
-    if (typeof data === 'string') return ENCODER.encode(data).length;
-    if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) return data.byteLength;
-    throw new TypeError('Invalid raid socket payload');
+class RaidSocketPayload {
+    static size(data) {
+        if (typeof data === 'string') return ENCODER.encode(data).length;
+        if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) return data.byteLength;
+        throw new TypeError('Invalid raid socket payload');
+    }
 }
 
 class WorkerRaidSocket extends EventTarget {
@@ -36,7 +38,7 @@ class WorkerRaidSocket extends EventTarget {
 
     send(data) {
         if (this.#state !== 1) throw new Error('Raid socket is not open');
-        const size = messageSize(data);
+        const size = RaidSocketPayload.size(data);
         if (this.bufferedAmount + size > LIMIT) throw new Error('Raid socket backlog');
         this.#inFlight += size;
         this.#send('send', { data });
@@ -83,26 +85,36 @@ class WorkerRaidSocket extends EventTarget {
     }
 }
 
-export function createWorkerRaidSocketFactory(post) {
-    let socket;
-    let id = 0;
-    return {
-        openSocket(healthUrl, tier, credentials, previousChannel) {
-            const generation = ++id;
-            socket = new WorkerRaidSocket((action, options) =>
-                post({ type: KIND, id: generation, action, ...options }),
-            );
-            post({ type: KIND, id, action: 'open', healthUrl, tier, credentials, previousChannel });
-            return socket;
-        },
-        receive(packet) {
-            if (packet?.type !== KIND) return false;
-            if (packet.id === id) socket?.receive(packet);
-            return true;
-        },
-    };
+export class WorkerRaidSocketFactory {
+    #socket;
+    #id = 0;
+    #post;
+    constructor(post) {
+        this.#post = post;
+        this.openSocket = this.openSocket.bind(this);
+    }
+    openSocket(healthUrl, tier, credentials, previousChannel) {
+        const generation = ++this.#id;
+        this.#socket = new WorkerRaidSocket((action, options) =>
+            this.#post({ type: KIND, id: generation, action, ...options }),
+        );
+        this.#post({
+            type: KIND,
+            id: generation,
+            action: 'open',
+            healthUrl,
+            tier,
+            credentials,
+            previousChannel,
+        });
+        return this.#socket;
+    }
+    receive(packet) {
+        if (packet?.type !== KIND) return false;
+        if (packet.id === this.#id) this.#socket?.receive(packet);
+        return true;
+    }
 }
-
 export class WindowRaidSocketBridge {
     #openSocket;
     #post;
@@ -190,7 +202,7 @@ export class WindowRaidSocketBridge {
         if (packet.action === 'send') {
             try {
                 state.socket.send(packet.data);
-                this.#emit(state, 'written', { bytes: messageSize(packet.data) });
+                this.#emit(state, 'written', { bytes: RaidSocketPayload.size(packet.data) });
             } catch {
                 state.socket?.close(1012, 'Raid socket backlog');
             }

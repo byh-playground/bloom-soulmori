@@ -15,8 +15,8 @@ export function createOnlineReplica(
         allowPartialFirstBatch: true,
         localPlayerId,
         ...(timing && {
-            resolveReservationTick: timing.resolveReservationTick,
-            resolvePredictionTarget: timing.resolvePredictionTarget,
+            resolveReservationTick: timing.resolveReservationTick.bind(timing),
+            resolvePredictionTarget: timing.resolvePredictionTarget.bind(timing),
         }),
         pollAcceptedCommands: socket.pollEarlyFrames
             ? (accept) =>

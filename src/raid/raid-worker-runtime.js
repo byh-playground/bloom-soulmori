@@ -1,6 +1,6 @@
 import { RaidJournal } from './raid-journal.js';
 import { WorkerAuthorityInput } from './raid-authority-edge.js';
-import { createWorkerRaidSocketFactory } from './relay/worker-raid-socket.js';
+import { WorkerRaidSocketFactory } from './relay/worker-raid-socket.js';
 import { createRaidConnection } from './online-client.js';
 import { RaidHeadlessWorld } from './raid-headless-world.js';
 import { RaidFrameCodec } from './raid-worker-frame.js';
@@ -186,7 +186,7 @@ export class RaidWorkerSession {
             onLoot: (data) => io.emit({ type: 'loot', data }),
         });
         this.#carrier = init.connection.useWindowCarrier
-            ? createWorkerRaidSocketFactory((packet) => io.emit(packet))
+            ? new WorkerRaidSocketFactory((packet) => io.emit(packet))
             : null;
         this.#online = this.#createAuthorityConnection({
             ...init.connection,
