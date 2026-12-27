@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { SOUL_AI } from './rules.js';
 
 function aimLanding(boss, u, origin, direction, landingOutward) {
@@ -9,7 +10,7 @@ function aimLanding(boss, u, origin, direction, landingOutward) {
     if (outward.lengthSq() < 0.0001) outward.copy(direction || u.lastMove);
     if (outward.lengthSq() < 0.0001) outward.set(1, 0, 0);
     outward.normalize();
-    const baseAngle = Math.atan2(outward.z, outward.x) + ((u.id % 3) - 1) * 0.15;
+    const baseAngle = fixedMath.atan2(outward.z, outward.x) + ((u.id % 3) - 1) * 0.15;
     return { anchor, baseAngle };
 }
 
@@ -19,7 +20,7 @@ function crowdCost(p, reservedPositions, spacing) {
         const dx = p.x - reserved.x;
         const dz = p.z - reserved.z;
         if (Math.abs(dx) > spacing || Math.abs(dz) > spacing) continue;
-        crowdPenalty += Math.max(0, spacing - Math.hypot(dx, dz));
+        crowdPenalty += Math.max(0, spacing - fixedMath.hypot(dx, dz));
     }
     return crowdPenalty;
 }
@@ -112,8 +113,8 @@ function createLandingSearch(
 
         for (let i = 0; i < SOUL_AI.landingAngles; i++) {
             const a = baseAngle + (i * Math.PI * 2) / SOUL_AI.landingAngles;
-            cosines[i] = Math.cos(a);
-            sines[i] = Math.sin(a);
+            cosines[i] = fixedMath.cos(a);
+            sines[i] = fixedMath.sin(a);
         }
         for (const r of SOUL_AI.landingRings) {
             if (r > maxDistance) continue;

@@ -1,3 +1,4 @@
+import { deterministicMath } from '../vendor/gamekit/deterministic.js';
 import { SeededPRNG } from '../vendor/gamekit/deterministic.js';
 import { isPrivateRaidChannel } from '../raid/relay/raid-transport-route.js';
 import { RAID_COMPATIBILITY } from '../raid/network-settings.js';
@@ -23,7 +24,7 @@ function rollFieldDefinition(rng) {
 export function fieldLootSlot(rollSeed) {
     return DEFINITIONS[rollFieldDefinition(new SeededPRNG(rollSeed))].slot;
 }
-const scaleTier = (tier) => LOOT.scale ** (tier - 1);
+const scaleTier = (tier) => deterministicMath.pow(LOOT.scale, tier - 1);
 const tierInfo = (tier) => ({
     tier,
     scale: scaleTier(tier),

@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { ActionState, createDOMInput } from '../vendor/gamekit/input.js';
 import { neutralRaidInput, createRaidInput, createRaidWorkerInput } from './raid-input.js';
 import { RAID_EDGE } from './network-settings.js';
@@ -112,7 +113,7 @@ function bindRaidStick(joy, thumb, flush) {
             radius = r.width * 0.36;
         const dx = e.clientX - r.left - r.width * 0.5,
             dy = e.clientY - r.top - r.height * 0.5;
-        const l = Math.hypot(dx, dy),
+        const l = fixedMath.hypot(dx, dy),
             f = l > radius ? radius / l : 1;
         joy.x = l < radius * 0.12 ? 0 : (dx * f) / radius;
         joy.y = l < radius * 0.12 ? 0 : (dy * f) / radius;
@@ -211,7 +212,7 @@ function bindRaidZoom({ view, camera, renderer, referenceArt, artView }, zoomLev
     let pinchBase = null;
     function readPinch() {
         const a = [...pinchPointers.values()];
-        return a.length === 2 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0;
+        return a.length === 2 ? fixedMath.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0;
     }
     view.addEventListener('pointerdown', (e) => {
         if (e.pointerType !== 'touch') return;

@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { RAID_EDGE, isRaidMoving } from './network-settings.js';
 import { createMultiplayerInputBridge } from '../vendor/gamekit/multiplayer.js';
 
@@ -18,7 +19,7 @@ function createRaidInputCodec({ actions, joystick, isActive, resonanceReady, onM
         }
         let x = held('right') - held('left') + joystick.x;
         let y = held('down') - held('up') + joystick.y;
-        const length = Math.hypot(x, y);
+        const length = fixedMath.hypot(x, y);
         if (length > 1) {
             x /= length;
             y /= length;

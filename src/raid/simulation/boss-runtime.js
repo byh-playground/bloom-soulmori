@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { time } from './rules.js';
 import {
     chargeProgress,
@@ -71,7 +72,7 @@ function strikeLeap(
     t,
 ) {
     boss.root.position.lerpVectors(a.origin, a.point, t);
-    boss.root.position.y = Math.sin(Math.PI * t) * 3.5;
+    boss.root.position.y = fixedMath.sin(Math.PI * t) * 3.5;
     boss.torso.position.y = 3.6;
     if (t >= 1 && !a.landed) {
         a.landed = true;
@@ -299,12 +300,12 @@ function startBearAttack(context, unit, dist, close) {
 function chaseBossTarget({ boss, toward, clamp, combat }, unit, dist, dt, simTimeMs) {
     if (dist > 4.5) {
         const dir = toward(boss.root.position, unit.root.position).normalize();
-        boss.root.rotation.y = Math.atan2(dir.x, dir.z);
+        boss.root.rotation.y = fixedMath.atan2(dir.x, dir.z);
         const spd = combat.bossMoveSpeed * (boss.phase2 ? 1.12 : 1.0);
         boss.root.position.addScaledVector(dir, dt * spd);
         boss.root.position.x = clamp(boss.root.position.x, -combat.bossEdge, combat.bossEdge);
         boss.root.position.z = clamp(boss.root.position.z, -combat.bossEdge, combat.bossEdge);
-        boss.leftLeg.rotation.x = Math.sin(simTimeMs * 0.009) * 0.32;
+        boss.leftLeg.rotation.x = fixedMath.sin(simTimeMs * 0.009) * 0.32;
         boss.rightLeg.rotation.x = -boss.leftLeg.rotation.x;
     } else {
         boss.leftLeg.rotation.x *= Math.max(0, 1 - dt * 10);
@@ -319,7 +320,9 @@ export function stepRaidBoss(context, dt, simTimeMs) {
     boss.rangedCooldown = time.advance(boss.rangedCooldown);
     boss.hitReaction = time.advance(boss.hitReaction);
     boss.torso.rotation.z =
-        boss.hitReaction > 0 ? Math.sin(time.remainingMs(boss.hitReaction) * 0.095) * 0.025 : 0;
+        boss.hitReaction > 0
+            ? fixedMath.sin(time.remainingMs(boss.hitReaction) * 0.095) * 0.025
+            : 0;
     boss.drillBit.rotation.y += dt * (boss.action?.phase === 'WINDUP' ? 16 : 7);
     boss.coreMesh.rotation.y += dt * 2.2;
     boss.coreMesh.rotation.x += dt * 1.4;
@@ -341,7 +344,7 @@ export function stepRaidBoss(context, dt, simTimeMs) {
         advanceAction(context, dt);
         return;
     }
-    boss.torso.position.y = 3.6 + Math.sin(simTimeMs * 0.004) * 0.09;
+    boss.torso.position.y = 3.6 + fixedMath.sin(simTimeMs * 0.004) * 0.09;
     boss.stateTimer = time.advance(boss.stateTimer);
     const { unit, dist } = nearestUnit();
     if (!unit) return;

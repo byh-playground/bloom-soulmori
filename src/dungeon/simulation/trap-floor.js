@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { statelessRandom } from '../../vendor/gamekit/deterministic.js';
 import { time } from '../../raid/simulation/rules.js';
 import { ROOM_EDGE } from './route.js';
@@ -51,7 +52,7 @@ function burnsTile({ kind, variant, pulse }, index) {
 }
 
 export function trapPatternWeight(kind, previous, streak) {
-    return kind === previous ? 0.5 ** streak : 1;
+    return kind === previous ? fixedMath.pow(0.5, streak) : 1;
 }
 
 export function pickTrapPattern(roll, previous, streak) {

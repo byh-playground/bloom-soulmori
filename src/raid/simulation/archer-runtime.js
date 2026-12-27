@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { time, DUNGEON } from './rules.js';
 import { dashDistanceAt } from './dash-motion.js';
 
@@ -23,10 +24,10 @@ function stepAirborne({ combat, setFlip, spawnDebris }, u, dir, dt) {
     u.root.position.y += u.airVel * dt;
     u.root.position.addScaledVector(u.vel, dt);
     u.root.position.addScaledVector(dir, dt * 1.7);
-    u.vel.multiplyScalar(Math.exp(-1.3 * dt));
+    u.vel.multiplyScalar(fixedMath.exp(-1.3 * dt));
     const flip = u.airTime * 7.6;
     setFlip(u, flip);
-    u.rig.rotation.z = Math.sin(flip) * 0.23;
+    u.rig.rotation.z = fixedMath.sin(flip) * 0.23;
     if (u.root.position.y <= 0 && u.airVel < 0) {
         u.root.position.y = 0;
         u.airborne = false;
@@ -48,7 +49,7 @@ function stepDash({ clamp, setFlip }, u) {
     const distance =
         (dashDistanceAt(progress) - dashDistanceAt(previous)) * u.dash.speed * (duration / 1000);
     u.root.position.addScaledVector(u.dashDirection, distance);
-    u.root.position.y = Math.sin(progress * Math.PI) * u.dash.height;
+    u.root.position.y = fixedMath.sin(progress * Math.PI) * u.dash.height;
     setFlip(u, progress * Math.PI * 2);
     if (time.done(u.dashRemaining)) {
         u.root.position.y = 0;
@@ -62,11 +63,11 @@ function stepGrounded({ setFlip }, u, dir, dt) {
     const moveSpeed = u.moveSpeed * (u.landing > 0 ? 0.3 : 1);
     if (dir.lengthSq() > 0.001) {
         u.root.position.addScaledVector(dir, moveSpeed * dt);
-        if (u.recoilAnim <= 0.1) u.root.rotation.y = Math.atan2(dir.x, dir.z);
+        if (u.recoilAnim <= 0.1) u.root.rotation.y = fixedMath.atan2(dir.x, dir.z);
         u.walkTime += dt * 18 * dir.length();
-        u.legL.rotation.x = Math.sin(u.walkTime) * 0.75;
+        u.legL.rotation.x = fixedMath.sin(u.walkTime) * 0.75;
         u.legR.rotation.x = -u.legL.rotation.x;
-        u.root.position.y = Math.abs(Math.sin(u.walkTime)) * 0.14;
+        u.root.position.y = Math.abs(fixedMath.sin(u.walkTime)) * 0.14;
     } else {
         const f = Math.max(0, 1 - dt * 12);
         if (u.legL.rotation.x) u.legL.rotation.x *= f;
@@ -74,7 +75,7 @@ function stepGrounded({ setFlip }, u, dir, dt) {
         u.root.position.y *= f;
     }
     u.root.position.addScaledVector(u.vel, dt);
-    u.vel.multiplyScalar(Math.exp(-10 * dt));
+    u.vel.multiplyScalar(fixedMath.exp(-10 * dt));
 }
 
 function finishEmergence({ advanceEmergence }, u) {
@@ -137,12 +138,12 @@ function pushAwayFromBoss({ dungeon, boss, nearestBody, combat }, a, p) {
     const b = nearestBody(p),
         dx = p.x - b.x,
         dz = p.z - b.z,
-        d = Math.hypot(dx, dz),
+        d = fixedMath.hypot(dx, dz),
         min = combat.bossRadius + 0.35;
     if (d < min) {
-        const angle = d > 1e-5 ? Math.atan2(dz, dx) : a.id * 2.4;
-        p.x = b.x + Math.cos(angle) * min;
-        p.z = b.z + Math.sin(angle) * min;
+        const angle = d > 1e-5 ? fixedMath.atan2(dz, dx) : a.id * 2.4;
+        p.x = b.x + fixedMath.cos(angle) * min;
+        p.z = b.z + fixedMath.sin(angle) * min;
     }
 }
 
@@ -150,12 +151,12 @@ function pushPair(p, q, unitGap, pairIndex) {
     const dx = q.x - p.x,
         dz = q.z - p.z;
     if (Math.abs(dx) > unitGap || Math.abs(dz) > unitGap) return;
-    const d = Math.hypot(dx, dz);
+    const d = fixedMath.hypot(dx, dz);
     if (d >= unitGap) return;
-    const angle = d > 1e-5 ? Math.atan2(dz, dx) : pairIndex * 2.4,
+    const angle = d > 1e-5 ? fixedMath.atan2(dz, dx) : pairIndex * 2.4,
         push = (unitGap - d) * 0.5;
-    const pushX = Math.cos(angle) * push;
-    const pushZ = Math.sin(angle) * push;
+    const pushX = fixedMath.cos(angle) * push;
+    const pushZ = fixedMath.sin(angle) * push;
     p.x -= pushX;
     p.z -= pushZ;
     q.x += pushX;

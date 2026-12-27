@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
 
 const clamp = (u) => Math.min(1, Math.max(0, u));
@@ -298,7 +299,7 @@ export function createSoulReturn(THREE, scene) {
     const pose = new THREE.Matrix4();
     const wing = new THREE.Matrix4();
     const front = new THREE.Matrix4().makeRotationFromEuler(
-        new THREE.Euler(-Math.atan2(30, Math.hypot(29, 29)), PI / 4, 0, 'YXZ'),
+        new THREE.Euler(-fixedMath.atan2(30, fixedMath.hypot(29, 29)), PI / 4, 0, 'YXZ'),
     );
     const space = { pose, wing, front, size: new THREE.Vector3() };
     const paint = {

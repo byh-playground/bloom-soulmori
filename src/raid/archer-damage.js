@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { raidExhausted } from './simulation/participant.js';
 import { DUNGEON, time } from './simulation/rules.js';
 import { mitigatedDamage } from '../progression/model.js';
@@ -68,14 +69,14 @@ function loseSoul({ readPlayer, spawnSoulBurst, cue, spawnSoulWisp }, u, deathPo
 
 function impactDirection(toward, origin, u, tangent) {
     const dir = toward(origin, u.root.position);
-    if (dir.lengthSq() < 0.001) dir.set(Math.cos(u.id * 2.4), 0, Math.sin(u.id * 2.4));
+    if (dir.lengthSq() < 0.001) dir.set(fixedMath.cos(u.id * 2.4), 0, fixedMath.sin(u.id * 2.4));
     dir.normalize();
     const tx = -dir.z,
         tz = dir.x;
     dir.x += tx * tangent;
     dir.z += tz * tangent;
     dir.normalize();
-    u.root.rotation.y = Math.atan2(dir.x, dir.z);
+    u.root.rotation.y = fixedMath.atan2(dir.x, dir.z);
     return dir;
 }
 

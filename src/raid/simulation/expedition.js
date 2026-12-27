@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 // Derived from the same cast and world pose on every replica. No second RNG or clock.
 export function expeditionPattern(form, count, close, enraged) {
     if (form === 'bear') return null;
@@ -34,10 +35,10 @@ export function raidTarget(players, cursor) {
 export function chargeTouches(pos, start, end, pattern, from, to) {
     const dx = end.x - start.x,
         dz = end.z - start.z;
-    const length = Math.hypot(dx, dz);
+    const length = fixedMath.hypot(dx, dz);
     const x = pos.x - start.x,
         z = pos.z - start.z;
-    if (length < 1e-6) return Math.hypot(x, z) <= pattern.depth;
+    if (length < 1e-6) return fixedMath.hypot(x, z) <= pattern.depth;
     const along = (x * dx + z * dz) / length;
     const across = Math.abs(x * dz - z * dx) / length;
     return (

@@ -1,11 +1,16 @@
+import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { SHOT } from './archer-specialties.js';
 import { canUseResonance, RESONANCE, resonanceDamageShare } from './resonance.js';
 import { mitigatedDamage } from '../../progression/model.js';
 
 export function aimResonanceMuzzle(out, shooter, target) {
     const origin = shooter.root.position;
-    const yaw = Math.atan2(target.x - origin.x, target.z - origin.z);
-    return out.set(origin.x + Math.sin(yaw) * 0.7, origin.y + 1.15, origin.z + Math.cos(yaw) * 0.7);
+    const yaw = fixedMath.atan2(target.x - origin.x, target.z - origin.z);
+    return out.set(
+        origin.x + fixedMath.sin(yaw) * 0.7,
+        origin.y + 1.15,
+        origin.z + fixedMath.cos(yaw) * 0.7,
+    );
 }
 
 function styleResonanceArrow(arrow, family, shooter, caster) {

@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { RaidParticipant } from './simulation/participant.js';
 import { createRaidEmotes } from '../ui/raid-emotes.js';
 import * as THREE from '../vendor/three/three.module.js';
@@ -36,7 +37,7 @@ function createOwnedSoulSpawn({ units, createArcher, beginEmergence, spawnSoulBu
             ownerId: owner.id,
         });
         soul.lastMove.copy(direction);
-        soul.root.rotation.y = Math.atan2(direction.x, direction.z);
+        soul.root.rotation.y = fixedMath.atan2(direction.x, direction.z);
         beginEmergence(soul, 'born', direction);
         units.push(soul);
         spawnSoulBurst(deathPos, null);

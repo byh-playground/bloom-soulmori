@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { DUNGEON, SOUL_AI, time } from './rules.js';
 
 function arcSoul(u, t, pulse, planarDistance, clamp) {
@@ -72,7 +73,7 @@ export function createArcherEmergence(context) {
             const flight = toward(u.birthOrigin, u.emergenceTarget);
             if (flight.lengthSq() > 0.0001) {
                 u.emergenceDirection.copy(flight.normalize());
-                u.root.rotation.y = Math.atan2(flight.x, flight.z);
+                u.root.rotation.y = fixedMath.atan2(flight.x, flight.z);
             }
         } else {
             u.emergenceDurationMs = DUNGEON.reviveVisualMs;
@@ -91,7 +92,7 @@ export function createArcherEmergence(context) {
             0,
             1,
         );
-        const pulse = Math.sin(Math.PI * t);
+        const pulse = fixedMath.sin(Math.PI * t);
         u.rig.scale.setScalar(
             u.isUserSoul && u.emergenceCorrected ? 1 + 0.1 * pulse : 0.32 + 0.68 * t + 0.2 * pulse,
         );

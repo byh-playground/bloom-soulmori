@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 // The approved roll reaches 90° at 31.8%; dash-motion.test.js locks that phase relationship.
 export const DASH_TURN_PHASE = 0.318;
 const BRAKE_END = 0.52;
@@ -12,6 +13,7 @@ export function dashDistanceAt(progress) {
     if (t === 1) return 1;
     const brake = Math.max(0, Math.min(1, (t - DASH_TURN_PHASE) / BRAKE_WIDTH));
     // Integral of smoothstep, plus the portion after the transition.
-    const blended = BRAKE_WIDTH * brake ** 3 * (1 - brake * 0.5) + Math.max(0, t - BRAKE_END);
+    const blended =
+        BRAKE_WIDTH * fixedMath.pow(brake, 3) * (1 - brake * 0.5) + Math.max(0, t - BRAKE_END);
     return FRONT_SPEED * t + (TAIL_SPEED - FRONT_SPEED) * blended;
 }

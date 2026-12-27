@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { createGait } from '../vendor/gamekit/procedural-motion.js';
 import { solveTwoBone } from '../vendor/gamekit/kinematics.js';
 
@@ -63,8 +64,8 @@ export function createGiantGait(boss) {
     }
     return ({ seconds, flight }) => {
         const dt = (seconds - last) * 1000;
-        sin = Math.sin(boss.root.rotation.y);
-        cos = Math.cos(boss.root.rotation.y);
+        sin = fixedMath.sin(boss.root.rotation.y);
+        cos = fixedMath.cos(boss.root.rotation.y);
         // Subdivide long display frames so an ordinary chase never becomes a teleport.
         center.copy(root);
         if (

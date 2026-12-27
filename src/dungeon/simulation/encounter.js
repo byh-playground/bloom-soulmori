@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import {
     chooseDungeonDoor,
     createDungeonRoute,
@@ -89,11 +90,11 @@ class DungeonEncounter {
         const edge = ROOM_EDGE - 0.4 - 5.6 * t;
         m.root.position.set(
             x * edge - z * across,
-            MOB_GROUND + (t === 1 ? 0 : 2.3 * Math.sin(Math.PI * t)),
+            MOB_GROUND + (t === 1 ? 0 : 2.3 * fixedMath.sin(Math.PI * t)),
             z * edge + x * across,
         );
         m.dir.set(-x, 0, -z);
-        m.root.rotation.y = Math.atan2(m.dir.x, m.dir.z);
+        m.root.rotation.y = fixedMath.atan2(m.dir.x, m.dir.z);
     }
     #addMob(id, visible = true) {
         const kind = this.#lineup[id];
@@ -183,7 +184,7 @@ class DungeonEncounter {
         const spec = m.spec;
         m.warn.position.copy(m.root.position);
         m.warn.position.y = 0.3;
-        m.warn.rotation.z = Math.atan2(m.dir.x, m.dir.z);
+        m.warn.rotation.z = fixedMath.atan2(m.dir.x, m.dir.z);
         if (spec.rushSpeed || spec.boltSpeed) {
             const length = spec.rushSpeed
                 ? Math.min(
@@ -349,7 +350,7 @@ class DungeonEncounter {
         m.hp = saved.hp;
         m.root.position.fromArray(saved.position);
         m.dir.fromArray(saved.dir);
-        m.root.rotation.y = Math.atan2(m.dir.x, m.dir.z);
+        m.root.rotation.y = fixedMath.atan2(m.dir.x, m.dir.z);
         m.phase = saved.phase;
         m.age = saved.age;
         m.cooldown = saved.cooldown;

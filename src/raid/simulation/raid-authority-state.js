@@ -1,6 +1,10 @@
 import { SeededPRNG } from '../../vendor/gamekit/deterministic.js';
 import { bossForTier } from '../boss-roster.js';
-import { createCombatRules } from './rules.js';
+import { createCombatRules, time } from './rules.js';
+
+export function primeSoloBoss(boss) {
+    boss.stateTimer = time.start(550);
+}
 
 // Identical state and seed in the browser fallback and in a simulation worker.
 export function createRaidAuthorityState({ launchSeed, dungeonTier }) {

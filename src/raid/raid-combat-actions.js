@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { DUNGEON, RUNTIME, time } from './simulation/rules.js';
 import * as THREE from '../vendor/three/three.module.js';
 
@@ -118,7 +119,7 @@ export function createBossMotionCapture({ boss, twin, motion, clock, clamp, seco
             yaw: boss.root.rotation.y,
             twin: twin && secondBoar(),
             twinYaw: shot
-                ? Math.atan2(shot.point.x - shot.start.x, shot.point.z - shot.start.z)
+                ? fixedMath.atan2(shot.point.x - shot.start.x, shot.point.z - shot.start.z)
                 : boss.root.rotation.y + Math.PI / 2,
         });
     }
@@ -127,6 +128,7 @@ export function createBossMotionCapture({ boss, twin, motion, clock, clamp, seco
 }
 
 export function createRaidCommandRunner({
+    record,
     simulateRaidTick,
     recordMotion,
     neutralInput,
@@ -149,6 +151,7 @@ export function createRaidCommandRunner({
             commands.push({ playerId: readLocalId(), payload: dash });
         }
         advanceRaidTick(commands);
+        if (record) record(commands);
         if (!online) {
             stageLoot(clock.simTick);
             publishLoot(clock.simTick + 1);

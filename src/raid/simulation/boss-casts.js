@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { time } from './rules.js';
 import { nextRoll, resolvePattern } from './pattern-variants.js';
 import { createVolley } from './volley.js';
@@ -86,7 +87,7 @@ export function createBossCasts(options, ledger) {
             boss.sinceVolley = 0;
         } else boss.sinceVolley++;
 
-        const yaw = Math.atan2(direction.x, direction.z);
+        const yaw = fixedMath.atan2(direction.x, direction.z);
         boss.root.rotation.y = yaw;
         boss.action = {
             kind,

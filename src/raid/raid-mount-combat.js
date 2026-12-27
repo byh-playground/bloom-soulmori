@@ -189,6 +189,7 @@ export function bindCheckpoint({
         removeOwnedUnits: combat.removeOwnedUnits,
         applyMembership: combat.applyMembership,
     } = createRaidRoster({
+        replayProfile: combat.replayProfile,
         THREE,
         actors: visual.actors,
         units: population.units,
@@ -381,14 +382,44 @@ export function bindRaidAuthorityTick({
         updatePresentation: combat.updatePresentation,
         updateRaidHud: controls.updateRaidHud,
     });
-    setupRaidCommandInput({ combat, controls, population, dungeon, options });
+    setupRaidCommandInput({
+        combat,
+        controls,
+        population,
+        dungeon,
+        options,
+        foundation,
+        encounter,
+        visual,
+    });
 }
 
 // Single fixed-tick entry point, same input packet for PC and mobile.
-function setupRaidCommandInput({ combat, controls, population, dungeon, options }) {
+function setupRaidCommandInput({
+    combat,
+    controls,
+    population,
+    dungeon,
+    options,
+    foundation,
+    encounter,
+    visual,
+}) {
+    const record =
+        !options.onlineConfig &&
+        options.usage?.solo(options, {
+            clock: population.clock,
+            encounter,
+            units: population.units,
+            dungeon,
+            arrows: visual.arrows,
+            wisps: population.soulWisps,
+            rng: foundation.campaignRng,
+        });
     Object.assign(
         combat,
         createRaidCommandRunner({
+            record,
             simulateRaidTick: combat.simulateRaidTick,
             recordMotion: combat.recordMotion,
             neutralInput: controls.neutralInput,

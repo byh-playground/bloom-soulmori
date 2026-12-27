@@ -1,3 +1,4 @@
+import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { createGiantGait } from './giant-gait.js';
 
 function ease(value) {
@@ -249,7 +250,7 @@ function createGiantMotion(boss, form) {
         const slump = deadAmount + alive * downAmount * 0.68;
         const weight = (wind ? ease(t) : active ? 1 : recovering ? 1 - ease(t) : 0) * awake;
         const walk = stride * (awake - weight);
-        const breath = Math.sin(seconds * 2.8) * (1 + 0.2 * phase2Amount) * (awake - weight);
+        const breath = fixedMath.sin(seconds * 2.8) * (1 + 0.2 * phase2Amount) * (awake - weight);
 
         // The shortest slam only has 27 ms between activation and impact.
         // Start the downswing during the warning and plant the drill at 38%.
