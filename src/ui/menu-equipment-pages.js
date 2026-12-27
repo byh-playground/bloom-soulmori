@@ -37,10 +37,9 @@ export function renderEquipmentMenu(
             ? (rewardItems.find((item) => ProgressionProfile.equipped(p, item.id)) ??
               rewardItems[0])
             : null;
-    if (origin) menuState.rewardSelectionApplied = origin.raidResultId;
+    if (origin) menuState.viewResult(origin.raidResultId);
     if (firstReward) {
-        menuState.item = firstReward.id;
-        menuState.slot = DEFINITIONS[firstReward.defId].slot;
+        menuState.inspectReward(firstReward.id, DEFINITIONS[firstReward.defId].slot);
     }
     const rewardOrder = new Map(rewardItems.map((item, index) => [item.id, index]));
     const list = p.items
@@ -59,7 +58,7 @@ export function renderEquipmentMenu(
         ProgressionProfile.itemOf(p, p.equipped[menuState.slot]) ??
         list[0] ??
         null;
-    menuState.item = item?.id ?? null;
+    menuState.selectItem(item?.id ?? null);
     const previousBag = shellContent.querySelector('.gear-bag-scroll');
     const sameBag = previousBag?.closest('.gear-bag').dataset.gearSlot === menuState.slot;
     const scrollTop = firstReward || !sameBag ? 0 : previousBag.scrollTop;
@@ -105,10 +104,9 @@ export function renderForgeMenu(shellContent, p, menuState, returnActions, block
         shellContent.innerHTML = `<div class="page forge-page">${GearMenuView.slotStrip(p, menuState.slot)}<div class="forge-empty-state" role="status"><b>합성할 ${SLOT[menuState.slot]}가 없어요</b><p>던전에서 장비를 주운 뒤 다시 와 주세요.</p></div><div class="forge-footer">${back}${returnActions}</div></div>`;
         return;
     }
-    menuState.main = m.id;
     const def = DEFINITIONS[m.defId];
     const rarity = RARITY[m.rarity];
-    menuState.slot = def.slot;
+    menuState.reconcileForgeMain(m.id, def.slot);
     const eligible = p.items.filter(
         (item) =>
             DEFINITIONS[item.defId].slot === def.slot &&
@@ -116,7 +114,7 @@ export function renderForgeMenu(shellContent, p, menuState, returnActions, block
             !ProgressionProfile.equipped(p, item.id),
     );
     const d = eligible.find((item) => item.id === menuState.donor);
-    menuState.donor = d?.id ?? null;
+    menuState.reconcileDonor(d?.id ?? null);
     const slots = EquipmentFusion.fusionSlots(m);
     const rows = EquipmentFusion.previewFusion(m, d);
     const possible = slots.remaining > 0 && rows.length > 0;

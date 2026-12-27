@@ -11,7 +11,7 @@ export function renderStageMenu(shellContent, p, menuState, nextTier, changedEls
         return;
     }
     const t = DungeonTier.tierInfo(Math.min(menuState.tier ?? replayable, replayable));
-    menuState.tier = t.tier;
+    menuState.selectTier(t.tier);
     const form = bossForTier(t.tier).form;
     const opener = ExpeditionTactics.expeditionPattern(form, 0, false, false) ?? 'BOLT';
     const pattern = RaidCombatRules.createCombatRules(t.tier).bossPatterns[opener];
