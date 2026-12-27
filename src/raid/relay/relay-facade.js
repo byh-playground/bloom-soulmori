@@ -58,3 +58,14 @@ export function raidSeatOptions(capacity, now, token) {
         token,
     };
 }
+
+// 공개 방의 마지막 참가자가 퇴장하는 동안 새 WebSocket의 예약이 이미 발급될 수 있다.
+// 기존 참가자와 재접속 대기 좌석만 제거해 미사용 예약의 티켓과 만료 시각을 그대로 둔다.
+export function releaseRoundSeats(seats, peers) {
+    for (const { ticket, connection } of peers.values()) {
+        if (seats.disconnect(ticket, connection, { hold: false })) continue;
+        // 끊긴 이전 참가자의 대기만 동기적으로 소진한다. 소켓을 연결하거나 새 표를 발급하지 않는다.
+        const held = seats.tryResume(ticket);
+        if (held.status === 'resumed') seats.disconnect(ticket, held.connection, { hold: false });
+    }
+}
