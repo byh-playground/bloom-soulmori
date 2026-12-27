@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFieldLoot, MAX_FIELD_DROPS } from '../src/dungeon/loot.js';
+import { FieldLoot, MAX_FIELD_DROPS } from '../src/dungeon/loot.js';
 import { createLootMarkers } from '../src/dungeon/loot-markers.js';
 import { PreloadRegistry } from '../src/vendor/gamekit/three-kit.js';
 import * as THREE from '../src/vendor/three/three.module.js';
@@ -14,13 +14,13 @@ const body = (id, x, freshLoot = false) => ({
 });
 
 test('one shared boss drop is collected once; earlier tick wins, then distance and stable ID', () => {
-    const field = createFieldLoot(99, 1);
+    const field = new FieldLoot(99, 1);
     field.boss(6, point, 100);
     assert.equal(field.drops.length, 1);
     assert.equal(field.drops[0].rarity, 1);
     field.collect([body(5, 0), body(2, 0)], 104);
     assert.equal(field.drops.length, 1, 'not collectible before the short reveal');
-    const replay = createFieldLoot(1, 1);
+    const replay = new FieldLoot(1, 1);
     replay.restore(field.snapshot());
     field.collect([body(5, 0), body(2, 0)], 105);
     replay.collect([body(2, 0), body(5, 0)], 105);
@@ -34,7 +34,7 @@ test('one shared boss drop is collected once; earlier tick wins, then distance a
 test('first room catch-up exposes a shared pickup only once, not one item per player', () => {
     let normalDrops = 0;
     for (let seed = 0; seed < 100; seed++) {
-        const field = createFieldLoot(seed, 1);
+        const field = new FieldLoot(seed, 1);
         for (let i = 0; i < 5; i++) field.mob(1, i, point, 10);
         normalDrops += field.drops.length;
         field.finishFirstRoom([body(1, 10, true), body(2, 10)], point, 10);

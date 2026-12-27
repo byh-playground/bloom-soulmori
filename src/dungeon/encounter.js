@@ -1,7 +1,7 @@
 import { createDungeonMob } from './mob-art.js';
 import { createDungeonRoomArt } from './room-art.js';
 import { createTrapFloorArt } from './trap-floor-art.js';
-import { createDungeonAuthority } from './simulation/encounter.js';
+import { DungeonEncounter } from './simulation/encounter.js';
 import { PreloadRegistry } from '../vendor/gamekit/three-kit.js';
 import { MAX_DUNGEON_ROSTER } from './simulation/route.js';
 import { DUNGEON_BOLT_CAPACITY } from './encounter-save.js';
@@ -129,7 +129,7 @@ export function createDungeonEncounter(
     actors,
     preload = new PreloadRegistry(),
 ) {
-    return createDungeonAuthority(
+    return new DungeonEncounter(
         THREE,
         seed,
         createDungeonPresentation(THREE, scene, makeBox, actors, preload),

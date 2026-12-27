@@ -103,7 +103,7 @@ export function createWorkerRaidSocketFactory(post) {
     };
 }
 
-class WindowRaidSocketBridge {
+export class WindowRaidSocketBridge {
     #openSocket;
     #post;
     #current;
@@ -206,8 +206,4 @@ class WindowRaidSocketBridge {
         this.#closed = true;
         this.#dispose();
     }
-}
-
-export function createWindowRaidSocketBridge(openSocket, post) {
-    return new WindowRaidSocketBridge(openSocket, post);
 }

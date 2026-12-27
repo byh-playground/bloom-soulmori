@@ -1,4 +1,4 @@
-import { readProbes, twinPose } from './boss-motion.js';
+import { BossMotion, BossRigProbeReader } from './boss-motion.js';
 import { resultDelay } from './death-presentation.js';
 import { DASH_ROLL_RECOVERY_MS } from './dash-roll.js';
 import { captureRaidRenderPose, applyRaidRenderPose } from './render-presentation.js';
@@ -46,8 +46,9 @@ function applyDashPoses(units, player, dashRoll, isSoulEmerging) {
     return localRoll;
 }
 
-class RaidWorldPresentation {
+export class RaidWorldPresentation {
     #view;
+    #probeReader;
     #lastMotion = null;
     #motionFrame = 0;
     #volleyPoseBackups = [];
@@ -95,13 +96,13 @@ class RaidWorldPresentation {
                 flash: 0,
                 triumph: true,
             });
-        const primary = twin ? twinPose(pose, false) : pose;
+        const primary = twin ? BossMotion.twinPose(pose, false) : pose;
         if (creature) creature.animate(primary);
         else if (!triumph) giant.animate(pose);
         if (twin) {
             twin.root.position.copy(pose.twin);
             twin.root.rotation.y = pose.twinYaw;
-            twin.animate(twinPose(pose, true));
+            twin.animate(BossMotion.twinPose(pose, true));
         }
         this.#captureBossDebug(primary);
     }
@@ -109,6 +110,7 @@ class RaidWorldPresentation {
     #captureBossDebug(primary) {
         const { debug, simTick, boss, THREE, creature, giant } = this.#view;
         if (!debug) return;
+        this.#probeReader ??= new BossRigProbeReader(THREE);
         const { id, kind, phase, t, seconds, flash, armor } = primary;
         this.#lastMotion = {
             id,
@@ -121,7 +123,10 @@ class RaidWorldPresentation {
             simTick,
             renderFrame: ++this.#motionFrame,
             yaw: boss.root.rotation.y,
-            probes: readProbes(THREE, creature?.root ?? boss.root, (creature ?? giant).probes),
+            probes: this.#probeReader.snapshot(
+                creature?.root ?? boss.root,
+                (creature ?? giant).probes,
+            ),
         };
     }
 
@@ -305,8 +310,4 @@ class RaidWorldPresentation {
             dashRoll.restore();
         }
     }
-}
-
-export function createRaidWorldPresentation(view) {
-    return new RaidWorldPresentation(view);
 }

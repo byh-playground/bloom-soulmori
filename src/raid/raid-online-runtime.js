@@ -6,7 +6,7 @@ export async function runRaidOnline({ admission, simulation, presentation, publi
     const feed = createRaidPresentationFeed(actors, corrections, readRoomKey);
     let online;
     online = admission.open({
-        onTick: simulation.tick,
+        onTick: simulation.tick.bind(simulation),
         onStart(message) {
             simulation.prime(message, corrections);
             feed.reset(online);

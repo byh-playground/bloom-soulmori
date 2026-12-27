@@ -127,12 +127,21 @@ async function cancellation() {
     const [first, second] = await Promise.all([member(3), member(2, true)]);
     try {
         const key = randomUUID();
-        const pending = first.page.waitForEvent(
-            'websocket',
-            (socket) => new URL(socket.url()).pathname === '/party',
-        );
-        await first.activate({ key, slot: 0, size: 2 });
-        const socket = await pending;
+        // Chromium reports 'websocket' at construction, before the 101 upgrade.
+        // This test cancels a *registered* pending party, not a still-connecting TCP socket.
+        const joined = first.page
+            .waitForEvent('websocket', (socket) => new URL(socket.url()).pathname === '/party')
+            .then(async (socket) => {
+                await socket.waitForEvent('framesent', {
+                    predicate: ({ payload }) => {
+                        const frame = JSON.parse(payload);
+                        return frame.type === 'join' && frame.key === key && frame.slot === 0;
+                    },
+                    timeout: 10000,
+                });
+                return socket;
+            });
+        const [socket] = await Promise.all([joined, first.activate({ key, slot: 0, size: 2 })]);
         const closed = socket.waitForEvent('close', { timeout: 10000 });
         await second.activate({ key, slot: 1, size: 2 });
         await second.expect('returned');

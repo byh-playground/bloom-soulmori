@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createRaidActors } from '../src/raid/actors.js';
 import { createDungeonEncounter } from '../src/dungeon/encounter.js';
-import { createDungeonAuthority } from '../src/dungeon/simulation/encounter.js';
+import { DungeonEncounter } from '../src/dungeon/simulation/encounter.js';
 import {
     DungeonRoute,
     MAX_DUNGEON_MOBS,
@@ -142,7 +142,7 @@ test('normal rooms preserve the v0.23.3 encounter trace and door order', () => {
 
 test('headless dungeon produces the same 7200-tick combat and rollback trace without art', () => {
     const seeds = Array.from({ length: 12 }, (_, i) => i + 17);
-    const headless = (THREE, _scene, _box, seed) => createDungeonAuthority(THREE, seed);
+    const headless = (THREE, _scene, _box, seed) => new DungeonEncounter(THREE, seed);
     assert.deepEqual(
         runTrace(headless, seeds, false),
         runTrace(createDungeonEncounter, seeds, false),
@@ -152,7 +152,7 @@ test('headless dungeon produces the same 7200-tick combat and rollback trace wit
 test('the headless trap room preserves floor patterns, damage and warden knockback', () => {
     const seed = 91;
     const { room: view } = makeEncounter(createDungeonEncounter, seed);
-    const authority = createDungeonAuthority(THREE, seed);
+    const authority = new DungeonEncounter(THREE, seed);
     const unit = {
         id: 42,
         hp: 100,

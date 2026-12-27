@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three/three.module.js';
-import { createDungeonAuthority } from '../dungeon/simulation/encounter.js';
-import { createFieldLoot } from '../dungeon/loot.js';
+import { DungeonEncounter } from '../dungeon/simulation/encounter.js';
+import { FieldLoot } from '../dungeon/loot.js';
 import {
     primeSoloBoss,
     createRaidAuthorityState,
@@ -8,7 +8,7 @@ import {
 } from './simulation/raid-authority-state.js';
 import { createRaidEncounterState } from './simulation/raid-encounter-state.js';
 import { createRaidBossTargets } from './simulation/raid-boss-targets.js';
-import { createRaidLootConfirmation } from './raid-loot-confirmation.js';
+import { RaidLootConfirmation } from './raid-loot-confirmation.js';
 import { createRaidArcherControls, setRaidArcherFlip } from './raid-archer-controls.js';
 import { resetArcherAction } from './raid-archer-reset.js';
 import { bindBossSweep, bindBossCastAndDamage, bindBossActionClock } from './raid-mount-attacks.js';
@@ -52,8 +52,8 @@ function createHeadlessVisual(emit) {
 
 function assembleDungeon({ options, encounter, foundation, population, onLoot, emit }) {
     const { dungeonTier, launchSeed } = options;
-    const dungeon = createDungeonAuthority(THREE, launchSeed);
-    const fieldLoot = createFieldLoot(launchSeed, dungeonTier);
+    const dungeon = new DungeonEncounter(THREE, launchSeed);
+    const fieldLoot = new FieldLoot(launchSeed, dungeonTier);
     function syncDungeonBoss() {
         encounter.boss.root.visible = !dungeon.active;
         if (encounter.twin) encounter.twin.root.visible = !dungeon.active;
@@ -79,7 +79,7 @@ function assembleDungeon({ options, encounter, foundation, population, onLoot, e
             twins: foundation.twins,
             planarDistance: encounter.planarDistance,
         }),
-        ...createRaidLootConfirmation({
+        lootHistory: new RaidLootConfirmation({
             fieldLoot,
             readPlayerId: () => population.player.id,
             save: onLoot,
@@ -245,10 +245,10 @@ function ports(context, mute) {
                 mute(false);
             }
         },
-        restore: simulation.restore,
-        tick: simulation.tick,
+        restore: simulation.restore.bind(simulation),
+        tick: simulation.tick.bind(simulation),
         soloTick: combat.advanceRaidTick,
         checkpoint: combat.makeCheckpoint,
-        publishLoot: dungeon.publishLoot,
+        publishLoot: dungeon.lootHistory.publishLoot.bind(dungeon.lootHistory),
     };
 }

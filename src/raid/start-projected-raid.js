@@ -1,6 +1,6 @@
 import { applyLifeFeedback } from './projected-life.js';
 import { prepareAdmission } from './projected-admission.js';
-import { createWindowRaidSocketBridge } from './relay/worker-raid-socket.js';
+import { WindowRaidSocketBridge } from './relay/worker-raid-socket.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { FramePacer } from '../vendor/gamekit/simloop.js';
 import { prepareRaidFoundation } from './raid-mount-foundation.js';
@@ -398,7 +398,7 @@ async function wireHost({
         },
     });
     if (admission.openSocket)
-        bridge = createWindowRaidSocketBridge(admission.openSocket, (packet) => host.send(packet));
+        bridge = new WindowRaidSocketBridge(admission.openSocket, (packet) => host.send(packet));
     onDebug = createRaidWorkerDebug({ host, stage, state, enabled: diagnostic });
     return { host, bridge, admitted: admission.finish(onEvent) };
 }

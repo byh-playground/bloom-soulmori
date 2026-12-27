@@ -1,43 +1,52 @@
-// Keep predicted loot out of persistent equipment until its authoritative boundary.
-export function createRaidLootConfirmation({ fieldLoot, readPlayerId, save }) {
-    const timeline = new Map();
-    let revision = -1;
-    let savedStamp = '';
-    let confirmed = { receipts: [], firstRoom: false };
-
-    function stageLoot(tick) {
-        if (!fieldLoot || fieldLoot.revision === revision) return;
-        const id = readPlayerId();
+// One owner keeps predicted loot out of persistent equipment until its authoritative boundary.
+export class RaidLootConfirmation {
+    #timeline = new Map();
+    #revision = -1;
+    #savedStamp = '';
+    #confirmed = { receipts: [], firstRoom: false };
+    #fieldLoot;
+    #readPlayerId;
+    #save;
+    constructor({ fieldLoot, readPlayerId, save }) {
+        this.#fieldLoot = fieldLoot;
+        this.#readPlayerId = readPlayerId;
+        this.#save = save;
+    }
+    readConfirmedLoot() {
+        return this.#confirmed;
+    }
+    stageLoot(tick) {
+        if (!this.#fieldLoot || this.#fieldLoot.revision === this.#revision) return;
+        const id = this.#readPlayerId();
         if (id < 0) return;
-        revision = fieldLoot.revision;
-        timeline.set(tick, fieldLoot.forPlayer(id));
+        this.#revision = this.#fieldLoot.revision;
+        this.#timeline.set(tick, this.#fieldLoot.forPlayer(id));
     }
 
-    function publishLoot(boundary) {
-        for (const [tick, snapshot] of timeline) {
+    publishLoot(boundary) {
+        for (const [tick, snapshot] of this.#timeline) {
             if (tick >= boundary) continue;
-            confirmed = snapshot;
-            timeline.delete(tick);
+            this.#confirmed = snapshot;
+            this.#timeline.delete(tick);
         }
-        const stamp = confirmed.receipts.map((r) => r.key).join(',') + ':' + confirmed.firstRoom;
-        if (stamp !== savedStamp && (confirmed.receipts.length || confirmed.firstRoom))
-            save?.(confirmed);
-        savedStamp = stamp;
+        const stamp =
+            this.#confirmed.receipts.map((r) => r.key).join(',') + ':' + this.#confirmed.firstRoom;
+        if (
+            stamp !== this.#savedStamp &&
+            (this.#confirmed.receipts.length || this.#confirmed.firstRoom)
+        )
+            this.#save?.(this.#confirmed);
+        this.#savedStamp = stamp;
     }
 
-    return {
-        stageLoot,
-        publishLoot,
-        readConfirmedLoot: () => confirmed,
-        resetLootHistory() {
-            timeline.clear();
-            revision = -1;
-        },
-        rewindLootHistory(fromTick) {
-            for (const tick of timeline.keys()) {
-                if (tick >= fromTick) timeline.delete(tick);
-            }
-            revision = -1;
-        },
-    };
+    resetLootHistory() {
+        this.#timeline.clear();
+        this.#revision = -1;
+    }
+    rewindLootHistory(fromTick) {
+        for (const tick of this.#timeline.keys()) {
+            if (tick >= fromTick) this.#timeline.delete(tick);
+        }
+        this.#revision = -1;
+    }
 }

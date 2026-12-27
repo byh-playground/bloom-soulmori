@@ -1,6 +1,6 @@
 import { createBear } from '../raid/bear.js';
 import { createBoar } from '../raid/boar.js';
-import { readProbes, twinPose } from '../raid/boss-motion.js';
+import { BossMotion, BossRigProbeReader } from '../raid/boss-motion.js';
 import { bossForTier } from '../raid/boss-roster.js';
 import { BOSS_POSES } from '../raid/checkpoint.js';
 import { expeditionPattern } from '../raid/simulation/expedition.js';
@@ -77,6 +77,7 @@ function turntableYaw(phase, t, turns) {
 }
 
 export function createMotionSamples(THREE, { tier = 1, kind, roll = 0.5 } = {}) {
+    const probeReader = new BossRigProbeReader(THREE);
     const { form } = bossForTier(tier);
     const rules = createCombatRules(tier);
     const attacks = attackOptions(form, rules.bossPatterns);
@@ -126,16 +127,16 @@ export function createMotionSamples(THREE, { tier = 1, kind, roll = 0.5 } = {}) 
         // The local paw measurements also exclude the shared jump and yaw.
         model.root.position.y = jumps && active ? Math.sin(Math.PI * t) * 3.5 : 0;
         if (pattern.turns) model.root.rotation.y = turntableYaw(phase, t, turns);
-        model.animate(twin ? twinPose(motion, false) : motion);
-        if (twin) twin.animate(twinPose(motion, true));
+        model.animate(twin ? BossMotion.twinPose(motion, false) : motion);
+        if (twin) twin.animate(BossMotion.twinPose(motion, true));
         root.updateMatrixWorld(true);
     }
 
     for (const [i, frame] of frames.entries()) {
         pose(i);
-        const probes = readProbes(THREE, model.root, model.probes);
+        const probes = probeReader.snapshot(model.root, model.probes);
         if (twin) {
-            const other = readProbes(THREE, twin.root, twin.probes);
+            const other = probeReader.snapshot(twin.root, twin.probes);
             for (const [key, xyz] of Object.entries(other))
                 probes['twin' + key[0].toUpperCase() + key.slice(1)] = xyz;
         }

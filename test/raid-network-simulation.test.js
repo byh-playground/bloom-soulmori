@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createRaidNetworkSimulation } from '../src/raid/raid-network-simulation.js';
+import { RaidNetworkSimulation } from '../src/raid/raid-network-simulation.js';
 
 function simulate({ backlog = 0, throwOnTick = false, throwOnRestore = false } = {}) {
     const calls = [];
@@ -8,7 +8,7 @@ function simulate({ backlog = 0, throwOnTick = false, throwOnRestore = false } =
         (name) =>
         (...args) =>
             calls.push([name, ...args]);
-    const bridge = createRaidNetworkSimulation({
+    const bridge = new RaidNetworkSimulation({
         restoreCheckpoint(snapshot, retire) {
             record('restore')(snapshot);
             if (throwOnRestore) throw new Error('fixture restore error');
@@ -16,9 +16,11 @@ function simulate({ backlog = 0, throwOnTick = false, throwOnRestore = false } =
         },
         restartWorld: record('restart'),
         releaseRetiredSouls: record('release'),
-        resetLootHistory: record('reset loot'),
-        rewindLootHistory: record('rewind loot'),
-        stageLoot: record('stage loot'),
+        lootHistory: {
+            resetLootHistory: record('reset loot'),
+            rewindLootHistory: record('rewind loot'),
+            stageLoot: record('stage loot'),
+        },
         applyMembership: record('membership'),
         advanceTick(commands) {
             record('tick')(commands);

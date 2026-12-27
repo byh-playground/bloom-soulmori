@@ -119,7 +119,7 @@ export function createRaidFramePainter({
         let view = camera;
         if (presentedCamera && isArtEnabled()) {
             view = presentedCamera.copy(camera, false);
-            view.position.copy(easeCamera(camera.position, frameTimeMs));
+            view.position.copy(easeCamera.sample(camera.position, frameTimeMs));
         }
         renderFlyingArrows(view, presentedFlight);
         stats.begin();

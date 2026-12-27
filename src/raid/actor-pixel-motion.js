@@ -1,23 +1,37 @@
-export function createPixelMotion(T, tickMs, snapDistance) {
-    const target = new T.Vector3(),
-        from = new T.Vector3(),
-        display = new T.Vector3();
-    let start, last;
-    return (position, now) => {
+export class PixelMotion {
+    #target;
+    #from;
+    #display;
+    #start;
+    #last;
+    #tickMs;
+    #snapDistance;
+    constructor(three, tickMs, snapDistance) {
+        this.#target = new three.Vector3();
+        this.#from = new three.Vector3();
+        this.#display = new three.Vector3();
+        this.#tickMs = tickMs;
+        this.#snapDistance = snapDistance;
+    }
+    sample(position, now) {
         if (
-            last === undefined ||
-            now < last ||
-            target.distanceToSquared(position) > snapDistance ** 2
+            this.#last === undefined ||
+            now < this.#last ||
+            this.#target.distanceToSquared(position) > this.#snapDistance ** 2
         ) {
-            start = now;
-            from.copy(position);
-            target.copy(position);
-        } else if (!target.equals(position)) {
-            from.copy(display);
-            target.copy(position);
-            start = now - Math.min(now - last, tickMs * 0.5);
+            this.#start = now;
+            this.#from.copy(position);
+            this.#target.copy(position);
+        } else if (!this.#target.equals(position)) {
+            this.#from.copy(this.#display);
+            this.#target.copy(position);
+            this.#start = now - Math.min(now - this.#last, this.#tickMs * 0.5);
         }
-        last = now;
-        return display.lerpVectors(from, target, Math.min(1, (now - start) / tickMs));
-    };
+        this.#last = now;
+        return this.#display.lerpVectors(
+            this.#from,
+            this.#target,
+            Math.min(1, (now - this.#start) / this.#tickMs),
+        );
+    }
 }

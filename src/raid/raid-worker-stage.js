@@ -15,17 +15,13 @@ import { warmRaidGraphics } from './raid-graphics-warmup.js';
 import { createArcherRig } from './raid-archer-authority.js';
 import { disposeGroup } from './raid-scene-resources.js';
 import { createRaidWorkerHudView } from './raid-worker-hud-view.js';
-import { twinPose } from './boss-motion.js';
+import { BossMotion } from './boss-motion.js';
 import { paintFinaleFade } from './raid-world-presentation.js';
 import { createBossSweepPresentation } from './raid-sweep-presentation.js';
 import { DT, time, DUNGEON } from './simulation/rules.js';
 import { createOnlineNameLabels } from '../ui/online-raid-ui.js';
 import { RAID_POSE } from './raid-worker-frame.js';
-import {
-    createDashRollPresentation,
-    createDashRollTrail,
-    DASH_ROLL_RECOVERY_MS,
-} from './dash-roll.js';
+import { DashRollPose, DashRollTrail, DASH_ROLL_RECOVERY_MS } from './dash-roll.js';
 
 const vec = (value) => value && new THREE.Vector3(...value);
 const shots = (volley) =>
@@ -44,12 +40,12 @@ function animateProjectedBoss(encounter, pose, endMs, triumph) {
             triumph: true,
         });
     const { twin, creature, giant } = encounter;
-    if (creature) creature.animate(twin ? twinPose(sample, false) : sample);
+    if (creature) creature.animate(twin ? BossMotion.twinPose(sample, false) : sample);
     else if (!triumph) giant.animate(sample);
     if (twin && pose.twin) {
         twin.root.position.copy(pose.twin);
         twin.root.rotation.y = pose.twinYaw;
-        twin.animate(twinPose(sample, true));
+        twin.animate(BossMotion.twinPose(sample, true));
     }
 }
 
@@ -214,10 +210,10 @@ function createProjectedOverlays({ markers, visual, actorView, hud }) {
         new THREE.Vector3(),
         DUNGEON.rescueRadius,
     );
-    const roll = createDashRollPresentation();
+    const roll = new DashRollPose();
     const trail = visual.reducedMotion.matches
         ? null
-        : createDashRollTrail(THREE, visual.scene, visual.boxGeo);
+        : new DashRollTrail(THREE, visual.scene, visual.boxGeo);
     function decorate(player, now) {
         const { units } = visual.actors;
         const { players, wisps } = actorView;
@@ -253,7 +249,7 @@ function createProjectedOverlays({ markers, visual, actorView, hud }) {
         markers.drawSoulTimers?.(units, player, camera, hud.isPlaying(), owners);
         markers.drawMainSouls?.(players, player, camera, hud.isPlaying(), owners);
     }
-    return { decorate, overlay, restore: roll.restore };
+    return { decorate, overlay, restore: () => roll.restore() };
 }
 
 function renderProjectedFrame({

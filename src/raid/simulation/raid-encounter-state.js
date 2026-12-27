@@ -1,6 +1,6 @@
 import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { DungeonTier } from '../../progression/model.js';
-import { createBossMotion } from '../boss-motion.js';
+import { BossMotion } from '../boss-motion.js';
 import { buildGiantRig } from '../giant-rig.js';
 import { RAID_LOOT_GRACE_MS } from '../network-settings.js';
 import { DUNGEON, time } from './rules.js';
@@ -59,6 +59,6 @@ export function createRaidEncounterState(
         toward: (a, b) => new THREE.Vector3(b.x - a.x, 0, b.z - a.z),
         giant,
         chestMain: giant.chestMain,
-        motion: createBossMotion(),
+        motion: new BossMotion(),
     };
 }

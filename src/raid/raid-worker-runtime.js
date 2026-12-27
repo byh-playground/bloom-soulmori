@@ -109,7 +109,7 @@ function createAuthorityConnection({ io, init, connection, visibility, world, st
                         player: world.readLocal(),
                         raid,
                         boss,
-                        loot: world.dungeon.readConfirmedLoot(),
+                        loot: world.dungeon.lootHistory.readConfirmedLoot(),
                         depth: world.dungeon.dungeon.depth,
                     }),
                 });

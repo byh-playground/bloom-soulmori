@@ -66,7 +66,7 @@ function validateLootSnapshot(data) {
 }
 
 // One owner per raid: receipts, drops, and snapshot revision always travel together.
-class FieldLoot {
+export class FieldLoot {
     #seed;
     #grade;
     #drops = [];
@@ -195,8 +195,4 @@ class FieldLoot {
         this.#firstRoomDropped = data.firstRoomDropped;
         this.#revision++;
     }
-}
-
-export function createFieldLoot(initialSeed, tier) {
-    return new FieldLoot(initialSeed, tier);
 }

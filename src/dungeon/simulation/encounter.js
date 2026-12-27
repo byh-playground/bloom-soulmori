@@ -27,7 +27,7 @@ const MIX = [
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 
 // Per-raid room, roster and its rollback cursor share one owner.
-class DungeonEncounter {
+export class DungeonEncounter {
     #THREE;
     #route;
     #presentation;
@@ -425,8 +425,4 @@ class DungeonEncounter {
         this.#spawn();
         return { boss: this.#route.boss, entry: SIDES[this.#route.entry] };
     }
-}
-
-export function createDungeonAuthority(THREE, seed, presentation) {
-    return new DungeonEncounter(THREE, seed, presentation);
 }

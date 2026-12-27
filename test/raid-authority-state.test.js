@@ -10,7 +10,7 @@ import { createRaidAuthorityStep } from '../src/raid/simulation/raid-tick.js';
 import { createRaidCombatStep } from '../src/raid/raid-combat-step.js';
 import { DT } from '../src/raid/simulation/rules.js';
 import { BOSS_POSES, capturePose } from '../src/raid/checkpoint.js';
-import { readProbes } from '../src/raid/boss-motion.js';
+import { BossRigProbeReader } from '../src/raid/boss-motion.js';
 
 function encounterSeed(dungeonTier) {
     const options = { dungeonTier, launchSeed: 271828 };
@@ -20,6 +20,7 @@ function encounterSeed(dungeonTier) {
 
 test('headless raid encounter uses the same checkpoint and contact transforms at every tier', () => {
     for (let tier = 1; tier <= 6; tier++) {
+        const probeReader = new BossRigProbeReader(THREE);
         const options = encounterSeed(tier);
         const headless = createRaidEncounterState(THREE, options);
         const presented = createRaidEncounterState(THREE, {
@@ -39,8 +40,8 @@ test('headless raid encounter uses the same checkpoint and contact transforms at
                 BOSS_POSES.map((part) => capturePose(presented.boss[part])),
             );
             assert.deepEqual(
-                readProbes(THREE, headless.boss.root, headless.giant.probes),
-                readProbes(THREE, presented.boss.root, presented.giant.probes),
+                probeReader.snapshot(headless.boss.root, headless.giant.probes),
+                probeReader.snapshot(presented.boss.root, presented.giant.probes),
             );
         }
     }

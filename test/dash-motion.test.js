@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DASH_TURN_PHASE, dashDistanceAt } from '../src/raid/simulation/dash-motion.js';
 import { Group, Vector3 } from '../src/vendor/three/three.module.js';
-import { createDashRollPresentation, sampleDashRoll } from '../src/raid/dash-roll.js';
+import { DashRollPose } from '../src/raid/dash-roll.js';
 
 test('dash front-loads distance and integrates to the same endpoint including the partial tick', () => {
     assert.equal(dashDistanceAt(-1), 0);
@@ -28,16 +28,16 @@ test('dash front-loads distance and integrates to the same endpoint including th
 
 test('the approved roll crosses 90° at brake onset and keeps the 375° landing overshoot', () => {
     const ninety = Math.PI / 2;
-    assert(sampleDashRoll(DASH_TURN_PHASE - 0.01).angle < ninety);
-    assert(Math.abs(sampleDashRoll(DASH_TURN_PHASE).angle - ninety) < 1e-12);
-    assert(sampleDashRoll(DASH_TURN_PHASE + 0.01).angle > ninety);
-    assert(sampleDashRoll(0.67).tuck > 0.95);
-    assert(Math.abs(sampleDashRoll(1).angle - (375 * Math.PI) / 180) < 1e-12);
-    assert.equal(sampleDashRoll(1, true).angle, 2 * Math.PI);
+    assert(DashRollPose.sample(DASH_TURN_PHASE - 0.01).angle < ninety);
+    assert(Math.abs(DashRollPose.sample(DASH_TURN_PHASE).angle - ninety) < 1e-12);
+    assert(DashRollPose.sample(DASH_TURN_PHASE + 0.01).angle > ninety);
+    assert(DashRollPose.sample(0.67).tuck > 0.95);
+    assert(Math.abs(DashRollPose.sample(1).angle - (375 * Math.PI) / 180) < 1e-12);
+    assert.equal(DashRollPose.sample(1, true).angle, 2 * Math.PI);
 });
 
 test('landing blends the displayed turn without changing aim or the saved pose', () => {
-    const pose = createDashRollPresentation();
+    const pose = new DashRollPose();
     const parts = ['root', 'rig', 'legL', 'legR', 'armL', 'armR', 'bowPivot'];
     const unit = Object.fromEntries(parts.map((part) => [part, new Group()]));
     unit.dashDirection = new Vector3(0, 0, 1);
