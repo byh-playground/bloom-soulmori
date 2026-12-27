@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createBoar } from '../src/raid/boar.js';
-import { createCombatRules } from '../src/raid/simulation/rules.js';
-import { resolvePattern } from '../src/raid/simulation/pattern-variants.js';
+import { RaidCombatRules } from '../src/raid/simulation/rules.js';
+import { CastVariation } from '../src/raid/simulation/pattern-variants.js';
 
 function batch(boar) {
     return boar.root.children.find((child) => child.isInstancedMesh);
@@ -19,10 +19,10 @@ test('boar and twin keep their local pose and glow across each phase boundary', 
                 a.array.slice(0, mesh.count * a.itemSize),
             );
         };
-        const definitions = createCombatRules(silver ? 5 : 2).bossPatterns;
+        const definitions = RaidCombatRules.createCombatRules(silver ? 5 : 2).bossPatterns;
         for (const [kind, def] of Object.entries(definitions)) {
             for (const roll of [0, 1]) {
-                const pattern = resolvePattern(def, roll);
+                const pattern = CastVariation.resolvePattern(def, roll);
                 const frame = (phase, t) => sample({ ...pattern, kind, phase, t });
                 for (const [from, to] of [
                     [undefined, 'WINDUP'],
@@ -79,7 +79,10 @@ test('split hooves stay above the floor and have a planted pair at every stride'
 
 test('a short slam starts the hoof descent before launch and lands at contact', () => {
     const { animate, probes } = createBoar(THREE);
-    const pattern = resolvePattern(createCombatRules(2).bossPatterns.SLAM, 0);
+    const pattern = CastVariation.resolvePattern(
+        RaidCombatRules.createCombatRules(2).bossPatterns.SLAM,
+        0,
+    );
     const sample = (phase, t) => {
         animate({ ...pattern, kind: 'SLAM', phase, t });
         return probes.armL.getWorldPosition(new THREE.Vector3());

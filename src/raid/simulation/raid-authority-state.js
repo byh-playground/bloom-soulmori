@@ -1,6 +1,6 @@
 import { SeededPRNG } from '../../vendor/gamekit/deterministic.js';
 import { bossForTier } from '../boss-roster.js';
-import { createCombatRules, time } from './rules.js';
+import { time, RaidCombatRules } from './rules.js';
 
 export function primeSoloBoss(boss) {
     boss.stateTimer = time.start(550);
@@ -13,7 +13,7 @@ export function createRaidAuthorityState({ launchSeed, dungeonTier }) {
     const twins = form === 'twins';
     return {
         campaignRng: new SeededPRNG(launchSeed),
-        COMBAT: createCombatRules(dungeonTier),
+        COMBAT: RaidCombatRules.createCombatRules(dungeonTier),
         encounter,
         form,
         twins,

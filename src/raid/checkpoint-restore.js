@@ -1,5 +1,5 @@
 import { RAID_CHECKPOINT_VERSION, restorePose, restoreUnit } from './checkpoint.js';
-import { createDashRules, DUNGEON } from './simulation/rules.js';
+import { DUNGEON, RaidCombatRules } from './simulation/rules.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
 import { RaidParticipant } from './simulation/participant.js';
 
@@ -76,7 +76,7 @@ function restoreOrCreateBody(oldUnits, entry, player, localId, participant, crea
     if (reuseBody(unit, entry, player, localId, participant)) {
         oldUnits.delete(entry.id);
         unit.participant = participant;
-        unit.dash = createDashRules(participant.profile, unit.specialty);
+        unit.dash = RaidCombatRules.createDashRules(participant.profile, unit.specialty);
         return unit;
     }
     return createArcher({

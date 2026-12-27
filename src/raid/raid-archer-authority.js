@@ -3,7 +3,7 @@ import { ArcherSpecialties } from './simulation/archer-specialties.js';
 import { ArcherLooks } from '../progression/looks.js';
 import { createArcherLook } from './archer-looks.js';
 import { addArcherProps } from './archer-props.js';
-import { createDashRules, DUNGEON } from './simulation/rules.js';
+import { DUNGEON, RaidCombatRules } from './simulation/rules.js';
 import { UNIT_POSES, capturePose, restorePose } from './checkpoint.js';
 import * as THREE from '../vendor/three/three.module.js';
 
@@ -85,7 +85,7 @@ export class RaidArcherFactory {
             isPlayer && !this.#preview && !this.#referenceArt
                 ? ArcherSpecialties.forLook(look)
                 : null;
-        const dash = createDashRules(profile, specialty);
+        const dash = RaidCombatRules.createDashRules(profile, specialty);
         const id = opts.id ?? this.#clock.nextUnitId++;
         const prior = isUserSoul && this.#retiredSouls.get(id);
         const reuse =

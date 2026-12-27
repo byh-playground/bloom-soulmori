@@ -8,7 +8,7 @@ import {
     SLOT,
 } from './equipment-catalog.js';
 import { ProgressionProfile } from './progression-profile.js';
-import { isPrivateRaidChannel } from '../raid/relay/raid-transport-route.js';
+import { RaidTransportRoute } from '../raid/relay/raid-transport-route.js';
 
 export class ProfileSchema {
     static #profileAssertion(x, msg) {
@@ -100,7 +100,10 @@ export class ProfileSchema {
                 (p.run.mode === undefined || ['local', 'online'].includes(p.run.mode)),
         );
         if (p.run.privateChannel !== undefined)
-            ok(p.run.mode === 'online' && isPrivateRaidChannel(p.run.privateChannel, p.run.tier));
+            ok(
+                p.run.mode === 'online' &&
+                    RaidTransportRoute.isPrivateRaidChannel(p.run.privateChannel, p.run.tier),
+            );
         for (const k of Object.keys(SLOT)) {
             ok(
                 JSON.stringify(p.run.loadout[k]) ===

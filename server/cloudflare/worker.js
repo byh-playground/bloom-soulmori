@@ -7,13 +7,7 @@ import { CHANNEL_JOIN_CLOSE_CODES } from '../../src/vendor/gamekit/transport.js'
 import { RAID_CHANNELS, RAID_COMPATIBILITY } from '../../src/raid/network-settings.js';
 import { RAID_RELAY_CLOCK } from '../../src/raid/relay/relay-clock.js';
 import { createRaidRelay } from '../../src/raid/relay/relay-core.js';
-import {
-    browserRaidChannel,
-    isPrivateRaidChannel,
-    raidTransportKind,
-    raidRoomId,
-    requestedRaidTransport,
-} from '../../src/raid/relay/raid-transport-route.js';
+import { RaidTransportRoute } from '../../src/raid/relay/raid-transport-route.js';
 
 class RaidWorkerPolicy {
     static validTier(tier) {
@@ -59,7 +53,7 @@ class RaidWorkerPolicy {
         const requested = url.searchParams.get('browserStar');
         const channel = url.searchParams.get('channel');
         const ticket = url.searchParams.get('ticket');
-        const preferred = requestedRaidTransport({ channel, ticket, requested });
+        const preferred = RaidTransportRoute.requestedRaidTransport({ channel, ticket, requested });
         if (preferred === 'mesh' && !RaidWorkerPolicy.meshPreviewEnabled(env))
             return new Response('Mesh preview unavailable', { status: 503 });
         if (preferred !== 'star' || RaidWorkerPolicy.previewEnabled(env)) return preferred;
@@ -131,11 +125,16 @@ export class SoulmoriRoom extends adapter.Room {
                 return {
                     ...lease,
                     status: 'assigned',
-                    channel: browserRaidChannel(channelId, 'mesh'),
+                    channel: RaidTransportRoute.browserRaidChannel(channelId, 'mesh'),
                 };
             },
             cancel: (_tier, lease) =>
-                this.roomRequest(raidRoomId(lease.channel), 'cancel-party', lease, 'mesh'),
+                this.roomRequest(
+                    RaidTransportRoute.raidRoomId(lease.channel),
+                    'cancel-party',
+                    lease,
+                    'mesh',
+                ),
         });
         this.#partyLobby(socket);
     }
@@ -274,7 +273,7 @@ class RaidWorkerIngress {
                 !dest ||
                 !code ||
                 code.length > 256 ||
-                !isPrivateRaidChannel(dest, tier)
+                !RaidTransportRoute.isPrivateRaidChannel(dest, tier)
             )
                 return new Response('Invalid party admission', { status: 400 });
             return { channel: dest, ticket: code, resume: false, party: true };
@@ -284,9 +283,9 @@ class RaidWorkerIngress {
         const resume = Boolean(channel && ticket);
         if (resume) {
             if (
-                !isPrivateRaidChannel(channel, tier) &&
+                !RaidTransportRoute.isPrivateRaidChannel(channel, tier) &&
                 !RaidDirectory.names(tier, RaidWorkerPolicy.count(env)).includes(
-                    raidRoomId(channel),
+                    RaidTransportRoute.raidRoomId(channel),
                 )
             ) {
                 const [client, server] = Object.values(new WebSocketPair());
@@ -299,8 +298,8 @@ class RaidWorkerIngress {
         const assignment = new URL('https://internal/assign');
         assignment.searchParams.set('tier', String(tier));
         const previous = url.searchParams.get('previous');
-        if (previous && raidTransportKind(previous) === mode)
-            assignment.searchParams.set('previous', raidRoomId(previous));
+        if (previous && RaidTransportRoute.raidTransportKind(previous) === mode)
+            assignment.searchParams.set('previous', RaidTransportRoute.raidRoomId(previous));
         const assigned = await this.#rooms.room('directory-' + tier, mode).fetch(assignment, {
             method: 'POST',
             headers: RaidWorkerPolicy.previewHeaders(mode),
@@ -314,7 +313,7 @@ class RaidWorkerIngress {
             channel:
                 mode === 'wss'
                     ? result.route.channelId
-                    : browserRaidChannel(result.route.channelId, mode),
+                    : RaidTransportRoute.browserRaidChannel(result.route.channelId, mode),
             ticket: result.ticket,
             resume,
         };
@@ -357,7 +356,9 @@ class RaidWorkerIngress {
         headers.delete('x-raid-browser-preview');
         const scope = RaidWorkerPolicy.previewHeaders(mode);
         if (scope) headers.set('x-raid-browser-preview', scope['x-raid-browser-preview']);
-        return this.#rooms.room(raidRoomId(channel), mode).fetch(new Request(request, { headers }));
+        return this.#rooms
+            .room(RaidTransportRoute.raidRoomId(channel), mode)
+            .fetch(new Request(request, { headers }));
     }
 }
 export default {

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRaidGuidance } from '../src/ui/raid-hud.js';
-import { createCombatRules } from '../src/raid/simulation/rules.js';
+import { RaidCombatRules } from '../src/raid/simulation/rules.js';
 import { BASE } from '../src/progression/model.js';
 
 test('first raid teaches the first volley and revival, then prioritizes safety before rescue', () => {
-    const combat = createCombatRules();
+    const combat = RaidCombatRules.createCombatRules();
     const guide = createRaidGuidance(true, combat.scatterEvery);
     const player = { id: 0, hp: 100, participant: { phase: 'alive', profile: BASE } };
     const state = { player, inRange: true, ready: true, hasRemnants: false, souls: 0 };

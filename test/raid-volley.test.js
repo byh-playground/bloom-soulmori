@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from '../src/vendor/three/three.module.js';
-import { createCombatRules } from '../src/raid/simulation/rules.js';
+import { RaidCombatRules } from '../src/raid/simulation/rules.js';
 import { bossForTier } from '../src/raid/boss-roster.js';
-import { resolvePattern } from '../src/raid/simulation/pattern-variants.js';
+import { CastVariation } from '../src/raid/simulation/pattern-variants.js';
 import { ExpeditionTactics, ExpeditionContact } from '../src/raid/simulation/expedition.js';
-import { createVolley, volleyHazard } from '../src/raid/simulation/volley.js';
+import { VolleyPattern } from '../src/raid/simulation/volley.js';
 
 function cast(tier, roll = 0.5, point = new Vector3(0, 0, 4), secondaryPoint = null) {
-    const rules = createCombatRules(tier);
+    const rules = RaidCombatRules.createCombatRules(tier);
     const action = {
         id: 7,
         phase: 'WINDUP',
@@ -16,9 +16,9 @@ function cast(tier, roll = 0.5, point = new Vector3(0, 0, 4), secondaryPoint = n
         point,
         secondaryPoint,
         yaw: 0,
-        pattern: resolvePattern(rules.bossPatterns.BOLT, roll),
+        pattern: CastVariation.resolvePattern(rules.bossPatterns.BOLT, roll),
     };
-    action.volley = createVolley(bossForTier(tier).form, action, rules.arenaEdge);
+    action.volley = VolleyPattern.createVolley(bossForTier(tier).form, action, rules.arenaEdge);
     return action;
 }
 
@@ -59,13 +59,13 @@ test('boar rock bounces from first landing; soul AI drops expired danger and res
     const [first, last] = a.volley;
     assert.ok(first.point.equals(last.start));
     assert.equal(last.launch, first.impact);
-    assert.equal(volleyHazard(a, first.point, 100).center, first.point);
+    assert.equal(VolleyPattern.volleyHazard(a, first.point, 100).center, first.point);
     a.phase = 'ACTIVE';
     const remaining = a.pattern.activeMs * 0.25;
-    const hazard = volleyHazard(a, first.point, remaining);
+    const hazard = VolleyPattern.volleyHazard(a, first.point, remaining);
     assert.equal(hazard.center, last.point);
     assert.equal(hazard.until, remaining);
-    assert.equal(volleyHazard(a, first.point, 0), null);
+    assert.equal(VolleyPattern.volleyHazard(a, first.point, 0), null);
     const edge = cast(2, 1, new Vector3(0, 0, 19.8));
     assert.ok(edge.volley[1].point.z < edge.point.z);
 });

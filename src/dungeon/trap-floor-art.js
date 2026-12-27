@@ -1,4 +1,4 @@
-import { trapTileCenter, TRAP_TILE_SIZE, TRAP_TILE_COUNT } from './simulation/trap-floor.js';
+import { TRAP_TILE_SIZE, TRAP_TILE_COUNT, TrapPattern } from './simulation/trap-floor.js';
 
 const TELL = 0xffb755;
 const LIVE = 0xff5340;
@@ -31,7 +31,7 @@ export function createTrapFloorArt(THREE, world) {
             tiles = frame.tiles;
             stripes.count = frame.tiles.length;
             for (const [i, index] of frame.tiles.entries()) {
-                const { x, z } = trapTileCenter(index);
+                const { x, z } = TrapPattern.trapTileCenter(index);
                 stripes.setMatrixAt(i, pose.makeTranslation(x, 0.291, z));
             }
             stripes.instanceMatrix.needsUpdate = true;

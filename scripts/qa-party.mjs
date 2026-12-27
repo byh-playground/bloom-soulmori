@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { isolateMixedRendering } from './qa-multiplayer-paint.mjs';
 import { RAID_SNAPSHOT_INTERVAL_TICKS as interval } from '../src/raid/network-settings.js';
-import { isPrivateRaidChannel } from '../src/raid/relay/raid-transport-route.js';
+import { RaidTransportRoute } from '../src/raid/relay/raid-transport-route.js';
 import { chromium } from 'playwright';
 import { startLocalRelay } from '../server/local.js';
 
@@ -188,7 +188,7 @@ async function enter(tiers) {
     assert.equal(new Set(ids).size, members.length);
     const channel = seats[0].channel;
     if (size === 1) assert.match(channel, new RegExp('^mesh-raid-' + tier + '-[0-9]+$', 'u'));
-    else assert.ok(isPrivateRaidChannel(channel, tier));
+    else assert.ok(RaidTransportRoute.isPrivateRaidChannel(channel, tier));
     for (const peer of members) assert.deepEqual(peer.channels, [size === 1 ? null : channel]);
     assert.ok(seats.every((s) => s.channel === channel && s.player));
     return { members, channel, ids };

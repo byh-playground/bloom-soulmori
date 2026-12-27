@@ -14,16 +14,16 @@ const relay = await startLocalRelay({ port: 0 });
 relay.setAvailable(false);
 
 async function seekVolley({ tier, party }) {
-    const { time, createCombatRules } = await import('/src/raid/simulation/rules.js');
-    const { resolvePattern } = await import('/src/raid/simulation/pattern-variants.js');
+    const { time, RaidCombatRules } = await import('/src/raid/simulation/rules.js');
+    const { CastVariation } = await import('/src/raid/simulation/pattern-variants.js');
     const { bossForTier } = await import('/src/raid/boss-roster.js');
-    const { createVolley } = await import('/src/raid/simulation/volley.js');
+    const { VolleyPattern } = await import('/src/raid/simulation/volley.js');
     const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
     const { DungeonTier, RaidLoadout } = await import('/src/progression/model.js');
     const { Vector3 } = await import('three');
     const game = window.__soulmoriCapture;
     const codec = createRaidCheckpointCodec(game.checkpoint);
-    const rules = createCombatRules(tier);
+    const rules = RaidCombatRules.createCombatRules(tier);
     const { form } = bossForTier(tier);
     const definition = rules.bossPatterns.BOLT;
     const body = (state) => state.units.find((u) => u.isPlayer);
@@ -52,10 +52,10 @@ async function seekVolley({ tier, party }) {
         throw Error('No ranged cast in first four attacks: ' + order.join(','));
     body(state).fields.impactProtection = 0;
     game.restore(state);
-    const pattern = resolvePattern(definition, cast.roll);
+    const pattern = CastVariation.resolvePattern(definition, cast.roll);
     const vector = (v) => new Vector3().fromArray(v);
     const volley = (action) =>
-        createVolley(
+        VolleyPattern.createVolley(
             form,
             {
                 ...action,

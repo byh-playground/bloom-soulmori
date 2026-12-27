@@ -1,4 +1,4 @@
-import { isPrivateRaidChannel } from '../raid/relay/raid-transport-route.js';
+import { RaidTransportRoute } from '../raid/relay/raid-transport-route.js';
 import { openParty } from '../vendor/community/community.generated.js';
 import { RAID_COMPATIBILITY } from '../raid/network-settings.js';
 import { ProgressionProfile } from '../progression/model.js';
@@ -35,7 +35,7 @@ export async function preparePartyRun({ community, healthUrl, profile, mutate })
             signal,
             async reserve() {
                 const seat = await rendezvous.reserve();
-                if (!isPrivateRaidChannel(seat.channel, run.tier))
+                if (!RaidTransportRoute.isPrivateRaidChannel(seat.channel, run.tier))
                     throw new RaidJoinError('파티 전용 채널을 확인하지 못했어요.');
                 run.privateChannel = seat.channel;
                 return seat;

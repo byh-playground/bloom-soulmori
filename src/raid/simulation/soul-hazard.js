@@ -1,6 +1,6 @@
 import { time } from './rules.js';
 import { ExpeditionContact } from './expedition.js';
-import { volleyHazard } from './volley.js';
+import { VolleyPattern } from './volley.js';
 
 function chargeHazard({ boss, twins, secondBoar, planarDistance }, a, p, pos) {
     let center = ExpeditionContact.closestLane(pos, boss.root.position, a.point);
@@ -61,7 +61,7 @@ export function createSoulHazard(options) {
         const a = boss.action;
         if (!a || a.phase === 'RECOVER' || boss.hp <= 0) return null;
         const p = a.pattern;
-        if (a.kind === 'BOLT') return volleyHazard(a, pos, time.remainingMs(a.clock));
+        if (a.kind === 'BOLT') return VolleyPattern.volleyHazard(a, pos, time.remainingMs(a.clock));
         if (charge && a.kind === 'LEAP' && pos) return chargeHazard(options, a, p, pos);
         if (wave && a.kind === 'SPIN' && pos) return waveHazard(options, a, p, pos);
         return singleBossHazard(boss, a, p);

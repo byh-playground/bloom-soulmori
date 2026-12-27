@@ -5,10 +5,10 @@ import { bossForTier } from '../raid/boss-roster.js';
 import { BOSS_POSES } from '../raid/checkpoint.js';
 import { ExpeditionTactics } from '../raid/simulation/expedition.js';
 import { buildGiantRig } from '../raid/giant-rig.js';
-import { resolvePattern } from '../raid/simulation/pattern-variants.js';
-import { createCombatRules, DT, time } from '../raid/simulation/rules.js';
+import { CastVariation } from '../raid/simulation/pattern-variants.js';
+import { DT, time, RaidCombatRules } from '../raid/simulation/rules.js';
 import { createToad } from '../raid/toad.js';
-import { createVolley } from '../raid/simulation/volley.js';
+import { VolleyPattern } from '../raid/simulation/volley.js';
 import { createWyvern } from '../raid/wyvern.js';
 
 // The lab draws the real giant rig without the raid's environment material atlas.
@@ -83,10 +83,10 @@ function turntableYaw(phase, t, turns) {
 export function createMotionSamples(THREE, { tier = 1, kind, roll = 0.5 } = {}) {
     const probeReader = new BossRigProbeReader(THREE);
     const { form } = bossForTier(tier);
-    const rules = createCombatRules(tier);
+    const rules = RaidCombatRules.createCombatRules(tier);
     const attacks = attackOptions(form, rules.bossPatterns);
     if (!attacks.some((a) => a.kind === kind)) kind = attacks[0].kind;
-    const pattern = resolvePattern(rules.bossPatterns[kind], roll);
+    const pattern = CastVariation.resolvePattern(rules.bossPatterns[kind], roll);
     const frames = timeline(pattern);
     const root = new THREE.Group();
     const model = models[form](THREE);
@@ -100,7 +100,7 @@ export function createMotionSamples(THREE, { tier = 1, kind, roll = 0.5 } = {}) 
     }
     const volley =
         twin && kind === 'BOLT'
-            ? createVolley(
+            ? VolleyPattern.createVolley(
                   form,
                   {
                       origin: new THREE.Vector3(),
