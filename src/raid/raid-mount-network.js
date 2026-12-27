@@ -1,7 +1,7 @@
 import { raidNetworkSimulationPorts } from './raid-mount-network-simulation.js';
 import { RaidAdmission } from './raid-online-lobby.js';
 import { RaidOnlineView } from './raid-online-view.js';
-import { runRaidOnline } from './raid-online-runtime.js';
+import { OnlineRaidRuntime } from './raid-online-runtime.js';
 
 export class RaidOnlineStart {
     static admission({
@@ -110,7 +110,7 @@ export class RaidOnlineStart {
             foundation,
             outcome,
         } = this.#ports;
-        return runRaidOnline({
+        return new OnlineRaidRuntime({
             presentation: RaidOnlineStart.view({
                 dungeon,
                 controls,
@@ -142,6 +142,6 @@ export class RaidOnlineStart {
             publishConnection(online) {
                 foundation.bindConnection(online);
             },
-        });
+        }).start();
     }
 }

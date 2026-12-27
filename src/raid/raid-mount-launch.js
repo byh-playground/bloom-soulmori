@@ -1,4 +1,4 @@
-import { warmRaidGraphics } from './raid-graphics-warmup.js';
+import { RaidGraphicsWarmup } from './raid-graphics-warmup.js';
 import * as THREE from 'three';
 
 // Composition only: map assembled raid dependencies to the graphics contract.
@@ -78,7 +78,7 @@ export class RaidLaunchInputs {
             fillLight: visual.fillLight,
             loading: foundation.loading,
             prepareRaidGraphics: () =>
-                warmRaidGraphics(
+                RaidGraphicsWarmup.warmRaidGraphics(
                     THREE,
                     RaidLaunchInputs.graphics({
                         attacks,

@@ -2,7 +2,7 @@ import * as THREE from '../vendor/three/three.module.js';
 import { OnlineNameLabels } from '../ui/online-raid-ui.js';
 import { DUNGEON, time } from './simulation/rules.js';
 import { DashRollPose, DashRollTrail, DASH_ROLL_RECOVERY_MS } from './dash-roll.js';
-import { paintFinaleFade } from './raid-world-presentation.js';
+import { RaidWorldPresentation } from './raid-world-presentation.js';
 
 export class ProjectedOverlays {
     #ports;
@@ -138,7 +138,7 @@ export class ProjectedFramePainter {
         const endMs = ending ? Math.max(0, now - encounter.finaleClock.started) : 0;
         const reduced = visual.reducedMotion.matches;
         const view = encounter.deathFx.frame(camera, player, clock.simTick, ending, endMs, reduced);
-        paintFinaleFade(ending, endMs, {
+        RaidWorldPresentation.paintFinaleFade(ending, endMs, {
             finale: encounter.finale,
             onlineConfig: true,
             hurtFlash: visual.screenEffects.hurtFlash,

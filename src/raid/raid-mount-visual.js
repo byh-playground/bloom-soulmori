@@ -1,6 +1,6 @@
 import { RaidHitEffects, RaidScreenEffects } from './raid-hit-effects.js';
 import { RaidComicText } from '../ui/raid-comic-text.js';
-import { createRaidStage } from './raid-stage.js';
+import { RaidStage } from './raid-stage.js';
 import { RaidSceneResources } from './raid-scene-resources.js';
 import * as THREE from 'three';
 import { VolleyNumbers } from './volley-numbers.js';
@@ -15,7 +15,7 @@ export class RaidVisualMount {
 
         // Keep the archer and boss readable inside the shrine's small demonstration.
         visual.zoomLevel = options.guidedPreview ? 14 : 22;
-        visual.stage = createRaidStage(THREE, visual.zoomLevel, options.appMode, options.preview);
+        visual.stage = new RaidStage(THREE, visual.zoomLevel, options.appMode, options.preview);
         ({
             scene: visual.scene,
             paramsArt: visual.paramsArt,

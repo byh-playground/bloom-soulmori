@@ -411,12 +411,12 @@ src/raid/raid-frame-painter.js,createRaidArrowPainter,factory-review,instance-ow
 src/raid/raid-frame-painter.js,sceneCue,domain-or-adapter-review,static-domain,PreviewCues.#sceneCue; Pure current scene-cue selection
 src/raid/raid-frame-painter.js,previewCues,closure-api,instance-owner,"PreviewCues.narrate; Owns last cue/tick, preview readiness and rewind"
 src/raid/raid-frame-painter.js,createRaidFramePainter,closure-api,instance-owner,"RaidFramePainter; Owns world pose/presentation cadence and stats, mount explicit bound callbacks"
-src/raid/raid-graphics-warmup.js,sampleRaidArchers,domain-or-adapter-review,review,
-src/raid/raid-graphics-warmup.js,compileWorldModes,domain-or-adapter-review,review,
-src/raid/raid-graphics-warmup.js,warmWorldEffects,domain-or-adapter-review,review,
-src/raid/raid-graphics-warmup.js,warmAtlas,domain-or-adapter-review,review,
-src/raid/raid-graphics-warmup.js,warmRaidGraphics,domain-or-adapter-review,review,
-src/raid/raid-graphics-warmup.js,finishGpuWarmup,domain-or-adapter-review,review,
+src/raid/raid-graphics-warmup.js,sampleRaidArchers,domain-or-adapter-review,static-domain,RaidGraphicsWarmup owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-graphics-warmup.js,compileWorldModes,domain-or-adapter-review,static-domain,RaidGraphicsWarmup owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-graphics-warmup.js,warmWorldEffects,domain-or-adapter-review,static-domain,RaidGraphicsWarmup owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-graphics-warmup.js,warmAtlas,domain-or-adapter-review,static-domain,RaidGraphicsWarmup owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-graphics-warmup.js,warmRaidGraphics,domain-or-adapter-review,static-domain,RaidGraphicsWarmup owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-graphics-warmup.js,finishGpuWarmup,domain-or-adapter-review,static-domain,RaidGraphicsWarmup owns the presentation policy and lifecycle; source callers invoke scoped methods.
 src/raid/raid-headless-world.js,noop,domain-or-adapter-review,review,
 src/raid/raid-headless-world.js,group,domain-or-adapter-review,review,
 src/raid/raid-headless-world.js,createHeadlessVisual,instance-method,verified,"RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
@@ -461,8 +461,8 @@ src/raid/raid-mount-dungeon.js,bindDungeonRender,factory-review,instance-owner,R
 src/raid/raid-mount-encounter.js,prepareBossState,domain-or-adapter-review,instance-owner,RaidEncounterMount.prepareBossState binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-encounter.js,prepareBossWarnings,domain-or-adapter-review,instance-owner,RaidEncounterMount.prepareBossWarnings binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-encounter.js,loadBossCreature,domain-or-adapter-review,instance-owner,RaidEncounterMount.loadBossCreature binds owned simulation/presentation resources; exercised by mounted raid.
-src/raid/raid-mount-foundation.js,bindAudioSettings,factory-review,review,
-src/raid/raid-mount-foundation.js,prepareRaidFoundation,domain-or-adapter-review,review,
+src/raid/raid-mount-foundation.js,bindAudioSettings,factory-review,instance-owner,RaidFoundation / RaidSoundControl owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-mount-foundation.js,prepareRaidFoundation,domain-or-adapter-review,instance-owner,RaidFoundation / RaidSoundControl owns the presentation policy and lifecycle; source callers invoke scoped methods.
 src/raid/raid-mount-launch.js,raidGraphicsInputs,closure-api,static-domain,RaidLaunchInputs owns this scoped decision or lifecycle; mounted public paths use the class directly.
 src/raid/raid-mount-launch.js,raidLaunchInputs,closure-api,static-domain,RaidLaunchInputs owns this scoped decision or lifecycle; mounted public paths use the class directly.
 src/raid/raid-mount-markers.js,createPlayerRing,factory-review,static-domain,RaidMarkers/LocalArcherIndicator owns this scoped decision or lifecycle; mounted public paths use the class directly.
@@ -470,9 +470,9 @@ src/raid/raid-mount-markers.js,makePointer,factory-review,static-domain,RaidMark
 src/raid/raid-mount-markers.js,makePlayerIndicator,closure-api,instance-owner,RaidMarkers/LocalArcherIndicator owns this scoped decision or lifecycle; mounted public paths use the class directly.
 src/raid/raid-mount-markers.js,createRaidMarkers,factory-review,instance-owner,RaidMarkers/LocalArcherIndicator owns this scoped decision or lifecycle; mounted public paths use the class directly.
 src/raid/raid-mount-network-simulation.js,raidNetworkSimulationPorts,constructor-adapter,composition-root,Wires actual owners to network simulation; inspect with other mount code.
-src/raid/raid-mount-network.js,attachRaidAdmission,domain-or-adapter-review,review,
-src/raid/raid-mount-network.js,attachRaidOnlineView,domain-or-adapter-review,review,
-src/raid/raid-mount-network.js,createOnlineRaidStart,closure-api,review,
+src/raid/raid-mount-network.js,attachRaidAdmission,domain-or-adapter-review,static-domain,RaidOnlineStart owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-mount-network.js,attachRaidOnlineView,domain-or-adapter-review,static-domain,RaidOnlineStart owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-mount-network.js,createOnlineRaidStart,closure-api,instance-owner,RaidOnlineStart owns the presentation policy and lifecycle; source callers invoke scoped methods.
 src/raid/raid-mount-outcome.js,bindRaidOutcome,factory-review,instance-owner,RaidOutcomeMount.bindRaidOutcome binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-outcome.js,bindHitEffects,factory-review,instance-owner,RaidOutcomeMount.bindHitEffects binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-outcome.js,wireBossDamage,domain-or-adapter-review,instance-owner,RaidOutcomeMount.wireBossDamage binds owned simulation/presentation resources; exercised by mounted raid.
@@ -502,18 +502,18 @@ src/raid/raid-online-lobby.js,raidStateListener,closure-api,instance-owner,"Raid
 src/raid/raid-online-lobby.js,acceptRaidIdentity,domain-or-adapter-review,instance-owner,"RaidAdmission: scoped seat identity, lifecycle, lobby preparation and guarded state callbacks."
 src/raid/raid-online-lobby.js,prepareOnlineLobby,domain-or-adapter-review,instance-owner,"RaidAdmission: scoped seat identity, lifecycle, lobby preparation and guarded state callbacks."
 src/raid/raid-online-lobby.js,createRaidAdmission,closure-api,instance-owner,"RaidAdmission: scoped seat identity, lifecycle, lobby preparation and guarded state callbacks."
-src/raid/raid-online-runtime.js,runRaidOnline,domain-or-adapter-review,review,
+src/raid/raid-online-runtime.js,runRaidOnline,domain-or-adapter-review,instance-owner,OnlineRaidRuntime owns the presentation policy and lifecycle; source callers invoke scoped methods.
 src/raid/raid-online-view.js,paintFinale,domain-or-adapter-review,instance-owner,RaidOnlineViewFrames.#paintFinale; Owns finale clock rendering and effects order
 src/raid/raid-online-view.js,onlineViewFrames,closure-api,instance-owner,"RaidOnlineViewFrames; Owns name label and corrections presentation ports, bound RAF callbacks"
 src/raid/raid-online-view.js,createRaidOnlineView,closure-api,instance-owner,"RaidOnlineView; Owns visual corrections and actor retirement, composition methods"
-src/raid/raid-outcome.js,settlementFacts,domain-or-adapter-review,review,
-src/raid/raid-outcome.js,presentRaidResult,domain-or-adapter-review,review,
-src/raid/raid-outcome.js,createFinishRaid,factory-review,review,
-src/raid/raid-outcome.js,showSavedRaidResult,domain-or-adapter-review,review,
-src/raid/raid-outcome.js,createRaidRewards,closure-api,review,
-src/raid/raid-outcome.js,bindResultButtons,factory-review,review,
-src/raid/raid-outcome.js,bindRaidExit,factory-review,review,
-src/raid/raid-outcome.js,createRaidOutcome,factory-review,review,
+src/raid/raid-outcome.js,settlementFacts,domain-or-adapter-review,static-domain,RaidOutcomeView / RaidRewardPresenter owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-outcome.js,presentRaidResult,domain-or-adapter-review,static-domain,RaidOutcomeView / RaidRewardPresenter owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-outcome.js,createFinishRaid,factory-review,static-domain,RaidOutcomeView / RaidRewardPresenter owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-outcome.js,showSavedRaidResult,domain-or-adapter-review,static-domain,RaidOutcomeView / RaidRewardPresenter owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-outcome.js,createRaidRewards,closure-api,instance-owner,RaidOutcomeView / RaidRewardPresenter owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-outcome.js,bindResultButtons,factory-review,static-domain,RaidOutcomeView / RaidRewardPresenter owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-outcome.js,bindRaidExit,factory-review,static-domain,RaidOutcomeView / RaidRewardPresenter owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-outcome.js,createRaidOutcome,factory-review,instance-owner,RaidOutcomeView / RaidRewardPresenter owns the presentation policy and lifecycle; source callers invoke scoped methods.
 src/raid/raid-population-ports.js,createSoulBurst,factory-review,review,
 src/raid/raid-population-ports.js,isSoulEmerging,domain-or-adapter-review,review,
 src/raid/raid-population-ports.js,createArenaConstraint,factory-review,review,
@@ -539,12 +539,12 @@ src/raid/raid-scene-resources.js,disposeGroup,domain-or-adapter-review,static-do
 src/raid/raid-scene-resources.js,createStageBoxFactory,closure-api,static-domain,"RaidSceneResources composes StageBoxes, RaidBossBatch, RaidEffectBatch and actor projection."
 src/raid/raid-scene-resources.js,buildIslandCliff,domain-or-adapter-review,static-domain,"RaidSceneResources composes StageBoxes, RaidBossBatch, RaidEffectBatch and actor projection."
 src/raid/raid-scene-resources.js,createRaidSceneResources,factory-review,instance-owner,"RaidSceneResources composes StageBoxes, RaidBossBatch, RaidEffectBatch and actor projection."
-src/raid/raid-stage.js,readArtProfile,domain-or-adapter-review,review,
-src/raid/raid-stage.js,createStageCamera,factory-review,review,
-src/raid/raid-stage.js,createStageRenderer,factory-review,review,
-src/raid/raid-stage.js,lightStage,domain-or-adapter-review,review,
-src/raid/raid-stage.js,createRaidStage,factory-review,review,
-src/raid/raid-stage.js,bindArtControls,closure-api,review,
+src/raid/raid-stage.js,readArtProfile,domain-or-adapter-review,static-domain,RaidStage / RaidArtControls owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-stage.js,createStageCamera,factory-review,static-domain,RaidStage / RaidArtControls owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-stage.js,createStageRenderer,factory-review,static-domain,RaidStage / RaidArtControls owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-stage.js,lightStage,domain-or-adapter-review,static-domain,RaidStage / RaidArtControls owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-stage.js,createRaidStage,factory-review,instance-owner,RaidStage / RaidArtControls owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-stage.js,bindArtControls,closure-api,instance-owner,RaidStage / RaidArtControls owns the presentation policy and lifecycle; source callers invoke scoped methods.
 src/raid/raid-sweep-presentation.js,writeSweepWindVertices,domain-or-adapter-review,review,
 src/raid/raid-sweep-presentation.js,createBossSweepPresentation,closure-api,review,
 src/raid/raid-usage.js,raidMetricsEnabled,domain-or-adapter-review,static-domain,RaidUsage owns this scoped decision or lifecycle; mounted public paths use the class directly.
@@ -607,10 +607,10 @@ src/raid/raid-world-checkpoint.js,restoreActionPattern,domain-or-adapter-review,
 src/raid/raid-world-checkpoint.js,restoreRaidGraph,domain-or-adapter-review,instance-owner,RaidWorldCheckpoint owns read/restore ports; RaidBoss repairs its action pattern
 src/raid/raid-world-checkpoint.js,createCheckpointReader,closure-api,instance-owner,RaidWorldCheckpoint owns read/restore ports; RaidBoss repairs its action pattern
 src/raid/raid-world-checkpoint.js,createWorldCheckpoint,closure-api,instance-owner,RaidWorldCheckpoint owns read/restore ports; RaidBoss repairs its action pattern
-src/raid/raid-world-presentation.js,clamp,domain-or-adapter-review,review,
-src/raid/raid-world-presentation.js,finaleElapsed,domain-or-adapter-review,review,
-src/raid/raid-world-presentation.js,paintFinaleFade,domain-or-adapter-review,review,
-src/raid/raid-world-presentation.js,applyDashPoses,domain-or-adapter-review,review,
+src/raid/raid-world-presentation.js,clamp,domain-or-adapter-review,static-domain,RaidWorldPresentation owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-world-presentation.js,finaleElapsed,domain-or-adapter-review,static-domain,RaidWorldPresentation owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-world-presentation.js,paintFinaleFade,domain-or-adapter-review,static-domain,RaidWorldPresentation owns the presentation policy and lifecycle; source callers invoke scoped methods.
+src/raid/raid-world-presentation.js,applyDashPoses,domain-or-adapter-review,static-domain,RaidWorldPresentation owns the presentation policy and lifecycle; source callers invoke scoped methods.
 src/raid/relay/browser-mesh-carrier.js,createBrowserMeshCarrier,closure-api,review,
 src/raid/relay/browser-raid-carrier-route.js,selectBrowserRaidCarrier,domain-or-adapter-review,static-domain,RaidCarrierPolicy.selectBrowserRaidCarrier
 src/raid/relay/browser-raid-carrier-route.js,nextFreshRaidCarrier,domain-or-adapter-review,static-domain,RaidCarrierPolicy.nextFreshRaidCarrier
