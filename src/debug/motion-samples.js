@@ -1,15 +1,15 @@
-import { createBear } from '../raid/bear.js';
-import { createBoar } from '../raid/boar.js';
+import { BearRig } from '../raid/bear.js';
+import { BoarRig } from '../raid/boar.js';
 import { BossMotion, BossRigProbeReader } from '../raid/boss-motion.js';
 import { bossForTier } from '../raid/boss-roster.js';
 import { BOSS_POSES } from '../raid/checkpoint.js';
 import { ExpeditionTactics } from '../raid/simulation/expedition.js';
-import { buildGiantRig } from '../raid/giant-rig.js';
+import { GiantRig } from '../raid/giant-rig.js';
 import { CastVariation } from '../raid/simulation/pattern-variants.js';
 import { DT, time, RaidCombatRules } from '../raid/simulation/rules.js';
-import { createToad } from '../raid/toad.js';
+import { ToadRig } from '../raid/toad.js';
 import { VolleyPattern } from '../raid/simulation/volley.js';
-import { createWyvern } from '../raid/wyvern.js';
+import { WyvernRig } from '../raid/wyvern.js';
 
 // The lab draws the real giant rig without the raid's environment material atlas.
 function createGiant(THREE) {
@@ -27,15 +27,15 @@ function createGiant(THREE) {
             return mesh;
         },
     };
-    return { root: boss.root, ...buildGiantRig(THREE, boss, presentation, 'storm') };
+    return { root: boss.root, ...new GiantRig(THREE, boss, presentation, 'storm') };
 }
 
 const models = {
-    bear: createBear,
-    boar: createBoar,
-    toad: createToad,
-    wyvern: createWyvern,
-    twins: createBoar,
+    bear: BearRig.createBear,
+    boar: BoarRig.createBoar,
+    toad: ToadRig.createToad,
+    wyvern: WyvernRig.createWyvern,
+    twins: BoarRig.createBoar,
     storm: createGiant,
 };
 
@@ -91,7 +91,7 @@ export function createMotionSamples(THREE, { tier = 1, kind, roll = 0.5 } = {}) 
     const root = new THREE.Group();
     const model = models[form](THREE);
     root.add(model.root);
-    const twin = form === 'twins' ? createBoar(THREE, true) : null;
+    const twin = form === 'twins' ? BoarRig.createBoar(THREE, true) : null;
     if (twin) {
         root.add(twin.root);
         // Show both rigs side by side so the delayed charge stays in frame.

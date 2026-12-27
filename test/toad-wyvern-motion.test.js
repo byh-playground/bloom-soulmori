@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
-import { createToad } from '../src/raid/toad.js';
-import { createWyvern } from '../src/raid/wyvern.js';
+import { ToadRig } from '../src/raid/toad.js';
+import { WyvernRig } from '../src/raid/wyvern.js';
 import { RaidCombatRules } from '../src/raid/simulation/rules.js';
 import { RAID_RENDER_MIN_HZ } from '../src/raid/render-presentation.js';
 import { CastVariation } from '../src/raid/simulation/pattern-variants.js';
@@ -24,8 +24,8 @@ function frame(model, pose) {
 }
 
 for (const [name, tier, create] of [
-    ['toad', 3, createToad],
-    ['wyvern', 4, createWyvern],
+    ['toad', 3, ToadRig.createToad],
+    ['wyvern', 4, WyvernRig.createWyvern],
 ]) {
     test(name + ' matches adjacent attack poses and restores arbitrary presentation seeks', () => {
         const model = create(THREE);
