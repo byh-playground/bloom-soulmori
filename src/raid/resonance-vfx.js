@@ -1,7 +1,7 @@
 // Both beats use the projectile clock, so they reproduce after a checkpoint
 // without queuing one-shot render events or adding effects to simulation state.
 import { SHOT } from './simulation/archer-specialties.js';
-import { arrowFamily, isResonance, RESONANCE } from './simulation/resonance.js';
+import { ResonanceRules, RESONANCE } from './simulation/resonance.js';
 
 const palette = {
     [SHOT.heavy]: 0xffcf62,
@@ -111,10 +111,10 @@ function stampRelease(stamp, arrow, reduced, local, family, tint) {
 }
 
 function stampShotEffect(stamp, arrow, reduced, local) {
-    const family = arrowFamily(arrow);
+    const family = ResonanceRules.arrowFamily(arrow);
     const tint = palette[family];
     if (!tint) return;
-    if (!isResonance(arrow.shot)) {
+    if (!ResonanceRules.isResonance(arrow.shot)) {
         if (local && arrow.age >= 0 && arrow.age < 0.105)
             stamp(arrow.start, 0, 0.42, 0.42, tint, 0, Math.PI / 4);
         return;

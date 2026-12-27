@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ActionState } from '../src/vendor/gamekit/input.js';
+import * as THREE from '../src/vendor/three/three.module.js';
+import { RaidArcher } from '../src/raid/archer-state.js';
+import { RaidProjectile, RaidProjectileAuthority } from '../src/raid/raid-projectile-authority.js';
 import { SHOT } from '../src/raid/simulation/archer-specialties.js';
 import { applyRaidCommands, RaidParticipant } from '../src/raid/simulation/participant.js';
 import { createRaidInput } from '../src/raid/raid-input.js';
 import { RAID_EDGE } from '../src/raid/network-settings.js';
-import { canUseResonance, creditResonance, RESONANCE } from '../src/raid/simulation/resonance.js';
+import { ResonanceRules, RESONANCE } from '../src/raid/simulation/resonance.js';
 
 test('the same press sends an immediate edge and held direction has priority', () => {
     const actions = new ActionState();
@@ -59,26 +62,41 @@ test('a direction that arrives after the skill press in the same tick still roll
 });
 
 test('two arrows in one volley give one charge, with a hard cap and a millisecond stand threshold', () => {
-    const shooter = { isPlayer: true, resonanceCharge: RESONANCE.volleys - 2 };
-    const arrows = Array.from({ length: 2 }, () => ({
-        shooter,
-        shot: SHOT.burst,
-        chargeGroup: 80,
-    }));
-    creditResonance(arrows[1], arrows);
-    creditResonance(arrows[0], arrows);
+    const shooter = new RaidArcher(THREE, {
+        isPlayer: true,
+        isUserSoul: false,
+        id: 1,
+        hp: 100,
+        parts: { root: new THREE.Group(), rig: new THREE.Group() },
+        participant: new RaidParticipant({ rate: 1, shield: 0 }),
+        dash: { charges: 2 },
+        styleIdx: 0,
+    });
+    shooter.resonanceCharge = RESONANCE.volleys - 2;
+    const projectiles = new RaidProjectileAuthority({ arrows: [] });
+    const arrows = Array.from(
+        { length: 2 },
+        () => new RaidProjectile({ shooter, shot: SHOT.burst, chargeGroup: 80 }),
+    );
+    for (const arrow of arrows) projectiles.adopt(arrow);
+    projectiles.creditResonance(arrows[1]);
+    projectiles.creditResonance(arrows[0]);
     assert.equal(shooter.resonanceCharge, RESONANCE.volleys - 1);
-    creditResonance({ shooter, shot: SHOT.normal, chargeGroup: 90 }, []);
-    creditResonance({ shooter, shot: SHOT.normal, chargeGroup: 91 }, []);
+    projectiles.creditResonance(
+        new RaidProjectile({ shooter, shot: SHOT.normal, chargeGroup: 90 }),
+    );
+    projectiles.creditResonance(
+        new RaidProjectile({ shooter, shot: SHOT.normal, chargeGroup: 91 }),
+    );
     Object.assign(shooter, {
         hp: 100,
         landing: 0,
         dashRemaining: 0,
         resonanceStillMs: RESONANCE.stillMs - 1,
     });
-    assert.equal(canUseResonance(shooter), false);
+    assert.equal(ResonanceRules.canUseResonance(shooter), false);
     shooter.resonanceStillMs = RESONANCE.stillMs;
-    assert.equal(canUseResonance(shooter), true);
+    assert.equal(ResonanceRules.canUseResonance(shooter), true);
     shooter.airborne = true;
-    assert.equal(canUseResonance(shooter), false);
+    assert.equal(ResonanceRules.canUseResonance(shooter), false);
 });

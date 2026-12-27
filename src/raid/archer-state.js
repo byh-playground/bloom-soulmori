@@ -7,6 +7,23 @@ import { dashDistanceAt } from './simulation/dash-motion.js';
 
 // A live archer owns its locomotion. Snapshot serializers still enumerate the same own data fields.
 export class RaidArcher {
+    heal(amount) {
+        this.hp = Math.min(this.maxHp, this.hp + amount);
+    }
+
+    gainResonance(capacity) {
+        this.resonanceCharge = Math.min(capacity, this.resonanceCharge + 1);
+    }
+
+    spendResonance() {
+        this.resonanceCharge = 0;
+    }
+
+    markSeed(durationMs, damage) {
+        this.seedClock = time.start(durationMs);
+        this.seedDamage = damage;
+    }
+
     enterRoom(destination, dungeon) {
         const shift = destination.clone().sub(this.root.position);
         for (const anchor of [this.birthOrigin, this.emergenceTarget, this.deathOrigin])

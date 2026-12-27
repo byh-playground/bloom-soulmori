@@ -1,5 +1,5 @@
 import { SHOT } from './simulation/archer-specialties.js';
-import { arrowFamily } from './simulation/resonance.js';
+import { ResonanceRules } from './simulation/resonance.js';
 import { integerText } from '../ui/numbers.js';
 
 function hitShake(preview, isScatter, shot) {
@@ -117,7 +117,7 @@ export function createBossHitEffects(
         playSound(attacker, localHit, playerId, shot, volley) {
             const ownVolley = volley && (localHit || attacker.ownerId === playerId);
             const impact = volley
-                ? archerImpact[arrowFamily(volley)]
+                ? archerImpact[ResonanceRules.arrowFamily(volley)]
                 : !preview && localHit && archerImpact[shot];
             if (volley ? ownVolley : localHit) cue(impact?.sound || 'hit');
             return impact;

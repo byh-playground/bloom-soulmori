@@ -1,22 +1,19 @@
-import { createResonanceCast } from './simulation/resonance-cast.js';
-import { createArrowImpact } from './arrow-impact.js';
+import { ResonanceCast } from './simulation/resonance-cast.js';
+import { ArrowImpactResolver } from './arrow-impact.js';
 import { createBowVolley } from './bow-volley.js';
 import { createArrowPresentation } from './arrow-presentation.js';
-import { createRaidProjectiles } from './raid-arrow-projectiles.js';
+import { PresentedProjectileAuthority } from './raid-arrow-projectiles.js';
 import { createBowTargeting, createBossSeeds, createDungeonHits } from './raid-weapon-actions.js';
 import * as THREE from '../vendor/three/three.module.js';
 
 export function prepareArrowPool({ weapons, visual, encounter }) {
     weapons.arrowPresentation = createArrowPresentation(THREE, visual.scene, visual.makeBox);
-    Object.assign(
-        weapons,
-        createRaidProjectiles({
-            clamp: encounter.clamp,
-            planarDistance: encounter.planarDistance,
-            actors: visual.actors,
-            arrows: visual.arrows,
-        }),
-    );
+    weapons.projectiles = new PresentedProjectileAuthority({
+        clamp: encounter.clamp,
+        planarDistance: encounter.planarDistance,
+        actors: visual.actors,
+        arrows: visual.arrows,
+    });
 }
 
 function bindWeaponActions({
@@ -78,7 +75,7 @@ export function prepareBowAttacks({
         player: () => population.player,
         preview: options.preview,
         archerImpact: outcome.archerImpact,
-        spawnArrowProjectile: weapons.spawnArrowProjectile,
+        spawnArrowProjectile: weapons.projectiles.spawnArrowProjectile,
         cue: foundation.cue,
         triggerShake: visual.triggerShake,
         spawnShockwaveRing: visual.spawnShockwaveRing,
@@ -94,21 +91,22 @@ export function prepareBowAttacks({
         outcome,
         foundation,
     });
-    weapons.fireResonance = createResonanceCast(THREE, {
+    const resonance = new ResonanceCast(THREE, {
         boss: encounter.boss,
         dungeon: dungeon.dungeon,
         units: population.units,
         nearestBody: dungeon.nearestBody,
         isSoulEmerging: population.isSoulEmerging,
         tierCombat: encounter.tierCombat,
-        spawnArrowProjectile: weapons.spawnArrowProjectile,
+        spawnArrowProjectile: weapons.projectiles.spawnArrowProjectile,
     });
-    weapons.resolveArrowImpact = createArrowImpact({
+    weapons.fireResonance = resonance.fire.bind(resonance);
+    const impacts = new ArrowImpactResolver({
         dungeon: dungeon.dungeon,
         campaignRng: foundation.campaignRng,
         archerImpact: outcome.archerImpact,
         hitDungeonMob: weapons.hitDungeonMob,
-        arrows: visual.arrows,
+        projectiles: weapons.projectiles,
         burstDungeonSeed: weapons.burstDungeonSeed,
         boss: encounter.boss,
         players: population.players,
@@ -128,4 +126,5 @@ export function prepareBowAttacks({
         spawnComicText: visual.spawnComicText,
         creature: encounter.creature,
     });
+    weapons.resolveArrowImpact = impacts.resolve.bind(impacts);
 }

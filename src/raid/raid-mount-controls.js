@@ -1,6 +1,6 @@
 import { createRaidHudBridge } from '../ui/raid-hud-bridge.js';
 import { mountRaidControls } from './raid-controls.js';
-import { canUseResonance } from './simulation/resonance.js';
+import { ResonanceRules } from './simulation/resonance.js';
 import { RaidArcherControls } from './raid-archer-controls.js';
 
 function wireArcherControlPorts({ controls, encounter, population, foundation, visual }) {
@@ -51,7 +51,7 @@ export function bindRaidInputAndHud({
                     ? foundation.onlineReady && !outcome.settlement.result
                     : encounter.raid.status === 'playing'),
             canResonate: () =>
-                canUseResonance(population.player) &&
+                ResonanceRules.canUseResonance(population.player) &&
                 (!dungeon.dungeon?.active || Boolean(weapons.findBowTarget(population.player))),
             onMovementChange: () => controls.onActionModeChange(),
             sendOnline: (payload) => foundation.online?.submit(payload) === true,

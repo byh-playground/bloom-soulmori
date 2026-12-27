@@ -3,7 +3,7 @@ import {
     applyRaidRenderPose,
     captureRaidRenderPose,
 } from './render-presentation.js';
-import { createRaidProjectileAuthority } from './raid-projectile-authority.js';
+import { RaidProjectileAuthority } from './raid-projectile-authority.js';
 
 class ArrowPose extends RaidRenderPose {
     static capture(out, arrow) {
@@ -14,14 +14,16 @@ class ArrowPose extends RaidRenderPose {
     }
 }
 
-export function createRaidProjectiles({ actors, ...options }) {
-    return createRaidProjectileAuthority({
-        ...options,
-        // The instanced arrow batch reads local transforms. Its Group needs no scene traversal.
-        onSpawn(arrow, readProgress) {
-            arrow.readProgress = readProgress;
-            actors.addEffect(null, arrow, ArrowPose);
-        },
-        onRelease: (arrow) => actors.removeEffect(arrow),
-    });
+export class PresentedProjectileAuthority extends RaidProjectileAuthority {
+    constructor({ actors, ...options }) {
+        super({
+            ...options,
+            // The instanced arrow batch reads local transforms. Its Group needs no scene traversal.
+            onSpawn(arrow, readProgress) {
+                arrow.setProgressReader(readProgress);
+                actors.addEffect(null, arrow, ArrowPose);
+            },
+            onRelease: (arrow) => actors.removeEffect(arrow),
+        });
+    }
 }
