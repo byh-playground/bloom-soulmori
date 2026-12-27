@@ -1,18 +1,15 @@
 import { formatStat, integerText } from './numbers.js';
 import { iconMarkup } from './equipment-icons.js';
 import { escapeHTML } from './html-text.js';
-import { normalizeLook } from '../progression/looks.js';
+import { ArcherLooks } from '../progression/looks.js';
 import {
     SLOT,
     RARITY,
     STAT,
     DEFINITIONS,
-    itemOf,
-    equipped,
-    getLoadout,
-    previewFusion,
-    fusionSlots,
-    computeProfile,
+    ProgressionProfile,
+    EquipmentFusion,
+    RaidLoadout,
 } from '../progression/model.js';
 
 function statText(id, value, def) {
@@ -27,7 +24,7 @@ function itemTile(i, action, selected = false, extra = '', compact = false) {
 function rewardTileFor(profile, item) {
     const def = DEFINITIONS[item.defId];
     const rarity = RARITY[item.rarity];
-    const worn = equipped(profile, item.id);
+    const worn = ProgressionProfile.equipped(profile, item.id);
     const stats = gearComparisonStats(profile, item);
     const preview = stats.find(({ key }) => key === def.base);
     const summary = preview.diff
@@ -40,7 +37,7 @@ function rewardTileFor(profile, item) {
     </button>`;
 }
 function statsStrip(profile) {
-    const x = computeProfile(getLoadout(profile));
+    const x = RaidLoadout.computeProfile(ProgressionProfile.getLoadout(profile));
     return `<div class="stats-strip">${[
         ['공격력', x.power],
         ['최대 체력', x.hp],
@@ -51,7 +48,7 @@ function statsStrip(profile) {
         .join('')}</div>`;
 }
 function slotButton(profile, slot, selection, compact = false) {
-    const item = itemOf(profile, profile.equipped[slot]);
+    const item = ProgressionProfile.itemOf(profile, profile.equipped[slot]);
     const name = item ? DEFINITIONS[item.defId].name : '미장착';
     const color = item ? RARITY[item.rarity].color : '#9daebf';
     const selected = selection === slot;
@@ -63,14 +60,14 @@ function slotStrip(profile, selection) {
         .join('')}</div>`;
 }
 function gearOverview(profile, selection, nickname) {
-    const { power, hp } = computeProfile(getLoadout(profile));
+    const { power, hp } = RaidLoadout.computeProfile(ProgressionProfile.getLoadout(profile));
     const slots = (list) => list.map((slot) => slotButton(profile, slot, selection, true)).join('');
     return `<section class="gear-overview" aria-labelledby="gear-hero-title">
         <header class="gear-overview-head"><h2 id="gear-hero-title">내 궁수</h2><span>${escapeHTML(nickname)}</span></header>
         <div class="gear-paper-doll" role="group" aria-label="착용 중인 장비 슬롯">
             <div class="gear-side-slots">${slots(['weapon', 'armor', 'accessory'])}</div>
             <div class="gear-portrait">
-                <img src="./src/assets/archer-${normalizeLook(profile.look)}.png" width="76" height="76" alt="" draggable="false">
+                <img src="./src/assets/archer-${ArcherLooks.normalize(profile.look)}.png" width="76" height="76" alt="" draggable="false">
             </div>
             <div class="gear-side-slots">${slots(['head', 'boots', 'soul'])}</div>
         </div>
@@ -143,9 +140,9 @@ const gearEffectiveStats = [
     ['soulRange', '영혼 사거리'],
 ];
 function gearComparisonStats(profile, selected) {
-    const currentLoadout = getLoadout(profile);
-    const before = computeProfile(currentLoadout);
-    const after = computeProfile({
+    const currentLoadout = ProgressionProfile.getLoadout(profile);
+    const before = RaidLoadout.computeProfile(currentLoadout);
+    const after = RaidLoadout.computeProfile({
         ...currentLoadout,
         [DEFINITIONS[selected.defId].slot]: selected,
     });
@@ -175,7 +172,7 @@ function gearDeltaRows(profile, selected) {
 }
 function gearComparison(profile, selected, alternatives) {
     const def = DEFINITIONS[selected.defId];
-    const current = itemOf(profile, profile.equipped[def.slot]);
+    const current = ProgressionProfile.itemOf(profile, profile.equipped[def.slot]);
     const same = current?.id === selected.id;
     const changes = same ? [] : gearDeltaRows(profile, selected);
     const focusTitle = same ? '현재 장착' : '장착하면 이렇게 바뀌어요';
@@ -194,15 +191,15 @@ function gearComparison(profile, selected, alternatives) {
 function hasFusionMaterials(profile) {
     const unequipped = new Map();
     for (const item of profile.items) {
-        if (equipped(profile, item.id)) continue;
+        if (ProgressionProfile.equipped(profile, item.id)) continue;
         const { slot } = DEFINITIONS[item.defId];
         unequipped.set(slot, (unequipped.get(slot) ?? 0) + 1);
     }
     return profile.items.some(
         (item) =>
-            fusionSlots(item).remaining &&
+            EquipmentFusion.fusionSlots(item).remaining &&
             (unequipped.get(DEFINITIONS[item.defId].slot) ?? 0) >=
-                (equipped(profile, item.id) ? 1 : 2),
+                (ProgressionProfile.equipped(profile, item.id) ? 1 : 2),
     );
 }
 function gearActionHint(profile, blocked, slots, canForge) {
@@ -215,16 +212,16 @@ function gearActionHint(profile, blocked, slots, canForge) {
 function gearActions(profile, selected, blocked) {
     if (!selected) return '';
     const def = DEFINITIONS[selected.defId];
-    const same = equipped(profile, selected.id);
-    const slots = fusionSlots(selected);
+    const same = ProgressionProfile.equipped(profile, selected.id);
+    const slots = EquipmentFusion.fusionSlots(selected);
     const canForge =
         slots.remaining > 0 &&
         profile.items.some(
             (item) =>
                 item.id !== selected.id &&
                 DEFINITIONS[item.defId].slot === def.slot &&
-                !equipped(profile, item.id) &&
-                previewFusion(selected, item).length > 0,
+                !ProgressionProfile.equipped(profile, item.id) &&
+                EquipmentFusion.previewFusion(selected, item).length > 0,
         );
     const locked = profile.run || blocked;
     const hint = gearActionHint(profile, blocked, slots, canForge);
@@ -239,7 +236,7 @@ function gearSelection(profile, selected, slot) {
         <span><small>${SLOT[slot]}</small><b>미장착</b></span>
         <button type="button" data-gear-details="stats">능력치</button></div>`;
     const def = DEFINITIONS[selected.defId];
-    const same = equipped(profile, selected.id);
+    const same = ProgressionProfile.equipped(profile, selected.id);
     return `<div class="gear-selection">
         <span><small>${same ? '장착 중' : '선택 장비'}</small><b>${escapeHTML(def.name)}</b></span>
         <button type="button" id="gear-compare-title" data-gear-details="compare">${same ? '장비 상세' : '교체 비교'}</button>
@@ -258,7 +255,7 @@ function gearInventory(profile, items, selected, slot, rewardIds) {
                               item,
                               `data-item="${item.id}" aria-pressed="${selected?.id === item.id}"`,
                               selected?.id === item.id,
-                              equipped(profile, item.id)
+                              ProgressionProfile.equipped(profile, item.id)
                                   ? '<span class="equipped-tag">장착 중</span>'
                                   : rewards.has(item.id)
                                     ? '<span class="gear-reward-tag">이번 보상</span>'

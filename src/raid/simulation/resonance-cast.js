@@ -1,7 +1,7 @@
 import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { SHOT } from './archer-specialties.js';
 import { canUseResonance, RESONANCE, resonanceDamageShare } from './resonance.js';
-import { mitigatedDamage } from '../../progression/model.js';
+import { RaidLoadout } from '../../progression/model.js';
 
 export function aimResonanceMuzzle(out, shooter, target) {
     const origin = shooter.root.position;
@@ -51,7 +51,13 @@ export function createResonanceCast(
         const land = target.clone().add(new THREE.Vector3(0, 1.35, 0));
         const shooters = eligibleShooters(units, isSoulEmerging, u);
         const { power, pen, penRatio } = u.participant.profile;
-        const total = mitigatedDamage(power * RESONANCE.power, tierCombat.armor, 0, pen, penRatio);
+        const total = RaidLoadout.mitigatedDamage(
+            power * RESONANCE.power,
+            tierCombat.armor,
+            0,
+            pen,
+            penRatio,
+        );
         const exposedTotal = Math.round(total * 1.35);
         const count = shooters.length * (family === SHOT.burst ? 2 : 1);
         let part = 0;

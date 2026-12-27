@@ -1,4 +1,4 @@
-import { LOOKS, normalizeLook } from '../progression/looks.js';
+import { ArcherLooks } from '../progression/looks.js';
 import { bossForTier } from '../raid/boss-roster.js';
 
 // Left halves of the 24px portrait sprites, from the outside to the centre.
@@ -229,7 +229,7 @@ export function raidEntryHome({
     canForge,
     blocked,
 }) {
-    const archer = LOOKS.find((entry) => entry.id === normalizeLook(look));
+    const archer = ArcherLooks.entries.find((entry) => entry.id === ArcherLooks.normalize(look));
     const still = raidStill(nextTier, archer.id);
     const caption = completed ? '최종 보스' : '다음 보스';
     const stages =

@@ -2,7 +2,7 @@ import { updateOnlineBadge } from './raid-online-frames.js';
 import { showRaidRecovery } from '../ui/online-raid-ui.js';
 import { prepareRaidOverlay } from '../ui/raid-hud.js';
 import { waitForGpu } from '../vendor/gamekit/three-kit.js';
-import { normalizeLook } from '../progression/looks.js';
+import { ArcherLooks } from '../progression/looks.js';
 import { loadRaidSession, removeRaidSession, storeRaidSession } from './entry.js';
 import { createRaidConnection } from './online-client.js';
 
@@ -77,7 +77,7 @@ export function createRaidAdmission({
                 tier,
                 meta: {
                     loadout: activeRun.loadout,
-                    look: normalizeLook(activeRun.look),
+                    look: ArcherLooks.normalize(activeRun.look),
                     guest,
                     freshLoot: activeRun.freshLoot === true,
                 },

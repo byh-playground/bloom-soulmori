@@ -1,23 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-    beginProgressionRun,
-    defaultProfile,
-    fieldLootSlot,
-    fuseItem,
-    settleRun,
-} from '../src/progression/model.js';
+import { ProgressionProfile, EquipmentRoll } from '../src/progression/model.js';
 import { renderForgeMenu } from '../src/ui/menu-equipment-pages.js';
 
 test('forge menu hides the result until material selection, then renders preview and committed gain', () => {
-    const profile = defaultProfile(4242);
-    const run = beginProgressionRun(profile, 1, 'local');
+    const profile = ProgressionProfile.defaultProfile(4242);
+    const run = new ProgressionProfile(profile).beginProgressionRun(1, 'local');
     const receipts = [];
     for (let seed = 1; receipts.length < 3; seed++) {
-        if (fieldLootSlot(seed) === 'weapon')
+        if (EquipmentRoll.fieldLootSlot(seed) === 'weapon')
             receipts.push({ key: 32 + receipts.length, rarity: 1, rollSeed: seed });
     }
-    const { items } = settleRun(profile, run.id, 'cleared', { receipts });
+    const { items } = new ProgressionProfile(profile).settleRun(run.id, 'cleared', { receipts });
     const state = { slot: 'weapon', main: items[0], donor: null, donorPage: 0, forgeResult: null };
     const shell = { innerHTML: '', querySelector: () => null };
     renderForgeMenu(shell, profile, state, '', false);
@@ -28,7 +22,7 @@ test('forge menu hides the result until material selection, then renders preview
     assert.match(shell.innerHTML, /합성 결과/);
     assert.match(shell.innerHTML, /1개 소모/);
     assert.match(shell.innerHTML, /data-confirm-forge class="primary"/);
-    state.forgeResult = fuseItem(profile, state.main, state.donor);
+    state.forgeResult = new ProgressionProfile(profile).fuseItem(state.main, state.donor);
     state.donor = null;
     renderForgeMenu(shell, profile, state, '', false);
     assert.match(shell.innerHTML, /forge-panel forge-result/);

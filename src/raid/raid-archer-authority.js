@@ -1,7 +1,7 @@
 import { createArcherState } from './archer-state.js';
 import { ArcherSpecialties } from './simulation/archer-specialties.js';
-import { normalizeLook } from '../progression/looks.js';
-import { createArcherLook } from './archer-looks.js';
+import { ArcherLooks } from '../progression/looks.js';
+import { ArcherLooks } from './archer-looks.js';
 import { addArcherProps } from './archer-props.js';
 import { createDashRules, DUNGEON } from './simulation/rules.js';
 import { UNIT_POSES, capturePose, restorePose } from './checkpoint.js';
@@ -65,7 +65,7 @@ export function createRaidArcherAuthorityFactory({
         const { isPlayer = false, isUserSoul = false, x, z, styleIdx = 0, participant } = opts;
         const profile = participant.profile;
         const hp = isUserSoul ? DUNGEON.soulHp : profile.hp;
-        const look = normalizeLook(profile.look);
+        const look = ArcherLooks.normalize(profile.look);
         const specialty =
             isPlayer && !preview && !referenceArt ? ArcherSpecialties.forLook(look) : null;
         const dash = createDashRules(profile, specialty);

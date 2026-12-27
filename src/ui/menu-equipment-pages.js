@@ -4,10 +4,8 @@ import {
     SLOT,
     RARITY,
     DEFINITIONS,
-    itemOf,
-    equipped,
-    previewFusion,
-    fusionSlots,
+    ProgressionProfile,
+    EquipmentFusion,
 } from '../progression/model.js';
 import {
     gearOverview,
@@ -39,10 +37,13 @@ export function renderEquipmentMenu(
     returnActions,
     blocked,
 ) {
-    const rewardItems = origin ? p.lastResult.items.map((id) => itemOf(p, id)).filter(Boolean) : [];
+    const rewardItems = origin
+        ? p.lastResult.items.map((id) => ProgressionProfile.itemOf(p, id)).filter(Boolean)
+        : [];
     const firstReward =
         origin && menuState.rewardSelectionApplied !== origin.raidResultId
-            ? (rewardItems.find((item) => equipped(p, item.id)) ?? rewardItems[0])
+            ? (rewardItems.find((item) => ProgressionProfile.equipped(p, item.id)) ??
+              rewardItems[0])
             : null;
     if (origin) menuState.rewardSelectionApplied = origin.raidResultId;
     if (firstReward) {
@@ -54,7 +55,8 @@ export function renderEquipmentMenu(
         .filter((item) => DEFINITIONS[item.defId].slot === menuState.slot)
         .sort(
             (a, b) =>
-                Number(equipped(p, b.id)) - Number(equipped(p, a.id)) ||
+                Number(ProgressionProfile.equipped(p, b.id)) -
+                    Number(ProgressionProfile.equipped(p, a.id)) ||
                 (rewardOrder.get(a.id) ?? Infinity) - (rewardOrder.get(b.id) ?? Infinity) ||
                 b.rarity - a.rarity ||
                 b.tier - a.tier ||
@@ -62,7 +64,7 @@ export function renderEquipmentMenu(
         );
     const item =
         list.find((item) => item.id === menuState.item) ??
-        itemOf(p, p.equipped[menuState.slot]) ??
+        ProgressionProfile.itemOf(p, p.equipped[menuState.slot]) ??
         list[0] ??
         null;
     menuState.item = item?.id ?? null;
@@ -103,8 +105,8 @@ function forgeButtonLabel(slots, eligible, d, possible) {
 
 export function renderForgeMenu(shellContent, p, menuState, returnActions, blocked) {
     const m =
-        itemOf(p, menuState.main) ??
-        itemOf(p, p.equipped[menuState.slot]) ??
+        ProgressionProfile.itemOf(p, menuState.main) ??
+        ProgressionProfile.itemOf(p, p.equipped[menuState.slot]) ??
         p.items.find((item) => DEFINITIONS[item.defId].slot === menuState.slot);
     const back = '<button type="button" data-nav="/equipment">장비로</button>';
     if (!m) {
@@ -117,12 +119,14 @@ export function renderForgeMenu(shellContent, p, menuState, returnActions, block
     menuState.slot = def.slot;
     const eligible = p.items.filter(
         (item) =>
-            DEFINITIONS[item.defId].slot === def.slot && item.id !== m.id && !equipped(p, item.id),
+            DEFINITIONS[item.defId].slot === def.slot &&
+            item.id !== m.id &&
+            !ProgressionProfile.equipped(p, item.id),
     );
     const d = eligible.find((item) => item.id === menuState.donor);
     menuState.donor = d?.id ?? null;
-    const slots = fusionSlots(m);
-    const rows = previewFusion(m, d);
+    const slots = EquipmentFusion.fusionSlots(m);
+    const rows = EquipmentFusion.previewFusion(m, d);
     const possible = slots.remaining > 0 && rows.length > 0;
     const completed = menuState.forgeResult;
     const showMaterials = slots.remaining > 0 && eligible.length > 0;

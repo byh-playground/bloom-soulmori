@@ -6,7 +6,7 @@ import {
     RAID_LOOT_GRACE_MS,
     RAID_NETWORK_SETTINGS,
 } from './network-settings.js';
-import { validateRaidLoadout } from '../progression/model.js';
+import { RaidLoadout } from '../progression/model.js';
 
 export const MAX_TICKS =
     Math.ceil(((RAID_LIMIT_MS + RAID_LOOT_GRACE_MS) * RAID_COMBAT_TPS) / 1000) + 1;
@@ -74,7 +74,10 @@ export class RaidJournal {
         const data = { type: event.type, slot: this.#inputs.slot(event.playerId) };
         if (event.type === 'join') {
             const { loadout, look, freshLoot } = event.meta;
-            data.profile = { ...validateRaidLoadout(loadout, look), freshLoot: freshLoot === true };
+            data.profile = {
+                ...RaidLoadout.validateRaidLoadout(loadout, look),
+                freshLoot: freshLoot === true,
+            };
         }
         return data;
     }

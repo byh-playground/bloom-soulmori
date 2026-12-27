@@ -1,5 +1,5 @@
 import { PreloadRegistry } from '../vendor/gamekit/three-kit.js';
-import { normalizeLook } from '../progression/looks.js';
+import { ArcherLooks } from '../progression/looks.js';
 import { createRaidAudio } from './audio.js';
 import { createRaidAuthorityState } from './simulation/raid-authority-state.js';
 
@@ -33,7 +33,7 @@ export function prepareRaidFoundation({
 }) {
     const loading = document.getElementById('loading');
     document.querySelector('#mori-card img').src =
-        './src/assets/archer-' + normalizeLook(launchProfile.look) + '.png';
+        './src/assets/archer-' + ArcherLooks.normalize(launchProfile.look) + '.png';
     const preload = new PreloadRegistry();
     const runtime = {
         preload,

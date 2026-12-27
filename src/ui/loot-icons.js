@@ -1,5 +1,5 @@
 import { MAX_FIELD_DROPS } from '../dungeon/loot.js';
-import { fieldLootSlot, RARITY } from '../progression/model.js';
+import { EquipmentRoll, RARITY } from '../progression/model.js';
 import { equipmentSvg } from './equipment-icons.js';
 import { SLOT } from '../progression/equipment-catalog.js';
 
@@ -94,7 +94,7 @@ class LootBadges {
         for (const drop of loot.drops) {
             const item = this.#take(drop.key);
             if (item.seed !== drop.rollSeed) {
-                selectSlot(item, fieldLootSlot(drop.rollSeed));
+                selectSlot(item, EquipmentRoll.fieldLootSlot(drop.rollSeed));
                 item.seed = drop.rollSeed;
             }
             if (item.rarity !== drop.rarity) {

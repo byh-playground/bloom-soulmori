@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { applyLifeFeedback } from '../src/raid/projected-life.js';
 import assert from 'node:assert/strict';
-import { SLOT, validateRaidLoadout } from '../src/progression/model.js';
+import { SLOT, RaidLoadout } from '../src/progression/model.js';
 import { ROOM_EDGE, SIDES } from '../src/dungeon/simulation/route.js';
 import { DT } from '../src/raid/simulation/rules.js';
 import { createRaidHeadlessWorld } from '../src/raid/raid-headless-world.js';
@@ -14,7 +14,7 @@ function combatProjection(replay, observe) {
         {
             launchSeed: 91,
             dungeonTier: 1,
-            launchProfile: validateRaidLoadout(loadout, 'feather'),
+            launchProfile: RaidLoadout.validateRaidLoadout(loadout, 'feather'),
         },
         { onFx: (kind, data) => effects.push({ kind, data }) },
     );
@@ -119,7 +119,7 @@ test('a real hit on the giant boss produces its embedded arrow visual', () => {
         {
             launchSeed: 91,
             dungeonTier: 6,
-            launchProfile: validateRaidLoadout(loadout, 'feather'),
+            launchProfile: RaidLoadout.validateRaidLoadout(loadout, 'feather'),
         },
         { onFx: (kind, data) => effects.push({ kind, data }) },
     );

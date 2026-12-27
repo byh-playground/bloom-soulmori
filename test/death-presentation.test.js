@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
-import { createArcherLook } from '../src/raid/archer-looks.js';
+import { ArcherLooks } from '../src/raid/archer-looks.js';
 import { addArcherProps } from '../src/raid/archer-props.js';
 import { createDeathTumble } from '../src/raid/death-tumble.js';
 import { createDeathPresentation, resultDelay } from '../src/raid/death-presentation.js';

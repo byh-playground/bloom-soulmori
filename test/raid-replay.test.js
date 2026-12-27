@@ -5,17 +5,17 @@ import { createRaidHeadlessWorld } from '../src/raid/raid-headless-world.js';
 import { RaidJournal, MAX_TICKS } from '../src/raid/raid-journal.js';
 import { createRaidUsage, raidMetricsEnabled } from '../src/raid/raid-usage.js';
 import { simulate, timeline } from '../src/raid/raid-replay.js';
-import { computeProfile, getLoadout, defaultProfile } from '../src/progression/model.js';
+import { RaidLoadout, ProgressionProfile } from '../src/progression/model.js';
 
 test('온라인 원정은 예측을 교체하고 완료 확정 뒤에만 익명 재생을 제공한다', () => {
-    const loadout = getLoadout(defaultProfile(1));
+    const loadout = ProgressionProfile.getLoadout(ProgressionProfile.defaultProfile(1));
     const init = {
         mode: 'online',
         matchId: 'raid-proof',
         launchSeed: 49220,
         seed: 1132,
         dungeonTier: 1,
-        launchProfile: computeProfile(loadout),
+        launchProfile: RaidLoadout.computeProfile(loadout),
     };
     const world = createRaidHeadlessWorld(init);
     const journal = new RaidJournal(init);

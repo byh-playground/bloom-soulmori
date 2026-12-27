@@ -1,7 +1,7 @@
 import { SHOT, ArcherSpecialties } from './simulation/archer-specialties.js';
 import { arrowFamily, isResonance, creditResonance } from './simulation/resonance.js';
 import { time } from './simulation/rules.js';
-import { mitigatedDamage } from '../progression/model.js';
+import { RaidLoadout } from '../progression/model.js';
 
 function resolveDungeonArrow(
     { dungeon, campaignRng, archerImpact, hitDungeonMob, arrows, burstDungeonSeed },
@@ -132,7 +132,13 @@ function resolveBasicArrow(context, ar) {
         profile.crit > 0 && campaignRng.nextInt(1000) < Math.round(profile.crit * 1000);
     const before = boss.hp;
     const raw = ar.damage * (critical ? profile.critMult : 1);
-    const damage = mitigatedDamage(raw, tierCombat.armor, 0, profile.pen, profile.penRatio);
+    const damage = RaidLoadout.mitigatedDamage(
+        raw,
+        tierCombat.armor,
+        0,
+        profile.pen,
+        profile.penRatio,
+    );
     if (damage > 0) creditResonance(ar, arrows);
     damageBoss(damage, pos, ar.shooter, ar.isScatter, ar.shot);
     if (ar.shooter.isPlayer && ar.shooter.hp > 0 && profile.steal > 0) {

@@ -1,5 +1,5 @@
 import { ArcherSpecialties } from '../raid/simulation/archer-specialties.js';
-import { LOOKS, normalizeLook } from '../progression/looks.js';
+import { ArcherLooks } from '../progression/looks.js';
 
 function describe(look) {
     const { dash, every, attack } = ArcherSpecialties.forLook(look);
@@ -22,7 +22,7 @@ function archerCard({ id, name }, selected) {
 
 export function openArcherPicker({ selected, onSelect }) {
     if (document.getElementById('archer-picker')) return;
-    const initial = normalizeLook(selected);
+    const initial = ArcherLooks.normalize(selected);
     const trigger = document.activeElement;
     const picker = document.createElement('dialog');
     picker.id = 'archer-picker';
@@ -34,7 +34,7 @@ export function openArcherPicker({ selected, onSelect }) {
             <p id="archer-info">모두 무료예요. 구르기와 강화 사격이 달라요.</p>
         </header>
         <fieldset aria-label="궁수 선택">
-            ${LOOKS.map((look) => archerCard(look, initial)).join('')}
+            ${ArcherLooks.entries.map((look) => archerCard(look, initial)).join('')}
         </fieldset>
         <p class="archer-description" role="status">${describe(initial)}</p>
         <footer>

@@ -1,16 +1,16 @@
-import { DEFINITIONS, itemOf, equipped, equipItem } from '../progression/model.js';
+import { DEFINITIONS, ProgressionProfile } from '../progression/model.js';
 import { gearComparison } from './menu-gear-views.js';
 
 export function showRewardComparison(tile, ctx) {
     const { current, gearDialog, mutate, showStatus, rewardTile } = ctx;
     const profile = current();
     const id = tile.dataset.reward;
-    const selected = itemOf(profile, id);
+    const selected = ProgressionProfile.itemOf(profile, id);
     if (!selected || !profile.lastResult?.items.includes(id)) return;
     const dialog = gearDialog;
     const content = dialog.querySelector('.gear-dialog-scroll');
     const actions = dialog.querySelector('.detail-actions');
-    const worn = equipped(profile, id);
+    const worn = ProgressionProfile.equipped(profile, id);
     ctx.setDialogFocus(tile);
     dialog.querySelector('h3').textContent = worn ? '장착한 보상' : '보상 장비 비교';
     content.innerHTML = gearComparison(profile, selected, null);
@@ -28,10 +28,12 @@ export function showRewardComparison(tile, ctx) {
             dialog.addEventListener('cancel', preventCancel);
             close.disabled = equip.disabled = true;
             try {
-                await mutate((p) => equipItem(p, id));
+                await mutate((p) => new ProgressionProfile(p).equipItem(id));
                 const list = tile.closest('.result-items');
                 list.innerHTML = current()
-                    .lastResult.items.map((rewardId) => itemOf(current(), rewardId))
+                    .lastResult.items.map((rewardId) =>
+                        ProgressionProfile.itemOf(current(), rewardId),
+                    )
                     .filter(Boolean)
                     .map(rewardTile)
                     .join('');
