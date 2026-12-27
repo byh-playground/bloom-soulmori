@@ -27,7 +27,7 @@ function createGiant(THREE) {
             return mesh;
         },
     };
-    return { root: boss.root, ...buildGiantRig(THREE, boss, presentation, 'storm') };
+    return { root: boss.root, ...new GiantRig(THREE, boss, presentation, 'storm') };
 }
 
 const models = {

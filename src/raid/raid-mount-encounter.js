@@ -85,13 +85,13 @@ export function prepareBossWarnings({ encounter, options, population, visual }) 
 export async function loadBossCreature({ encounter, foundation, visual }) {
     encounter.creatureFactory =
         foundation.form === 'bear'
-            ? (await import('./bear.js' )).BearRig.createBear
+            ? (await import('./bear.js')).BearRig.createBear
             : foundation.charge
-              ? (await import('./boar.js' )).BoarRig.createBoar
+              ? (await import('./boar.js')).BoarRig.createBoar
               : foundation.form === 'toad'
-                ? (await import('./toad.js' )).ToadRig.createToad
+                ? (await import('./toad.js')).ToadRig.createToad
                 : foundation.form === 'wyvern'
-                  ? (await import('./wyvern.js' )).WyvernRig.createWyvern
+                  ? (await import('./wyvern.js')).WyvernRig.createWyvern
                   : null;
     encounter.creature = encounter.creatureFactory?.(THREE);
     encounter.twin = foundation.twins ? encounter.creatureFactory(THREE, true) : null;

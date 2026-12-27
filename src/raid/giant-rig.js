@@ -307,4 +307,3 @@ export class GiantRig {
         this.#gait(pose);
     }
 }
-
