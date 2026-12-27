@@ -143,8 +143,7 @@ export class RaidEncounterMount {
 
 // Named preload-only adapter: preserve the central GPU-module admission registry.
 async function loadBossCreature(foundation) {
-    return;
-    foundation.form === 'bear'
+    return foundation.form === 'bear'
         ? (await import('./bear.js')).BearRig.createBear
         : foundation.charge
           ? (await import('./boar.js')).BoarRig.createBoar
