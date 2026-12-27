@@ -42,8 +42,9 @@ import {
     broadcastRaidCommands,
     handleRaidHello,
     sendRaidWelcome,
+    rejectPendingRaidPeer,
 } from './relay-wire.js';
-import { limitTicks, roundEndTicks } from './relay-facade.js';
+import { limitTicks, roundEndTicks, releaseRoundSeats } from './relay-facade.js';
 
 // Input-only room. Seats and ordered admission/commands share a single owner.
 class RaidRelayRoom {
@@ -56,6 +57,7 @@ class RaidRelayRoom {
     #clock;
     #network = new MultiplayerController(RAID_NETWORK_SETTINGS);
     #seats;
+    #partyRoom = false;
     #peers = new Map();
     #admissions = [];
     #events = [];
@@ -94,12 +96,9 @@ class RaidRelayRoom {
         this.#onSeal = onSeal;
         this.#commandPort = commandPort;
         this.#clock = clock;
-        this.#seats = this.#makeSeats();
+        this.#seats = gameServer.createChannelSeats(this.#seatOptions());
     }
 
-    #makeSeats() {
-        return gameServer.createChannelSeats(this.#seatOptions());
-    }
     #seatOptions() {
         return raidSeatOptions(this.#network.settings.capacity, this.#now, this.#uuid);
     }
@@ -160,22 +159,16 @@ class RaidRelayRoom {
             (this.#host && this.#host.nextTick + RAID_JOIN_LEAD_TICKS >= limitTicks)
         );
     }
-    #rejectPending(peer) {
-        peer.waiting = null;
-        peer.socket?.close(
-            peer.admitted
-                ? CHANNEL_JOIN_CLOSE_CODES.invalidSession
-                : CHANNEL_JOIN_CLOSE_CODES.retryLater,
-            'Round ended',
-        );
-    }
     #drain() {
         if (this.#drainDeadline !== null) return;
         this.#drainDeadline = this.#now() + RAID_CHANNELS.reconnectMs;
         this.#onDiagnostic({ type: 'finished', tick: this.#host?.nextTick });
-        for (const peer of this.#peers.values()) if (!peer.streaming) this.#rejectPending(peer);
+        for (const peer of this.#peers.values()) if (!peer.streaming) rejectPendingRaidPeer(peer);
     }
-    #reset() {
+    #reset({ closing = false } = {}) {
+        if (closing || this.#partyRoom || this.#recoverCheckpoint)
+            this.#seats = gameServer.createChannelSeats(this.#seatOptions());
+        else releaseRoundSeats(this.#seats, this.#peers);
         this.#relay?.close();
         this.#commandPort?.reset?.();
         this.#host = this.#relay = this.#journal = null;
@@ -185,7 +178,6 @@ class RaidRelayRoom {
         this.#drainDeadline = null;
         this.#cutoff = this.#cutoffCapture = this.#recoverCheckpoint = null;
         this.#peers.clear();
-        this.#seats = this.#makeSeats();
     }
     #remove(peer, hold) {
         if (!peer.socket || this.#cutoff !== null) return;
@@ -201,7 +193,7 @@ class RaidRelayRoom {
             peers: this.#peers,
             host: this.#host,
             recoverable: Boolean(this.#recoverCheckpoint),
-            rejectPending: (item) => this.#rejectPending(item),
+            rejectPending: rejectPendingRaidPeer,
             reset: () => this.#reset(),
             joinClosed: () => this.#joinClosed(),
             requestSnapshot: (item) => this.#requestSnapshot(item),
@@ -268,7 +260,7 @@ class RaidRelayRoom {
         requestRaidSnapshot(peer, this.#peers, this.#now, this.#uuid, (item) =>
             this.#recoverCheckpoint
                 ? item.socket?.close(1012, 'Recovered raid has no exact checkpoint donor')
-                : this.#rejectPending(item),
+                : rejectPendingRaidPeer(item),
         );
     }
     #acceptSnapshot(donor, message) {
@@ -291,7 +283,7 @@ class RaidRelayRoom {
             commandPort: this.#commandPort,
             maxPlayers: this.#network.settings.inputLimits.maxPlayers,
             joinClosed: () => this.#joinClosed(),
-            rejectPending: (item) => this.#rejectPending(item),
+            rejectPending: rejectPendingRaidPeer,
             onDiagnostic: this.#onDiagnostic,
             membership: (...args) => this.#membership(...args),
         });
@@ -350,7 +342,7 @@ class RaidRelayRoom {
     #hello(peer, message) {
         handleRaidHello(peer, message, {
             validVersion: (data) => matchesMultiplayerVersion(RAID_COMPATIBILITY, data),
-            reject: () => this.#rejectPending(peer),
+            reject: () => rejectPendingRaidPeer(peer),
             closed: this.#joinClosed(),
             live: Boolean(this.#host),
             begin: () => this.#begin(peer),
@@ -383,7 +375,10 @@ class RaidRelayRoom {
                 this.#network.settings.inputLimits.maxPlayers - 1
         )
             return null;
-        return partySize ? this.#seats.reserveParty(partySize) : this.#seats.reserve();
+        if (!partySize) return this.#seats.reserve();
+        const lease = this.#seats.reserveParty(partySize);
+        if (lease) this.#partyRoom = true;
+        return lease;
     }
     connect(socket, admission) {
         if (this.#cutoff !== null) return socket.close(1012, 'Raid authority paused');
@@ -397,6 +392,7 @@ class RaidRelayRoom {
             socket.close(CHANNEL_JOIN_CLOSE_CODES.invalidSession, 'Invalid seat');
             return;
         }
+        if (admission.party) this.#partyRoom = true;
         let peer = resume ? this.#peers.get(ticket) : null;
         if (resume && (!peer?.admitted || !this.#host || this.#joinClosed())) {
             this.#seats.disconnect(ticket, seat.connection, { hold: false });
@@ -500,7 +496,7 @@ class RaidRelayRoom {
     }
     close() {
         for (const peer of this.#peers.values()) peer.socket?.close(1012, 'Room closed');
-        this.#reset();
+        this.#reset({ closing: true });
     }
 }
 

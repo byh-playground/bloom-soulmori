@@ -140,3 +140,13 @@ export function sendRaidWelcome(peer, admission) {
         channel: admission.channel,
     });
 }
+
+export function rejectPendingRaidPeer(peer) {
+    peer.waiting = null;
+    peer.socket?.close(
+        peer.admitted
+            ? CHANNEL_JOIN_CLOSE_CODES.invalidSession
+            : CHANNEL_JOIN_CLOSE_CODES.retryLater,
+        'Round ended',
+    );
+}
