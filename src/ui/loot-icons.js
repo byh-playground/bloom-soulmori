@@ -3,35 +3,35 @@ import { EquipmentRoll, RARITY } from '../progression/model.js';
 import { equipmentSvg } from './equipment-icons.js';
 import { SLOT } from '../progression/equipment-catalog.js';
 
-function waitForBadgePaint() {
-    return new Promise((resolve) => {
-        let frames = 6;
-        let frame;
-        // An occluded/background tab may stop delivering animation callbacks.
-        const timeout = setTimeout(() => {
-            cancelAnimationFrame(frame);
-            resolve();
-        }, 500);
-        function next() {
-            if (--frames > 0) frame = requestAnimationFrame(next);
-            else {
-                clearTimeout(timeout);
+export class LootBadges {
+    static #waitForBadgePaint() {
+        return new Promise((resolve) => {
+            let frames = 6;
+            let frame;
+            // An occluded/background tab may stop delivering animation callbacks.
+            const timeout = setTimeout(() => {
+                cancelAnimationFrame(frame);
                 resolve();
+            }, 500);
+            function next() {
+                if (--frames > 0) frame = requestAnimationFrame(next);
+                else {
+                    clearTimeout(timeout);
+                    resolve();
+                }
             }
-        }
-        frame = requestAnimationFrame(next);
-    });
-}
+            frame = requestAnimationFrame(next);
+        });
+    }
 
-function selectSlot(item, slot) {
-    if (item.slot === slot) return;
-    if (item.slot) item.icons[item.slot].hidden = true;
-    item.icons[slot].hidden = false;
-    item.tag.dataset.slot = slot;
-    item.slot = slot;
-}
+    #selectSlot(item, slot) {
+        if (item.slot === slot) return;
+        if (item.slot) item.icons[item.slot].hidden = true;
+        item.icons[slot].hidden = false;
+        item.tag.dataset.slot = slot;
+        item.slot = slot;
+    }
 
-class LootBadges {
     #layer;
     #point;
     #free;
@@ -49,7 +49,7 @@ class LootBadges {
         const previousBackground = loading.style.backgroundColor;
         const samples = Object.keys(SLOT).map((slot, index) => {
             const item = this.#free[index];
-            selectSlot(item, slot);
+            this.#selectSlot(item, slot);
             item.tag.hidden = false;
             item.tag.style.transform = `translate(${32 + index * 32}px, 32px)`;
             return item.tag;
@@ -57,7 +57,7 @@ class LootBadges {
         loading.style.backgroundColor = '#0d1727';
         this.#layer.append(...samples);
         try {
-            await waitForBadgePaint();
+            await LootBadges.#waitForBadgePaint();
         } finally {
             for (const tag of samples) {
                 tag.hidden = true;
@@ -94,7 +94,7 @@ class LootBadges {
         for (const drop of loot.drops) {
             const item = this.#take(drop.key);
             if (item.seed !== drop.rollSeed) {
-                selectSlot(item, EquipmentRoll.fieldLootSlot(drop.rollSeed));
+                this.#selectSlot(item, EquipmentRoll.fieldLootSlot(drop.rollSeed));
                 item.seed = drop.rollSeed;
             }
             if (item.rarity !== drop.rarity) {
@@ -133,33 +133,34 @@ class LootBadges {
             item.tag.style.transform = `translate(${x}px, ${y}px)`;
         }
     }
-}
 
-// Picking up uses the world drop; the icon is only the screen-space indicator.
-export function createLootIcons(layer, point, preload, loading) {
-    const readBadges = preload.registerFactory(
-        'field-loot-badges',
-        () => {
-            const pool = [];
-            for (let i = 0; i < MAX_FIELD_DROPS; i++) {
-                const tag = document.createElement('span');
-                const content = document.createElement('i');
-                tag.className = 'loot-icon';
-                tag.hidden = true;
-                tag.append(content);
-                const icons = {};
-                for (const slot of Object.keys(SLOT)) {
-                    const icon = document.createElement('span');
-                    icon.hidden = true;
-                    icon.innerHTML = equipmentSvg(slot);
-                    content.append(icon);
-                    icons[slot] = icon;
+    // Picking up uses the world drop; the icon is only the screen-space indicator.
+    static createLootIcons(layer, point, preload, loading) {
+        const readBadges = preload.registerFactory(
+            'field-loot-badges',
+            () => {
+                const pool = [];
+                for (let i = 0; i < MAX_FIELD_DROPS; i++) {
+                    const tag = document.createElement('span');
+                    const content = document.createElement('i');
+                    tag.className = 'loot-icon';
+                    tag.hidden = true;
+                    tag.append(content);
+                    const icons = {};
+                    for (const slot of Object.keys(SLOT)) {
+                        const icon = document.createElement('span');
+                        icon.hidden = true;
+                        icon.innerHTML = equipmentSvg(slot);
+                        content.append(icon);
+                        icons[slot] = icon;
+                    }
+                    pool.push({ tag, icons });
                 }
-                pool.push({ tag, icons });
-            }
-            return new LootBadges(layer, point, pool);
-        },
-        { prepare: (resource) => resource.prepare(loading) },
-    );
-    return (loot, camera, playing) => readBadges().draw(loot, camera, playing);
+                return new LootBadges(layer, point, pool);
+            },
+            { prepare: (resource) => resource.prepare(loading) },
+        );
+        return (loot, camera, playing) => readBadges().draw(loot, camera, playing);
+    }
 }
+export const createLootIcons = LootBadges.createLootIcons;

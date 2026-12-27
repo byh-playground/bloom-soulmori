@@ -1,21 +1,13 @@
 const COMIC_POP_LIMIT = 32;
 const ALLY_HIT_POP_LIMIT = COMIC_POP_LIMIT / 4;
 
-export function createRaidComicText({
-    camera,
-    isReplaying,
-    volleyNumbers,
-    volleyNumberClock,
-    clamp,
-}) {
-    return function spawnComicText(
-        worldPos,
-        text,
-        color = '#ffffff',
-        size = '18px',
-        style = '',
-        volley = null,
-    ) {
+export class RaidComicText {
+    #ports;
+    constructor({ camera, isReplaying, volleyNumbers, volleyNumberClock, clamp }) {
+        this.#ports = { camera, isReplaying, volleyNumbers, volleyNumberClock, clamp };
+    }
+    spawnComicText(worldPos, text, color = '#ffffff', size = '18px', style = '', volley = null) {
+        const { camera, isReplaying, volleyNumbers, volleyNumberClock, clamp } = this.#ports;
         if (isReplaying()) return;
         // A teammate volley must not consume the space for dodge, damage or rescue feedback.
         if (
@@ -51,21 +43,26 @@ export function createRaidComicText({
         document.body.appendChild(el);
         setTimeout(() => el.remove(), style === 'dodge-pop' ? 380 : 720);
         return el;
-    };
-}
+    }
 
-export function resetRaidComicText(continueBossHits, fadeMs) {
-    const selector = continueBossHits ? '.comic-pop:not([data-rollback-fading])' : '.comic-pop';
-    for (const pop of document.querySelectorAll(selector)) {
-        if (!continueBossHits || !pop.classList.contains('boss-hit-pop')) {
-            pop.remove();
-        } else {
-            pop.dataset.rollbackFading = '1';
-            const fade = pop.animate([{ opacity: 0 }], {
-                duration: fadeMs,
-                fill: 'forwards',
-            });
-            fade.onfinish = () => pop.remove();
+    static resetRaidComicText(continueBossHits, fadeMs) {
+        const selector = continueBossHits ? '.comic-pop:not([data-rollback-fading])' : '.comic-pop';
+        for (const pop of document.querySelectorAll(selector)) {
+            if (!continueBossHits || !pop.classList.contains('boss-hit-pop')) {
+                pop.remove();
+            } else {
+                pop.dataset.rollbackFading = '1';
+                const fade = pop.animate([{ opacity: 0 }], {
+                    duration: fadeMs,
+                    fill: 'forwards',
+                });
+                fade.onfinish = () => pop.remove();
+            }
         }
     }
 }
+export function createRaidComicText(options) {
+    const owner = new RaidComicText(options);
+    return owner.spawnComicText.bind(owner);
+}
+export const resetRaidComicText = RaidComicText.resetRaidComicText;
