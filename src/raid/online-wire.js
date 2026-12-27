@@ -85,6 +85,31 @@ export class RaidWireTransport {
 }
 // Accessors are enumerable because the surrounding UI introspects live metrics.
 export class RaidConnectionStatus {
+    static project({ replica, rttMs, timing, ...readers }) {
+        const confirmedBacklog = () => {
+            const current = replica();
+            return current ? current.sealedThrough - current.tick : 0;
+        };
+        const badgeMetrics = () => ({
+            epoch: replica()?.group.epoch,
+            receivedTick: replica()?.sealedThrough,
+            appliedTick: replica()?.tick,
+            rttMs: rttMs(),
+            authorityClock: timing()?.diagnostics(),
+        });
+        return new RaidConnectionStatus({
+            connected: readers.connected,
+            ended: readers.ended,
+            transitioning: readers.transitioning,
+            authorityClockActive: () => Boolean(timing()),
+            recovering: readers.recovering,
+            confirmedBacklog,
+            lastTickReceivedAt: readers.lastTickReceivedAt,
+            epoch: () => replica()?.group.epoch,
+            badgeMetrics,
+        });
+    }
+
     constructor({ badgeMetrics, ...readers }) {
         this.badgeMetrics = badgeMetrics;
         for (const [key, get] of Object.entries(readers))
