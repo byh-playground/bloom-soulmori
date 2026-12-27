@@ -28,19 +28,21 @@ async function join(label, { detectRelease = false, impair = false, star = false
         await context.route('**/src/raid/relay/browser-raid-relay.js', async (route) => {
             const response = await route.fetch();
             const source = await response.text();
-            const needle = 'return allowed() && room.cancelReservation(ticket);';
-            assert.ok(source.includes(needle));
+            // Observe successful releases on the actual browser room owner; do not
+            // rewrite its guard or reach into the private per-room GameKit state.
             await route.fulfill({
                 response,
-                body: source.replace(
-                    needle,
+                body:
+                    source +
                     `
-                    const released = allowed() && room.cancelReservation(ticket);
-                    if (released) globalThis.__qaReleasedBrowserReservations =
-                        (globalThis.__qaReleasedBrowserReservations ?? 0) + 1;
-                    return released;
-                `,
-                ),
+const release = BrowserRaidRelay.prototype.cancelReservation;
+BrowserRaidRelay.prototype.cancelReservation = function(ticket) {
+    const released = release.call(this, ticket);
+    if (released) globalThis.__qaReleasedBrowserReservations =
+        (globalThis.__qaReleasedBrowserReservations ?? 0) + 1;
+    return released;
+};
+`,
             });
         });
     }
