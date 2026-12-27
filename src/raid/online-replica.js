@@ -25,10 +25,10 @@ export function createOnlineReplica(
                   )
             : undefined,
         adapter: {
-            saveGraph: checkpoint.saveGraph,
+            saveGraph: checkpoint.saveGraph.bind(checkpoint),
             loadGraph: (graph) => onRestore(checkpoint.loadGraph(graph)),
-            estimateGraphBytes: checkpoint.estimateGraphBytes,
-            exportConfirmed: checkpoint.exportConfirmed,
+            estimateGraphBytes: checkpoint.estimateGraphBytes.bind(checkpoint),
+            exportConfirmed: checkpoint.exportConfirmed.bind(checkpoint),
             step({ tick, commands, resimulating, predicted }) {
                 onTick(commands, {
                     tick,

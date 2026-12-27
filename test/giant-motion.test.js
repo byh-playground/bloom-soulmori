@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
-import { BOSS_POSES, capturePose } from '../src/raid/checkpoint.js';
+import { BOSS_POSES, RaidCheckpointImage } from '../src/raid/checkpoint.js';
 import { GiantRig } from '../src/raid/giant-rig.js';
 import { CastVariation } from '../src/raid/simulation/pattern-variants.js';
 import { RaidCombatRules } from '../src/raid/simulation/rules.js';
@@ -39,7 +39,7 @@ test('storm pose sampling preserves the root, head, core and hidden legacy rigs'
         boss.root.position.set(2, 4.2, 7);
         assert.equal(boss.armorChunks.length, 5);
         const keys = form === 'storm' ? ['root', 'head', 'coreMesh'] : BOSS_POSES;
-        const snapshot = () => keys.map((key) => capturePose(boss[key]));
+        const snapshot = () => keys.map((key) => RaidCheckpointImage.capturePose(boss[key]));
         const before = snapshot();
         const slam = { kind: 'SLAM', phase: 'WINDUP', t: 0.51 };
         const raised = sample(slam);

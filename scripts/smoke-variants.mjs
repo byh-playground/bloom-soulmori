@@ -91,8 +91,8 @@ async function record(page, lastCast) {
             const vector = (v) => v && new Vector3().fromArray(v);
             const combat = RaidCombatRules.createCombatRules(tier);
             const net = window.__soulmoriOnline;
-            const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
-            const codec = createRaidCheckpointCodec(net.predictedCheckpoint);
+            const { RaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
+            const codec = new RaidCheckpointCodec(net.predictedCheckpoint);
             let checkedVolley = false;
             const frames = [];
             const deadline = performance.now() + 22000;

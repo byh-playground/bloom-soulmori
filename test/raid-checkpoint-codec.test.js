@@ -44,7 +44,7 @@ function unpack(mod, graph, codec) {
         const unit = reader.unitHeader(offset);
         const body = { ...poses(mod.UNIT_POSES, 0), vel: new V() };
         reader.unitBody(i, body, body, body, (tuple) => new V(...tuple));
-        return { ...unit, record: mod.captureUnit({ ...body, ...unit }) };
+        return { ...unit, record: mod.RaidCheckpointImage.captureUnit({ ...body, ...unit }) };
     });
     return {
         units,
@@ -66,7 +66,7 @@ test('v15 packed checkpoints preserve the wire bytes and historical rollback act
         arrows: arrows.map(fmt.arrow),
         wisps: wisps.map(fmt.wisp),
     });
-    const b = next.createRaidCheckpointCodec(capture);
+    const b = new next.RaidCheckpointCodec(capture);
     const saved = [];
     const hash = createHash('sha256');
     for (tick = 0; tick < 36; tick++) {

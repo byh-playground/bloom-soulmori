@@ -120,8 +120,8 @@ async function measure({ tier, starter, orbit }) {
 async function dodgeGrid(tier) {
     const game = window.__soulmoriCapture;
     const { time, RaidCombatRules } = await import('/src/raid/simulation/rules.js');
-    const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
-    const codec = createRaidCheckpointCodec(game.checkpoint);
+    const { RaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
+    const codec = new RaidCheckpointCodec(game.checkpoint);
     let state = game.checkpoint();
     for (let i = 0; i < 90 && !state.boss.action; i++) {
         game.step(1);

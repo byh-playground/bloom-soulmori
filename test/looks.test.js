@@ -3,7 +3,7 @@ import test from 'node:test';
 import { ArcherLooks } from '../src/progression/looks.js';
 import { RaidLoadout, ProgressionProfile } from '../src/progression/model.js';
 import { createProgressSave } from '../src/progression/storage.js';
-import { createRaidCheckpointCodec } from '../src/raid/checkpoint.js';
+import { RaidCheckpointCodec } from '../src/raid/checkpoint.js';
 import { RaidParticipant } from '../src/raid/simulation/participant.js';
 import { memoryAdapter } from '../src/vendor/gamekit/save.js';
 
@@ -75,7 +75,7 @@ test('participant cosmetics survive checkpoint round trips without changing comb
         RaidLoadout.validateRaidLoadout(loadout, id),
     );
     const players = profiles.map((p) => ({ participant: new RaidParticipant(p).snapshot() }));
-    const codec = createRaidCheckpointCodec(() => ({ players }));
+    const codec = new RaidCheckpointCodec(() => ({ players }));
     const restored = codec.load(codec.save());
     for (const [i, { participant }] of restored.players.entries()) {
         assert.deepEqual(RaidParticipant.restore(participant).profile, profiles[i]);

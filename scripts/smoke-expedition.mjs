@@ -57,16 +57,16 @@ async function checkTier(browser, tier) {
         await page.locator('#raid-settings-close').click();
         await page.evaluate(async () => {
             const game = window.__soulmoriCapture;
-            const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
-            window.startExpeditionCheck = createRaidCheckpointCodec(game.checkpoint).save();
+            const { RaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
+            window.startExpeditionCheck = new RaidCheckpointCodec(game.checkpoint).save();
             game.step(48);
         });
         const path = join(output, 'tier-' + tier + '.png');
         await page.screenshot({ path });
         const { initial, restored, first, replay } = await page.evaluate(async () => {
-            const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
+            const { RaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
             const game = window.__soulmoriCapture;
-            const codec = createRaidCheckpointCodec(game.checkpoint);
+            const codec = new RaidCheckpointCodec(game.checkpoint);
             const checkpoint = codec.saveGraph();
             const initial = game.snapshot();
             const run = () => {
@@ -88,8 +88,8 @@ async function checkTier(browser, tier) {
         // Replay from the first frame and dash into the first contact on purpose.
         const contact = await page.evaluate(async () => {
             const game = window.__soulmoriCapture;
-            const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
-            const codec = createRaidCheckpointCodec(game.checkpoint);
+            const { RaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
+            const codec = new RaidCheckpointCodec(game.checkpoint);
             const start = window.startExpeditionCheck;
             game.restore(codec.load(start));
             const beforeHit = codec.saveGraph();

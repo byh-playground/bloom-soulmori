@@ -1,4 +1,4 @@
-import { RAID_CHECKPOINT_VERSION, restorePose, restoreUnit } from './checkpoint.js';
+import { RAID_CHECKPOINT_VERSION, RaidCheckpointImage } from './checkpoint.js';
 import { DUNGEON, RaidCombatRules } from './simulation/rules.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
 import { RaidParticipant } from './simulation/participant.js';
@@ -122,7 +122,7 @@ export function restoreRaidBodies({
             createArcher,
         );
         if (packed) packed.unitBody(index, unit, unit, unit, vector);
-        else restoreUnit(unit, entry, vector);
+        else RaidCheckpointImage.restoreUnit(unit, entry, vector);
         units.push(unit);
         byId.set(unit.id, unit);
     }
@@ -191,7 +191,7 @@ export function restoreRaidArrows({
         arrow.arcHeight = saved.arcHeight;
         arrow.chargeGroup = saved.chargeGroup;
         arrow.resonanceBoosted = saved.resonanceBoosted;
-        restorePose(arrow.group, saved.pose, packed?.values);
+        RaidCheckpointImage.restorePose(arrow.group, saved.pose, packed?.values);
     }
     for (const arrow of oldArrows) {
         if (arrow) release(arrow);
