@@ -1,5 +1,5 @@
 import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
-import { chargeProgress, chargeTouches, twinPoint } from './expedition.js';
+import { ExpeditionContact } from './expedition.js';
 
 function createSweepContact({
     boss,
@@ -72,17 +72,17 @@ export function createBossContacts({
     }
 
     function hitCharge(action, p, old, t, second = false) {
-        const from = chargeProgress(p, old, second),
-            to = chargeProgress(p, t, second);
+        const from = ExpeditionContact.chargeProgress(p, old, second),
+            to = ExpeditionContact.chargeProgress(p, t, second);
         if (to <= from) return;
-        const start = second ? twinPoint(action.origin) : action.origin;
-        const end = second ? twinPoint(action.point) : action.point;
+        const start = second ? ExpeditionContact.twinPoint(action.origin) : action.origin;
+        const end = second ? ExpeditionContact.twinPoint(action.point) : action.point;
         const source = second ? secondBoar() : boss.root.position;
         for (const u of livingUnits()) {
             if (
                 action.hitIds.has(u.id) ||
                 u.root.position.y > 2.5 ||
-                !chargeTouches(u.root.position, start, end, p, from, to)
+                !ExpeditionContact.chargeTouches(u.root.position, start, end, p, from, to)
             )
                 continue;
             // Crossing the moving front during a dash consumes this cast for that

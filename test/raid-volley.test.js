@@ -4,7 +4,7 @@ import { Vector3 } from '../src/vendor/three/three.module.js';
 import { createCombatRules } from '../src/raid/simulation/rules.js';
 import { bossForTier } from '../src/raid/boss-roster.js';
 import { resolvePattern } from '../src/raid/simulation/pattern-variants.js';
-import { expeditionPattern, twinPoint } from '../src/raid/simulation/expedition.js';
+import { ExpeditionTactics, ExpeditionContact } from '../src/raid/simulation/expedition.js';
 import { createVolley, volleyHazard } from '../src/raid/simulation/volley.js';
 
 function cast(tier, roll = 0.5, point = new Vector3(0, 0, 4), secondaryPoint = null) {
@@ -28,7 +28,7 @@ test('all expedition rotations include an aimed attack; charges have a ranged fo
             for (const enraged of [true, false]) {
                 const form = bossForTier(tier).form;
                 const sequence = Array.from({ length: 8 }, (_, i) =>
-                    expeditionPattern(form, i, close, enraged),
+                    ExpeditionTactics.expeditionPattern(form, i, close, enraged),
                 );
                 assert.ok(sequence.slice(0, 4).includes('BOLT'));
                 if (tier === 2 || tier === 5)
@@ -74,7 +74,7 @@ test('both twin throw origins and the secondary player are fixed for the cast', 
     const second = new Vector3(9, 0, 12);
     const duo = cast(5, 0.5, new Vector3(0, 0, 10), second);
     const [a, b] = duo.volley;
-    assert.ok(b.start.equals(twinPoint(a.start)));
+    assert.ok(b.start.equals(ExpeditionContact.twinPoint(a.start)));
     assert.ok(b.point.equals(second));
     assert.ok(b.impact > a.impact);
     const solo = cast(5);

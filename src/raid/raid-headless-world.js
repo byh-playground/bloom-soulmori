@@ -6,7 +6,7 @@ import {
     createRaidAuthorityState,
     createRaidTerminalState,
 } from './simulation/raid-authority-state.js';
-import { createRaidEncounterState } from './simulation/raid-encounter-state.js';
+import { RaidEncounter } from './simulation/raid-encounter-state.js';
 import { createRaidBossTargets } from './simulation/raid-boss-targets.js';
 import { RaidLootConfirmation } from './raid-loot-confirmation.js';
 import { RaidArcherControls } from './raid-archer-controls.js';
@@ -112,25 +112,18 @@ function wireAuthority(context) {
 }
 
 function createHeadlessEncounter({ dungeonTier, launchSeed, form, twins, emit }) {
-    const encounter = Object.assign(
-        createRaidEncounterState(THREE, { dungeonTier, launchSeed, form }),
-        {
-            telegraph: group(),
-            sweepWind: group(),
-            twin: twins ? { root: group() } : null,
-            creature: form !== 'storm' ? {} : null,
-            deathFx: {
-                fall: (unit, direction) =>
-                    emit('fall', [
-                        unit.id,
-                        [direction.x, direction.y, direction.z],
-                        unit.deathTick,
-                    ]),
-                rescue: (unit, tick) => emit('rescue', [unit.id, tick, unit.deathTick]),
-            },
-            WIND_SEGMENTS: 0,
+    const encounter = Object.assign(new RaidEncounter(THREE, { dungeonTier, launchSeed, form }), {
+        telegraph: group(),
+        sweepWind: group(),
+        twin: twins ? { root: group() } : null,
+        creature: form !== 'storm' ? {} : null,
+        deathFx: {
+            fall: (unit, direction) =>
+                emit('fall', [unit.id, [direction.x, direction.y, direction.z], unit.deathTick]),
+            rescue: (unit, tick) => emit('rescue', [unit.id, tick, unit.deathTick]),
         },
-    );
+        WIND_SEGMENTS: 0,
+    });
     if (twins) encounter.boss.root.position.z = -10;
     encounter.chestMain.userData.workerVisual = ['boss', 0, 'chestMain'];
     encounter.boss.coreMesh.userData.workerVisual = ['boss', 0, 'coreMesh'];

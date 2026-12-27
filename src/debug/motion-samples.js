@@ -3,7 +3,7 @@ import { createBoar } from '../raid/boar.js';
 import { BossMotion, BossRigProbeReader } from '../raid/boss-motion.js';
 import { bossForTier } from '../raid/boss-roster.js';
 import { BOSS_POSES } from '../raid/checkpoint.js';
-import { expeditionPattern } from '../raid/simulation/expedition.js';
+import { ExpeditionTactics } from '../raid/simulation/expedition.js';
 import { buildGiantRig } from '../raid/giant-rig.js';
 import { resolvePattern } from '../raid/simulation/pattern-variants.js';
 import { createCombatRules, DT, time } from '../raid/simulation/rules.js';
@@ -45,7 +45,11 @@ function attackOptions(form, patterns) {
     const kinds =
         form === 'bear'
             ? Object.keys(patterns)
-            : new Set(Array.from({ length: 6 }, (_, i) => expeditionPattern(form, i, true, true)));
+            : new Set(
+                  Array.from({ length: 6 }, (_, i) =>
+                      ExpeditionTactics.expeditionPattern(form, i, true, true),
+                  ),
+              );
     return Array.from(kinds, (kind) => ({ kind, name: patterns[kind].name }));
 }
 

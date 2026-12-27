@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCombatRules, time } from '../src/raid/simulation/rules.js';
 import { nextRoll, resolvePattern } from '../src/raid/simulation/pattern-variants.js';
-import { chargeTouches } from '../src/raid/simulation/expedition.js';
+import { ExpeditionContact } from '../src/raid/simulation/expedition.js';
 
 test('shared seed yields continuous per-move rolls with no near repeats after restore', () => {
     for (const seed of [0, 1, 1209, 0xffffffff]) {
@@ -53,7 +53,7 @@ test('every pattern links range and timing using one roll, retaining damage and 
 test('intermediate rolls change the hit boundary, including both twin lanes', () => {
     const p = createCombatRules(5).bossPatterns.LEAP;
     const contact = (roll) =>
-        chargeTouches(
+        ExpeditionContact.chargeTouches(
             { x: 10, z: 11 },
             { x: 0, z: 0 },
             { x: 0, z: 22 },

@@ -5,7 +5,7 @@ import {
     createRaidAuthorityState,
     createRaidTerminalState,
 } from '../src/raid/simulation/raid-authority-state.js';
-import { createRaidEncounterState } from '../src/raid/simulation/raid-encounter-state.js';
+import { RaidEncounter } from '../src/raid/simulation/raid-encounter-state.js';
 import { RaidAuthorityStep } from '../src/raid/simulation/raid-tick.js';
 import { RaidCombatStep } from '../src/raid/raid-combat-step.js';
 import { DT } from '../src/raid/simulation/rules.js';
@@ -22,8 +22,8 @@ test('headless raid encounter uses the same checkpoint and contact transforms at
     for (let tier = 1; tier <= 6; tier++) {
         const probeReader = new BossRigProbeReader(THREE);
         const options = encounterSeed(tier);
-        const headless = createRaidEncounterState(THREE, options);
-        const presented = createRaidEncounterState(THREE, {
+        const headless = new RaidEncounter(THREE, options);
+        const presented = new RaidEncounter(THREE, {
             ...options,
             makePart: () => new THREE.Mesh(),
         });
@@ -48,7 +48,7 @@ test('headless raid encounter uses the same checkpoint and contact transforms at
 });
 
 test('online terminal state records the authoritative tick without invoking offline effects', () => {
-    const { raid } = createRaidEncounterState(THREE, encounterSeed(1));
+    const { raid } = new RaidEncounter(THREE, encounterSeed(1));
     const events = [];
     const finishRaid = createRaidTerminalState({
         raid,

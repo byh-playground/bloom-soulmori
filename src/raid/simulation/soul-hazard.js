@@ -1,11 +1,15 @@
 import { time } from './rules.js';
-import { closestLane, twinPoint, WAVE_HALF_WIDTH } from './expedition.js';
+import { ExpeditionContact } from './expedition.js';
 import { volleyHazard } from './volley.js';
 
 function chargeHazard({ boss, twins, secondBoar, planarDistance }, a, p, pos) {
-    let center = closestLane(pos, boss.root.position, a.point);
+    let center = ExpeditionContact.closestLane(pos, boss.root.position, a.point);
     if (twins) {
-        const other = closestLane(pos, secondBoar(), twinPoint(a.point));
+        const other = ExpeditionContact.closestLane(
+            pos,
+            secondBoar(),
+            ExpeditionContact.twinPoint(a.point),
+        );
         if (planarDistance(pos, other) < planarDistance(pos, center)) center = other;
     }
     return {
@@ -22,7 +26,8 @@ function waveHazard({ planarDistance }, a, p, pos) {
     const progress = a.phase === 'ACTIVE' ? time.elapsedMs(a.clock, p.activeMs) / p.activeMs : 0;
     const radius = p.radius * progress;
     const distance = planarDistance(pos, a.origin);
-    if (distance < radius - WAVE_HALF_WIDTH || distance > radius + 3.2) return null;
+    if (distance < radius - ExpeditionContact.WAVE_HALF_WIDTH || distance > radius + 3.2)
+        return null;
     return {
         id: a.id,
         center: a.origin,

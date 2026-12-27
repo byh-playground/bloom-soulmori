@@ -1,50 +1,34 @@
 import { BOSS_DEPTH } from '../dungeon/simulation/route.js';
 import { SHOT } from './simulation/archer-specialties.js';
-import { time } from './simulation/rules.js';
 import * as THREE from '../vendor/three/three.module.js';
-import { resolveBossDamage } from './raid-mount-shared.js';
 
 // Damage owns the boss mutation; visuals and rewards are explicit downstream effects.
-export function createBossDamage({
-    boss,
-    raid,
-    charge,
-    readPlayer,
-    hitEffects,
-    staggerFraction,
-    finishBoss,
-}) {
-    function damageBoss(
-        dmg,
-        hitPos,
-        attacker,
-        isScatter = false,
-        shot = SHOT.normal,
-        volley = null,
-    ) {
+export class RaidBossDamage {
+    #ports;
+    constructor(ports) {
+        this.#ports = ports;
+    }
+    static amount(damage, boosted, volley) {
+        if (volley) return boosted ? volley.resonanceBoosted : damage;
+        return Math.round(damage * (boosted ? 1.35 : 1));
+    }
+    hit(dmg, hitPos, attacker, isScatter = false, shot = SHOT.normal, volley = null) {
+        const { boss, raid, charge, readPlayer, hitEffects, staggerFraction, finishBoss } =
+            this.#ports;
         if (raid.status !== 'playing' || boss.hp <= 0) return;
         const exposed = charge && boss.action?.kind === 'LEAP' && boss.action.phase === 'RECOVER';
         const boosted = boss.state === 'DOWN' || exposed;
-        const damage = resolveBossDamage(dmg, boosted, volley);
+        const damage = RaidBossDamage.amount(dmg, boosted, volley);
         if (damage <= 0) return;
         const dealt = Math.min(boss.hp, damage);
-        boss.hp = Math.max(0, boss.hp - damage);
+        boss.loseHealth(damage);
         attacker.participant.contribute(dealt);
         const player = readPlayer();
         const localHit = attacker === player;
         const impact = hitEffects.playSound(attacker, localHit, player.id, shot, volley);
-        if (boss.state !== 'DOWN') {
-            boss.staggerDamage = Math.min(
-                boss.maxHp * staggerFraction,
-                boss.staggerDamage + damage * (isScatter ? 1.25 : 0.85),
-            );
-        }
-        if (attacker.isPlayer && isScatter && boss.hitReaction <= 0)
-            boss.hitReaction = time.start(40);
-
+        boss.registerImpact(damage, staggerFraction, isScatter, attacker.isPlayer);
         hitEffects.breakArmor();
-        if (!boss.phase2 && boss.hp <= boss.maxHp * 0.55 && boss.hp > 0) {
-            boss.phase2 = true;
+        if (boss.enterPhaseTwo()) {
             hitEffects.showPhaseChange();
         }
         hitEffects.showImpact(
@@ -60,30 +44,30 @@ export function createBossDamage({
         );
         if (boss.hp === 0) finishBoss();
     }
-
-    return damageBoss;
 }
-
-export function createBossFinish({
-    boss,
-    raid,
-    telegraph,
-    triggerShake,
-    spawnShockwaveRing,
-    spawnDebris,
-    online,
-    spawnComicText,
-    bossName,
-    fieldLoot,
-    constrainLoot,
-    readSimTick,
-    lootTicks,
-    finishRaid,
-}) {
-    function finishBoss() {
-        boss.state = 'DEAD';
-        boss.action = null;
-        boss.stateTimer = 0;
+export class RaidBossDefeat {
+    #ports;
+    constructor(ports) {
+        this.#ports = ports;
+    }
+    finish() {
+        const {
+            boss,
+            raid,
+            telegraph,
+            triggerShake,
+            spawnShockwaveRing,
+            spawnDebris,
+            online,
+            spawnComicText,
+            bossName,
+            fieldLoot,
+            constrainLoot,
+            readSimTick,
+            lootTicks,
+            finishRaid,
+        } = this.#ports;
+        boss.die();
         telegraph.visible = false;
         triggerShake(1.1);
         spawnShockwaveRing(boss.root.position, 10, 0xfbbf24);
@@ -102,6 +86,4 @@ export function createBossFinish({
             raid.lootUntil = killTick + lootTicks;
         } else finishRaid('cleared');
     }
-
-    return finishBoss;
 }

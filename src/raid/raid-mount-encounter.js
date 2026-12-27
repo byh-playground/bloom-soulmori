@@ -1,4 +1,4 @@
-import { createRaidEncounterState } from './simulation/raid-encounter-state.js';
+import { RaidEncounter } from './simulation/raid-encounter-state.js';
 import { createDeathPresentation } from './death-presentation.js';
 import { createGroundWarning } from './ground-warning.js';
 import { BOSS_POSES } from './checkpoint.js';
@@ -11,7 +11,7 @@ import { DEFINITIONS } from '../progression/model.js';
 export function prepareBossState({ encounter, foundation, options, visual }) {
     Object.assign(
         encounter,
-        createRaidEncounterState(THREE, {
+        new RaidEncounter(THREE, {
             dungeonTier: options.dungeonTier,
             launchSeed: options.launchSeed,
             form: foundation.form,
