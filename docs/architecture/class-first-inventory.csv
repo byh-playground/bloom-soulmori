@@ -212,7 +212,7 @@ src/raid/boss-hit-effects.js,showNumber,domain-or-adapter-review,review,
 src/raid/boss-hit-effects.js,showPhaseChange,domain-or-adapter-review,review,
 src/raid/boss-hit-effects.js,breakArmor,domain-or-adapter-review,review,
 src/raid/boss-hit-effects.js,createBossHitEffects,closure-api,review,
-src/raid/boss-presentation.js,createBossPresentation,closure-api,review,
+src/raid/boss-presentation.js,createBossPresentation,closure-api,instance-owner,"RaidBossBatch owns templates, per-material identities and GPU area."
 src/raid/boss-roster.js,bossForTier,domain-or-adapter-review,review,
 src/raid/bow-volley.js,arrowLanding,constructor-adapter,domain-static-needed,Computes projectile landing geometry; returns a Vector3 but is not a constructor adapter.
 src/raid/bow-volley.js,specialtyVolley,domain-or-adapter-review,review,
@@ -326,11 +326,11 @@ src/raid/diorama-world.js,riverSurface,instance-method,verified,DioramaWorld bel
 src/raid/diorama-world.js,arenaStream,instance-method,verified,DioramaWorld belongs to the procedural scene rather than battle state
 src/raid/diorama-world.js,scatterDust,instance-method,verified,DioramaWorld belongs to the procedural scene rather than battle state
 src/raid/diorama-world.js,artWorld,instance-method,verified,DioramaWorld belongs to the procedural scene rather than battle state
-src/raid/effect-presentation.js,createEffectTemplates,factory-review,review,
-src/raid/effect-presentation.js,clonePart,domain-or-adapter-review,review,
-src/raid/effect-presentation.js,retainEffectBatches,domain-or-adapter-review,review,
-src/raid/effect-presentation.js,primeEffects,domain-or-adapter-review,review,
-src/raid/effect-presentation.js,createEffectPresentation,factory-review,review,
+src/raid/effect-presentation.js,createEffectTemplates,factory-review,static-domain,"RaidEffectBatch owns actual mesh batches, reuse and warmup; RaidEffectTemplates scopes preparation."
+src/raid/effect-presentation.js,clonePart,domain-or-adapter-review,static-domain,"RaidEffectBatch owns actual mesh batches, reuse and warmup; RaidEffectTemplates scopes preparation."
+src/raid/effect-presentation.js,retainEffectBatches,domain-or-adapter-review,static-domain,"RaidEffectBatch owns actual mesh batches, reuse and warmup; RaidEffectTemplates scopes preparation."
+src/raid/effect-presentation.js,primeEffects,domain-or-adapter-review,static-domain,"RaidEffectBatch owns actual mesh batches, reuse and warmup; RaidEffectTemplates scopes preparation."
+src/raid/effect-presentation.js,createEffectPresentation,factory-review,instance-owner,"RaidEffectBatch owns actual mesh batches, reuse and warmup; RaidEffectTemplates scopes preparation."
 src/raid/entry.js,raidSessionKey,domain-or-adapter-review,review,
 src/raid/entry.js,loadRaidSession,domain-or-adapter-review,review,
 src/raid/entry.js,readSession,domain-or-adapter-review,review,
@@ -534,11 +534,11 @@ src/raid/raid-replay.js,simulate,domain-or-adapter-review,instance-owner,Recorde
 src/raid/raid-replay.js,draw,domain-or-adapter-review,static-domain,ReplayFrame owns frame projection and rendering
 src/raid/raid-roster.js,addOnlineMember,instance-method,verified,RaidRoster owns world join/leave/offline and ordered entity retirement
 src/raid/raid-roster.js,createRaidRoster,instance-method,verified,RaidRoster owns world join/leave/offline and ordered entity retirement
-src/raid/raid-scene-resources.js,disposeMesh,domain-or-adapter-review,review,
-src/raid/raid-scene-resources.js,disposeGroup,domain-or-adapter-review,review,
-src/raid/raid-scene-resources.js,createStageBoxFactory,closure-api,review,
-src/raid/raid-scene-resources.js,buildIslandCliff,domain-or-adapter-review,review,
-src/raid/raid-scene-resources.js,createRaidSceneResources,factory-review,review,
+src/raid/raid-scene-resources.js,disposeMesh,domain-or-adapter-review,static-domain,"RaidSceneResources composes StageBoxes, RaidBossBatch, RaidEffectBatch and actor projection."
+src/raid/raid-scene-resources.js,disposeGroup,domain-or-adapter-review,static-domain,"RaidSceneResources composes StageBoxes, RaidBossBatch, RaidEffectBatch and actor projection."
+src/raid/raid-scene-resources.js,createStageBoxFactory,closure-api,static-domain,"RaidSceneResources composes StageBoxes, RaidBossBatch, RaidEffectBatch and actor projection."
+src/raid/raid-scene-resources.js,buildIslandCliff,domain-or-adapter-review,static-domain,"RaidSceneResources composes StageBoxes, RaidBossBatch, RaidEffectBatch and actor projection."
+src/raid/raid-scene-resources.js,createRaidSceneResources,factory-review,instance-owner,"RaidSceneResources composes StageBoxes, RaidBossBatch, RaidEffectBatch and actor projection."
 src/raid/raid-stage.js,readArtProfile,domain-or-adapter-review,review,
 src/raid/raid-stage.js,createStageCamera,factory-review,review,
 src/raid/raid-stage.js,createStageRenderer,factory-review,review,
@@ -576,8 +576,8 @@ src/raid/raid-worker-hud-state.js,hudBoss,domain-or-adapter-review,review,
 src/raid/raid-worker-hud-state.js,roomHud,domain-or-adapter-review,review,
 src/raid/raid-worker-hud-state.js,outsideVolley,domain-or-adapter-review,review,
 src/raid/raid-worker-hud-state.js,projectRaidWorkerHud,domain-or-adapter-review,review,
-src/raid/raid-worker-hud-view.js,createSpectating,closure-api,review,
-src/raid/raid-worker-hud-view.js,createRaidWorkerHudView,closure-api,review,
+src/raid/raid-worker-hud-view.js,createSpectating,closure-api,instance-owner,"WorkerSpectator: Projected HUD owns focus, targets, transitions and reset/focus effects."
+src/raid/raid-worker-hud-view.js,createRaidWorkerHudView,closure-api,instance-owner,RaidWorkerHudView: Worker stage receives wire snapshots into owner; room/loot/ready/result and redraw state private.
 src/raid/raid-worker-interpolator.js,copyPose,domain-or-adapter-review,review,
 src/raid/raid-worker-interpolator.js,createWorkerPoseInterpolation,closure-api,review,
 src/raid/raid-worker-network-badge.js,createWorkerRaidBadge,closure-api,review,
@@ -846,136 +846,136 @@ src/raid/wyvern.js,phasePose,domain-or-adapter-review,instance-owner,WyvernRig.#
 src/raid/wyvern.js,poseWyvernCore,domain-or-adapter-review,instance-owner,WyvernRig.#poseWyvernCore owns live rig pose/appearance updates
 src/raid/wyvern.js,poseWyvernLimb,domain-or-adapter-review,instance-owner,WyvernRig.#poseWyvernLimb owns live rig pose/appearance updates
 src/raid/wyvern.js,createWyvern,closure-api,instance-owner,WyvernRig: canonical class constructor or factory
-src/ui/archer-picker.js,describe,domain-or-adapter-review,review,
-src/ui/archer-picker.js,archerCard,domain-or-adapter-review,review,
-src/ui/archer-picker.js,openArcherPicker,domain-or-adapter-review,review,
-src/ui/equipment-icons.js,iconMarkup,domain-or-adapter-review,review,
-src/ui/equipment-icons.js,equipmentSvg,domain-or-adapter-review,review,
-src/ui/html-text.js,escapeHTML,domain-or-adapter-review,review,
-src/ui/loot-icons.js,waitForBadgePaint,constructor-adapter,interop,Promise resolving browser paint events; not a game-state owner.
-src/ui/loot-icons.js,selectSlot,domain-or-adapter-review,review,
-src/ui/loot-icons.js,createLootIcons,closure-api,review,
-src/ui/main-souls.js,createBeacon,factory-review,instance-owner,RescueBeacon.createBeacon creates live DOM owner; exact startup allocation remains
-src/ui/main-souls.js,prepareRescueMarker,domain-or-adapter-review,static-domain,RescueBeacon.prepareRescueMarker startup samples owner DOM
-src/ui/main-souls.js,flagOffset,domain-or-adapter-review,instance-owner,MainSoulMarkers.#flagOffset reads own pool via RescueBeacon.overlaps
-src/ui/main-souls.js,createEdgeHint,factory-review,instance-owner,RescueEdge.createEdgeHint creates only own lazy directional DOM
-src/ui/main-souls.js,layoutBeacon,domain-or-adapter-review,instance-owner,RescueBeacon.layout owns cached geometry
-src/ui/main-souls.js,rescueTitle,domain-or-adapter-review,static-domain,MainSoulMarkers.#rescueTitle stateless label
-src/ui/main-souls.js,updateRescueBadge,domain-or-adapter-review,instance-owner,RescueBeacon.update owns own cached text/progress
-src/ui/main-souls.js,rescueDistance,domain-or-adapter-review,static-domain,MainSoulMarkers.#rescueDistance stateless planar metric
-src/ui/main-souls.js,measureRescueRadius,domain-or-adapter-review,instance-owner,MainSoulMarkers.#measureRescueRadius writes own frame scratch
-src/ui/main-souls.js,flagClearance,domain-or-adapter-review,static-domain,MainSoulMarkers.#flagClearance stateless geometry
-src/ui/main-souls.js,showRescueBeacon,domain-or-adapter-review,instance-owner,MainSoulMarkers.#showRescueBeacon composes owner methods
-src/ui/main-souls.js,recordEdgeCandidate,domain-or-adapter-review,instance-owner,MainSoulMarkers.#recordEdgeCandidate owns frame scratch
-src/ui/main-souls.js,projectRescue,domain-or-adapter-review,instance-owner,MainSoulMarkers.#projectRescue owns camera point
-src/ui/main-souls.js,createRescueEdge,closure-api,instance-owner,RescueEdge.paint owns lazy edge DOM and last pose
-src/ui/main-souls.js,createMainSouls,closure-api,instance-owner,MainSoulMarkers.draw owns per-raid marker pool; transitional adapter removable after consumer migration
-src/ui/menu-actions.js,mountMenuActions,factory-review,review,
-src/ui/menu-actions.js,installAppButton,factory-review,review,
-src/ui/menu-actions.js,commitGearSelection,domain-or-adapter-review,review,
-src/ui/menu-actions.js,handleUtilities,domain-or-adapter-review,review,
-src/ui/menu-actions.js,menuReturnState,domain-or-adapter-review,review,
-src/ui/menu-actions.js,navigateFromMenu,domain-or-adapter-review,review,
-src/ui/menu-actions.js,handleRaidNavigation,domain-or-adapter-review,review,
-src/ui/menu-actions.js,handleEquipment,domain-or-adapter-review,review,
-src/ui/menu-actions.js,handleForge,domain-or-adapter-review,review,
-src/ui/menu-actions.js,confirmForge,domain-or-adapter-review,review,
-src/ui/menu-actions.js,bindGuestDialog,factory-review,review,
-src/ui/menu-actions.js,bindForgeDialog,factory-review,review,
-src/ui/menu-equipment-pages.js,revealSelectedGear,domain-or-adapter-review,review,
-src/ui/menu-equipment-pages.js,renderEquipmentMenu,domain-or-adapter-review,review,
-src/ui/menu-equipment-pages.js,renderMaterialChoices,domain-or-adapter-review,review,
-src/ui/menu-equipment-pages.js,renderForgeOutcome,domain-or-adapter-review,review,
-src/ui/menu-equipment-pages.js,forgeButtonLabel,domain-or-adapter-review,review,
-src/ui/menu-equipment-pages.js,renderForgeMenu,domain-or-adapter-review,review,
-src/ui/menu-gear-views.js,statText,domain-or-adapter-review,static-domain,GearMenuView.statText stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,itemTile,domain-or-adapter-review,static-domain,GearMenuView.itemTile stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,rewardTileFor,domain-or-adapter-review,static-domain,GearMenuView.rewardTileFor stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,statsStrip,domain-or-adapter-review,static-domain,GearMenuView.statsStrip stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,slotButton,domain-or-adapter-review,static-domain,GearMenuView.slotButton stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,slotStrip,domain-or-adapter-review,static-domain,GearMenuView.slotStrip stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,gearOverview,domain-or-adapter-review,static-domain,GearMenuView.gearOverview stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,forgeMaterials,domain-or-adapter-review,static-domain,GearMenuView.forgeMaterials stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,fusionStatRows,domain-or-adapter-review,static-domain,GearMenuView.fusionStatRows stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,gearItemSummary,domain-or-adapter-review,static-domain,GearMenuView.gearItemSummary stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,gearComparisonStats,domain-or-adapter-review,static-domain,GearStatPreview.gearComparisonStats stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,gearDeltaRows,domain-or-adapter-review,static-domain,GearMenuView.gearDeltaRows stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,gearComparison,domain-or-adapter-review,static-domain,GearMenuView.gearComparison stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,hasFusionMaterials,domain-or-adapter-review,static-domain,GearForgeAvailability.hasFusionMaterials stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,gearActionHint,domain-or-adapter-review,static-domain,GearForgeAvailability.gearActionHint stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,gearActions,domain-or-adapter-review,static-domain,GearMenuView.gearActions stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,gearSelection,domain-or-adapter-review,static-domain,GearMenuView.gearSelection stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-gear-views.js,gearInventory,domain-or-adapter-review,static-domain,GearMenuView.gearInventory stateless gear domain calculation or markup (no progression mutation)
-src/ui/menu-raid-pages.js,renderStageMenu,domain-or-adapter-review,review,
-src/ui/menu-raid-pages.js,renderResultMenu,domain-or-adapter-review,review,
-src/ui/menu-reward-dialog.js,showRewardComparison,domain-or-adapter-review,review,
-src/ui/menu-showcase.js,createMenuShowcase,closure-api,review,
-src/ui/navigation.js,routeNow,domain-or-adapter-review,review,
-src/ui/navigation.js,openPanelRoute,domain-or-adapter-review,review,
-src/ui/navigation.js,raidRoute,domain-or-adapter-review,review,
-src/ui/navigation.js,createNavigation,closure-api,review,
-src/ui/numbers.js,integerText,domain-or-adapter-review,review,
-src/ui/numbers.js,formatStat,domain-or-adapter-review,review,
-src/ui/online-raid-ui.js,projectLabel,domain-or-adapter-review,review,
-src/ui/online-raid-ui.js,updateIdentity,domain-or-adapter-review,review,
-src/ui/online-raid-ui.js,paintName,domain-or-adapter-review,review,
-src/ui/online-raid-ui.js,createOnlineNameLabels,closure-api,review,
-src/ui/online-raid-ui.js,showRaidRecovery,domain-or-adapter-review,review,
-src/ui/raid-boss-hud.js,isCharge,domain-or-adapter-review,review,
-src/ui/raid-boss-hud.js,attackCue,domain-or-adapter-review,review,
-src/ui/raid-boss-hud.js,leapCue,domain-or-adapter-review,review,
-src/ui/raid-boss-hud.js,bossMessage,domain-or-adapter-review,review,
-src/ui/raid-boss-hud.js,createBossMeters,closure-api,review,
-src/ui/raid-boss-hud.js,paintBossCall,domain-or-adapter-review,review,
-src/ui/raid-boss-hud.js,afterBossCallPaint,constructor-adapter,interop,Promise resolving animation frame callback; not a boss-state factory.
-src/ui/raid-boss-hud.js,prepareBossCall,domain-or-adapter-review,review,
-src/ui/raid-boss-hud.js,createBossHud,closure-api,review,
-src/ui/raid-comic-text.js,createRaidComicText,closure-api,review,
-src/ui/raid-comic-text.js,resetRaidComicText,domain-or-adapter-review,review,
-src/ui/raid-dash-hud.js,dashState,domain-or-adapter-review,review,
-src/ui/raid-dash-hud.js,dashCaption,domain-or-adapter-review,review,
-src/ui/raid-dash-hud.js,createChargePulse,closure-api,review,
-src/ui/raid-dash-hud.js,createDashHud,closure-api,review,
-src/ui/raid-emotes.js,mountMuteToggle,closure-api,review,
-src/ui/raid-emotes.js,drawAnchor,domain-or-adapter-review,review,
-src/ui/raid-emotes.js,createEmoteAnchor,factory-review,review,
-src/ui/raid-emotes.js,createRaidEmotes,closure-api,review,
-src/ui/raid-entry-screen.js,drawPortrait,domain-or-adapter-review,review,
-src/ui/raid-entry-screen.js,bossPortrait,domain-or-adapter-review,review,
-src/ui/raid-entry-screen.js,raidStill,domain-or-adapter-review,review,
-src/ui/raid-entry-screen.js,raidEntryHome,domain-or-adapter-review,review,
-src/ui/raid-entry-screen.js,setEntryFeedback,domain-or-adapter-review,review,
-src/ui/raid-hud-bridge.js,createSpectating,closure-api,review,
-src/ui/raid-hud-bridge.js,activeRoomHint,domain-or-adapter-review,review,
-src/ui/raid-hud-bridge.js,createRoomNotice,closure-api,review,
-src/ui/raid-hud-bridge.js,countRaidHudUnits,domain-or-adapter-review,review,
-src/ui/raid-hud-bridge.js,showWarningForPlayer,domain-or-adapter-review,review,
-src/ui/raid-hud-bridge.js,createSpectatingHud,closure-api,review,
-src/ui/raid-hud-bridge.js,currentOutcome,domain-or-adapter-review,review,
-src/ui/raid-hud-bridge.js,canShowResonance,domain-or-adapter-review,review,
-src/ui/raid-hud-bridge.js,createHudUpdater,closure-api,review,
-src/ui/raid-hud-bridge.js,createRaidHudBridge,factory-review,review,
-src/ui/raid-hud-dom.js,setText,domain-or-adapter-review,review,
-src/ui/raid-hud-dom.js,pips,domain-or-adapter-review,review,
-src/ui/raid-hud-dom.js,seconds,domain-or-adapter-review,review,
-src/ui/raid-hud.js,prepareRaidOverlay,domain-or-adapter-review,review,
-src/ui/raid-hud.js,createRaidGuidance,closure-api,review,
-src/ui/raid-hud.js,rescueTip,domain-or-adapter-review,review,
-src/ui/raid-hud.js,soulTipSeen,domain-or-adapter-review,review,
-src/ui/raid-hud.js,createRaidClock,closure-api,review,
-src/ui/raid-hud.js,createSpectatorHud,closure-api,review,
-src/ui/raid-hud.js,createRaidHud,closure-api,review,
-src/ui/raid-player-hud.js,remainingHealth,domain-or-adapter-review,review,
-src/ui/raid-player-hud.js,createVitals,closure-api,review,
-src/ui/raid-player-hud.js,createShotMeter,closure-api,review,
-src/ui/raid-player-hud.js,createRaidPlayerHud,closure-api,review,
-src/ui/soul-owners.js,paintSoulBodies,domain-or-adapter-review,review,
-src/ui/soul-owners.js,paintSoulRemnants,domain-or-adapter-review,review,
-src/ui/soul-owners.js,visibleDropPoint,domain-or-adapter-review,review,
-src/ui/soul-owners.js,drawOwnedDrop,domain-or-adapter-review,review,
-src/ui/soul-owners.js,createSoulOwners,closure-api,review,
-src/ui/soul-timers.js,placeAbove,domain-or-adapter-review,review,
-src/ui/soul-timers.js,canDrawSoulTimer,domain-or-adapter-review,review,
-src/ui/soul-timers.js,applyOwnerStyle,domain-or-adapter-review,review,
-src/ui/soul-timers.js,paintBar,domain-or-adapter-review,review,
-src/ui/soul-timers.js,createSoulTimers,closure-api,review,
+src/ui/archer-picker.js,describe,domain-or-adapter-review,static-domain,ArcherPicker.#describe: Pure specialty label and radio-card markup; MenuActions invokes actual class.
+src/ui/archer-picker.js,archerCard,domain-or-adapter-review,static-domain,ArcherPicker.#archerCard: Pure specialty label and radio-card markup; MenuActions invokes actual class.
+src/ui/archer-picker.js,openArcherPicker,domain-or-adapter-review,instance-owner,"ArcherPicker.open: Owns dialog nodes, hash listener, async submit and restoration of keyboard focus."
+src/ui/equipment-icons.js,iconMarkup,domain-or-adapter-review,static-domain,"EquipmentIcons.iconMarkup: Pure SVG markup, direct gear and loot callers."
+src/ui/equipment-icons.js,equipmentSvg,domain-or-adapter-review,static-domain,"EquipmentIcons.equipmentSvg: Pure SVG markup, direct gear and loot callers."
+src/ui/html-text.js,escapeHTML,domain-or-adapter-review,static-domain,HtmlText.escapeHTML: Pure markup escaping; menu gear views and main error presentation.
+src/ui/loot-icons.js,waitForBadgePaint,constructor-adapter,interop,LootBadges.#waitForBadgePaint: Bound browser RAF/timeout cleanup and no persistent session state; called by preload.prepare.
+src/ui/loot-icons.js,selectSlot,domain-or-adapter-review,instance-owner,LootBadges.#selectSlot: Owns item tag and icon cache under private pool.
+src/ui/loot-icons.js,createLootIcons,closure-api,interop,LootBadges.createLootIcons: Named SDK PreloadRegistry resource registration and lazy draw callback; actual LootBadges owns state.
+src/ui/main-souls.js,createBeacon,factory-review,already-owned,instance-owner: RescueBeacon.createBeacon creates live DOM owner; exact startup allocation remains
+src/ui/main-souls.js,prepareRescueMarker,domain-or-adapter-review,already-owned,static-domain: RescueBeacon.prepareRescueMarker startup samples owner DOM
+src/ui/main-souls.js,flagOffset,domain-or-adapter-review,already-owned,instance-owner: MainSoulMarkers.#flagOffset reads own pool via RescueBeacon.overlaps
+src/ui/main-souls.js,createEdgeHint,factory-review,already-owned,instance-owner: RescueEdge.createEdgeHint creates only own lazy directional DOM
+src/ui/main-souls.js,layoutBeacon,domain-or-adapter-review,already-owned,instance-owner: RescueBeacon.layout owns cached geometry
+src/ui/main-souls.js,rescueTitle,domain-or-adapter-review,already-owned,static-domain: MainSoulMarkers.#rescueTitle stateless label
+src/ui/main-souls.js,updateRescueBadge,domain-or-adapter-review,already-owned,instance-owner: RescueBeacon.update owns own cached text/progress
+src/ui/main-souls.js,rescueDistance,domain-or-adapter-review,already-owned,static-domain: MainSoulMarkers.#rescueDistance stateless planar metric
+src/ui/main-souls.js,measureRescueRadius,domain-or-adapter-review,already-owned,instance-owner: MainSoulMarkers.#measureRescueRadius writes own frame scratch
+src/ui/main-souls.js,flagClearance,domain-or-adapter-review,already-owned,static-domain: MainSoulMarkers.#flagClearance stateless geometry
+src/ui/main-souls.js,showRescueBeacon,domain-or-adapter-review,already-owned,instance-owner: MainSoulMarkers.#showRescueBeacon composes owner methods
+src/ui/main-souls.js,recordEdgeCandidate,domain-or-adapter-review,already-owned,instance-owner: MainSoulMarkers.#recordEdgeCandidate owns frame scratch
+src/ui/main-souls.js,projectRescue,domain-or-adapter-review,already-owned,instance-owner: MainSoulMarkers.#projectRescue owns camera point
+src/ui/main-souls.js,createRescueEdge,closure-api,already-owned,instance-owner: RescueEdge.paint owns lazy edge DOM and last pose
+src/ui/main-souls.js,createMainSouls,closure-api,already-owned,instance-owner: MainSoulMarkers.draw owns per-raid marker pool; transitional adapter removable after consumer migration
+src/ui/menu-actions.js,mountMenuActions,factory-review,instance-owner,MenuActions: Mount constructor binds click listener to owner and preserves AbortSignal.
+src/ui/menu-actions.js,installAppButton,factory-review,instance-owner,MenuActions.#installAppButton: MenuActions owns delegated event and dialog refs; progression writes through ProgressionProfile and menu selection methods.
+src/ui/menu-actions.js,commitGearSelection,domain-or-adapter-review,instance-owner,MenuActions.#commitGearSelection: MenuActions owns delegated event and dialog refs; progression writes through ProgressionProfile and menu selection methods.
+src/ui/menu-actions.js,handleUtilities,domain-or-adapter-review,instance-owner,MenuActions.#handleUtilities: MenuActions owns delegated event and dialog refs; progression writes through ProgressionProfile and menu selection methods.
+src/ui/menu-actions.js,menuReturnState,domain-or-adapter-review,static-domain,MenuActions.#menuReturnState: Stateless route origin decision from read ports.
+src/ui/menu-actions.js,navigateFromMenu,domain-or-adapter-review,instance-owner,MenuActions.#navigateFromMenu: MenuActions owns delegated event and dialog refs; progression writes through ProgressionProfile and menu selection methods.
+src/ui/menu-actions.js,handleRaidNavigation,domain-or-adapter-review,instance-owner,MenuActions.#handleRaidNavigation: MenuActions owns delegated event and dialog refs; progression writes through ProgressionProfile and menu selection methods.
+src/ui/menu-actions.js,handleEquipment,domain-or-adapter-review,instance-owner,MenuActions.#handleEquipment: MenuActions owns delegated event and dialog refs; progression writes through ProgressionProfile and menu selection methods.
+src/ui/menu-actions.js,handleForge,domain-or-adapter-review,instance-owner,MenuActions.#handleForge: MenuActions owns delegated event and dialog refs; progression writes through ProgressionProfile and menu selection methods.
+src/ui/menu-actions.js,confirmForge,domain-or-adapter-review,instance-owner,MenuActions.#confirmForge: MenuActions owns delegated event and dialog refs; progression writes through ProgressionProfile and menu selection methods.
+src/ui/menu-actions.js,bindGuestDialog,factory-review,instance-owner,MenuActions.#bindGuestDialog: MenuActions owns delegated event and dialog refs; progression writes through ProgressionProfile and menu selection methods.
+src/ui/menu-actions.js,bindForgeDialog,factory-review,instance-owner,MenuActions.#bindForgeDialog: MenuActions owns delegated event and dialog refs; progression writes through ProgressionProfile and menu selection methods.
+src/ui/menu-equipment-pages.js,revealSelectedGear,domain-or-adapter-review,instance-owner,EquipmentMenuPages.#revealSelectedGear: Owns bag scroll operation.
+src/ui/menu-equipment-pages.js,renderEquipmentMenu,domain-or-adapter-review,instance-owner,"EquipmentMenuPages.renderEquipmentMenu: Owns shell and selection, reconciles existing gear state and restores scroll."
+src/ui/menu-equipment-pages.js,renderMaterialChoices,domain-or-adapter-review,static-domain,EquipmentMenuPages.#renderMaterialChoices: Pure forge markup and label selection.
+src/ui/menu-equipment-pages.js,renderForgeOutcome,domain-or-adapter-review,static-domain,EquipmentMenuPages.#renderForgeOutcome: Pure forge markup and label selection.
+src/ui/menu-equipment-pages.js,forgeButtonLabel,domain-or-adapter-review,static-domain,EquipmentMenuPages.#forgeButtonLabel: Pure forge markup and label selection.
+src/ui/menu-equipment-pages.js,renderForgeMenu,domain-or-adapter-review,instance-owner,"EquipmentMenuPages.renderForgeMenu: Owns shell and selection, reconciles existing gear state and restores scroll."
+src/ui/menu-gear-views.js,statText,domain-or-adapter-review,already-owned,static-domain: GearMenuView.statText stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,itemTile,domain-or-adapter-review,already-owned,static-domain: GearMenuView.itemTile stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,rewardTileFor,domain-or-adapter-review,already-owned,static-domain: GearMenuView.rewardTileFor stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,statsStrip,domain-or-adapter-review,already-owned,static-domain: GearMenuView.statsStrip stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,slotButton,domain-or-adapter-review,already-owned,static-domain: GearMenuView.slotButton stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,slotStrip,domain-or-adapter-review,already-owned,static-domain: GearMenuView.slotStrip stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearOverview,domain-or-adapter-review,already-owned,static-domain: GearMenuView.gearOverview stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,forgeMaterials,domain-or-adapter-review,already-owned,static-domain: GearMenuView.forgeMaterials stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,fusionStatRows,domain-or-adapter-review,already-owned,static-domain: GearMenuView.fusionStatRows stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearItemSummary,domain-or-adapter-review,already-owned,static-domain: GearMenuView.gearItemSummary stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearComparisonStats,domain-or-adapter-review,already-owned,static-domain: GearStatPreview.gearComparisonStats stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearDeltaRows,domain-or-adapter-review,already-owned,static-domain: GearMenuView.gearDeltaRows stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearComparison,domain-or-adapter-review,already-owned,static-domain: GearMenuView.gearComparison stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,hasFusionMaterials,domain-or-adapter-review,already-owned,static-domain: GearForgeAvailability.hasFusionMaterials stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearActionHint,domain-or-adapter-review,already-owned,static-domain: GearForgeAvailability.gearActionHint stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearActions,domain-or-adapter-review,already-owned,static-domain: GearMenuView.gearActions stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearSelection,domain-or-adapter-review,already-owned,static-domain: GearMenuView.gearSelection stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-gear-views.js,gearInventory,domain-or-adapter-review,already-owned,static-domain: GearMenuView.gearInventory stateless gear domain calculation or markup (no progression mutation)
+src/ui/menu-raid-pages.js,renderStageMenu,domain-or-adapter-review,instance-owner,RaidMenuPages.renderStageMenu: Owns page shell. Existing Stage selection through GearMenuSelection owner.
+src/ui/menu-raid-pages.js,renderResultMenu,domain-or-adapter-review,instance-owner,RaidMenuPages.renderResultMenu: Owns page shell. Existing Stage selection through GearMenuSelection owner.
+src/ui/menu-reward-dialog.js,showRewardComparison,domain-or-adapter-review,instance-owner,"RewardComparisonDialog.showRewardComparison: Owns clicked item, dialog nodes, asynchronous equip and focus restoration."
+src/ui/menu-showcase.js,createMenuShowcase,closure-api,instance-owner,"MenuShowcase: Owns iframe, reduced motion and message-source validation; sync callback bound."
+src/ui/navigation.js,routeNow,domain-or-adapter-review,interop,Navigation.routeNow: Explicit browser location/history read or entry adapter; no retained object state.
+src/ui/navigation.js,openPanelRoute,domain-or-adapter-review,interop,Navigation.openPanelRoute: Explicit browser location/history read or entry adapter; no retained object state.
+src/ui/navigation.js,raidRoute,domain-or-adapter-review,static-domain,Navigation.raidRoute: Pure route parser.
+src/ui/navigation.js,createNavigation,closure-api,instance-owner,Navigation: Owns route/render/community ports; actual select and focus changes.
+src/ui/numbers.js,integerText,domain-or-adapter-review,static-domain,"RaidNumbers.integerText: Pure locale formatting, no state mutation."
+src/ui/numbers.js,formatStat,domain-or-adapter-review,static-domain,"RaidNumbers.formatStat: Pure locale formatting, no state mutation."
+src/ui/online-raid-ui.js,projectLabel,domain-or-adapter-review,instance-owner,ScreenLabel.project: Actual label coordinate cache now owned by ScreenLabel; transitional outside plain-entry adapter removable after caller migration.
+src/ui/online-raid-ui.js,updateIdentity,domain-or-adapter-review,instance-owner,ScreenLabel.updateIdentity: Owns label and nickname/style cache.
+src/ui/online-raid-ui.js,paintName,domain-or-adapter-review,instance-owner,OnlineNameLabels.#paintName: Owns visibility and scratch projection within name pool.
+src/ui/online-raid-ui.js,createOnlineNameLabels,closure-api,instance-owner,"OnlineNameLabels: Private label map, beacons and screen scratch."
+src/ui/online-raid-ui.js,showRaidRecovery,domain-or-adapter-review,instance-owner,RaidRecoveryCard.showRaidRecovery: Owns retry/abandon nodes and async recovery attempt.
+src/ui/raid-boss-hud.js,isCharge,domain-or-adapter-review,static-domain,BossHud.#isCharge: Pure combat-specific display selectors.
+src/ui/raid-boss-hud.js,attackCue,domain-or-adapter-review,static-domain,BossHud.#attackCue: Pure combat-specific display selectors.
+src/ui/raid-boss-hud.js,leapCue,domain-or-adapter-review,static-domain,BossHud.#leapCue: Pure combat-specific display selectors.
+src/ui/raid-boss-hud.js,bossMessage,domain-or-adapter-review,static-domain,BossHud.#bossMessage: Pure combat-specific display selectors.
+src/ui/raid-boss-hud.js,createBossMeters,closure-api,instance-owner,BossMeters: Owns meter DOM anchors and setup; existing initialization fingerprint preserved.
+src/ui/raid-boss-hud.js,paintBossCall,domain-or-adapter-review,interop,BossHud.paintBossCall: Narrow DOM painting over explicit live nodes shared by runtime owner and preload warmup; not a persistent data owner.
+src/ui/raid-boss-hud.js,afterBossCallPaint,constructor-adapter,interop,BossHud.#afterBossCallPaint: RAF/timeout cleanup boundary preserved.
+src/ui/raid-boss-hud.js,prepareBossCall,domain-or-adapter-review,interop,BossHud.prepareBossCall: One-shot browser compositing preload; restores explicit DOM state in finally.
+src/ui/raid-boss-hud.js,createBossHud,closure-api,instance-owner,BossHud: Owns boss read ports and meter/call presentation composition.
+src/ui/raid-comic-text.js,createRaidComicText,closure-api,instance-owner,"RaidComicText: Owns raid camera and volley presentation ports, live spawn operation."
+src/ui/raid-comic-text.js,resetRaidComicText,domain-or-adapter-review,interop,"RaidComicText.resetRaidComicText: Browser-wide DOM lifecycle reset over existing pop collection, intentional global during rollback; no retained state."
+src/ui/raid-dash-hud.js,dashState,domain-or-adapter-review,static-domain,RaidDashHud.#dashState: Pure view-state selector and label.
+src/ui/raid-dash-hud.js,dashCaption,domain-or-adapter-review,static-domain,RaidDashHud.#dashCaption: Pure view-state selector and label.
+src/ui/raid-dash-hud.js,createChargePulse,closure-api,instance-owner,DashChargePulse: Private player/charge/animation cache; real animation cancels.
+src/ui/raid-dash-hud.js,createDashHud,closure-api,instance-owner,RaidDashHud: Owns dash DOM and charge pulse.
+src/ui/raid-emotes.js,mountMuteToggle,closure-api,instance-owner,RaidEmoteMute: Owns HUD mute state/UI binding with localStorage fallback and destroy.
+src/ui/raid-emotes.js,drawAnchor,domain-or-adapter-review,instance-owner,RaidEmotes.#drawAnchor: Owns anchor projection and shared scratch.
+src/ui/raid-emotes.js,createEmoteAnchor,factory-review,instance-owner,RaidEmotes.createEmoteAnchor: Owner lifecycle resource creation.
+src/ui/raid-emotes.js,createRaidEmotes,closure-api,instance-owner,"RaidEmotes: Owns mapped verified player slots, anchors, SDK HUD, connection and cleanup."
+src/ui/raid-entry-screen.js,drawPortrait,domain-or-adapter-review,static-domain,RaidEntryScreen.#drawPortrait: Pure SVG path generation from art table.
+src/ui/raid-entry-screen.js,bossPortrait,domain-or-adapter-review,static-domain,RaidEntryScreen.bossPortrait: Pure portrait/entry markup and asset path.
+src/ui/raid-entry-screen.js,raidStill,domain-or-adapter-review,static-domain,RaidEntryScreen.raidStill: Pure portrait/entry markup and asset path.
+src/ui/raid-entry-screen.js,raidEntryHome,domain-or-adapter-review,static-domain,RaidEntryScreen.raidEntryHome: Pure portrait/entry markup and asset path.
+src/ui/raid-entry-screen.js,setEntryFeedback,domain-or-adapter-review,instance-owner,RaidEntryFeedback.setEntryFeedback: Owns root and aria/pending label update.
+src/ui/raid-hud-bridge.js,createSpectating,closure-api,instance-owner,RaidSpectatorSelection: Owns follow cursor.
+src/ui/raid-hud-bridge.js,activeRoomHint,domain-or-adapter-review,static-domain,RoomNotice.#activeRoomHint: Pure room-display selector.
+src/ui/raid-hud-bridge.js,createRoomNotice,closure-api,instance-owner,RoomNotice: Owns per-room text cache and DOM notice.
+src/ui/raid-hud-bridge.js,countRaidHudUnits,domain-or-adapter-review,static-domain,RaidHudBridge.#countRaidHudUnits: Pure selector/read-based computation for current world.
+src/ui/raid-hud-bridge.js,showWarningForPlayer,domain-or-adapter-review,static-domain,RaidHudBridge.#showWarningForPlayer: Pure selector/read-based computation for current world.
+src/ui/raid-hud-bridge.js,createSpectatingHud,closure-api,instance-owner,RaidSpectatorStatus: Owns previous spectator state and input/focus transition.
+src/ui/raid-hud-bridge.js,currentOutcome,domain-or-adapter-review,static-domain,RaidHudBridge.#currentOutcome: Pure selector/read-based computation for current world.
+src/ui/raid-hud-bridge.js,canShowResonance,domain-or-adapter-review,static-domain,RaidHudBridge.#canShowResonance: Pure selector/read-based computation for current world.
+src/ui/raid-hud-bridge.js,createHudUpdater,closure-api,instance-owner,RaidHudBridge.updateRaidHud: Actual bound live world projection method.
+src/ui/raid-hud-bridge.js,createRaidHudBridge,factory-review,instance-owner,RaidHudBridge: Composes RoomNotice/RaidHud/selection/status and reads world ports.
+src/ui/raid-hud-dom.js,setText,domain-or-adapter-review,interop,"HudDom.setText: Narrow generic browser DOM node access/creation, no retained object state; actual HUD owns resources."
+src/ui/raid-hud-dom.js,pips,domain-or-adapter-review,interop,"HudDom.pips: Narrow generic browser DOM node access/creation, no retained object state; actual HUD owns resources."
+src/ui/raid-hud-dom.js,seconds,domain-or-adapter-review,static-domain,RaidNumbers.seconds: Numeric display formatter scoped with other UI formatting.
+src/ui/raid-hud.js,prepareRaidOverlay,domain-or-adapter-review,instance-owner,RaidOverlayPreparation.prepareRaidOverlay: Owns loader and temporary DOM preparation transaction with finally restore.
+src/ui/raid-hud.js,createRaidGuidance,closure-api,instance-owner,RaidGuidance: Owns first-raid bow/soul tutorial state.
+src/ui/raid-hud.js,rescueTip,domain-or-adapter-review,static-domain,RaidGuidance.#rescueTip: Pure instructional selector.
+src/ui/raid-hud.js,soulTipSeen,domain-or-adapter-review,static-domain,RaidGuidance.#soulTipSeen: Pure instructional selector.
+src/ui/raid-hud.js,createRaidClock,closure-api,instance-owner,RaidClock: Owns clock node and urgent state.
+src/ui/raid-hud.js,createSpectatorHud,closure-api,instance-owner,RaidSpectatorHud: Owns spectator panel and next action handler.
+src/ui/raid-hud.js,createRaidHud,closure-api,instance-owner,RaidHud: Owns composition of boss/player/dash/clock routes and guide nodes.
+src/ui/raid-player-hud.js,remainingHealth,domain-or-adapter-review,static-domain,PlayerVitals.#remainingHealth: Pure health fraction calculation.
+src/ui/raid-player-hud.js,createVitals,closure-api,instance-owner,"PlayerVitals: Owns HP, shield and life DOM meters."
+src/ui/raid-player-hud.js,createShotMeter,closure-api,instance-owner,PlayerShotMeter: Owns shot pips and accessibility updates.
+src/ui/raid-player-hud.js,createRaidPlayerHud,closure-api,instance-owner,RaidPlayerHud: Owns player scalar meter composition.
+src/ui/soul-owners.js,paintSoulBodies,domain-or-adapter-review,instance-owner,"SoulOwners.#paintSoulBodies: Owns material style cache, screen scratch and actual node mutation."
+src/ui/soul-owners.js,paintSoulRemnants,domain-or-adapter-review,instance-owner,"SoulOwners.#paintSoulRemnants: Owns material style cache, screen scratch and actual node mutation."
+src/ui/soul-owners.js,visibleDropPoint,domain-or-adapter-review,instance-owner,"SoulOwners.#visibleDropPoint: Owns material style cache, screen scratch and actual node mutation."
+src/ui/soul-owners.js,drawOwnedDrop,domain-or-adapter-review,instance-owner,"SoulOwners.#drawOwnedDrop: Owns material style cache, screen scratch and actual node mutation."
+src/ui/soul-owners.js,createSoulOwners,closure-api,instance-owner,"SoulOwners: Owns per-seat style Map, drops and material lifecycle."
+src/ui/soul-timers.js,placeAbove,domain-or-adapter-review,static-domain,SoulTimers.#placeAbove: Pure row layout and eligibility.
+src/ui/soul-timers.js,canDrawSoulTimer,domain-or-adapter-review,static-domain,SoulTimers.#canDrawSoulTimer: Pure row layout and eligibility.
+src/ui/soul-timers.js,applyOwnerStyle,domain-or-adapter-review,instance-owner,SoulTimers.#applyOwnerStyle: Owns timer-bar pooled nodes and cached pose.
+src/ui/soul-timers.js,paintBar,domain-or-adapter-review,instance-owner,SoulTimers.#paintBar: Owns timer-bar pooled nodes and cached pose.
+src/ui/soul-timers.js,createSoulTimers,closure-api,instance-owner,SoulTimers: Owns pool and projection scratch.

@@ -2,13 +2,13 @@ import { PreloadRegistry } from '../src/vendor/gamekit/three-kit.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
-import { createEffectPresentation } from '../src/raid/effect-presentation.js';
+import { RaidEffectBatch } from '../src/raid/effect-presentation.js';
 
 test('primed effect batches stay reusable without leaving standby draws in the raid scene', async () => {
     const scene = new THREE.Scene();
     const box = new THREE.BoxGeometry(1, 1, 1);
     const preload = new PreloadRegistry();
-    const effects = createEffectPresentation(
+    const effects = new RaidEffectBatch(
         THREE,
         { setTransparentSort() {} },
         scene,
@@ -19,7 +19,7 @@ test('primed effect batches stay reusable without leaving standby draws in the r
             return mesh;
         },
         preload,
-    );
+    ).registerWarmup();
     const pinned = [];
     await preload.prepare(() => {
         scene.traverse((mesh) => {

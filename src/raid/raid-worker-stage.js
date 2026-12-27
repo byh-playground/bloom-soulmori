@@ -14,7 +14,7 @@ import { EmbeddedArrowBatch, ArrowPresentation } from './arrow-presentation.js';
 import { createRaidArrowPainter } from './raid-frame-painter.js';
 import { warmRaidGraphics } from './raid-graphics-warmup.js';
 import { RaidArcherFactory } from './raid-archer-authority.js';
-import { disposeGroup } from './raid-scene-resources.js';
+import { RaidSceneResources } from './raid-scene-resources.js';
 import { RaidWorkerHudView } from './raid-worker-hud-view.js';
 import { BossMotion } from './boss-motion.js';
 import { paintFinaleFade } from './raid-world-presentation.js';
@@ -149,7 +149,7 @@ function warmWorkerStage({ visual, foundation, encounter, bossView, actorFrame }
         },
         clearEntity(unit) {
             visual.actors.destroy(unit);
-            disposeGroup(unit.root);
+            RaidSceneResources.disposeGroup(unit.root);
         },
         online: true,
         dungeonRun: true,

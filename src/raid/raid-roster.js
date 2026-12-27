@@ -1,5 +1,5 @@
 import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
-import { disposeGroup } from './raid-scene-resources.js';
+import { RaidSceneResources } from './raid-scene-resources.js';
 import { RaidLoadout } from '../progression/model.js';
 import { parseGuestProfile, formatGuestDisplayTag } from '../vendor/gamekit/transport.js';
 import { SIDES } from '../dungeon/simulation/route.js';
@@ -53,7 +53,7 @@ export class RaidRoster {
     clearEntity = (unit) => {
         const { actors } = this.#ctx;
         actors.destroy(unit);
-        disposeGroup(unit.root);
+        RaidSceneResources.disposeGroup(unit.root);
     };
 
     removeOwnedUnits = (body, includeBody = false) => {
