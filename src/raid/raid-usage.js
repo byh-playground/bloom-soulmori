@@ -1,6 +1,6 @@
 import { createGameMetrics, GameReplayRecorder } from '../vendor/gamekit/metrics.js';
 import { VERSION } from '../version.js';
-import { createRaidJournal } from './raid-journal.js';
+import { RaidJournal } from './raid-journal.js';
 
 export function raidMetricsEnabled(location, query) {
     return (
@@ -85,7 +85,7 @@ export function createRaidUsage({
             begin({ mode: 'solo', seed });
             if (!recorder) return null;
             const { matchId } = recorder;
-            let journal = createRaidJournal({
+            let journal = new RaidJournal({
                 ...options,
                 mode: 'solo',
                 seed,

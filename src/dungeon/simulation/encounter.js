@@ -1,11 +1,5 @@
 import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
-import {
-    chooseDungeonDoor,
-    createDungeonRoute,
-    MAX_DUNGEON_MOBS,
-    ROOM_EDGE,
-    SIDES,
-} from './route.js';
+import { DungeonRoute, MAX_DUNGEON_MOBS, ROOM_EDGE, SIDES } from './route.js';
 import { ROSTER, WALL_MARGIN, ENTRY_SECONDS, MOB_GROUND } from './mob-rules.js';
 import { DungeonMobCombat, edgeDistance, mobDistance, reached } from './mob-combat.js';
 import { separateDungeonMobs } from './mob-spacing.js';
@@ -48,7 +42,7 @@ class DungeonEncounter {
 
     constructor(THREE, seed, presentation) {
         this.#THREE = THREE;
-        this.#route = createDungeonRoute(seed);
+        this.#route = new DungeonRoute(seed);
         this.#presentation = presentation;
         this.#combat = new DungeonMobCombat(THREE, {
             warnAt: (m) => this.#warnAt(m),
@@ -426,7 +420,7 @@ class DungeonEncounter {
 
     tryCross(bodies) {
         if (this.#route.boss || this.remaining) return null;
-        const side = chooseDungeonDoor(this.#route, bodies);
+        const side = this.#route.chooseDoor(bodies);
         if (side < 0 || !this.#route.enter(side)) return null;
         this.#spawn();
         return { boss: this.#route.boss, entry: SIDES[this.#route.entry] };

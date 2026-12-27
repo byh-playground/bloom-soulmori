@@ -6,7 +6,7 @@ import { createRaidActors } from '../src/raid/actors.js';
 import { createDungeonEncounter } from '../src/dungeon/encounter.js';
 import { createDungeonAuthority } from '../src/dungeon/simulation/encounter.js';
 import {
-    createDungeonRoute,
+    DungeonRoute,
     MAX_DUNGEON_MOBS,
     ROOM_EDGE,
     SIDES,
@@ -42,7 +42,7 @@ function runTrace(factory, seeds, includeActorCount = true) {
     };
     for (const seed of seeds) {
         const { room, actors } = makeEncounter(factory, seed);
-        const route = createDungeonRoute(seed);
+        const route = new DungeonRoute(seed);
         const players = Array.from({ length: 3 }, (_, i) => ({
             id: 41 + i,
             hp: 100,

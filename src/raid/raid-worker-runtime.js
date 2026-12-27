@@ -1,4 +1,4 @@
-import { createRaidJournal } from './raid-journal.js';
+import { RaidJournal } from './raid-journal.js';
 import { processAuthorityEdge, retryAuthorityEdge } from './raid-authority-edge.js';
 import { createWorkerRaidSocketFactory } from './relay/worker-raid-socket.js';
 import { createRaidConnection } from './online-client.js';
@@ -38,7 +38,7 @@ function startRecording(io, init, message, playerId) {
     )
         return null;
     const meta = { mode: 'online', matchId: message.group.id, seed: message.seed };
-    const journal = createRaidJournal({ ...init, ...meta });
+    const journal = new RaidJournal({ ...init, ...meta });
     io.emit({ type: 'record-start', meta });
     return journal;
 }
