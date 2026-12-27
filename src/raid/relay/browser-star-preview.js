@@ -1,7 +1,7 @@
 import { BrowserRaidOwner } from './browser-raid-owner.js';
 import { openMeshRtcPeer } from '../../vendor/gamekit/transport.js';
 import { RAID_CHANNELS } from '../network-settings.js';
-import { nextFreshRaidCarrier, selectBrowserRaidCarrier } from './browser-raid-carrier-route.js';
+import { RaidCarrierPolicy } from './browser-raid-carrier-route.js';
 
 class RtcAdmissionStartError extends Error {}
 
@@ -352,14 +352,19 @@ export async function openPreferredRaidSocket(options, signal) {
     const query = new URLSearchParams(globalThis.location?.search);
     if (options.partySeat) {
         const mesh = new URLSearchParams({ browserStar: 'mesh' });
-        return openCarrier(options, signal, selectBrowserRaidCarrier(null, mesh), mesh);
+        return openCarrier(
+            options,
+            signal,
+            RaidCarrierPolicy.selectBrowserRaidCarrier(null, mesh),
+            mesh,
+        );
     }
-    let carrier = selectBrowserRaidCarrier(options.credentials, query);
+    let carrier = RaidCarrierPolicy.selectBrowserRaidCarrier(options.credentials, query);
     for (;;) {
         try {
             return await openCarrier(options, signal, carrier, query);
         } catch (error) {
-            const next = nextFreshRaidCarrier(carrier, {
+            const next = RaidCarrierPolicy.nextFreshRaidCarrier(carrier, {
                 credentials: options.credentials,
                 signal,
                 error,

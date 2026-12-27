@@ -8,7 +8,7 @@ import {
     raidExhausted,
 } from '../src/raid/simulation/participant.js';
 import { RaidLoadout, ProgressionProfile } from '../src/progression/model.js';
-import { createDashRules, DUNGEON, time } from '../src/raid/simulation/rules.js';
+import { DUNGEON, time, RaidCombatRules } from '../src/raid/simulation/rules.js';
 
 test('two confirmed raid replicas preserve each participant input, equipment and lives', () => {
     const online = new MultiplayerController(RAID_NETWORK_SETTINGS);
@@ -60,7 +60,10 @@ test('two confirmed raid replicas preserve each participant input, equipment and
         assert.equal(alice.profile.power, base.power);
         assert.equal(bob.profile.power, 55);
         assert.equal(bob.profile.hp, 200);
-        assert.notEqual(createDashRules(alice.profile).speed, createDashRules(bob.profile).speed);
+        assert.notEqual(
+            RaidCombatRules.createDashRules(alice.profile).speed,
+            RaidCombatRules.createDashRules(bob.profile).speed,
+        );
 
         const initialRevives = alice.revivesRemaining;
         for (let i = 0; i < initialRevives; i++) {

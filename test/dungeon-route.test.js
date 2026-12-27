@@ -5,12 +5,7 @@ import { BOSS_DEPTH, ROOM_EDGE, SIDES, DungeonRoute } from '../src/dungeon/simul
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createDungeonEncounter } from '../src/dungeon/encounter.js';
 import { DT } from '../src/raid/simulation/rules.js';
-import {
-    TrapFloor,
-    trapTileCenter,
-    trapPatternWeight,
-    pickTrapPattern,
-} from '../src/dungeon/simulation/trap-floor.js';
+import { TrapFloor, TrapPattern } from '../src/dungeon/simulation/trap-floor.js';
 import { SeededPRNG } from '../src/vendor/gamekit/deterministic.js';
 
 test('on clear exactly three exits work, the entry stays locked, and every route ends at the boss', () => {
@@ -298,12 +293,12 @@ test('exactly one hidden trap room replaces a middle room for every run seed', (
 
 test('trap weights fall on repeats without enforcing an order or count', () => {
     assert.deepEqual(
-        [1, 2, 3, 4].map((n) => trapPatternWeight(0, 0, n)),
+        [1, 2, 3, 4].map((n) => TrapPattern.trapPatternWeight(0, 0, n)),
         [0.5, 0.25, 0.125, 0.0625],
     );
-    assert.equal(trapPatternWeight(0, 1, 7), 1);
-    assert.equal(pickTrapPattern(0.1, 0, 2), 0);
-    assert.equal(pickTrapPattern(0.13, 0, 2), 1);
+    assert.equal(TrapPattern.trapPatternWeight(0, 1, 7), 1);
+    assert.equal(TrapPattern.pickTrapPattern(0.1, 0, 2), 0);
+    assert.equal(TrapPattern.pickTrapPattern(0.13, 0, 2), 1);
     const floor = new TrapFloor(42, 186);
     const replica = new TrapFloor(42, 186);
     const hits = new Map();
@@ -335,7 +330,7 @@ test('one warden and player take trap hits, rollback preserves flight, and only 
     route.restore(save.route);
     const floor = new TrapFloor(seed, route.key);
     while (!floor.advance()) {}
-    const { x, z } = trapTileCenter(floor.frame().tiles[0]);
+    const { x, z } = TrapPattern.trapTileCenter(floor.frame().tiles[0]);
     save.trap = { ...floor.snapshot(), tick: floor.snapshot().tick - 1 };
     save.mobs[0].position = [x, 0.27, z];
     assert.equal(save.mobs.length, 1);
@@ -366,7 +361,7 @@ test('one warden and player take trap hits, rollback preserves flight, and only 
     assert.ok(room.snapshot().mobs[0].position[1] > 0.27);
     assert.deepEqual(peer.snapshot(), room.snapshot());
     while (!floor.advance()) {}
-    const finalTile = trapTileCenter(floor.frame().tiles[0]);
+    const finalTile = TrapPattern.trapTileCenter(floor.frame().tiles[0]);
     const before = room.snapshot();
     before.trap = { ...floor.snapshot(), tick: floor.snapshot().tick - 1 };
     Object.assign(before.mobs[0], {

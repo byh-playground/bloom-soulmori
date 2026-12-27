@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createBear } from '../src/raid/bear.js';
-import { createCombatRules } from '../src/raid/simulation/rules.js';
-import { resolvePattern } from '../src/raid/simulation/pattern-variants.js';
+import { RaidCombatRules } from '../src/raid/simulation/rules.js';
+import { CastVariation } from '../src/raid/simulation/pattern-variants.js';
 
-const patterns = Object.entries(createCombatRules(1).bossPatterns);
+const patterns = Object.entries(RaidCombatRules.createCombatRules(1).bossPatterns);
 
 test('bear walk, windup, active and recovery poses meet without snapping any box or light', () => {
     const bear = createBear(THREE);
@@ -13,7 +13,7 @@ test('bear walk, windup, active and recovery poses meet without snapping any box
     for (const [kind, range] of patterns) {
         for (const stride of [-1, 0, 1]) {
             for (const armor of [0, 1]) {
-                const pattern = resolvePattern(range, 0.5);
+                const pattern = CastVariation.resolvePattern(range, 0.5);
                 const sample = (phase, t) => {
                     bear.animate({
                         ...pattern,
@@ -49,7 +49,7 @@ test('bear claw and armor motion stays bounded both at 30 TPS and between ticks'
     const previous = new Float32Array(current.length);
     for (const [kind, range] of patterns) {
         for (const roll of [0, 0.5, 1]) {
-            const pattern = resolvePattern(range, roll);
+            const pattern = CastVariation.resolvePattern(range, roll);
             for (const hz of [30, 240]) {
                 let start = 0,
                     peak = 0;

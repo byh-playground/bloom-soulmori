@@ -1,4 +1,4 @@
-import { nextRoll, resolvePattern } from './pattern-variants.js';
+import { CastVariation } from './pattern-variants.js';
 import { ExpeditionContact } from './expedition.js';
 
 export class RaidBossCasts {
@@ -82,8 +82,12 @@ export class RaidBossCasts {
     // Previewing reach must not consume a draw when a move is out of range.
     nextPattern(kind) {
         const { boss, combat } = this.#options;
-        const roll = nextRoll(boss.patternSeed, this.#ledger.id() + 1, boss.lastRoll[kind]);
-        return { roll, pattern: resolvePattern(combat.bossPatterns[kind], roll) };
+        const roll = CastVariation.nextRoll(
+            boss.patternSeed,
+            this.#ledger.id() + 1,
+            boss.lastRoll[kind],
+        );
+        return { roll, pattern: CastVariation.resolvePattern(combat.bossPatterns[kind], roll) };
     }
     beginBossPattern(kind, target, rising = false) {
         const options = this.#options;

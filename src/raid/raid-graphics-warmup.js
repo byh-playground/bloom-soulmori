@@ -1,6 +1,6 @@
 import { waitForGpu } from '../vendor/gamekit/three-kit.js';
-import { resolvePattern } from './simulation/pattern-variants.js';
-import { createVolley } from './simulation/volley.js';
+import { CastVariation } from './simulation/pattern-variants.js';
+import { VolleyPattern } from './simulation/volley.js';
 import { time } from './simulation/rules.js';
 
 function sampleRaidArchers({ referenceArt, units, createArcher, player }) {
@@ -52,8 +52,8 @@ function warmWorldEffects(THREE, options, drawAtlas) {
     }
     // Create the stage's actual projectile buffers and landing disks
     // without allocating a cast ID, taking a roll or advancing time.
-    const pattern = resolvePattern(combat.bossPatterns.BOLT, 0.5);
-    const volley = createVolley(
+    const pattern = CastVariation.resolvePattern(combat.bossPatterns.BOLT, 0.5);
+    const volley = VolleyPattern.createVolley(
         form,
         {
             pattern,

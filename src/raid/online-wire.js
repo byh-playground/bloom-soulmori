@@ -1,7 +1,7 @@
 import { REGION_COMMAND_FRAME, REGION_WIDE_COMMAND_FRAME } from '../vendor/gamekit/multiplayer.js';
 import { createWorkerWebSocket } from '../vendor/gamekit/transport.js';
 import { DEFAULT_EMOTES, isEmotePacket } from '../vendor/gamekit/emotes.js';
-import { isBrowserRaidChannel } from './relay/raid-transport-route.js';
+import { RaidTransportRoute } from './relay/raid-transport-route.js';
 
 function isDefaultEmote(packet) {
     if (!isEmotePacket(packet) || !DEFAULT_EMOTES.some((item) => item.id === packet[3]))
@@ -74,7 +74,7 @@ export function cutoverCheckpointReply(id, world, exactTick) {
 
 // A previously issued browser-room ticket never rotates into a different raid.
 export function expiredChannel({ channel }) {
-    return isBrowserRaidChannel(channel) ? undefined : channel;
+    return RaidTransportRoute.isBrowserRaidChannel(channel) ? undefined : channel;
 }
 
 export function deliverOnlineRaidEmote({ senderId, packet }, localId, onEmote) {

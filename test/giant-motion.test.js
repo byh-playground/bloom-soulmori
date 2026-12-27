@@ -3,8 +3,8 @@ import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { BOSS_POSES, capturePose } from '../src/raid/checkpoint.js';
 import { buildGiantRig } from '../src/raid/giant-rig.js';
-import { resolvePattern } from '../src/raid/simulation/pattern-variants.js';
-import { createCombatRules } from '../src/raid/simulation/rules.js';
+import { CastVariation } from '../src/raid/simulation/pattern-variants.js';
+import { RaidCombatRules } from '../src/raid/simulation/rules.js';
 
 function fixture(form = 'storm') {
     const boss = Object.fromEntries(BOSS_POSES.map((key) => [key, new THREE.Group()]));
@@ -52,9 +52,9 @@ test('storm pose sampling preserves the root, head, core and hidden legacy rigs'
 
 test('all storm attacks meet at phase boundaries and keep the drill and knuckle moving continuously', () => {
     const { sample } = fixture();
-    for (const [kind, range] of Object.entries(createCombatRules(6).bossPatterns)) {
+    for (const [kind, range] of Object.entries(RaidCombatRules.createCombatRules(6).bossPatterns)) {
         for (const roll of [0, 0.5, 1]) {
-            const pattern = resolvePattern(range, roll);
+            const pattern = CastVariation.resolvePattern(range, roll);
             for (const stride of [-1, 0, 1]) {
                 const pose = (phase, t) =>
                     sample({ ...pattern, kind: phase && kind, phase, stride, t });
@@ -97,7 +97,7 @@ test('the drill reaches the floor at the 38% slam hit and holds through active',
 test('storm chase alternates anchored boots without overwriting checkpoint rotation', () => {
     for (const fps of [20, 60, 120]) {
         const { boss, sample } = fixture();
-        const speed = createCombatRules(6).bossMoveSpeed * 1.12;
+        const speed = RaidCombatRules.createCombatRules(6).bossMoveSpeed * 1.12;
         const steps = [0, 0];
         boss.leftLeg.rotation.x = 0.18;
         let previous = sample({ seconds: 0 });

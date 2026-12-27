@@ -1,6 +1,6 @@
 import { time } from './simulation/rules.js';
-import { createVolley } from './simulation/volley.js';
-import { resolvePattern } from './simulation/pattern-variants.js';
+import { VolleyPattern } from './simulation/volley.js';
+import { CastVariation } from './simulation/pattern-variants.js';
 import {
     restoreBoss,
     LOCAL_RAID_READER,
@@ -17,12 +17,12 @@ import {
 
 function restoreActionPattern(boss, form, combat) {
     if (boss.action) {
-        boss.action.pattern = resolvePattern(
+        boss.action.pattern = CastVariation.resolvePattern(
             combat.bossPatterns[boss.action.kind],
             boss.action.roll ?? 0.5,
         );
         if (boss.action.kind === 'BOLT')
-            boss.action.volley = createVolley(form, boss.action, combat.arenaEdge);
+            boss.action.volley = VolleyPattern.createVolley(form, boss.action, combat.arenaEdge);
     }
 }
 

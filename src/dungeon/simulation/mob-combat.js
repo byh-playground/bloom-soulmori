@@ -3,23 +3,33 @@ import { ROOM_EDGE } from './route.js';
 import { BETWEEN_CASTS, MOB_EDGE, ROSTER } from './mob-rules.js';
 import { time } from '../../raid/simulation/rules.js';
 
-export const reached = (age, duration) => age + 1e-9 >= duration;
-export const mobDistance = (a, b) => fixedMath.hypot(a.x - b.x, a.z - b.z);
-const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
-
-export function edgeDistance(p, direction, edge) {
-    const axis = (position, delta) =>
-        delta === 0 ? Infinity : ((delta > 0 ? edge : -edge) - position) / delta;
-    return Math.max(0, Math.min(axis(p.x, direction.x), axis(p.z, direction.z)));
-}
-
-function nearestTravelPoint(out, point, start, end) {
-    const dx = end.x - start.x;
-    const dz = end.z - start.z;
-    const span = dx * dx + dz * dz;
-    if (!span) return out.copy(end);
-    const t = clamp(((point.x - start.x) * dx + (point.z - start.z) * dz) / span, 0, 1);
-    return out.lerpVectors(start, end, t);
+export class MobContact {
+    static reached(age, duration) {
+        return age + 1e-9 >= duration;
+    }
+    static mobDistance(a, b) {
+        return fixedMath.hypot(a.x - b.x, a.z - b.z);
+    }
+    static clamp(n, min, max) {
+        return Math.min(max, Math.max(min, n));
+    }
+    static edgeDistance(p, direction, edge) {
+        const axis = (position, delta) =>
+            delta === 0 ? Infinity : ((delta > 0 ? edge : -edge) - position) / delta;
+        return Math.max(0, Math.min(axis(p.x, direction.x), axis(p.z, direction.z)));
+    }
+    static nearestTravelPoint(out, point, start, end) {
+        const dx = end.x - start.x;
+        const dz = end.z - start.z;
+        const span = dx * dx + dz * dz;
+        if (!span) return out.copy(end);
+        const t = MobContact.clamp(
+            ((point.x - start.x) * dx + (point.z - start.z) * dz) / span,
+            0,
+            1,
+        );
+        return out.lerpVectors(start, end, t);
+    }
 }
 
 export class DungeonMobCombat {
@@ -43,7 +53,7 @@ export class DungeonMobCombat {
         for (const unit of units) {
             if (unit.hp <= 0 || m.struck.has(unit.id)) continue;
             const contact = start
-                ? nearestTravelPoint(
+                ? MobContact.nearestTravelPoint(
                       this.#contactPosition,
                       unit.root.position,
                       start,
@@ -60,7 +70,7 @@ export class DungeonMobCombat {
 
     #advanceWindup(m, living, hit) {
         m.warn.visible = true;
-        if (!reached(m.age, m.spec.tell)) return;
+        if (!MobContact.reached(m.age, m.spec.tell)) return;
         m.warn.visible = false;
         m.phase = m.kind === 'beetle' ? 'rush' : 'recover';
         m.age = 0;
@@ -79,12 +89,12 @@ export class DungeonMobCombat {
     #advanceRush(m, dt, living, hit) {
         const p = m.root.position;
         const step = m.spec.rushSpeed * dt;
-        const travel = Math.min(step, edgeDistance(p, m.dir, MOB_EDGE));
+        const travel = Math.min(step, MobContact.edgeDistance(p, m.dir, MOB_EDGE));
         this.#previousPosition.copy(p);
         p.addScaledVector(m.dir, travel);
         m.walking = travel > 0;
         this.#hitThreat(m, living, hit, m.spec.radius, true, this.#previousPosition);
-        if (travel < step || reached(m.age, m.spec.rushTime)) {
+        if (travel < step || MobContact.reached(m.age, m.spec.rushTime)) {
             m.phase = 'recover';
             m.age = 0;
         }
@@ -92,7 +102,7 @@ export class DungeonMobCombat {
 
     #advanceRecover(m) {
         if (m.age >= 0.16) m.warn.visible = false;
-        if (reached(m.age, m.spec.recover)) {
+        if (MobContact.reached(m.age, m.spec.recover)) {
             m.phase = 'idle';
             m.age = 0;
             m.cooldown = BETWEEN_CASTS + (m.id * time.stepMs) / 1000;
@@ -103,9 +113,9 @@ export class DungeonMobCombat {
         if (!living.length) return;
         const p = m.root.position;
         let target = living[0];
-        let gap = mobDistance(p, target.root.position);
+        let gap = MobContact.mobDistance(p, target.root.position);
         for (const u of living) {
-            const near = mobDistance(p, u.root.position);
+            const near = MobContact.mobDistance(p, u.root.position);
             if (near < gap) {
                 gap = near;
                 target = u;
@@ -148,8 +158,8 @@ export class DungeonMobCombat {
                 this.#advanceIdle(m, dt, living);
         }
         const p = m.root.position;
-        p.x = clamp(p.x, -MOB_EDGE, MOB_EDGE);
-        p.z = clamp(p.z, -MOB_EDGE, MOB_EDGE);
+        p.x = MobContact.clamp(p.x, -MOB_EDGE, MOB_EDGE);
+        p.z = MobContact.clamp(p.z, -MOB_EDGE, MOB_EDGE);
         return locked || m.warn.visible;
     }
 
@@ -174,9 +184,14 @@ export class DungeonMobCombat {
         if (!(unit.root.position.y < 1.48)) return false;
         const point = unit.root.position;
         return (
-            mobDistance(
+            MobContact.mobDistance(
                 point,
-                nearestTravelPoint(this.#contactPosition, point, this.#previousPosition, end),
+                MobContact.nearestTravelPoint(
+                    this.#contactPosition,
+                    point,
+                    this.#previousPosition,
+                    end,
+                ),
             ) <= ROSTER.mushroom.radius
         );
     }

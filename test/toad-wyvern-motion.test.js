@@ -3,9 +3,9 @@ import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createToad } from '../src/raid/toad.js';
 import { createWyvern } from '../src/raid/wyvern.js';
-import { createCombatRules } from '../src/raid/simulation/rules.js';
+import { RaidCombatRules } from '../src/raid/simulation/rules.js';
 import { RAID_RENDER_MIN_HZ } from '../src/raid/render-presentation.js';
-import { resolvePattern } from '../src/raid/simulation/pattern-variants.js';
+import { CastVariation } from '../src/raid/simulation/pattern-variants.js';
 
 // Include every bone and mesh, not just the debug probes. In particular the
 // bell, its clapper and the wyvern's wing tips move independently of the hands.
@@ -30,9 +30,11 @@ for (const [name, tier, create] of [
     test(name + ' matches adjacent attack poses and restores arbitrary presentation seeks', () => {
         const model = create(THREE);
         const idle = frame(model, {});
-        for (const [kind, range] of Object.entries(createCombatRules(tier).bossPatterns)) {
+        for (const [kind, range] of Object.entries(
+            RaidCombatRules.createCombatRules(tier).bossPatterns,
+        )) {
             for (const roll of [0, 1]) {
-                const pose = { ...resolvePattern(range, roll), kind };
+                const pose = { ...CastVariation.resolvePattern(range, roll), kind };
                 let previous = idle;
                 for (const phase of ['WINDUP', 'ACTIVE', 'RECOVER']) {
                     const start = frame(model, { ...pose, phase, t: 0 });
@@ -59,8 +61,10 @@ for (const [name, tier, create] of [
     });
     test(name + ' paws stay continuous through the shortest attacks and phase change', () => {
         const model = create(THREE);
-        for (const [kind, range] of Object.entries(createCombatRules(tier).bossPatterns)) {
-            const pattern = resolvePattern(range, 0);
+        for (const [kind, range] of Object.entries(
+            RaidCombatRules.createCombatRules(tier).bossPatterns,
+        )) {
+            const pattern = CastVariation.resolvePattern(range, 0);
             const step = 1000 / RAID_RENDER_MIN_HZ;
             let elapsed = 0;
             model.animate({});

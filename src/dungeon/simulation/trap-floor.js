@@ -23,60 +23,56 @@ export const FLOOR_TRAP = Object.freeze({
     safeHeight: 1,
 });
 
-function coordinates(index) {
-    return [index % WIDTH, Math.floor(index / WIDTH)];
-}
-
-export function trapTileCenter(index) {
-    const [x, z] = coordinates(index);
-    return { x: (x + 0.5) * CELL - ROOM_EDGE, z: (z + 0.5) * CELL - ROOM_EDGE };
+export class TrapPattern {
+    static coordinates(index) {
+        return [index % WIDTH, Math.floor(index / WIDTH)];
+    }
+    static trapTileCenter(index) {
+        const [x, z] = TrapPattern.coordinates(index);
+        return { x: (x + 0.5) * CELL - ROOM_EDGE, z: (z + 0.5) * CELL - ROOM_EDGE };
+    }
+    static trapTile(position) {
+        const clamp = (value) =>
+            Math.max(0, Math.min(WIDTH - 1, Math.floor((value + ROOM_EDGE) / CELL)));
+        return clamp(position.x) + clamp(position.z) * WIDTH;
+    }
+    static burnsTile({ kind, variant, pulse }, index) {
+        const [x, z] = TrapPattern.coordinates(index);
+        if (kind === 0) {
+            const axis = variant % 2 ? z : x;
+            return Math.floor((variant < 2 ? axis : WIDTH - 1 - axis) / 2) === pulse;
+        }
+        if (kind === 1) return (x + z) % 2 === (variant + pulse) % 2;
+        const ring = Math.min(x, z, WIDTH - 1 - x, WIDTH - 1 - z);
+        return ring === pulse;
+    }
+    static trapPatternWeight(kind, previous, streak) {
+        return kind === previous ? fixedMath.pow(0.5, streak) : 1;
+    }
+    static pickTrapPattern(roll, previous, streak) {
+        const weights = Array.from({ length: PATTERNS }, (_, i) =>
+            TrapPattern.trapPatternWeight(i, previous, streak),
+        );
+        let target = roll * weights.reduce((total, weight) => total + weight, 0);
+        for (const [kind, weight] of weights.entries()) {
+            if (target < weight) return kind;
+            target -= weight;
+        }
+        return PATTERNS - 1;
+    }
+    static nextPattern(seed, index, previous, streak) {
+        const roll = statelessRandom(seed ^ PATTERN_SALT, index * 2) / 0x100000000;
+        const kind = TrapPattern.pickTrapPattern(roll, previous, streak);
+        return {
+            kind,
+            index,
+            streak: kind === previous ? streak + 1 : 1,
+            variant: statelessRandom(seed ^ PATTERN_SALT, index * 2 + 1) % 4,
+        };
+    }
 }
 
 export const TRAP_TILE_SIZE = CELL;
-
-function trapTile(position) {
-    const clamp = (value) =>
-        Math.max(0, Math.min(WIDTH - 1, Math.floor((value + ROOM_EDGE) / CELL)));
-    return clamp(position.x) + clamp(position.z) * WIDTH;
-}
-
-function burnsTile({ kind, variant, pulse }, index) {
-    const [x, z] = coordinates(index);
-    if (kind === 0) {
-        const axis = variant % 2 ? z : x;
-        return Math.floor((variant < 2 ? axis : WIDTH - 1 - axis) / 2) === pulse;
-    }
-    if (kind === 1) return (x + z) % 2 === (variant + pulse) % 2;
-    const ring = Math.min(x, z, WIDTH - 1 - x, WIDTH - 1 - z);
-    return ring === pulse;
-}
-
-export function trapPatternWeight(kind, previous, streak) {
-    return kind === previous ? fixedMath.pow(0.5, streak) : 1;
-}
-
-export function pickTrapPattern(roll, previous, streak) {
-    const weights = Array.from({ length: PATTERNS }, (_, i) =>
-        trapPatternWeight(i, previous, streak),
-    );
-    let target = roll * weights.reduce((total, weight) => total + weight, 0);
-    for (const [kind, weight] of weights.entries()) {
-        if (target < weight) return kind;
-        target -= weight;
-    }
-    return PATTERNS - 1;
-}
-
-function nextPattern(seed, index, previous, streak) {
-    const roll = statelessRandom(seed ^ PATTERN_SALT, index * 2) / 0x100000000;
-    const kind = pickTrapPattern(roll, previous, streak);
-    return {
-        kind,
-        index,
-        streak: kind === previous ? streak + 1 : 1,
-        variant: statelessRandom(seed ^ PATTERN_SALT, index * 2 + 1) % 4,
-    };
-}
 
 export class TrapFloor {
     #seed;
@@ -86,7 +82,7 @@ export class TrapFloor {
 
     constructor(seed, roomKey) {
         this.#seed = statelessRandom(seed, roomKey);
-        this.#cast = nextPattern(this.#seed, 0, -1, 0);
+        this.#cast = TrapPattern.nextPattern(this.#seed, 0, -1, 0);
     }
 
     #elapsed() {
@@ -101,19 +97,19 @@ export class TrapFloor {
         this.#tick++;
         if (this.#pulse() === PULSES) {
             const { index, kind, streak } = this.#cast;
-            this.#cast = nextPattern(this.#seed, index + 1, kind, streak);
+            this.#cast = TrapPattern.nextPattern(this.#seed, index + 1, kind, streak);
         }
         return this.#elapsed() >= 0 && this.#elapsed() % PULSE_TICKS === WARNING;
     }
 
     #hits(index) {
-        return burnsTile({ ...this.#cast, pulse: this.#pulse() }, index);
+        return TrapPattern.burnsTile({ ...this.#cast, pulse: this.#pulse() }, index);
     }
 
     contact(position, ground = 0) {
         if (position.y - ground > FLOOR_TRAP.safeHeight) return null;
-        const tile = trapTile(position);
-        return this.#hits(tile) ? { ...trapTileCenter(tile), y: ground } : null;
+        const tile = TrapPattern.trapTile(position);
+        return this.#hits(tile) ? { ...TrapPattern.trapTileCenter(tile), y: ground } : null;
     }
 
     frame() {

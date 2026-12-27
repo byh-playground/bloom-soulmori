@@ -119,7 +119,7 @@ async function measure({ tier, starter, orbit }) {
 // the first tick of immunity. This is an input grid, not a player probability.
 async function dodgeGrid(tier) {
     const game = window.__soulmoriCapture;
-    const { createCombatRules, time } = await import('/src/raid/simulation/rules.js');
+    const { time, RaidCombatRules } = await import('/src/raid/simulation/rules.js');
     const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
     const codec = createRaidCheckpointCodec(game.checkpoint);
     let state = game.checkpoint();
@@ -129,15 +129,14 @@ async function dodgeGrid(tier) {
     }
     const save = codec.save();
     const { kind, clock } = state.boss.action;
-    const rules = createCombatRules(tier);
+    const rules = RaidCombatRules.createCombatRules(tier);
     const base = rules.bossPatterns[kind];
     const pattern =
         typeof base.radius === 'number'
             ? base
-            : (await import('/src/raid/simulation/pattern-variants.js')).resolvePattern(
-                  base,
-                  state.boss.action.roll,
-              );
+            : (
+                  await import('/src/raid/simulation/pattern-variants.js')
+              ).CastVariation.resolvePattern(base, state.boss.action.roll);
     const ticks = time.ceilTicks(time.remainingMs(clock)) + time.ceilTicks(pattern.activeMs);
     const clean = () => {
         const after = game.checkpoint();

@@ -1,4 +1,4 @@
-import { createVolley } from './volley.js';
+import { VolleyPattern } from './volley.js';
 import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { time } from './rules.js';
 import { ExpeditionContact, ExpeditionTactics } from './expedition.js';
@@ -43,7 +43,7 @@ export class RaidBoss {
                 this.action.secondaryPoint.y = 0;
             }
         }
-        this.action.volley = createVolley(form, this.action, combat.arenaEdge);
+        this.action.volley = VolleyPattern.createVolley(form, this.action, combat.arenaEdge);
     }
 
     beginCast(kind, roll, p, rising, options, target, ledger, aim) {

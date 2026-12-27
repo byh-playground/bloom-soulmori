@@ -1,10 +1,10 @@
 import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { BASE } from '../../progression/equipment-catalog.js';
-import { createCombatRules } from '../../raid/simulation/rules.js';
+import { RaidCombatRules } from '../../raid/simulation/rules.js';
 import { ROSTER, MOB_EDGE, MOB_GROUND } from './mob-rules.js';
 import { FLOOR_TRAP } from './trap-floor.js';
 
-const { gravity } = createCombatRules(1).impact;
+const { gravity } = RaidCombatRules.createCombatRules(1).impact;
 export const TRAP_WARDEN = Object.freeze({
     ...ROSTER.root,
     hp: 3500,

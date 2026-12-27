@@ -1,7 +1,7 @@
 import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { DungeonRoute, MAX_DUNGEON_MOBS, ROOM_EDGE, SIDES } from './route.js';
 import { ROSTER, WALL_MARGIN, ENTRY_SECONDS, MOB_GROUND } from './mob-rules.js';
-import { DungeonMobCombat, edgeDistance, mobDistance, reached } from './mob-combat.js';
+import { DungeonMobCombat, MobContact } from './mob-combat.js';
 import { separateDungeonMobs } from './mob-spacing.js';
 import { TrapFloor, FLOOR_TRAP } from './trap-floor.js';
 import {
@@ -152,7 +152,7 @@ export class DungeonEncounter {
         let nearest = null;
         for (const m of this.#enemies) {
             if (m.hp <= 0 || m.phase === 'enter' || m === excluded) continue;
-            const gap = mobDistance(pos, m.root.position);
+            const gap = MobContact.mobDistance(pos, m.root.position);
             if (gap <= range) {
                 range = gap;
                 nearest = m;
@@ -183,9 +183,9 @@ export class DungeonEncounter {
             const length = spec.rushSpeed
                 ? Math.min(
                       spec.rushSpeed * spec.rushTime,
-                      edgeDistance(m.root.position, m.dir, ROOM_EDGE - WALL_MARGIN),
+                      MobContact.edgeDistance(m.root.position, m.dir, ROOM_EDGE - WALL_MARGIN),
                   )
-                : edgeDistance(m.root.position, m.dir, ROOM_EDGE);
+                : MobContact.edgeDistance(m.root.position, m.dir, ROOM_EDGE);
             m.warn.position.addScaledVector(m.dir, length / 2);
             m.warn.scale.set(spec.radius * 2, length, 1);
         } else m.warn.scale.set(spec.radius, spec.radius, 1);
@@ -259,7 +259,7 @@ export class DungeonEncounter {
 
     #advanceEntry(m, dt) {
         m.age += dt;
-        if (reached(m.age, ENTRY_SECONDS)) {
+        if (MobContact.reached(m.age, ENTRY_SECONDS)) {
             m.age = ENTRY_SECONDS;
             this.#poseEntry(m);
             m.phase = 'idle';

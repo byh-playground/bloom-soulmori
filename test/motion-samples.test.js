@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createMotionSamples } from '../src/debug/motion-samples.js';
-import { resolvePattern } from '../src/raid/simulation/pattern-variants.js';
-import { createCombatRules, DT } from '../src/raid/simulation/rules.js';
+import { CastVariation } from '../src/raid/simulation/pattern-variants.js';
+import { DT, RaidCombatRules } from '../src/raid/simulation/rules.js';
 
 const roster = [
     ['SLAM', 'SWEEP', 'SPIN', 'LEAP', 'BOLT'],
@@ -17,7 +17,7 @@ const roster = [
 for (const [index, kinds] of roster.entries()) {
     const tier = index + 1;
     test('motion lab samples every live attack on tier ' + tier + ' with the raid clock', () => {
-        const { bossPatterns } = createCombatRules(tier);
+        const { bossPatterns } = RaidCombatRules.createCombatRules(tier);
         const fallback = createMotionSamples(THREE, { tier, kind: 'UNKNOWN' });
         assert.equal(fallback.kind, kinds[0]);
         assert.deepEqual(
@@ -26,7 +26,7 @@ for (const [index, kinds] of roster.entries()) {
         );
         for (const kind of kinds)
             for (const roll of [0, 0.25, 0.5, 0.75, 1]) {
-                const pattern = resolvePattern(bossPatterns[kind], roll);
+                const pattern = CastVariation.resolvePattern(bossPatterns[kind], roll);
                 const samples = createMotionSamples(THREE, { tier, kind, roll });
                 const { frames, root, pose } = samples;
                 assert.equal(samples.kind, kind);

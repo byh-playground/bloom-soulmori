@@ -4,16 +4,16 @@ import { Vector3 } from '../src/vendor/three/three.module.js';
 import { BASE } from '../src/progression/model.js';
 import { bossForTier } from '../src/raid/boss-roster.js';
 import { ExpeditionContact, ExpeditionTactics } from '../src/raid/simulation/expedition.js';
-import { createCombatRules, time } from '../src/raid/simulation/rules.js';
-import { resolvePattern } from '../src/raid/simulation/pattern-variants.js';
+import { time, RaidCombatRules } from '../src/raid/simulation/rules.js';
+import { CastVariation } from '../src/raid/simulation/pattern-variants.js';
 
 // The previous combat balance remains the midpoint of every attack's range.
 function midpointRules(tier = 1) {
-    const rules = createCombatRules(tier);
+    const rules = RaidCombatRules.createCombatRules(tier);
     const bossPatterns = Object.fromEntries(
         Object.entries(rules.bossPatterns).map(([kind, range]) => [
             kind,
-            resolvePattern(range, 0.5),
+            CastVariation.resolvePattern(range, 0.5),
         ]),
     );
     return { ...rules, bossPatterns };

@@ -1,6 +1,6 @@
 import { ArcherLooks } from './looks.js';
 import { SLOT, LOOT, DEFINITIONS, EquipmentFusion, RARITY } from './equipment-catalog.js';
-import { isPrivateRaidChannel } from '../raid/relay/raid-transport-route.js';
+import { RaidTransportRoute } from '../raid/relay/raid-transport-route.js';
 import { SeededPRNG } from '../vendor/gamekit/deterministic.js';
 import { RAID_COMPATIBILITY } from '../raid/network-settings.js';
 import { EquipmentRoll } from './equipment-roll.js';
@@ -100,7 +100,7 @@ export class ProgressionProfile {
             throw Error('잘못된 던전 단계');
         if (
             privateChannel !== undefined &&
-            (mode !== 'online' || !isPrivateRaidChannel(privateChannel, tier))
+            (mode !== 'online' || !RaidTransportRoute.isPrivateRaidChannel(privateChannel, tier))
         )
             throw Error('잘못된 파티 전용 채널');
         if (this.#draft.run?.privateChannel)

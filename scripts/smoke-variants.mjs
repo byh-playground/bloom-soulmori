@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { join } from 'node:path';
 import { startLocalRelay } from '../server/local.js';
-import { createCombatRules, time } from '../src/raid/simulation/rules.js';
-import { nextRoll } from '../src/raid/simulation/pattern-variants.js';
+import { time, RaidCombatRules } from '../src/raid/simulation/rules.js';
+import { CastVariation } from '../src/raid/simulation/pattern-variants.js';
 import { bossForTier } from '../src/raid/boss-roster.js';
 
 const tier = 5;
@@ -84,12 +84,12 @@ async function enter(page) {
 async function record(page, lastCast) {
     return page.evaluate(
         async ({ tier, lastCast }) => {
-            const { createCombatRules } = await import('/src/raid/simulation/rules.js');
-            const { resolvePattern } = await import('/src/raid/simulation/pattern-variants.js');
-            const { createVolley } = await import('/src/raid/simulation/volley.js');
+            const { RaidCombatRules } = await import('/src/raid/simulation/rules.js');
+            const { CastVariation } = await import('/src/raid/simulation/pattern-variants.js');
+            const { VolleyPattern } = await import('/src/raid/simulation/volley.js');
             const { Vector3 } = await import('/src/vendor/three/three.module.js');
             const vector = (v) => v && new Vector3().fromArray(v);
-            const combat = createCombatRules(tier);
+            const combat = RaidCombatRules.createCombatRules(tier);
             const net = window.__soulmoriOnline;
             const { createRaidCheckpointCodec } = await import('/src/raid/checkpoint.js');
             const codec = createRaidCheckpointCodec(net.predictedCheckpoint);
@@ -144,11 +144,14 @@ async function record(page, lastCast) {
                         checkedVolley = true;
                     }
                 }
-                const pattern = resolvePattern(combat.bossPatterns[action.kind], action.roll);
+                const pattern = CastVariation.resolvePattern(
+                    combat.bossPatterns[action.kind],
+                    action.roll,
+                );
                 const { windupMs, activeMs, recoveryMs, radius, delayMs } = pattern;
                 const shots =
                     action.kind === 'BOLT'
-                        ? createVolley(
+                        ? VolleyPattern.createVolley(
                               'twins',
                               {
                                   pattern,
@@ -201,7 +204,7 @@ function checkFrames(left, right, firstCast, lastCast, ids, restored) {
     for (let i = 1; i <= lastCast; i++) {
         const kind = kindAt(i);
         const previous = expected[i - 1];
-        expected.push({ ...previous, [kind]: nextRoll(seed, i, previous[kind]) });
+        expected.push({ ...previous, [kind]: CastVariation.nextRoll(seed, i, previous[kind]) });
     }
     assert.deepEqual(
         restored.boss.lastRoll,
@@ -307,7 +310,7 @@ function checkFrames(left, right, firstCast, lastCast, ids, restored) {
     for (const kind of ['LEAP', 'BOLT']) {
         const ordered = samples.filter((s) => s.kind === kind).sort((a, b) => a.roll - b.roll);
         assert.ok(ordered.length >= 2);
-        const ranges = createCombatRules(tier).bossPatterns[kind];
+        const ranges = RaidCombatRules.createCombatRules(tier).bossPatterns[kind];
         for (const key of ['windupMs', 'activeMs', 'radius', 'delayMs']) {
             if (!ranges[key]) continue;
             const { min, max } = ranges[key];
