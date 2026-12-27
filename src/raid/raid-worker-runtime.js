@@ -1,285 +1,155 @@
 import { RaidJournal } from './raid-journal.js';
-import { processAuthorityEdge, retryAuthorityEdge } from './raid-authority-edge.js';
+import { WorkerAuthorityInput } from './raid-authority-edge.js';
 import { createWorkerRaidSocketFactory } from './relay/worker-raid-socket.js';
 import { createRaidConnection } from './online-client.js';
 import { createRaidHeadlessWorld } from './raid-headless-world.js';
 import { writeRaidWorkerFrame } from './raid-worker-frame.js';
-import { neutralRaidInput } from './raid-input.js';
-import { validRaidCommand } from './simulation/participant.js';
 import { ConfirmedRaidSettlement } from './settlement.js';
 import { projectRaidWorkerHud } from './raid-worker-hud-state.js';
 import { projectRaidBossView } from './raid-worker-boss-view.js';
 
-function handleControls(online, state, { generation, held, edge }) {
-    if (generation !== state.generation || !online.ready || state.hidden) return;
-    if (!validRaidCommand(held) || held[2] !== 0) return;
-    state.pendingHeld = held;
-    const sentHeld = flushHeld(online, state);
-    if (validRaidCommand(edge) && edge[2] !== 0)
-        processAuthorityEdge(online, state, edge, sentHeld);
-}
-
-function flushHeld(online, state) {
-    const payload = state.pendingHeld;
-    if (!payload || !online.ready) return false;
-    const held = (payload[0] << 8) | payload[1];
-    if (held !== state.held && !online.submit(payload)) return false;
-    state.held = held;
-    state.pendingHeld = null;
-    return true;
-}
-
-function startRecording(io, init, message, playerId) {
-    if (
-        !init.record ||
-        message.tick !== 0 ||
-        message.snapshot ||
-        message.group.players[0] !== playerId
-    )
-        return null;
-    const meta = { mode: 'online', matchId: message.group.id, seed: message.seed };
-    const journal = new RaidJournal({ ...init, ...meta });
-    io.emit({ type: 'record-start', meta });
-    return journal;
-}
-
-function createAuthorityConnection({ io, init, connection, visibility, world, state }) {
-    let journal;
-    let finished = false;
-    const { encounter } = world;
-    const online = createRaidConnection({
-        ...connection,
-        visibility,
-        onWelcome(playerId) {
-            world.welcome(playerId);
-            io.emit({ type: 'seat', playerId });
-        },
-        onCredentials(credentials) {
-            io.emit({ type: 'credentials', credentials });
-        },
-        onMissedRound() {
-            io.emit({ type: 'missed-round' });
-        },
-        onEmote(playerId, bytes) {
-            io.emit({ type: 'emote', playerId, bytes });
-        },
-        onState(status, failed) {
-            state.held = null;
-            state.pendingHeld = state.pendingAuthorityEdge = null;
-            state.generation++;
-            io.emit({
-                type: 'status',
-                status,
-                failed,
-                ready: status === '온라인',
-                generation: state.generation,
-            });
-        },
-        onStart(message) {
-            world.prime(message);
-            if (journal) io.emit({ type: 'record-interrupted' });
-            journal = startRecording(io, init, message, online.playerId);
-            finished = false;
-            state.roomKey = undefined;
-        },
-        onRestore(snapshot) {
-            journal?.rewind(snapshot.simTick);
-            world.restore(snapshot);
-        },
-        onTick(commands, context) {
-            world.tick(commands, context);
-            journal?.observe(context.tick, commands, context.membership, world);
-        },
-        onCheckpoint: world.checkpoint,
-        onConfirmedBoundary(boundary) {
-            world.publishLoot(boundary);
-            const record = journal?.confirm(boundary);
-            if (record) {
-                journal = null;
-                io.emit({ type: 'record-complete', record });
-            }
-            const { raid, boss } = encounter;
-            if (!finished && raid.finishedAt != null && raid.finishedAt < boundary) {
-                finished = true;
-                online.finish();
-                io.emit({
-                    type: 'terminal',
-                    facts: ConfirmedRaidSettlement.readFacts({
-                        units: world.units,
-                        player: world.readLocal(),
-                        raid,
-                        boss,
-                        loot: world.dungeon.lootHistory.readConfirmedLoot(),
-                        depth: world.dungeon.dungeon.depth,
-                    }),
-                });
-            }
-        },
-    });
-    return online;
-}
-
-function bindCommands({ io, online, visibility, diagnostic, state, advance, carrier }) {
-    return {
-        command(message) {
-            if (carrier?.receive(message)) return;
-            switch (message.type) {
-                case 'open':
-                    if (state.running) return;
-                    state.running = true;
-                    state.timer = setInterval(advance, 10);
-                    void online.connect().catch((error) =>
-                        io.emit({
-                            type: 'join-error',
-                            error: error.message,
-                            channel: error.channel,
-                        }),
-                    );
-                    break;
-                case 'controls':
-                    handleControls(online, state, message);
-                    break;
-                case 'emote':
-                    if (message.generation === state.generation) online.sendEmote(message.bytes);
-                    break;
-                case 'visibility':
-                    if ((message.hidden === true) === visibility.hidden) break;
-                    visibility.hidden = state.hidden = message.hidden === true;
-                    // A background tab releases movement, not its raid seat.
-                    if (state.hidden) {
-                        state.pendingAuthorityEdge = null;
-                        state.pendingHeld = neutralRaidInput();
-                        flushHeld(online, state);
-                    }
-                    visibility.dispatchEvent(new Event('visibilitychange'));
-                    break;
-                case 'suspend':
-                    online.suspend();
-                    break;
-                case 'diagnostic':
-                    if (online.ready)
-                        io.emit({
-                            type: 'diagnostic',
-                            id: message.id,
-                            tick: online.tick,
-                            confirmedBacklog: online.connection.confirmedBacklog,
-                            ...online.connection.badgeMetrics(),
-                        });
-                    break;
-                case 'checkpoint':
-                    // Explicit QA only, never part of the visual mailbox.
-                    if (diagnostic && online.ready)
-                        state.capture = { id: message.id, tick: message.tick };
-                    break;
-            }
-        },
-        close() {
-            state.running = false;
-            clearInterval(state.timer);
-            online.close();
-        },
-    };
-}
-
-function readProjectedScene(world) {
-    const {
-        dungeon: { dungeon },
-        players,
-        units,
-    } = world;
-    const key = dungeon.roomKey;
-    const actorSignature = units.map((u) => u.id).join(',');
-    return {
-        signature: key + ':' + actorSignature,
-        snapshot(epoch) {
-            const { depth, entry, trap, active, frameRoster } = dungeon;
-            const seats = new Map([...players].map(([id, body]) => [body, id]));
-            const archers = units.map((u) => ({
-                id: u.id,
-                seat: seats.get(u) ?? null,
-                nickname: u.nickname ?? null,
-                look: u.participant.profile.look,
-                ownerId: u.ownerId,
-                soul: u.isUserSoul,
-                player: u.isPlayer,
-            }));
-            return {
-                type: 'scene',
-                epoch,
-                roomKey: key,
-                depth,
-                entry,
-                trap,
-                active,
-                roster: frameRoster,
-                archers,
-            };
-        },
-    };
-}
-
-function publishProjection(world, io, state, epoch) {
-    const hud = projectRaidWorkerHud(world);
-    io.emit({ type: 'hud', epoch, ...hud });
-    const encounter = projectRaidBossView(world);
-    if (encounter) io.emit({ type: 'boss-view', epoch, ...encounter });
-    const trap = world.dungeon.dungeon.trapFrame();
-    const trapKey = trap ? epoch + ':' + trap.key + ':' + Number(trap.live) : null;
-    if (trapKey !== state.trapKey) {
-        state.trapKey = trapKey;
-        io.emit({ type: 'trap', epoch, frame: trap });
+class WorkerRaidRecording {
+    #io;
+    #init;
+    #journal;
+    constructor(io, init) {
+        this.#io = io;
+        this.#init = init;
     }
-    const { fieldLoot } = world.dungeon;
-    if (state.lootRevision === fieldLoot.revision && state.lootEpoch === epoch) return;
-    state.lootRevision = fieldLoot.revision;
-    state.lootEpoch = epoch;
-    io.emit({
-        type: 'drops',
-        epoch,
-        revision: state.lootRevision,
-        drops: fieldLoot.drops.map(({ key, rollSeed, rarity, x, z }) => ({
-            key,
-            rollSeed,
-            rarity,
-            x,
-            z,
-        })),
-    });
+
+    start(message, playerId) {
+        if (this.#journal) this.#io.emit({ type: 'record-interrupted' });
+        this.#journal = this.#startRecording(message, playerId);
+    }
+
+    #startRecording(message, playerId) {
+        const init = this.#init;
+        if (
+            !init.record ||
+            message.tick !== 0 ||
+            message.snapshot ||
+            message.group.players[0] !== playerId
+        )
+            return null;
+        const meta = { mode: 'online', matchId: message.group.id, seed: message.seed };
+        const journal = new RaidJournal({ ...init, ...meta });
+        this.#io.emit({ type: 'record-start', meta });
+        return journal;
+    }
+
+    rewind(tick) {
+        this.#journal?.rewind(tick);
+    }
+
+    observe(commands, context, world) {
+        this.#journal?.observe(context.tick, commands, context.membership, world);
+    }
+
+    confirm(boundary) {
+        const record = this.#journal?.confirm(boundary);
+        if (!record) return;
+        this.#journal = null;
+        this.#io.emit({ type: 'record-complete', record });
+    }
 }
 
-export function createSimulationRuntime(io, init) {
-    const visibility = new EventTarget();
-    visibility.hidden = false;
-    let epoch = 0;
-    const state = { generation: 0, roomKey: undefined, running: false, timer: null, capture: null };
-    const effects = [];
-    const world = createRaidHeadlessWorld(init, {
-        onFx: (kind, data) => effects.push({ kind, data }),
-        onLoot: (data) => io.emit({ type: 'loot', data }),
-    });
-    const carrier = init.connection.useWindowCarrier
-        ? createWorkerRaidSocketFactory((packet) => io.emit(packet))
-        : null;
-    const online = createAuthorityConnection({
-        io,
-        init,
-        connection: { ...init.connection, openSocket: carrier?.openSocket },
-        visibility,
-        world,
-        state,
-    });
-    world.bindConnection(online);
+class RaidWorkerProjection {
+    #io;
+    #epoch = 0;
+    #roomKey;
+    #trapKey;
+    #lootRevision;
+    #lootEpoch;
+    #effects = [];
 
-    function publish() {
-        const scene = readProjectedScene(world);
-        if (scene.signature !== state.roomKey) {
-            state.roomKey = scene.signature;
-            (io.emitFrameBoundary ?? io.emit)(scene.snapshot(++epoch));
+    constructor(io) {
+        this.#io = io;
+    }
+
+    effect(kind, data) {
+        this.#effects.push({ kind, data });
+    }
+
+    resetRoom() {
+        this.#roomKey = undefined;
+    }
+    discardEffects() {
+        this.#effects.length = 0;
+    }
+
+    static #snapshot(world, epoch, key) {
+        const {
+            dungeon: { dungeon },
+            players,
+            units,
+        } = world;
+        const { depth, entry, trap, active, frameRoster } = dungeon;
+        const seats = new Map([...players].map(([id, body]) => [body, id]));
+        const archers = units.map((u) => ({
+            id: u.id,
+            seat: seats.get(u) ?? null,
+            nickname: u.nickname ?? null,
+            look: u.participant.profile.look,
+            ownerId: u.ownerId,
+            soul: u.isUserSoul,
+            player: u.isPlayer,
+        }));
+        return {
+            type: 'scene',
+            epoch,
+            roomKey: key,
+            depth,
+            entry,
+            trap,
+            active,
+            roster: frameRoster,
+            archers,
+        };
+    }
+    #publishProjection(world, epoch) {
+        const hud = projectRaidWorkerHud(world);
+        this.#io.emit({ type: 'hud', epoch, ...hud });
+        const encounter = projectRaidBossView(world);
+        if (encounter) this.#io.emit({ type: 'boss-view', epoch, ...encounter });
+        const trap = world.dungeon.dungeon.trapFrame();
+        const trapKey = trap ? epoch + ':' + trap.key + ':' + Number(trap.live) : null;
+        if (trapKey !== this.#trapKey) {
+            this.#trapKey = trapKey;
+            this.#io.emit({ type: 'trap', epoch, frame: trap });
         }
-        publishProjection(world, io, state, epoch);
-        for (const effect of effects)
+        const { fieldLoot } = world.dungeon;
+        if (this.#lootRevision === fieldLoot.revision && this.#lootEpoch === epoch) return;
+        this.#lootRevision = fieldLoot.revision;
+        this.#lootEpoch = epoch;
+        this.#io.emit({
+            type: 'drops',
+            epoch,
+            revision: this.#lootRevision,
+            drops: fieldLoot.drops.map(({ key, rollSeed, rarity, x, z }) => ({
+                key,
+                rollSeed,
+                rarity,
+                x,
+                z,
+            })),
+        });
+    }
+
+    publish(world, online) {
+        const io = this.#io;
+        const key = world.dungeon.dungeon.roomKey;
+        const signature = key + ':' + world.units.map((u) => u.id).join(',');
+        if (signature !== this.#roomKey) {
+            this.#roomKey = signature;
+            (io.emitFrameBoundary ?? io.emit)(
+                RaidWorkerProjection.#snapshot(world, ++this.#epoch, key),
+            );
+        }
+        const epoch = this.#epoch;
+        this.#publishProjection(world, epoch);
+        for (const effect of this.#effects)
             io.emit({ type: 'fx', epoch, tick: world.clock.simTick, ...effect });
-        effects.length = 0;
+        this.#effects.length = 0;
         return io.publish((bytes) =>
             writeRaidWorkerFrame(bytes, world, {
                 epoch,
@@ -288,34 +158,204 @@ export function createSimulationRuntime(io, init) {
             }),
         );
     }
+}
 
-    function advance() {
-        if (!state.running || online.connection.ended) return;
+export class RaidWorkerSession {
+    #io;
+    #diagnostic;
+    #world;
+    #online;
+    #carrier;
+    #visibility = new EventTarget();
+    #input = new WorkerAuthorityInput();
+    #recording;
+    #projection;
+    #finished = false;
+    #running = false;
+    #timer = null;
+    #capture = null;
+
+    constructor(io, init) {
+        this.#io = io;
+        this.#diagnostic = init.diagnostic;
+        this.#visibility.hidden = false;
+        this.#recording = new WorkerRaidRecording(io, init);
+        this.#projection = new RaidWorkerProjection(io);
+        this.#world = createRaidHeadlessWorld(init, {
+            onFx: (kind, data) => this.#projection.effect(kind, data),
+            onLoot: (data) => io.emit({ type: 'loot', data }),
+        });
+        this.#carrier = init.connection.useWindowCarrier
+            ? createWorkerRaidSocketFactory((packet) => io.emit(packet))
+            : null;
+        this.#online = this.#createAuthorityConnection({
+            ...init.connection,
+            openSocket: this.#carrier?.openSocket,
+        });
+        this.#world.bindConnection(this.#online);
+    }
+
+    #createAuthorityConnection(connection) {
+        const io = this.#io;
+        const world = this.#world;
+        return createRaidConnection({
+            ...connection,
+            visibility: this.#visibility,
+            onWelcome: (playerId) => {
+                world.welcome(playerId);
+                io.emit({ type: 'seat', playerId });
+            },
+            onCredentials: (credentials) => io.emit({ type: 'credentials', credentials }),
+            onMissedRound: () => io.emit({ type: 'missed-round' }),
+            onEmote: (playerId, bytes) => io.emit({ type: 'emote', playerId, bytes }),
+            onState: (status, failed) => this.#onState(status, failed),
+            onStart: (message) => this.#onStart(message),
+            onRestore: (snapshot) => this.#onRestore(snapshot),
+            onTick: (commands, context) => this.#onTick(commands, context),
+            onCheckpoint: world.checkpoint,
+            onConfirmedBoundary: (boundary) => this.#onConfirmed(boundary),
+        });
+    }
+
+    #onState(status, failed) {
+        const generation = this.#input.resetGeneration();
+        this.#io.emit({
+            type: 'status',
+            status,
+            failed,
+            ready: status === '온라인',
+            generation,
+        });
+    }
+
+    #onStart(message) {
+        this.#world.prime(message);
+        this.#recording.start(message, this.#online.playerId);
+        this.#finished = false;
+        this.#projection.resetRoom();
+    }
+
+    #onRestore(snapshot) {
+        this.#recording.rewind(snapshot.simTick);
+        this.#world.restore(snapshot);
+    }
+
+    #onTick(commands, context) {
+        this.#world.tick(commands, context);
+        this.#recording.observe(commands, context, this.#world);
+    }
+
+    #onConfirmed(boundary) {
+        const world = this.#world;
+        world.publishLoot(boundary);
+        this.#recording.confirm(boundary);
+        const { raid, boss } = world.encounter;
+        if (!this.#finished && raid.finishedAt != null && raid.finishedAt < boundary) {
+            this.#finished = true;
+            this.#online.finish();
+            this.#io.emit({
+                type: 'terminal',
+                facts: ConfirmedRaidSettlement.readFacts({
+                    units: world.units,
+                    player: world.readLocal(),
+                    raid,
+                    boss,
+                    loot: world.dungeon.lootHistory.readConfirmedLoot(),
+                    depth: world.dungeon.dungeon.depth,
+                }),
+            });
+        }
+    }
+
+    #publish = () => this.#projection.publish(this.#world, this.#online);
+
+    #advance = () => {
+        const online = this.#online;
+        if (!this.#running || online.connection.ended) return;
         // Keep confirmed combat and settlement running, but skip unseen rendering work.
-        online.advance(performance.now(), visibility.hidden ? undefined : publish);
-        if (visibility.hidden) effects.length = 0;
-        flushHeld(online, state);
-        retryAuthorityEdge(online, state);
-        const { capture } = state;
+        online.advance(performance.now(), this.#visibility.hidden ? undefined : this.#publish);
+        if (this.#visibility.hidden) this.#projection.discardEffects();
+        this.#input.flushHeld(online);
+        this.#input.retryAuthorityEdge(online);
+        const capture = this.#capture;
         if (capture && online.confirmedTick >= capture.tick) {
             const checkpoint =
                 online.confirmedTick === capture.tick ? online.saveConfirmed() : null;
-            io.emit({
+            this.#io.emit({
                 type: 'checkpoint',
                 id: capture.id,
                 state: checkpoint?.simTick === capture.tick ? checkpoint : null,
             });
-            state.capture = null;
+            this.#capture = null;
+        }
+    };
+
+    #open() {
+        if (this.#running) return;
+        this.#running = true;
+        this.#timer = setInterval(this.#advance, 10);
+        void this.#online.connect().catch((error) =>
+            this.#io.emit({
+                type: 'join-error',
+                error: error.message,
+                channel: error.channel,
+            }),
+        );
+    }
+
+    #changeVisibility(message) {
+        const hidden = message.hidden === true;
+        if (hidden === this.#visibility.hidden) return;
+        this.#visibility.hidden = hidden;
+        this.#input.setHidden(this.#online, hidden);
+        this.#visibility.dispatchEvent(new Event('visibilitychange'));
+    }
+
+    command(message) {
+        if (this.#carrier?.receive(message)) return;
+        const online = this.#online;
+        switch (message.type) {
+            case 'open':
+                this.#open();
+                break;
+            case 'controls':
+                this.#input.handleControls(online, message);
+                break;
+            case 'emote':
+                if (message.generation === this.#input.generation) online.sendEmote(message.bytes);
+                break;
+            case 'visibility':
+                this.#changeVisibility(message);
+                break;
+            case 'suspend':
+                online.suspend();
+                break;
+            case 'diagnostic':
+                if (online.ready)
+                    this.#io.emit({
+                        type: 'diagnostic',
+                        id: message.id,
+                        tick: online.tick,
+                        confirmedBacklog: online.connection.confirmedBacklog,
+                        ...online.connection.badgeMetrics(),
+                    });
+                break;
+            case 'checkpoint':
+                // Explicit QA only, never part of the visual mailbox.
+                if (this.#diagnostic && online.ready)
+                    this.#capture = { id: message.id, tick: message.tick };
+                break;
         }
     }
 
-    return bindCommands({
-        io,
-        online,
-        visibility,
-        diagnostic: init.diagnostic,
-        state,
-        advance,
-        carrier,
-    });
+    close() {
+        this.#running = false;
+        clearInterval(this.#timer);
+        this.#online.close();
+    }
+}
+
+// GameKit's simulation-host resolves this exact named ESM export.
+export function createSimulationRuntime(io, init) {
+    return new RaidWorkerSession(io, init);
 }

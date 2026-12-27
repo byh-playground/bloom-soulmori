@@ -153,8 +153,7 @@ async function prepare(context) {
     });
 
     await traceModule(context, 'raid-authority-edge.js', (source, file) => {
-        const entry =
-            'export function processAuthorityEdge(online, state, payload, sentHeld, now = performance.now()) {';
+        const entry = 'processAuthorityEdge(online, payload, sentHeld, now = performance.now()) {';
         let next = once(
             source,
             entry,
@@ -164,7 +163,7 @@ async function prepare(context) {
         `,
             file,
         );
-        const expiry = 'if (state.hidden || now >= pending.expires) {';
+        const expiry = 'if (this.#hidden || now >= pending.expires) {';
         return once(
             next,
             expiry,
@@ -172,7 +171,7 @@ async function prepare(context) {
                 `
             console.debug('MESHQA ' + JSON.stringify({
                 kind: 'edge-expired', at: ${time}, edge: pending.payload[2],
-                reason: state.hidden ? 'hidden' : 'clock-or-carrier-expired',
+                reason: this.#hidden ? 'hidden' : 'clock-or-carrier-expired',
             }));
         `,
             file,
