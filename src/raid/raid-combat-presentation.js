@@ -85,9 +85,3 @@ export class RaidResultAnimation {
         if (time.done(raid.resultClock)) showRaidResult();
     }
 }
-
-// Stage callback adapter during projected-stage composition migration.
-export function createRaidPresentationStep(options) {
-    const owner = new RaidPresentationStep(options);
-    return owner.updatePresentation.bind(owner);
-}
