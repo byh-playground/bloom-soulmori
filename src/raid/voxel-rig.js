@@ -7,17 +7,13 @@ class VoxelBatch {
     #transform;
     #lastHeat = -1;
     #lastArmor = -1;
-    constructor(T, root, rig, parts) {
+    constructor(THREE, rig, parts, mesh, material) {
         this.#rig = rig;
         this.#parts = parts;
-        this.#color = new T.Color();
-        this.#transform = new T.Matrix4();
-        this.material = new T.MeshStandardMaterial({ roughness: 0.86 });
-        this.#mesh = new T.InstancedMesh(new T.BoxGeometry(), this.material, parts.length);
-        this.#mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-        this.#mesh.castShadow = this.#mesh.receiveShadow = true;
-        this.#mesh.frustumCulled = false;
-        root.add(this.#mesh);
+        this.#color = new THREE.Color();
+        this.#transform = new THREE.Matrix4();
+        this.#mesh = mesh;
+        this.material = material;
     }
     submit(armor, heat) {
         this.#rig.updateMatrixWorld(true);
@@ -68,6 +64,14 @@ export class VoxelRig {
         this.#parts.push({ node, tint: new this.#T.Color(tint), local: temp.matrix.clone(), glow });
     };
     build() {
-        return new VoxelBatch(this.#T, this.root, this.rig, this.#parts);
+        const THREE = this.#T,
+            parts = this.#parts;
+        const material = new THREE.MeshStandardMaterial({ roughness: 0.86 });
+        const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, parts.length);
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.castShadow = mesh.receiveShadow = true;
+        mesh.frustumCulled = false;
+        this.root.add(mesh);
+        return new VoxelBatch(THREE, this.rig, parts, mesh, material);
     }
 }
