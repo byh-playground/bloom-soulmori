@@ -360,7 +360,7 @@ src/raid/mount-raid.js,setupRaidCombat,domain-or-adapter-review,instance-owner,M
 src/raid/mount-raid.js,startRaidPresentation,domain-or-adapter-review,instance-owner,MountedRaid owns the composed per-run graph; mountRaid preserves the dynamic product entry.
 src/raid/mount-raid.js,mountRaid,factory-review,entrypoint-adapter,MountedRaid owns the composed per-run graph; mountRaid preserves the dynamic product entry.
 src/raid/network-settings.js,isRaidMoving,domain-or-adapter-review,review,
-src/raid/online-client.js,createRaidConnection,factory-review,review,
+src/raid/online-client.js,createRaidConnection,factory-review,instance-owner,"RaidConnection is returned directly to browser/Worker. Lifetime, confirmed and detached callbacks are owned by the instance."
 src/raid/online-replica.js,createOnlineReplica,factory-review,review,
 src/raid/online-replica.js,createOnlineInput,closure-api,review,
 src/raid/online-replica.js,bindProvisionalRaidInput,factory-review,review,
@@ -615,11 +615,11 @@ src/raid/relay/browser-mesh-carrier.js,createBrowserMeshCarrier,closure-api,revi
 src/raid/relay/browser-raid-carrier-route.js,selectBrowserRaidCarrier,domain-or-adapter-review,static-domain,RaidCarrierPolicy.selectBrowserRaidCarrier
 src/raid/relay/browser-raid-carrier-route.js,nextFreshRaidCarrier,domain-or-adapter-review,static-domain,RaidCarrierPolicy.nextFreshRaidCarrier
 src/raid/relay/browser-raid-relay.js,createBrowserRaidRelay,closure-api,review,
-src/raid/relay/browser-star-preview.js,previewUrl,domain-or-adapter-review,review,
-src/raid/relay/browser-star-preview.js,openCarrier,domain-or-adapter-review,review,
-src/raid/relay/browser-star-preview.js,openPreferredRaidSocket,domain-or-adapter-review,review,
-src/raid/relay/local-raid-socket.js,createLocalRaidSocketPair,factory-review,review,
-src/raid/relay/mesh-authority-timing.js,createMeshAuthorityTiming,closure-api,review,
+src/raid/relay/browser-star-preview.js,previewUrl,domain-or-adapter-review,static-domain,"PreferredRaidSocket / BrowserStarPreview owns the selected port, bounded timers or lifecycle; no message or canonical tick policy changed."
+src/raid/relay/browser-star-preview.js,openCarrier,domain-or-adapter-review,static-domain,"PreferredRaidSocket / BrowserStarPreview owns the selected port, bounded timers or lifecycle; no message or canonical tick policy changed."
+src/raid/relay/browser-star-preview.js,openPreferredRaidSocket,domain-or-adapter-review,static-domain,"PreferredRaidSocket / BrowserStarPreview owns the selected port, bounded timers or lifecycle; no message or canonical tick policy changed."
+src/raid/relay/local-raid-socket.js,createLocalRaidSocketPair,factory-review,static-domain,"LocalRaidSocket.pair owns the selected port, bounded timers or lifecycle; no message or canonical tick policy changed."
+src/raid/relay/mesh-authority-timing.js,createMeshAuthorityTiming,closure-api,instance-owner,"MeshAuthorityTiming owns the selected port, bounded timers or lifecycle; no message or canonical tick policy changed."
 src/raid/relay/mesh-preview-socket.js,isExactPayload,domain-or-adapter-review,review,
 src/raid/relay/raid-relay-checkpoint-start.js,startRaidCheckpoint,domain-or-adapter-review,instance-owner,RaidRelayPeer.startCheckpoint
 src/raid/relay/raid-relay-checkpoint-start.js,expireRaidPeers,domain-or-adapter-review,instance-owner,RaidPeerRoster.expire
@@ -627,11 +627,11 @@ src/raid/relay/raid-relay-checkpoint-start.js,afterRaidPeerRemoval,domain-or-ada
 src/raid/relay/raid-relay-checkpoint-start.js,requestRaidSnapshot,domain-or-adapter-review,instance-owner,RaidRelayPeer.requestSnapshot
 src/raid/relay/raid-relay-checkpoint-start.js,canServeRaidCheckpoint,domain-or-adapter-review,static-domain,RaidRelayPeer.canServeCheckpoint
 src/raid/relay/raid-relay-checkpoint-start.js,detachRaidSeat,domain-or-adapter-review,instance-owner,RaidRelayPeer.detachSeat
-src/raid/relay/raid-relay-recovery.js,prepareRaidCutover,domain-or-adapter-review,review,
-src/raid/relay/raid-relay-recovery.js,recoverPeers,domain-or-adapter-review,review,
-src/raid/relay/raid-relay-recovery.js,captureRaidCutover,domain-or-adapter-review,review,
-src/raid/relay/raid-relay-recovery.js,waitForExactCheckpoint,domain-or-adapter-review,review,
-src/raid/relay/raid-seal-mirror.js,createRaidSealMirror,closure-api,review,
+src/raid/relay/raid-relay-recovery.js,prepareRaidCutover,domain-or-adapter-review,static-domain,"RaidCutover and CheckpointRequest owns the selected port, bounded timers or lifecycle; no message or canonical tick policy changed."
+src/raid/relay/raid-relay-recovery.js,recoverPeers,domain-or-adapter-review,static-domain,"RaidCutover and CheckpointRequest owns the selected port, bounded timers or lifecycle; no message or canonical tick policy changed."
+src/raid/relay/raid-relay-recovery.js,captureRaidCutover,domain-or-adapter-review,static-domain,"RaidCutover and CheckpointRequest owns the selected port, bounded timers or lifecycle; no message or canonical tick policy changed."
+src/raid/relay/raid-relay-recovery.js,waitForExactCheckpoint,domain-or-adapter-review,instance-owner,"RaidCutover and CheckpointRequest owns the selected port, bounded timers or lifecycle; no message or canonical tick policy changed."
+src/raid/relay/raid-seal-mirror.js,createRaidSealMirror,closure-api,instance-owner,"RaidSealMirror owns the selected port, bounded timers or lifecycle; no message or canonical tick policy changed."
 src/raid/relay/raid-transport-route.js,isPrivateRaidChannel,domain-or-adapter-review,static-domain,RaidTransportRoute.isPrivateRaidChannel
 src/raid/relay/raid-transport-route.js,raidTransportKind,domain-or-adapter-review,static-domain,RaidTransportRoute.raidTransportKind
 src/raid/relay/raid-transport-route.js,isBrowserRaidChannel,domain-or-adapter-review,static-domain,RaidTransportRoute.isBrowserRaidChannel
@@ -655,8 +655,8 @@ src/raid/relay/relay-wire.js,broadcastRaidCommands,domain-or-adapter-review,inst
 src/raid/relay/relay-wire.js,handleRaidHello,domain-or-adapter-review,instance-owner,RaidRelayPeer.hello
 src/raid/relay/relay-wire.js,sendRaidWelcome,domain-or-adapter-review,instance-owner,RaidRelayPeer.welcome
 src/raid/relay/relay-wire.js,rejectPendingRaidPeer,domain-or-adapter-review,instance-owner,RaidRelayPeer.rejectPending
-src/raid/relay/worker-raid-socket.js,messageSize,domain-or-adapter-review,review,
-src/raid/relay/worker-raid-socket.js,createWorkerRaidSocketFactory,closure-api,review,
+src/raid/relay/worker-raid-socket.js,messageSize,domain-or-adapter-review,static-domain,WorkerRaidSocketFactory owns current socket/generation; RaidSocketPayload.size owns the storage byte decision.
+src/raid/relay/worker-raid-socket.js,createWorkerRaidSocketFactory,closure-api,instance-owner,WorkerRaidSocketFactory owns current socket/generation; RaidSocketPayload.size owns the storage byte decision.
 src/raid/render-presentation.js,captureRaidRenderPose,domain-or-adapter-review,review,
 src/raid/render-presentation.js,applyRaidRenderPose,domain-or-adapter-review,review,
 src/raid/resonance-vfx.js,createRingGeometry,factory-review,static-domain,ResonanceVfx.createRingGeometry; Static constructor-only ring geometry setup

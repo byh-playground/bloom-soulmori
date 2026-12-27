@@ -4,7 +4,7 @@ import { RaidOverlayPreparation } from '../ui/raid-hud.js';
 import { waitForGpu } from '../vendor/gamekit/three-kit.js';
 import { ArcherLooks } from '../progression/looks.js';
 import { raidSessions } from './entry.js';
-import { createRaidConnection } from './online-client.js';
+import { RaidConnection } from './online-client.js';
 
 export class RaidAdmission {
     #ports;
@@ -73,7 +73,7 @@ export class RaidAdmission {
         const { healthUrl, activeRun, tier, guest, identity, makeCheckpoint, onConfirmedBoundary } =
             this.#ports;
         const previous = raidSessions.load(activeRun, healthUrl);
-        return createRaidConnection({
+        return new RaidConnection({
             healthUrl,
             tier,
             meta: {

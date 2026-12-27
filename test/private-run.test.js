@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRaidConnection } from '../src/raid/online-client.js';
+import { RaidConnection } from '../src/raid/online-client.js';
 import { createRaidSessionActions } from '../src/raid/session-actions.js';
 import { RaidJoinError, raidSessions } from '../src/raid/entry.js';
 import { RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
@@ -72,7 +72,7 @@ test('private raid rejects a substituted public welcome before hello or fallback
     let dials = 0;
     const socket = new EventTarget();
     socket.close = () => {};
-    const connection = createRaidConnection({
+    const connection = new RaidConnection({
         tier: 1,
         healthUrl: url,
         meta: {},

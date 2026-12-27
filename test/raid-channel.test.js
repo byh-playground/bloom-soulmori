@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startLocalRelay } from '../server/local.js';
-import { createRaidConnection } from '../src/raid/online-client.js';
+import { RaidConnection } from '../src/raid/online-client.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
 import {
     RAID_NETWORK_SETTINGS,
@@ -90,7 +90,7 @@ test('native WebSocket without a document: late admission, confirmed commands, r
         let predicted = false;
         let replay = false;
         let repairs = 0;
-        const conn = createRaidConnection({
+        const conn = new RaidConnection({
             healthUrl: server.url + '/health',
             visibility,
             tier: 1,
