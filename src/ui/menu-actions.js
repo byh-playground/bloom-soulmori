@@ -101,9 +101,9 @@ function menuReturnState({ current, gearOrigin }, path, from) {
 
 function navigateFromMenu(path, ctx) {
     const { menuState, routeNow, routeTo } = ctx;
-    if (path === '/dungeons') menuState.tier = null;
+    if (path === '/dungeons') menuState.selectTier(null);
     if (path === '/equipment' && routeNow() === '/forge') {
-        menuState.item = menuState.main;
+        menuState.selectItem(menuState.main);
     }
     const from = routeNow();
     routeTo(path, false, menuReturnState(ctx, path, from));
@@ -119,7 +119,7 @@ function handleRaidNavigation(b, ctx) {
         return startAttempt();
     }
     if (b.dataset.tier) {
-        menuState.tier = Number(b.dataset.tier);
+        menuState.selectTier(Number(b.dataset.tier));
         renderMenu();
         shellContent.querySelector(`[data-tier="${menuState.tier}"]`)?.focus();
         return true;
@@ -132,11 +132,7 @@ function handleRaidNavigation(b, ctx) {
 function handleEquipment(b, ctx) {
     const { menuState, current, renderMenu, shellContent, gearDialog } = ctx;
     if (b.dataset.slot) {
-        menuState.slot = b.dataset.slot;
-        menuState.donorPage = 0;
-        menuState.item = menuState.main = current().equipped[b.dataset.slot];
-        menuState.donor = null;
-        menuState.forgeResult = null;
+        menuState.changeSlot(b.dataset.slot, current().equipped[b.dataset.slot]);
         renderMenu();
         shellContent
             .querySelector(`[data-slot="${menuState.slot}"]`)
@@ -164,7 +160,7 @@ function handleEquipment(b, ctx) {
         return true;
     }
     if (b.dataset.item) {
-        menuState.item = b.dataset.item;
+        menuState.selectItem(b.dataset.item);
         renderMenu();
         shellContent
             .querySelector(`[data-item="${menuState.item}"]`)
@@ -172,7 +168,7 @@ function handleEquipment(b, ctx) {
         return true;
     }
     if (b.dataset.donorPage) {
-        menuState.donorPage = Number(b.dataset.donorPage);
+        menuState.viewDonorPage(Number(b.dataset.donorPage));
         renderMenu();
         shellContent.querySelector('[data-donor]')?.focus({ preventScroll: true });
         return true;
@@ -185,16 +181,12 @@ function handleEquipment(b, ctx) {
 function handleForge(b, ctx) {
     const { menuState, routeTo, gearOrigin, renderMenu, shellContent } = ctx;
     if (b.dataset.forgeMain) {
-        menuState.main = b.dataset.forgeMain;
-        menuState.donor = null;
-        menuState.donorPage = 0;
-        menuState.forgeResult = null;
+        menuState.selectMain(b.dataset.forgeMain);
         routeTo('/forge', false, gearOrigin());
         return true;
     }
     if (b.dataset.donor) {
-        menuState.donor = menuState.donor === b.dataset.donor ? null : b.dataset.donor;
-        menuState.forgeResult = null;
+        menuState.toggleDonor(b.dataset.donor);
         renderMenu();
         const tile = shellContent.querySelector(`[data-donor="${b.dataset.donor}"]`);
         tile?.focus({ preventScroll: true });
@@ -203,7 +195,7 @@ function handleForge(b, ctx) {
     }
     if (b.hasAttribute('data-clear-donor')) {
         const previous = menuState.donor;
-        menuState.donor = null;
+        menuState.reconcileDonor(null);
         renderMenu();
         shellContent.querySelector(`[data-donor="${previous}"]`)?.focus({ preventScroll: true });
         return true;
@@ -272,9 +264,7 @@ function bindForgeDialog(ctx) {
                     new ProgressionProfile(p).fuseItem(menuState.main, menuState.donor),
                 );
                 dialog.close();
-                menuState.forgeResult = rows;
-                menuState.donor = null;
-                menuState.donorPage = 0;
+                menuState.finishForge(rows);
                 renderMenu();
                 shellContent.querySelector('.forge-result')?.focus({ preventScroll: true });
                 showStatus('합성 완료 · 재료 1개 소모');

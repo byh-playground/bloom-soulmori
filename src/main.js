@@ -1,3 +1,4 @@
+import { GearMenuSelection } from './ui/gear-menu-selection.js';
 import { importCommunityGame } from './vendor/community/bridge.js';
 import { createNavigation, routeNow, raidRoute } from './ui/navigation.js';
 import { createMenuShowcase } from './ui/menu-showcase.js';
@@ -18,7 +19,7 @@ import { RAID_COMPATIBILITY } from './raid/network-settings.js';
 import { PartyRun } from './community/party-run.js';
 import { openPanel } from './community/panel-session.js';
 import { openCommunitySession } from './community/session.js';
-import { createProgressSave } from './progression/storage.js';
+import { ProductSaveSession, ProductRaidSession, MenuInteraction } from './ui/product-session.js';
 import { LOOT, ProgressionProfile, RaidLoadout } from './progression/model.js';
 
 const query = new URLSearchParams(location.search);
@@ -72,49 +73,40 @@ if (pwa) {
     window.addEventListener('appinstalled', syncInstallButton);
     standalone.addEventListener('change', syncInstallButton);
 }
-let save = null,
-    saveFailure = null,
-    appMode = 'menu',
-    activeRun = null,
-    changedElsewhere = false;
-if (!laboratory) {
-    try {
-        save = createProgressSave(seedNow);
-        if (community) community.onDeactivate(() => save.dispose());
-        await save.load();
-        save.onExternalChange(() => {
-            changedElsewhere = true;
-            if (appMode === 'menu') {
-                showStatus('다른 탭에서 저장이 변경됐어요. 새로고침 후 계속해 주세요.', true);
-                if (!shell.hidden) renderMenu();
-            }
-        });
-    } catch (e) {
-        saveFailure = e;
-    }
-}
+const account = new ProductSaveSession();
+const product = new ProductRaidSession();
+const interaction = new MenuInteraction(shellStatus);
+const current = () => account.data;
+const mutate = account.mutate.bind(account);
+const showStatus = interaction.showStatus.bind(interaction);
+if (!laboratory)
+    await account.load(seedNow, community, () => {
+        if (product.mode === 'menu') {
+            showStatus('다른 탭에서 저장이 변경됐어요. 새로고침 후 계속해 주세요.', true);
+            if (!shell.hidden) renderMenu();
+        }
+    });
 if (laboratory) {
-    appMode = 'lab';
+    product.inspectLab();
     if (preview) {
         document.body.classList.add('preview-mode');
         if (parent !== window) parent.postMessage({ type: 'soulmori-demo-loading' }, '*');
     }
-} else if (save && !saveFailure) {
+} else if (account.available) {
     const match = raidRoute(routeNow());
     if (
         match &&
-        save.data.run &&
-        String(save.data.run.id) === match[1] &&
-        (!community?.mode || (save.data.run.mode ?? 'local') === community.mode)
+        account.data.run &&
+        String(account.data.run.id) === match[1] &&
+        (!community?.mode || (account.data.run.mode ?? 'local') === community.mode)
     ) {
-        activeRun = structuredClone(save.data.run);
-        appMode = 'raid';
+        product.resume(account.data.run);
         document.body.classList.add('product-raid');
     } else if (match) {
         history.replaceState(
             null,
             '',
-            save.data.lastResult?.id === Number(match[1]) ? '#/result' : '#/',
+            account.data.lastResult?.id === Number(match[1]) ? '#/result' : '#/',
         );
     }
 }
@@ -123,33 +115,13 @@ const directEntry = Boolean(community?.mode && routeNow() === '/');
 const requestedTier = query.get('tier');
 const validTier = /^[1-9]\d*$/.test(requestedTier) && Number(requestedTier) <= LOOT.tiers;
 const rehearsal = artLab && query.get('scene') === 'R4' && validTier;
-let dungeonTier =
-    activeRun?.tier || ((preview || rehearsal) && validTier ? Number(requestedTier) : 1);
+product.configureTier((preview || rehearsal) && validTier ? Number(requestedTier) : 1);
 
-let menuState = {
-    tier: null,
-    slot: 'weapon',
-    item: null,
-    main: null,
-    donor: null,
-    donorPage: 0,
-    forgeResult: null,
-    rewardSelectionApplied: null,
-};
-let busy = false,
-    pendingEntry = null,
-    statusTimer = 0,
-    dialogReturnFocus = null;
-function showStatus(text, persistent = false) {
-    shellStatus.textContent = text;
-    shellStatus.hidden = false;
-    clearTimeout(statusTimer);
-    if (!persistent) statusTimer = setTimeout(() => (shellStatus.hidden = true), 3000);
-}
+const menuState = new GearMenuSelection();
 const { routeTo, focusMenuHeading } = createNavigation({
     community,
     laboratory,
-    appMode: directEntry ? 'raid' : appMode,
+    appMode: directEntry ? 'raid' : product.mode,
     renderMenu,
     shellContent,
 });
@@ -163,28 +135,6 @@ function gearReturnActions(blocked) {
     const action = resultRaidAction(r.status, r.tier);
     return `<footer class="gear-return" aria-label="다음 도전"><button type="button" data-nav="/result">전투 결과</button><button type="button" class="primary" data-enter="${action.tier}" data-entry-action ${blocked ? 'disabled' : ''}><span data-entry-label>${action.label}</span></button><span class="entry-sr-only" data-entry-live role="status"></span></footer>`;
 }
-function current() {
-    return save.data;
-}
-async function mutate(fn) {
-    if (busy || !save || saveFailure || changedElsewhere)
-        throw Error(
-            changedElsewhere
-                ? '저장이 변경되었습니다. 새로고침해 주세요.'
-                : '저장 작업이 진행 중이거나 사용할 수 없습니다.',
-        );
-    busy = true;
-    try {
-        let result;
-        await save.update((p) => {
-            result = fn(p);
-            if (result === null) return false;
-        });
-        return result;
-    } finally {
-        busy = false;
-    }
-}
 function setMenuVisible() {
     document.body.classList.add('menu-mode');
     shell.hidden = false;
@@ -195,26 +145,26 @@ function rewardTile(item) {
 }
 const menuShowcase = createMenuShowcase({
     routeNow,
-    hasPendingEntry: () => pendingEntry !== null,
+    hasPendingEntry: () => interaction.pending !== null,
     isDisabled: () => query.get('preview') === '0',
 });
 const syncDemo = menuShowcase.sync;
 function renderMenu() {
-    if (appMode !== 'menu') return;
+    if (product.mode !== 'menu') return;
     setMenuVisible();
     let path = routeNow();
     if (!homeRoutes.has(path)) {
         path = '/';
         history.replaceState(null, '', '#/');
     }
-    if (!save || saveFailure) {
+    if (!account.available) {
         shellHead.hidden = false;
         shellContent.className = 'app-content';
-        shellContent.innerHTML = `<div class="page"><div class="error-box">저장 데이터를 열 수 없습니다. 기존 기록은 덮어쓰지 않았습니다.<br>${escapeHTML(saveFailure?.message || '저장소 초기화 실패')}</div><button type="button" data-reload>다시 불러오기</button></div>`;
+        shellContent.innerHTML = `<div class="page"><div class="error-box">저장 데이터를 열 수 없습니다. 기존 기록은 덮어쓰지 않았습니다.<br>${escapeHTML(account.error?.message || '저장소 초기화 실패')}</div><button type="button" data-reload>다시 불러오기</button></div>`;
         return;
     }
     const p = current();
-    const blocked = changedElsewhere || pendingEntry !== null;
+    const blocked = account.conflicted || interaction.pending !== null;
     const { nextTier, completed } = ProgressionProfile.getStageProgress(p);
     const title = {
         '/': 'SOULMORI',
@@ -237,9 +187,9 @@ function renderMenu() {
             completed,
             totalClears: p.clears.reduce((total, count) => total + count, 0),
             canForge: GearForgeAvailability.hasFusionMaterials(p),
-            blocked: changedElsewhere,
+            blocked: account.conflicted,
         });
-        if (pendingEntry) setEntryFeedback(shellContent, true);
+        if (interaction.pending) setEntryFeedback(shellContent, true);
         syncInstallButton();
         syncDemo();
         return;
@@ -249,7 +199,7 @@ function renderMenu() {
         path === '/equipment' || path === '/forge' ? gearReturnActions(blocked) : '';
     switch (path) {
         case '/dungeons':
-            renderStageMenu(shellContent, p, menuState, nextTier, changedElsewhere, blocked);
+            renderStageMenu(shellContent, p, menuState, nextTier, account.conflicted, blocked);
             break;
         case '/equipment':
             renderEquipmentMenu(
@@ -288,26 +238,26 @@ const {
     mutate,
     current,
     get appMode() {
-        return appMode;
+        return product.mode;
     },
     get activeRun() {
-        return activeRun;
+        return product.run;
     },
     get hasDemo() {
         return menuShowcase.hasFrame;
     },
     get pendingEntry() {
-        return pendingEntry;
+        return interaction.pending;
     },
     set pendingEntry(value) {
-        pendingEntry = value;
+        interaction.waitFor(value);
     },
     get changedElsewhere() {
-        return changedElsewhere;
+        return account.conflicted;
     },
-    updateSave: (change) => save.update(change),
+    updateSave: (change) => account.update(change),
     noteConflict() {
-        changedElsewhere = true;
+        account.noteConflict();
     },
 });
 
@@ -331,29 +281,29 @@ const menuActions = {
     gearOrigin,
     startAttempt,
     get busy() {
-        return busy;
+        return account.busy;
     },
     get pendingEntry() {
-        return pendingEntry;
+        return interaction.pending;
     },
     get changedElsewhere() {
-        return changedElsewhere;
+        return account.conflicted;
     },
     get dialogReturnFocus() {
-        return dialogReturnFocus;
+        return interaction.focus;
     },
     setDialogFocus(control) {
-        dialogReturnFocus = control;
+        interaction.returnFocusTo(control);
     },
     noteConflict() {
-        changedElsewhere = true;
+        account.noteConflict();
     },
 };
 
 // Complete any isolation reload before the menu can start or resume a raid.
 const reloadingForIsolation =
-    pwa && appMode === 'menu' && save && !saveFailure && (await preparePwaIsolationReload())?.();
-if (appMode === 'menu' && !reloadingForIsolation && !directEntry) {
+    pwa && product.mode === 'menu' && account.available && (await preparePwaIsolationReload())?.();
+if (product.mode === 'menu' && !reloadingForIsolation && !directEntry) {
     document.getElementById('app-home').onclick = () => routeTo('/');
     mountMenuActions(menuActions);
     menuShowcase.bind();
@@ -361,14 +311,14 @@ if (appMode === 'menu' && !reloadingForIsolation && !directEntry) {
     if (routeNow() === '/' && matchMedia('(pointer: fine)').matches) focusMenuHeading('/');
 }
 if (!laboratory && !reloadingForIsolation) {
-    gearDialog.addEventListener('close', () => dialogReturnFocus?.focus({ preventScroll: true }));
+    gearDialog.addEventListener('close', () => interaction.focus?.focus({ preventScroll: true }));
     const rewardRoot =
-        appMode === 'raid' || directEntry
+        product.mode === 'raid' || directEntry
             ? document.getElementById('raid-reward-items')
             : shellContent;
     rewardRoot.addEventListener('click', (event) => {
         const tile = event.target.closest('[data-reward]');
-        if (tile && !busy && !pendingEntry) showRewardComparison(tile, menuActions);
+        if (tile && !account.busy && !interaction.pending) showRewardComparison(tile, menuActions);
     });
     window.addEventListener('hashchange', () => {
         const dialog = document.getElementById('forge-confirm');
@@ -377,9 +327,9 @@ if (!laboratory && !reloadingForIsolation) {
         const guestDialog = document.getElementById('guest-confirm');
         if (guestDialog.open) guestDialog.close();
         const match = raidRoute(routeNow());
-        if (appMode === 'menu' && !match) {
+        if (product.mode === 'menu' && !match) {
             // A late probe must not launch a raid or clear the new screen's own pending state.
-            pendingEntry = null;
+            interaction.cancelEntry();
             renderMenu();
             focusMenuHeading(routeNow());
         } else {
@@ -387,7 +337,7 @@ if (!laboratory && !reloadingForIsolation) {
         }
     });
 }
-function resultRaidAction(outcome, playedTier = dungeonTier) {
+function resultRaidAction(outcome, playedTier = product.tier) {
     const { nextTier } = ProgressionProfile.getStageProgress(current());
     const tier = outcome === 'failed' ? Math.min(playedTier, nextTier) : nextTier;
     const label = tier === playedTier ? `${tier}단계 다시 도전` : `다음 도전 · ${tier}단계`;
@@ -398,7 +348,7 @@ async function retryProductRaid(outcome) {
 }
 
 async function onlineSocket() {
-    return activeRun?.mode === 'online' &&
+    return product.run?.mode === 'online' &&
         query.get('browserStar') !== 'wss' &&
         typeof globalThis.RTCPeerConnection === 'function'
         ? (await import('./raid/relay/browser-star-preview.js')).openPreferredRaidSocket
@@ -406,9 +356,9 @@ async function onlineSocket() {
 }
 
 async function launchRaid(partyRun) {
-    const locked = community?.mode || activeRun?.privateChannel;
-    if (activeRun?.mode === 'online') {
-        if (activeRun.version !== RAID_COMPATIBILITY.version) {
+    const locked = community?.mode || product.run?.privateChannel;
+    if (product.run?.mode === 'online') {
+        if (product.run.version !== RAID_COMPATIBILITY.version) {
             if (locked) throw new RaidJoinError('진행 중인 도전의 버전이 다릅니다.');
             return replaceActiveOnlineRun();
         }
@@ -418,23 +368,23 @@ async function launchRaid(partyRun) {
         const { mountRaid } = await importCommunityGame();
         const openBrowserRaidSocket = await onlineSocket();
         await mountRaid({
-            firstRaid: Boolean(activeRun && !save.data.clears.some(Boolean)),
+            firstRaid: Boolean(product.run && !account.data.clears.some(Boolean)),
             rehearsal,
-            launchSeed: activeRun?.seed ?? 1209,
+            launchSeed: product.run?.seed ?? 1209,
             launchProfile: RaidLoadout.computeProfile(
-                activeRun?.loadout ??
+                product.run?.loadout ??
                     ProgressionProfile.getLoadout(ProgressionProfile.defaultProfile(1)),
-                laboratory ? query.get('look') : activeRun?.look,
+                laboratory ? query.get('look') : product.run?.look,
             ),
-            dungeonTier,
-            activeRun,
+            dungeonTier: product.tier,
+            activeRun: product.run,
             onlineConfig:
-                activeRun?.mode === 'online'
+                product.run?.mode === 'online'
                     ? { healthUrl, guest: guestProfile.get(), openBrowserRaidSocket, partyRun }
                     : null,
             preview,
             guidedPreview,
-            appMode,
+            appMode: product.mode,
             routeTo,
             returnToCommunity: community?.requestReturn,
             completeProductRaid,
@@ -444,12 +394,9 @@ async function launchRaid(partyRun) {
             resultRaidAction,
             showStatus,
             readonlyTile: rewardTile,
-            getItem: (id) => ProgressionProfile.itemOf(save.data, id),
+            getItem: (id) => ProgressionProfile.itemOf(account.data, id),
             reloadAfterConflict: async () => {
-                if (changedElsewhere) {
-                    await save.load();
-                    changedElsewhere = false;
-                }
+                await account.reloadAfterConflict();
             },
         });
     } catch (error) {
@@ -461,7 +408,7 @@ async function launchRaid(partyRun) {
 let partyRun;
 try {
     if (directEntry) {
-        if (!save || saveFailure)
+        if (!account.available)
             throw new RaidJoinError('저장 데이터를 열 수 없습니다. 기존 기록은 유지됩니다.');
         loadingEl.hidden = false;
         loadingEl.textContent = '레이드에 연결하는 중…';
@@ -470,13 +417,11 @@ try {
         const ticket = partyRun ? partyRun.run : await startAttempt();
         if (!ticket || community.signal.aborted)
             throw new RaidJoinError('레이드 입장이 취소되었어요.');
-        activeRun = partyRun ? ticket : structuredClone(ticket);
-        appMode = 'raid';
-        dungeonTier = activeRun.tier;
-        history.replaceState(null, '', '#/raid/' + activeRun.id);
+        product.enter(ticket, Boolean(partyRun));
+        history.replaceState(null, '', '#/raid/' + product.run.id);
         document.body.classList.add('product-raid');
     }
-    if (appMode !== 'menu') await launchRaid(partyRun);
+    if (product.mode !== 'menu') await launchRaid(partyRun);
     community?.ready();
 } catch (error) {
     if (!(error instanceof RaidJoinError)) console.error(error);
@@ -492,7 +437,7 @@ try {
             error instanceof RaidJoinError ? error.message : '게임 실행 오류: ' + error.message,
             true,
             community?.requestReturn ?? (() => routeTo('/')),
-            activeRun?.mode === 'online' && error instanceof RaidJoinError
+            product.run?.mode === 'online' && error instanceof RaidJoinError
                 ? abandonDisconnectedRaid
                 : undefined,
         );

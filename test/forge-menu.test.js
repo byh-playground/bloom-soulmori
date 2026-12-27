@@ -1,3 +1,4 @@
+import { GearMenuSelection } from '../src/ui/gear-menu-selection.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ProgressionProfile, EquipmentRoll } from '../src/progression/model.js';
@@ -12,18 +13,18 @@ test('forge menu hides the result until material selection, then renders preview
             receipts.push({ key: 32 + receipts.length, rarity: 1, rollSeed: seed });
     }
     const { items } = new ProgressionProfile(profile).settleRun(run.id, 'cleared', { receipts });
-    const state = { slot: 'weapon', main: items[0], donor: null, donorPage: 0, forgeResult: null };
+    const state = new GearMenuSelection();
+    state.selectMain(items[0]);
     const shell = { innerHTML: '', querySelector: () => null };
     renderForgeMenu(shell, profile, state, '', false);
     assert.doesNotMatch(shell.innerHTML, /forge-result-title|undefined/);
     assert.match(shell.innerHTML, /재료를 골라 주세요/);
-    state.donor = items[1];
+    state.toggleDonor(items[1]);
     renderForgeMenu(shell, profile, state, '', false);
     assert.match(shell.innerHTML, /합성 결과/);
     assert.match(shell.innerHTML, /1개 소모/);
     assert.match(shell.innerHTML, /data-confirm-forge class="primary"/);
-    state.forgeResult = new ProgressionProfile(profile).fuseItem(state.main, state.donor);
-    state.donor = null;
+    state.finishForge(new ProgressionProfile(profile).fuseItem(state.main, state.donor));
     renderForgeMenu(shell, profile, state, '', false);
     assert.match(shell.innerHTML, /forge-panel forge-result/);
     assert.match(shell.innerHTML, /합성 완료/);

@@ -108,11 +108,11 @@ src/dungeon/trap-floor-art.js,createTrapFloorArt,closure-api,review,
 src/main.js,guestLabel,domain-or-adapter-review,review,
 src/main.js,seedNow,domain-or-adapter-review,review,
 src/main.js,syncInstallButton,domain-or-adapter-review,review,
-src/main.js,showStatus,domain-or-adapter-review,review,
+src/main.js,showStatus,domain-or-adapter-review,instance-owner,MenuInteraction owns status timer id and status node
 src/main.js,gearOrigin,domain-or-adapter-review,review,
 src/main.js,gearReturnActions,domain-or-adapter-review,review,
-src/main.js,current,domain-or-adapter-review,review,
-src/main.js,mutate,domain-or-adapter-review,review,
+src/main.js,current,domain-or-adapter-review,instance-owner,Store DTO returned through ProductSaveSession.data; thin data-provider callback at composition
+src/main.js,mutate,domain-or-adapter-review,instance-owner,ProductSaveSession.mutate owns race/lock and releases in finally
 src/main.js,setMenuVisible,domain-or-adapter-review,review,
 src/main.js,rewardTile,domain-or-adapter-review,review,
 src/main.js,renderMenu,domain-or-adapter-review,review,
