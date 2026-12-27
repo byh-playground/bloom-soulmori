@@ -59,8 +59,8 @@ export function bindRaidInputAndHud({
         },
         visual.zoomLevel,
     ));
-    ({ neutralInput: controls.neutralInput, sampleInput: controls.sampleInput } =
-        controls.commands);
+    controls.neutralInput = controls.commands.neutralInput;
+    controls.sampleInput = controls.commands.sampleInput.bind(controls.commands);
     wireArcherControlPorts({ controls, encounter, population, foundation, visual });
     wireRaidHudView({
         controls,
