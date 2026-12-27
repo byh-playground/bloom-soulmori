@@ -2,7 +2,7 @@ import { VERSION } from '../version.js';
 import { DETERMINISTIC_MATH_VERSION } from '../vendor/gamekit/deterministic.js';
 import { RAID_COMBAT_TPS, RAID_NETWORK_SETTINGS } from './network-settings.js';
 import { createRaidHeadlessWorld } from './raid-headless-world.js';
-import { raidDigest, CHECK_EVERY, MAX_TICKS, SIMULATION_VERSION } from './raid-journal.js';
+import { RaidJournal, CHECK_EVERY, MAX_TICKS, SIMULATION_VERSION } from './raid-journal.js';
 
 function check(ok) {
     if (!ok) throw Error('format');
@@ -170,7 +170,7 @@ function stream(inputs, solo) {
 function verify(world, r, step) {
     if (step % CHECK_EVERY === 0 || step === r.tick) {
         const [at, hash] = r.checks[Math.ceil(step / CHECK_EVERY) - 1];
-        if (at !== step || raidDigest(world) !== hash) throw Error('hash');
+        if (at !== step || RaidJournal.digest(world) !== hash) throw Error('hash');
     }
     if (step < r.tick && world.encounter.raid.status !== 'playing') throw Error('hash');
 }

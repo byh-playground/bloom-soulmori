@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VERSION } from '../src/version.js';
 import { createRaidHeadlessWorld } from '../src/raid/raid-headless-world.js';
-import { createRaidJournal, MAX_TICKS } from '../src/raid/raid-journal.js';
+import { RaidJournal, MAX_TICKS } from '../src/raid/raid-journal.js';
 import { createRaidUsage, raidMetricsEnabled } from '../src/raid/raid-usage.js';
 import { simulate, timeline } from '../src/raid/raid-replay.js';
 import { computeProfile, getLoadout, defaultProfile } from '../src/progression/model.js';
@@ -18,7 +18,7 @@ test('온라인 원정은 예측을 교체하고 완료 확정 뒤에만 익명 
         launchProfile: computeProfile(loadout),
     };
     const world = createRaidHeadlessWorld(init);
-    const journal = createRaidJournal(init);
+    const journal = new RaidJournal(init);
     const playerId = 'private-seat';
     world.bindConnection({ connection: { confirmedBacklog: 0 } });
     world.welcome(playerId);
@@ -52,6 +52,15 @@ test('온라인 원정은 예측을 교체하고 완료 확정 뒤에만 익명 
         if (complete) break;
     }
     assert.equal(complete.payload.truncated, false);
+    assert.deepEqual(Array.from(complete.payload.inputs), [10, 0, 0, 128, 128, 1]);
+    assert.deepEqual(
+        complete.payload.memberships.map(([tick, events]) => [tick, events[0].slot]),
+        [
+            [0, 0],
+            [12, 1],
+            [72, 1],
+        ],
+    );
     assert.doesNotMatch(JSON.stringify(complete.payload), /private-/);
     const record = { mode: init.mode, build: VERSION, replay: complete.payload };
     const trace = timeline(record);

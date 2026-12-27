@@ -35,95 +35,101 @@ const ROOMS = [
     ],
 ];
 
-export function createDungeonRoute(initialSeed) {
-    let seed = initialSeed;
-    let path = [];
-    let entry = ENTRY;
-    let route = 37;
-    const depth = () => 1 + path.length;
+export class DungeonRoute {
+    #seed;
+    #path = [];
+    #entry = ENTRY;
+    #key = 37;
 
-    return {
-        get key() {
-            return route;
-        },
-        get depth() {
-            return depth();
-        },
-        get entry() {
-            return entry;
-        },
-        get trap() {
-            return depth() === 2 + (statelessRandom(seed, TRAP_ROOM_SALT) % 3);
-        },
-        get boss() {
-            return depth() === BOSS_DEPTH;
-        },
-        encounter() {
-            if (this.trap) return ['root'];
-            const pool = ROOMS[depth() - 1];
-            if (!pool) return [];
-            const mix = pool[statelessRandom(seed, route * 8 + depth()) % pool.length];
-            const total = MAX_DUNGEON_MOBS + (depth() - 1) * REINFORCEMENTS_PER_ROOM;
-            return Array.from({ length: total }, (_, i) => mix[i % mix.length]);
-        },
-        crossing(position, open) {
-            if (!open || depth() === BOSS_DEPTH) return -1;
-            return SIDES.findIndex(
-                ([x, z], side) =>
-                    side !== entry &&
-                    x * position.x + z * position.z >= ROOM_EDGE - 1.1 &&
-                    Math.abs(x * position.z - z * position.x) <= 2.25,
-            );
-        },
-        enter(side) {
-            if (!Number.isInteger(side) || !SIDES[side] || side === entry || depth() === BOSS_DEPTH)
-                return false;
-            route = route * 5 + side + 1;
-            path.push(side);
-            entry = (side + 2) % 4;
-            return true;
-        },
-        snapshot() {
-            return { seed, path: path.slice() };
-        },
-        restore(next) {
-            if (
-                !Number.isSafeInteger(next?.seed) ||
-                next.seed < 0 ||
-                next.seed > 0xffffffff ||
-                !Array.isArray(next.path) ||
-                next.path.length >= BOSS_DEPTH
-            )
-                throw Error('잘못된 던전 경로');
-            let nextRoute = 37;
-            let nextEntry = ENTRY;
-            for (const side of next.path) {
-                if (!Number.isInteger(side) || !SIDES[side] || side === nextEntry)
-                    throw Error('잘못된 던전 문');
-                nextRoute = nextRoute * 5 + side + 1;
-                nextEntry = (side + 2) % 4;
-            }
-            const changed = seed !== next.seed || route !== nextRoute;
-            seed = next.seed;
-            route = nextRoute;
-            entry = nextEntry;
-            path = next.path.slice();
-            return changed;
-        },
-    };
-}
-
-// A room is a shared simulation. Same-tick arrivals are resolved by the shared
-// unit ID, never by connection order at render time or the viewer's player.
-export function chooseDungeonDoor(route, bodies) {
-    let selected = -1,
-        winner = Infinity;
-    for (const body of bodies) {
-        if (body.offline || body.hp <= 0 || body.emergenceKind || body.id >= winner) continue;
-        const side = route.crossing(body.root.position, true);
-        if (side < 0) continue;
-        selected = side;
-        winner = body.id;
+    constructor(seed) {
+        this.#seed = seed;
     }
-    return selected;
+
+    get key() {
+        return this.#key;
+    }
+    get depth() {
+        return 1 + this.#path.length;
+    }
+    get entry() {
+        return this.#entry;
+    }
+    get trap() {
+        return this.depth === 2 + (statelessRandom(this.#seed, TRAP_ROOM_SALT) % 3);
+    }
+    get boss() {
+        return this.depth === BOSS_DEPTH;
+    }
+    encounter() {
+        if (this.trap) return ['root'];
+        const pool = ROOMS[this.depth - 1];
+        if (!pool) return [];
+        const mix = pool[statelessRandom(this.#seed, this.#key * 8 + this.depth) % pool.length];
+        const total = MAX_DUNGEON_MOBS + (this.depth - 1) * REINFORCEMENTS_PER_ROOM;
+        return Array.from({ length: total }, (_, i) => mix[i % mix.length]);
+    }
+    crossing(position, open) {
+        if (!open || this.depth === BOSS_DEPTH) return -1;
+        return SIDES.findIndex(
+            ([x, z], side) =>
+                side !== this.#entry &&
+                x * position.x + z * position.z >= ROOM_EDGE - 1.1 &&
+                Math.abs(x * position.z - z * position.x) <= 2.25,
+        );
+    }
+    enter(side) {
+        if (
+            !Number.isInteger(side) ||
+            !SIDES[side] ||
+            side === this.#entry ||
+            this.depth === BOSS_DEPTH
+        )
+            return false;
+        this.#key = this.#key * 5 + side + 1;
+        this.#path.push(side);
+        this.#entry = (side + 2) % 4;
+        return true;
+    }
+    snapshot() {
+        return { seed: this.#seed, path: this.#path.slice() };
+    }
+    restore(next) {
+        if (
+            !Number.isSafeInteger(next?.seed) ||
+            next.seed < 0 ||
+            next.seed > 0xffffffff ||
+            !Array.isArray(next.path) ||
+            next.path.length >= BOSS_DEPTH
+        )
+            throw Error('잘못된 던전 경로');
+        let nextRoute = 37;
+        let nextEntry = ENTRY;
+        for (const side of next.path) {
+            if (!Number.isInteger(side) || !SIDES[side] || side === nextEntry)
+                throw Error('잘못된 던전 문');
+            nextRoute = nextRoute * 5 + side + 1;
+            nextEntry = (side + 2) % 4;
+        }
+        const changed = this.#seed !== next.seed || this.#key !== nextRoute;
+        this.#seed = next.seed;
+        this.#key = nextRoute;
+        this.#entry = nextEntry;
+        this.#path = next.path.slice();
+        return changed;
+    }
+
+    // A room is a shared simulation. Same-tick arrivals are resolved by the shared
+    // unit ID, never by connection order at render time or the viewer's player.
+    chooseDoor(bodies) {
+        let selected = -1,
+            winner = Infinity;
+        for (const body of bodies) {
+            if (body.offline || body.hp <= 0 || body.emergenceKind || body.id >= winner) continue;
+            const side = this.crossing(body.root.position, true);
+            if (side < 0) continue;
+            selected = side;
+            winner = body.id;
+        }
+        return selected;
+    }
 }

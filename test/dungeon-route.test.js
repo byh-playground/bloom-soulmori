@@ -1,12 +1,7 @@
 import { createRaidActors } from '../src/raid/actors.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    BOSS_DEPTH,
-    ROOM_EDGE,
-    SIDES,
-    createDungeonRoute,
-} from '../src/dungeon/simulation/route.js';
+import { BOSS_DEPTH, ROOM_EDGE, SIDES, DungeonRoute } from '../src/dungeon/simulation/route.js';
 import * as THREE from '../src/vendor/three/three.module.js';
 import { createDungeonEncounter } from '../src/dungeon/encounter.js';
 import { DT } from '../src/raid/simulation/rules.js';
@@ -20,7 +15,7 @@ import { SeededPRNG } from '../src/vendor/gamekit/deterministic.js';
 
 test('on clear exactly three exits work, the entry stays locked, and every route ends at the boss', () => {
     const step = (prefix) => {
-        const route = createDungeonRoute(42);
+        const route = new DungeonRoute(42);
         for (const side of prefix) assert.equal(route.enter(side), true);
         if (route.boss) {
             assert.equal(route.depth, BOSS_DEPTH);
@@ -43,8 +38,8 @@ test('on clear exactly three exits work, the entry stays locked, and every route
     step([]);
 });
 test('dungeon route selection repeats independently of combat draws; the room catalog contains all five mobs', () => {
-    const baseline = createDungeonRoute(42),
-        same = createDungeonRoute(42),
+    const baseline = new DungeonRoute(42),
+        same = new DungeonRoute(42),
         combat = new SeededPRNG(42);
     for (const door of [0, 1, 0]) {
         baseline.enter(door);
@@ -54,7 +49,7 @@ test('dungeon route selection repeats independently of combat draws; the room ca
     }
     const species = new Set();
     for (let seed = 0; seed < 16; seed++) {
-        const route = createDungeonRoute(seed);
+        const route = new DungeonRoute(seed);
         for (const door of [0, 1, 0]) {
             for (const mob of route.encounter()) species.add(mob);
             route.enter(door);
@@ -199,7 +194,7 @@ test('concurrent door arrivals converge, rollback restores the old room, and rej
         entry: SIDES[2],
     });
     assert.notDeepEqual(other.snapshot().route, host.snapshot().route);
-    assert.throws(() => createDungeonRoute(0).restore({ seed: 0, path: [0, 2] }), /문/);
+    assert.throws(() => new DungeonRoute(0).restore({ seed: 0, path: [0, 2] }), /문/);
 
     clear(host);
     assert.equal(host.tryCross([doorBody(0, 1)]), null, 'entry stays locked');
@@ -286,7 +281,7 @@ test('grounded mobs separate replayably at a corner without shifting an active w
 
 test('exactly one hidden trap room replaces a middle room for every run seed', () => {
     for (let seed = 0; seed < 64; seed++) {
-        const route = createDungeonRoute(seed);
+        const route = new DungeonRoute(seed);
         let traps = 0;
         while (!route.boss) {
             if (route.trap) {
@@ -336,7 +331,7 @@ test('one warden and player take trap hits, rollback preserves flight, and only 
     }
     const save = room.snapshot();
     const { seed } = save.route;
-    const route = createDungeonRoute(seed);
+    const route = new DungeonRoute(seed);
     route.restore(save.route);
     const floor = new TrapFloor(seed, route.key);
     while (!floor.advance()) {}
