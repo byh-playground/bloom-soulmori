@@ -1,6 +1,6 @@
 import { SHOT } from './simulation/archer-specialties.js';
 import { ResonanceRules } from './simulation/resonance.js';
-import { integerText } from '../ui/numbers.js';
+import { RaidNumbers } from '../ui/numbers.js';
 
 function hitShake(preview, isScatter, shot) {
     if (preview) return isScatter ? 0.16 : 0.06;
@@ -56,7 +56,7 @@ function showNumber(
             : hitPos;
     const damagePop = spawnComicText(
         popAt,
-        ownSeedBurst ? `씨앗 폭발 ${integerText(dealt)}` : integerText(dealt),
+        ownSeedBurst ? `씨앗 폭발 ${RaidNumbers.integerText(dealt)}` : RaidNumbers.integerText(dealt),
         impact?.text ?? (attacker.isUserSoul ? '#c4b5fd' : isScatter ? '#fde047' : '#e0f2fe'),
         numberSize(volley, ownVolley, preview, isScatter, shot, localHit),
         numberClass(volley, ownVolley, preview, ownSeedBurst, localHit, ally),

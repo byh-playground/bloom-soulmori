@@ -1,4 +1,4 @@
-import { integerText } from '../ui/numbers.js';
+import { RaidNumbers } from '../ui/numbers.js';
 import { time } from './simulation/rules.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { RaidLoadout } from '../progression/model.js';
@@ -93,7 +93,7 @@ export function createDungeonHits({
         spawnDebris(pos, tint, target.hp ? 3 : 8, target.hp ? 3 : 5);
         const pop = spawnComicText(
             pos,
-            integerText(dealt),
+            RaidNumbers.integerText(dealt),
             '#fff3d4',
             strong ? '16px' : '14px',
             'volley-hit-pop',
