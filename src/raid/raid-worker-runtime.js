@@ -1,7 +1,7 @@
 import { RaidJournal } from './raid-journal.js';
 import { WorkerAuthorityInput } from './raid-authority-edge.js';
 import { WorkerRaidSocketFactory } from './relay/worker-raid-socket.js';
-import { createRaidConnection } from './online-client.js';
+import { RaidConnection } from './online-client.js';
 import { RaidHeadlessWorld } from './raid-headless-world.js';
 import { RaidFrameCodec } from './raid-worker-frame.js';
 import { ConfirmedRaidSettlement } from './settlement.js';
@@ -198,7 +198,7 @@ export class RaidWorkerSession {
     #createAuthorityConnection(connection) {
         const io = this.#io;
         const world = this.#world;
-        return createRaidConnection({
+        return new RaidConnection({
             ...connection,
             visibility: this.#visibility,
             onWelcome: (playerId) => {

@@ -1,3 +1,4 @@
+import { RaidConnectionCallbacks } from './raid-connection-callbacks.js';
 import { MeshAuthorityTiming } from './relay/mesh-authority-timing.js';
 import {
     bindProvisionalRaidInput,
@@ -14,7 +15,6 @@ import {
     RaidWireTransport,
     RaidConnectionStatus,
 } from './online-wire.js';
-import { RaidConnectionPublicPort } from './raid-connection-public-port.js';
 import { RaidTransportRoute } from './relay/raid-transport-route.js';
 import { RaidCheckpointCodec } from './checkpoint.js';
 import {
@@ -25,7 +25,7 @@ import {
     RAID_VERSION_MISMATCH,
 } from './network-settings.js';
 
-class RaidConnection {
+export class RaidConnection {
     #controller;
     #events = new Map();
     #socket;
@@ -63,16 +63,7 @@ class RaidConnection {
     #dial;
     #visibility;
     #meta;
-    #onWelcome;
-    #onCredentials;
-    #onStart;
-    #onRestore;
-    #onCorrection;
-    #onConfirmedBoundary;
-    #onMissedRound;
-    #onEmote;
-    #onTick;
-    #onState;
+    #callbacks;
     constructor({
         healthUrl,
         openSocket = RaidWireTransport.open,
@@ -82,28 +73,10 @@ class RaidConnection {
         resumeCredentials,
         privateChannel,
         previousChannel,
-        onWelcome,
-        onCredentials = () => {},
-        onStart,
-        onRestore,
-        onCorrection = () => {},
-        onConfirmedBoundary = () => {},
-        onMissedRound,
-        onEmote,
         onCheckpoint,
-        onTick,
-        onState,
+        ...callbacks
     }) {
-        this.#onState = onState;
-        this.#onTick = onTick;
-        this.#onEmote = onEmote;
-        this.#onMissedRound = onMissedRound;
-        this.#onConfirmedBoundary = onConfirmedBoundary;
-        this.#onCorrection = onCorrection;
-        this.#onRestore = onRestore;
-        this.#onStart = onStart;
-        this.#onCredentials = onCredentials;
-        this.#onWelcome = onWelcome;
+        this.#callbacks = new RaidConnectionCallbacks(callbacks);
         this.#meta = meta;
         if (typeof openSocket !== 'function') throw new TypeError('Raid socket factory required');
         this.#dial = (credentials) =>
@@ -128,6 +101,19 @@ class RaidConnection {
         this.#privateChannel = privateChannel;
         this.#canReassign = !privateChannel;
         this.#visibility?.addEventListener('visibilitychange', this.#visibilityChanged);
+        this.controller = this.#controller;
+        this.connection = this.#statusView();
+        this.submit = this.#submit.bind(this);
+        this.advance = this.#advance.bind(this);
+        for (const method of [
+            'suspend',
+            'connect',
+            'sendEmote',
+            'saveConfirmed',
+            'finish',
+            'close',
+        ])
+            this[method] = this[method].bind(this);
     }
     #control(message) {
         if (this.#socket?.readyState !== 1) return false;
@@ -146,7 +132,7 @@ class RaidConnection {
         if (event.playerId === this.#localId && ['join', 'online'].includes(event.type))
             this.#activation = event.tick;
     }
-    #state = (status) => (0, this.#onState)(status);
+    #state = (status) => this.#callbacks.state(status);
     #stop() {
         this.#closed = true;
         this.#ready = this.#connected = false;
@@ -166,7 +152,7 @@ class RaidConnection {
             );
             this.#pending = null;
         } else {
-            (0, this.#onState)(message, true);
+            this.#callbacks.state(message, true);
         }
     }
     #start(message, resume) {
@@ -186,13 +172,13 @@ class RaidConnection {
         // prove the round survived until their scheduled join tick.
         if (
             !resume &&
-            this.#onMissedRound &&
+            this.#callbacks.handlesMissedRound &&
             this.#activation > 0 &&
             Number.isSafeInteger(this.#activation)
         )
             this.#joiningAt = this.#activation;
-        (0, this.#onCredentials)(this.#credentials);
-        (0, this.#onStart)(message);
+        this.#callbacks.credentials(this.#credentials);
+        this.#callbacks.start(message);
         this.#input = this.#createInput();
         this.#connected = true;
         this.#lastTickReceivedAt = null;
@@ -209,10 +195,9 @@ class RaidConnection {
             timing: this.#timing,
             readInbox: () => this.#inbox,
             checkpoint: this.#checkpointCodec,
-            onRestore: this.#onRestore,
-            onTick: this.#onTick,
+
+            ...this.#callbacks.simulation,
             membership: this.#events,
-            onCorrection: this.#onCorrection,
         });
         this.#replica = this.#world.replica;
         this.#inbox = createRegionCommandInbox({
@@ -328,7 +313,7 @@ class RaidConnection {
             return this.#fail('예약한 파티 채널과 일치하지 않아요.');
         this.#localId = message.playerId;
         this.#credentials = { channel: message.channel, ticket: message.ticket };
-        (0, this.#onWelcome)(this.#localId);
+        this.#callbacks.welcome(this.#localId);
         this.#control({ type: 'hello', ...RAID_COMPATIBILITY, meta: this.#meta });
     }
     #sendCheckpoint(id, exactTick) {
@@ -342,7 +327,8 @@ class RaidConnection {
         if (packet) this.#control(packet);
     }
     #receiveEmote(message) {
-        if (this.#ready) RaidEmoteWire.receive(message, this.#localId, this.#onEmote);
+        if (this.#ready)
+            RaidEmoteWire.receive(message, this.#localId, this.#callbacks.emoteReceiver);
     }
     #visibilityChanged = () => {
         if (this.#closed || this.#visibility?.hidden || !this.#awaitingVisible) return;
@@ -371,7 +357,7 @@ class RaidConnection {
             if (tick < this.#world.rollbackBaseTick) this.#events.delete(tick);
         }
         if (this.#missedRound()) return true;
-        if (this.#joiningAt === null) (0, this.#onConfirmedBoundary)(this.#world.confirmedBoundary);
+        if (this.#joiningAt === null) this.#callbacks.confirmed(this.#world.confirmedBoundary);
         return false;
     }
     #missedRound() {
@@ -385,13 +371,13 @@ class RaidConnection {
                 this.#stop();
                 this.#pending?.resolve();
                 this.#pending = null;
-                (0, this.#onMissedRound)();
+                this.#callbacks.missedRound();
                 return true;
             }
         }
         return false;
     }
-    statusView() {
+    #statusView() {
         return RaidConnectionStatus.project({
             connected: () => this.#connected,
             ended: () => this.#closed,
@@ -453,52 +439,47 @@ class RaidConnection {
         }
         return count;
     }
-    publicView() {
-        return new RaidConnectionPublicPort({
-            controller: this.#controller,
-            connection: this.statusView(),
-            ready: () => this.#ready,
-            tick: () => this.#world?.tick ?? 0,
-            confirmedTick: () => this.#world?.confirmedBoundary ?? 0,
-            playerId: () => this.#localId,
-            lastClose: () => this.#lastClose,
-            suspend: this.#suspend.bind(this),
-            connect: this.#connect.bind(this),
-            submit: this.#submit.bind(this),
-            sendEmote: this.#sendEmote.bind(this),
-            advance: this.#advance.bind(this),
-            saveConfirmed: this.#saveConfirmed.bind(this),
-            finish: this.#finish.bind(this),
-            close: this.#close.bind(this),
-        });
+    get ready() {
+        return this.#ready;
     }
-    #suspend() {
+    get tick() {
+        return this.#world?.tick ?? 0;
+    }
+    get confirmedTick() {
+        return this.#world?.confirmedBoundary ?? 0;
+    }
+    get playerId() {
+        return this.#localId;
+    }
+    get lastClose() {
+        return this.#lastClose;
+    }
+    suspend() {
         if (this.#ready) this.#socket?.close(1000, 'Inactive');
     }
-    #connect() {
+    connect() {
         if (this.#pending || this.#socket) throw Error('Connection already started');
         return new Promise((resolve, reject) => {
             this.#pending = { resolve, reject };
             this.#open(Boolean(this.#credentials));
         });
     }
-    #sendEmote(packet) {
+
+    sendEmote(packet) {
         return this.#ready && RaidEmoteWire.send(this.#socket, packet);
     }
-    #saveConfirmed() {
+
+    saveConfirmed() {
         const checkpoint = this.#world.saveConfirmed();
         return this.#checkpointCodec.load(checkpoint.bytes);
     }
-    #finish() {
+    finish() {
         this.#finished = true;
         this.#control({ type: 'finished' });
     }
-    #close() {
+    close() {
         if (this.#closed) return;
         this.#control({ type: 'leave' });
         this.#stop();
     }
-}
-export function createRaidConnection(options) {
-    return new RaidConnection(options).publicView();
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout } from 'node:timers/promises';
 import test from 'node:test';
-import { createRaidConnection } from '../src/raid/online-client.js';
+import { RaidConnection } from '../src/raid/online-client.js';
 import { createBrowserRaidRelay } from '../src/raid/relay/browser-raid-relay.js';
 import { RtcRelaySocket } from '../src/vendor/gamekit/transport.js';
 import { RAID_CHANNELS } from '../src/raid/network-settings.js';
@@ -55,7 +55,7 @@ test('browser-owned room uses the production client and seals even without input
     function join() {
         let group, owner, epoch;
         const inputs = [];
-        const connection = createRaidConnection({
+        const connection = new RaidConnection({
             healthUrl: 'https://example.invalid/health',
             tier: 1,
             meta: {},

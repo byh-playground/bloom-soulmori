@@ -4,7 +4,7 @@ import test from 'node:test';
 import { startLocalRelay } from '../server/local.js';
 import { createRaidRelay } from '../src/raid/relay/relay-core.js';
 import { RAID_RELAY_CLOCK } from '../src/raid/relay/relay-clock.js';
-import { createRaidConnection } from '../src/raid/online-client.js';
+import { RaidConnection } from '../src/raid/online-client.js';
 import {
     RAID_CHANNELS,
     RAID_COMPATIBILITY,
@@ -96,7 +96,7 @@ test('a round closing during admission automatically rematches a fresh ticket', 
     globalThis.document = new EventTarget();
     const welcomes = [];
     let group;
-    const connection = createRaidConnection({
+    const connection = new RaidConnection({
         healthUrl: server.url + '/health',
         tier: 4,
         meta: {},
@@ -131,7 +131,7 @@ test('terminal replay before activation skips settlement and requests another ro
     let missed = 0;
     let boundaries = 0;
     let raid = { status: 'playing', finishedAt: null };
-    const connection = createRaidConnection({
+    const connection = new RaidConnection({
         healthUrl: server.url + '/health',
         tier: 5,
         meta: {},

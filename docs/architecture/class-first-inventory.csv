@@ -360,7 +360,7 @@ src/raid/mount-raid.js,setupRaidCombat,domain-or-adapter-review,instance-owner,M
 src/raid/mount-raid.js,startRaidPresentation,domain-or-adapter-review,instance-owner,MountedRaid owns the composed per-run graph; mountRaid preserves the dynamic product entry.
 src/raid/mount-raid.js,mountRaid,factory-review,entrypoint-adapter,MountedRaid owns the composed per-run graph; mountRaid preserves the dynamic product entry.
 src/raid/network-settings.js,isRaidMoving,domain-or-adapter-review,review,
-src/raid/online-client.js,createRaidConnection,factory-review,review,
+src/raid/online-client.js,createRaidConnection,factory-review,instance-owner,"RaidConnection is returned directly to browser/Worker. Lifetime, confirmed and detached callbacks are owned by the instance."
 src/raid/online-replica.js,createOnlineReplica,factory-review,review,
 src/raid/online-replica.js,createOnlineInput,closure-api,review,
 src/raid/online-replica.js,bindProvisionalRaidInput,factory-review,review,

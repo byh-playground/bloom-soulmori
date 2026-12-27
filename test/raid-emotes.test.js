@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createRaidRelay } from '../src/raid/relay/relay-core.js';
 import { startLocalRelay } from '../server/local.js';
 import { RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
-import { createRaidConnection } from '../src/raid/online-client.js';
+import { RaidConnection } from '../src/raid/online-client.js';
 import { createEmotes } from '../src/vendor/gamekit/emotes.js';
 
 function packets() {
@@ -130,7 +130,7 @@ test('real raid sockets deliver default reactions outside the combat input strea
     let commands = 0;
     const received = [];
     function client() {
-        const conn = createRaidConnection({
+        const conn = new RaidConnection({
             healthUrl: server.url + '/health',
             tier: 6,
             meta: {},
