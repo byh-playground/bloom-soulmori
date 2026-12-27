@@ -337,9 +337,3 @@ export class RaidScreenEffects {
         this.#hurtFlash = this.#screenShake = 0;
     }
 }
-export function createRaidHitEffects(...args) {
-    return new RaidHitEffects(...args);
-}
-export function createRaidScreenEffects(...args) {
-    return new RaidScreenEffects(...args);
-}

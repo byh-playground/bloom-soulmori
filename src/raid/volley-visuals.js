@@ -235,7 +235,3 @@ export class VolleyVisuals {
         }
     }
 }
-export function createVolleyVisuals(THREE, scene, form) {
-    const owner = new VolleyVisuals(THREE, scene, form);
-    return owner.draw.bind(owner);
-}

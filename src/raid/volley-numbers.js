@@ -119,6 +119,3 @@ export class VolleyNumbers {
         placed.length = 0;
     }
 }
-export function createVolleyNumbers(THREE) {
-    return new VolleyNumbers(THREE);
-}

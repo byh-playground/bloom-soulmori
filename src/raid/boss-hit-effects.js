@@ -201,6 +201,3 @@ export class BossHitEffects {
         );
     }
 }
-export function createBossHitEffects(...args) {
-    return new BossHitEffects(...args);
-}

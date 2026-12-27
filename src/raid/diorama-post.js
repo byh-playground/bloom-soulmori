@@ -1,5 +1,5 @@
 import { warmUp } from '../vendor/gamekit/three-kit.js';
-import { createActorPixelLayer } from './actor-pixel-layer.js';
+import { ActorPixelLayer } from './actor-pixel-layer.js';
 import { ART } from './diorama-style.js';
 
 // r160: offscreen MSAA is independent of the canvas antialias setting.
@@ -363,7 +363,7 @@ export class DioramaPost {
             hdr = this.hdr,
             grade = this.#passes.grade;
         if (!pixelGrid) return null;
-        actorState.layer = createActorPixelLayer(
+        actorState.layer = new ActorPixelLayer(
             THREE,
             renderer,
             maxActors,

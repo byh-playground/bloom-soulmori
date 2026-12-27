@@ -217,6 +217,3 @@ export class ActorPixelLayer {
         return this.#compositor.composite();
     }
 }
-export function createActorPixelLayer(...args) {
-    return new ActorPixelLayer(...args);
-}

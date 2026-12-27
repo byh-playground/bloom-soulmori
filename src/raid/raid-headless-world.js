@@ -1,4 +1,3 @@
-import { RaidPopulation } from './raid-population-ports.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { DungeonEncounter } from '../dungeon/simulation/encounter.js';
 import { FieldLoot } from '../dungeon/loot.js';
@@ -7,16 +6,12 @@ import { RaidEncounter } from './simulation/raid-encounter-state.js';
 import { createRaidBossTargets } from './simulation/raid-boss-targets.js';
 import { RaidLootConfirmation } from './raid-loot-confirmation.js';
 import { RaidArcherControls } from './raid-archer-controls.js';
-import { bindBossSweep, bindBossCastAndDamage, bindBossActionClock } from './raid-mount-attacks.js';
-import { bindArcherTick, bindCheckpoint, bindRaidAuthorityTick } from './raid-mount-combat.js';
-import {
-    preparePopulation,
-    prepareSoulEmergence,
-    createLocalParticipant,
-} from './raid-mount-population.js';
-import { bindHitEffects, wireBossDamage } from './raid-mount-outcome.js';
+import { RaidAttackMount } from './raid-mount-attacks.js';
+import { RaidCombatMount } from './raid-mount-combat.js';
+import { MountedRaidPopulation } from './raid-mount-population.js';
+import { RaidOutcomeMount } from './raid-mount-outcome.js';
 import { RaidProjectileAuthority } from './raid-projectile-authority.js';
-import { prepareBowAttacks } from './raid-mount-weapons.js';
+import { RaidWeaponMount } from './raid-mount-weapons.js';
 import { raidNetworkSimulationPorts } from './raid-mount-network-simulation.js';
 
 const noop = () => {};
@@ -95,9 +90,9 @@ export class RaidHeadlessWorld {
     #wireAuthority(context) {
         const { controls, dungeon, encounter, foundation, population, visual } = context;
         dungeon.syncDungeonBoss();
-        preparePopulation(context);
-        prepareSoulEmergence(context);
-        createLocalParticipant(context);
+        context.population.preparePopulation(context);
+        context.population.prepareSoulEmergence(context);
+        context.population.createLocalParticipant(context);
         controls.archers = new RaidArcherControls({
             readRaidStatus: () => encounter.raid.status,
             isSoulEmerging: population.isSoulEmerging,
@@ -106,15 +101,15 @@ export class RaidHeadlessWorld {
             triggerShake: visual.triggerShake,
             spawnDebris: visual.spawnDebris,
         });
-        bindHitEffects(context);
-        wireBossDamage(context);
-        prepareBowAttacks(context);
-        bindBossSweep(context);
-        bindBossCastAndDamage(context);
-        bindBossActionClock(context);
-        bindArcherTick(context);
-        bindCheckpoint(context);
-        bindRaidAuthorityTick(context);
+        context.outcome.bindHitEffects(context);
+        context.outcome.wireBossDamage(context);
+        context.weapons.prepareBowAttacks(context);
+        context.attacks.bindBossSweep(context);
+        context.attacks.bindBossCastAndDamage(context);
+        context.attacks.bindBossActionClock(context);
+        context.combat.bindArcherTick(context);
+        context.combat.bindCheckpoint(context);
+        context.combat.bindRaidAuthorityTick(context);
     }
 
     #createHeadlessEncounter({ dungeonTier, launchSeed, form, twins, emit }) {
@@ -154,14 +149,14 @@ export class RaidHeadlessWorld {
         const { dungeonTier, launchSeed } = options;
         const foundation = new RaidAuthorityState({ dungeonTier, launchSeed });
         const { form, twins } = foundation;
-        const combat = {
+        const combat = Object.assign(new RaidCombatMount(), {
             resetRaidEffects: noop,
             updatePresentation: noop,
             advanceTerminalPresentation: noop,
-        };
+        });
         if (playback) combat.replayProfile = (event) => event.profile;
-        const population = new RaidPopulation();
-        const attacks = { resetArcherAction: (unit) => unit.resetAction() };
+        const population = new MountedRaidPopulation();
+        const attacks = new RaidAttackMount();
         const controls = { setFlip: (unit, angle) => unit.setFlip(angle), updateRaidHud: noop };
         this.#onFx = onFx;
         this.#foundation = foundation;
@@ -184,7 +179,7 @@ export class RaidHeadlessWorld {
             emit,
         });
         const { raid, clamp, planarDistance } = encounter;
-        const outcome = {
+        const outcome = Object.assign(new RaidOutcomeMount(), {
             finishRaid: raid.completion({
                 online: !solo,
                 onOfflineFinish: noop,
@@ -193,14 +188,14 @@ export class RaidHeadlessWorld {
                     encounter.telegraph.visible = encounter.sweepWind.visible = false;
                 },
             }),
-        };
-        const weapons = {
+        });
+        const weapons = Object.assign(new RaidWeaponMount(), {
             projectiles: new RaidProjectileAuthority({
                 clamp,
                 planarDistance,
                 arrows: visual.arrows,
             }),
-        };
+        });
         const context = {
             attacks,
             combat,

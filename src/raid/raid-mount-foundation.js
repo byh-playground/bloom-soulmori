@@ -1,6 +1,6 @@
 import { PreloadRegistry } from '../vendor/gamekit/three-kit.js';
 import { ArcherLooks } from '../progression/looks.js';
-import { createRaidAudio } from './audio.js';
+import { RaidAudio } from './audio.js';
 import { RaidAuthorityState } from './simulation/raid-authority-state.js';
 
 // Audio owns its playback gate and reads only the two restore/replay flags.
@@ -40,7 +40,7 @@ export function prepareRaidFoundation({
         loading,
         audio:
             appMode === 'raid' || rehearsal
-                ? preload.register('raid-audio', createRaidAudio(), {
+                ? preload.register('raid-audio', new RaidAudio(), {
                       prepare: (audio) => {
                           // Activation (browser policy) is not a readiness prerequisite.
                           void audio.unlock();

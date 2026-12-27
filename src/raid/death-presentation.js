@@ -256,6 +256,3 @@ export class DeathPresentation {
         return this.#display.returning;
     }
 }
-export function createDeathPresentation(...args) {
-    return new DeathPresentation(...args);
-}

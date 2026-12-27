@@ -121,19 +121,19 @@ src/main.js,retryProductRaid,domain-or-adapter-review,instance-owner,Single brow
 src/main.js,onlineSocket,domain-or-adapter-review,instance-owner,Single browser app entry: SoulmoriApp composes ProductMenu and ProductRaidLaunch; browser random seed adapter only.
 src/main.js,launchRaid,domain-or-adapter-review,instance-owner,Single browser app entry: SoulmoriApp composes ProductMenu and ProductRaidLaunch; browser random seed adapter only.
 src/progression/storage.js,createProgressSave,factory-review,interop,GameKit createSave; Single composition adapter used by ProductSaveSession and community panel; QA/smoke dynamically imports named export; owns no runtime state; validate invokes ProgressionProfile owner.
-src/raid/actor-pixel-layer.js,createAtlasTarget,factory-review,review,
-src/raid/actor-pixel-layer.js,createActorUniforms,factory-review,review,
-src/raid/actor-pixel-layer.js,createAtlasRenderer,closure-api,review,
-src/raid/actor-pixel-layer.js,createAtlasCompositor,closure-api,review,
-src/raid/actor-pixel-layer.js,createActorPixelLayer,closure-api,review,
-src/raid/actor-pixel-surface.js,quadShaders,domain-or-adapter-review,review,
-src/raid/actor-pixel-surface.js,createPixelQuads,factory-review,review,
-src/raid/actor-pixel-surface.js,writePixelQuads,domain-or-adapter-review,review,
-src/raid/actor-pixel-surface.js,pixelBatchExtension,closure-api,review,
-src/raid/actor-pixel-tiles.js,rasterConfig,domain-or-adapter-review,review,
-src/raid/actor-pixel-tiles.js,createAtlasPlacement,closure-api,review,
-src/raid/actor-pixel-tiles.js,createAtlasTracking,closure-api,review,
-src/raid/actor-pixel-tiles.js,createActorTiles,closure-api,review,
+src/raid/actor-pixel-layer.js,createAtlasTarget,factory-review,preload-boundary,createAtlasTarget; Existing exact named static allocation whitelist required by no-direct-preload; no frame-time calls; no registry change
+src/raid/actor-pixel-layer.js,createActorUniforms,factory-review,static-domain,ActorPixelResources.createActorUniforms; Initial uniform DTO assembly only
+src/raid/actor-pixel-layer.js,createAtlasRenderer,closure-api,instance-owner,ActorAtlasRenderer.render; Owns raster scratch cameras/color and explicit GPU state restoration; differential atlas traces
+src/raid/actor-pixel-layer.js,createAtlasCompositor,closure-api,instance-owner,"ActorAtlasCompositor.composite; Owns solid/soul draw order, quad instances; actual call order traces"
+src/raid/actor-pixel-layer.js,createActorPixelLayer,closure-api,instance-owner,"ActorPixelLayer; Composes tiles, state, renderer, compositor, shader extension; context restoration and test fixture"
+src/raid/actor-pixel-surface.js,quadShaders,domain-or-adapter-review,static-domain,PixelQuads.#quadShaders; Pure shader strings; identical injected shaders
+src/raid/actor-pixel-surface.js,createPixelQuads,factory-review,instance-owner,PixelQuads; Owns actual geometry and instance attributes; constructor-only static setup with unchanged registration fingerprint
+src/raid/actor-pixel-surface.js,writePixelQuads,domain-or-adapter-review,instance-owner,PixelQuads.write; Mutates own instance buffers
+src/raid/actor-pixel-surface.js,pixelBatchExtension,closure-api,instance-owner,ActorPixelShaderExtension.inject; Owns uniform references; inject bound for actual GameKit material callback
+src/raid/actor-pixel-tiles.js,rasterConfig,domain-or-adapter-review,instance-owner,ActorTiles.prepare / ActorRasterConfig.apply; Scoped configuration of tile owner uniforms; same scale/size computation
+src/raid/actor-pixel-tiles.js,createAtlasPlacement,closure-api,instance-owner,"ActorAtlasPlacement.updateLayout; Owns slot budget, rows/columns, layout key and target reallocation"
+src/raid/actor-pixel-tiles.js,createAtlasTracking,closure-api,instance-owner,ActorAtlasTracking.trackUnits; Owns WeakMap records and dirty/active lists; retirement tested as actor hide/return
+src/raid/actor-pixel-tiles.js,createActorTiles,closure-api,instance-owner,ActorTiles; Owns preparation and composed placement/tracking; new ActorAtlasState owns initialized lifecycle; reserve tests
 src/raid/actors.js,createRaidActors,closure-api,instance-owner,"RaidViewActors; 50-frame ordered pose and buffer differential, six outfits"
 src/raid/archer-damage.js,losePlayerLife,domain-or-adapter-review,review,
 src/raid/archer-damage.js,loseSoul,domain-or-adapter-review,review,
@@ -174,10 +174,10 @@ src/raid/arrow-presentation.js,createTrailBuffer,factory-review,static-domain,"A
 src/raid/arrow-presentation.js,createArrowTrails,closure-api,instance-owner,"ArrowPresentation HAS-A ArrowMeshBatch and ArrowTrailBatch; EmbeddedArrowBatch owns its victim-side pool; 50-frame ordered pose and buffer differential, six outfits"
 src/raid/arrow-presentation.js,createArrowPresentation,closure-api,instance-owner,"ArrowPresentation HAS-A ArrowMeshBatch and ArrowTrailBatch; EmbeddedArrowBatch owns its victim-side pool; 50-frame ordered pose and buffer differential, six outfits"
 src/raid/arrow-presentation.js,createStuckArrowPresentation,closure-api,instance-owner,"ArrowPresentation HAS-A ArrowMeshBatch and ArrowTrailBatch; EmbeddedArrowBatch owns its victim-side pool; 50-frame ordered pose and buffer differential, six outfits"
-src/raid/audio.js,tone,domain-or-adapter-review,review,
-src/raid/audio.js,noise,domain-or-adapter-review,review,
-src/raid/audio.js,chime,domain-or-adapter-review,review,
-src/raid/audio.js,createRaidAudio,closure-api,review,
+src/raid/audio.js,tone,domain-or-adapter-review,static-domain,RaidAudioCue.tone; Pure unchanged cue layer DTO
+src/raid/audio.js,noise,domain-or-adapter-review,static-domain,RaidAudioCue.noise; Pure unchanged cue layer DTO
+src/raid/audio.js,chime,domain-or-adapter-review,static-domain,RaidAudioCue.chime; Pure unchanged cue recipe
+src/raid/audio.js,createRaidAudio,closure-api,instance-owner,RaidAudio; Owns AudioPlayer and shot/recovery detune state; storage and playback gate unchanged
 src/raid/bear.js,ease,domain-or-adapter-review,static-domain,BearRig.#ease scoped deterministic computation or construction-only helper (no exposed live state mutation)
 src/raid/bear.js,swing,domain-or-adapter-review,static-domain,BearRig.#swing scoped deterministic computation or construction-only helper (no exposed live state mutation)
 src/raid/bear.js,sculptBearBody,domain-or-adapter-review,static-domain,BearRig.#sculptBearBody scoped deterministic computation or construction-only helper (no exposed live state mutation)
@@ -204,17 +204,17 @@ src/raid/boar.js,moveBoarAttack,domain-or-adapter-review,instance-owner,BoarRig.
 src/raid/boar.js,poseBoarHoof,domain-or-adapter-review,instance-owner,BoarRig.#poseBoarHoof owns live rig pose/appearance updates
 src/raid/boar.js,poseBoarBody,domain-or-adapter-review,instance-owner,BoarRig.#poseBoarBody owns live rig pose/appearance updates
 src/raid/boar.js,createBoar,closure-api,instance-owner,BoarRig: canonical class constructor or factory
-src/raid/boss-hit-effects.js,hitShake,domain-or-adapter-review,review,
-src/raid/boss-hit-effects.js,numberSize,domain-or-adapter-review,review,
-src/raid/boss-hit-effects.js,numberClass,domain-or-adapter-review,review,
-src/raid/boss-hit-effects.js,debrisCount,domain-or-adapter-review,review,
-src/raid/boss-hit-effects.js,showNumber,domain-or-adapter-review,review,
-src/raid/boss-hit-effects.js,showPhaseChange,domain-or-adapter-review,review,
-src/raid/boss-hit-effects.js,breakArmor,domain-or-adapter-review,review,
-src/raid/boss-hit-effects.js,createBossHitEffects,closure-api,review,
+src/raid/boss-hit-effects.js,hitShake,domain-or-adapter-review,static-domain,BossHitEffects.#hitShake; Pure effect strength
+src/raid/boss-hit-effects.js,numberSize,domain-or-adapter-review,static-domain,BossHitEffects.#numberSize; Pure number sizing
+src/raid/boss-hit-effects.js,numberClass,domain-or-adapter-review,static-domain,BossHitEffects.#numberClass; Pure class name selection
+src/raid/boss-hit-effects.js,debrisCount,domain-or-adapter-review,static-domain,BossHitEffects.#debrisCount; Pure count decision
+src/raid/boss-hit-effects.js,showNumber,domain-or-adapter-review,instance-owner,BossHitEffects.#showNumber; Mutates presentation through bound comic/shake ports
+src/raid/boss-hit-effects.js,showPhaseChange,domain-or-adapter-review,instance-owner,BossHitEffects.showPhaseChange; Composes presentation-owned phase effect
+src/raid/boss-hit-effects.js,breakArmor,domain-or-adapter-review,instance-owner,BossHitEffects.breakArmor; Mutates real visible armor parts and emits existing effects only
+src/raid/boss-hit-effects.js,createBossHitEffects,closure-api,instance-owner,BossHitEffects; Owns boss and live presentation ports; mount-outcome caller
 src/raid/boss-presentation.js,createBossPresentation,closure-api,instance-owner,"RaidBossBatch owns templates, per-material identities and GPU area."
 src/raid/boss-roster.js,bossForTier,domain-or-adapter-review,review,
-src/raid/bow-volley.js,arrowLanding,constructor-adapter,domain-static-needed,Computes projectile landing geometry; returns a Vector3 but is not a constructor adapter.
+src/raid/bow-volley.js,arrowLanding,constructor-adapter,static-domain,BowVolleyGeometry.arrowLanding computes the deterministic landing point.
 src/raid/bow-volley.js,specialtyVolley,domain-or-adapter-review,review,
 src/raid/bow-volley.js,normalVolley,domain-or-adapter-review,review,
 src/raid/bow-volley.js,scatterVolley,domain-or-adapter-review,review,
@@ -246,26 +246,26 @@ src/raid/checkpoint.js,restoreBoss,domain-or-adapter-review,static-domain,RaidCh
 src/raid/checkpoint.js,captureArrow,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: captureArrow
 src/raid/checkpoint.js,captureWisp,domain-or-adapter-review,static-domain,RaidCheckpointImage schema capture/apply: captureWisp
 src/raid/checkpoint.js,createRaidCheckpointCodec,closure-api,instance-owner,RaidCheckpointCodec owns COW/reader/packed writer and capture lifecycle
-src/raid/death-presentation.js,ease,domain-or-adapter-review,review,
-src/raid/death-presentation.js,resultDelay,domain-or-adapter-review,review,
-src/raid/death-presentation.js,createDeathSamples,closure-api,review,
-src/raid/death-presentation.js,poseDeathBody,domain-or-adapter-review,review,
-src/raid/death-presentation.js,createReturnDisplay,closure-api,review,
-src/raid/death-presentation.js,createBossVictoryPose,closure-api,review,
-src/raid/death-presentation.js,deathFocusWeight,domain-or-adapter-review,review,
-src/raid/death-presentation.js,focusWeights,domain-or-adapter-review,review,
-src/raid/death-presentation.js,createDeathCamera,closure-api,review,
-src/raid/death-presentation.js,createDeathPresentation,closure-api,review,
-src/raid/death-tumble.js,clamp,domain-or-adapter-review,review,
-src/raid/death-tumble.js,arc,domain-or-adapter-review,review,
-src/raid/death-tumble.js,ease,domain-or-adapter-review,review,
-src/raid/death-tumble.js,bindDeathParts,factory-review,review,
-src/raid/death-tumble.js,bottom,domain-or-adapter-review,review,
-src/raid/death-tumble.js,makeTumbleTransform,closure-api,review,
-src/raid/death-tumble.js,swayAccessories,domain-or-adapter-review,review,
-src/raid/death-tumble.js,saveAppliedPose,domain-or-adapter-review,review,
-src/raid/death-tumble.js,createTumblePoses,closure-api,review,
-src/raid/death-tumble.js,createDeathTumble,closure-api,review,
+src/raid/death-presentation.js,ease,domain-or-adapter-review,static-domain,DeathTiming.ease; Pure timing
+src/raid/death-presentation.js,resultDelay,domain-or-adapter-review,static-domain,DeathTiming.resultDelay; Pure reason-dependent durations; tests exact
+src/raid/death-presentation.js,createDeathSamples,closure-api,instance-owner,DeathSamples; Owns WeakMap keyed by body/replicated death tick; owner-only event copy test
+src/raid/death-presentation.js,poseDeathBody,domain-or-adapter-review,instance-owner,DeathReturnDisplay.#poseDeathBody; Owns ephemeral visibility and pose restore
+src/raid/death-presentation.js,createReturnDisplay,closure-api,instance-owner,"DeathReturnDisplay; Owns hidden nodes, returning IDs and composed lights/tumble"
+src/raid/death-presentation.js,createBossVictoryPose,closure-api,instance-owner,BossVictoryPose; Captures/restores actual boss parts
+src/raid/death-presentation.js,deathFocusWeight,domain-or-adapter-review,static-domain,DeathCamera.#deathFocusWeight; Pure death camera weighting
+src/raid/death-presentation.js,focusWeights,domain-or-adapter-review,instance-owner,"DeathCamera.#focusWeights; Scoped camera decision mutates per-owner scratch weights, not independent state"
+src/raid/death-presentation.js,createDeathCamera,closure-api,instance-owner,DeathCamera; Owns temporary shot and center scratch vectors
+src/raid/death-presentation.js,createDeathPresentation,closure-api,instance-owner,"DeathPresentation; Composes samples, return display, victory and camera; actual callers receiver-bound"
+src/raid/death-tumble.js,clamp,domain-or-adapter-review,static-domain,TumbleTiming.clamp; Pure normalized time
+src/raid/death-tumble.js,arc,domain-or-adapter-review,static-domain,TumbleTiming.arc; Pure arc calculation
+src/raid/death-tumble.js,ease,domain-or-adapter-review,static-domain,TumbleTiming.ease; Pure easing
+src/raid/death-tumble.js,bindDeathParts,factory-review,instance-owner,TumbleParts.bindDeathParts; Tumble owner begins cached pose component assembly keyed by real rig
+src/raid/death-tumble.js,bottom,domain-or-adapter-review,static-domain,TumbleTransform.#bottom; Exact pure affine support
+src/raid/death-tumble.js,makeTumbleTransform,closure-api,instance-owner,TumbleTransform; Owns reusable transforms and bend/group operations
+src/raid/death-tumble.js,swayAccessories,domain-or-adapter-review,instance-owner,TumblePoses.swayAccessories; Uses composed transform owner to apply pose
+src/raid/death-tumble.js,saveAppliedPose,domain-or-adapter-review,instance-owner,TumbleParts.saveAppliedPose; Scopes real rig/part snapshot capture of owner cache
+src/raid/death-tumble.js,createTumblePoses,closure-api,instance-owner,TumblePoses; Owns actual pose group operations and transform composition
+src/raid/death-tumble.js,createDeathTumble,closure-api,instance-owner,"DeathTumble; Owns weak pose cache, applied stack, shove scratch and poses; three look rewind regression"
 src/raid/diorama-art-math.js,artRng,instance-method,verified,DioramaRandom belongs to the procedural scene rather than battle state
 src/raid/diorama-art-math.js,artClamp,domain-static,verified,DioramaSampling belongs to the procedural scene rather than battle state
 src/raid/diorama-art-math.js,artMix,domain-static,verified,DioramaSampling belongs to the procedural scene rather than battle state
@@ -352,13 +352,13 @@ src/raid/giant-rig.js,poseGiantLimbs,domain-or-adapter-review,instance-owner,Gia
 src/raid/giant-rig.js,createGiantMotion,closure-api,instance-owner,GiantRig.animate owns pose cache and composed gait
 src/raid/giant-rig.js,buildGiantRig,domain-or-adapter-review,instance-owner,GiantRig constructor
 src/raid/ground-warning.js,createGroundWarning,closure-api,review,
-src/raid/mount-raid.js,createRaidOwners,factory-review,review,
-src/raid/mount-raid.js,setupRaidScene,domain-or-adapter-review,review,
-src/raid/mount-raid.js,setupRaidRoster,domain-or-adapter-review,review,
-src/raid/mount-raid.js,setupRaidPlayerControls,domain-or-adapter-review,review,
-src/raid/mount-raid.js,setupRaidCombat,domain-or-adapter-review,review,
-src/raid/mount-raid.js,startRaidPresentation,domain-or-adapter-review,review,
-src/raid/mount-raid.js,mountRaid,factory-review,review,
+src/raid/mount-raid.js,createRaidOwners,factory-review,instance-owner,MountedRaid owns the composed per-run graph; mountRaid preserves the dynamic product entry.
+src/raid/mount-raid.js,setupRaidScene,domain-or-adapter-review,instance-owner,MountedRaid owns the composed per-run graph; mountRaid preserves the dynamic product entry.
+src/raid/mount-raid.js,setupRaidRoster,domain-or-adapter-review,instance-owner,MountedRaid owns the composed per-run graph; mountRaid preserves the dynamic product entry.
+src/raid/mount-raid.js,setupRaidPlayerControls,domain-or-adapter-review,instance-owner,MountedRaid owns the composed per-run graph; mountRaid preserves the dynamic product entry.
+src/raid/mount-raid.js,setupRaidCombat,domain-or-adapter-review,instance-owner,MountedRaid owns the composed per-run graph; mountRaid preserves the dynamic product entry.
+src/raid/mount-raid.js,startRaidPresentation,domain-or-adapter-review,instance-owner,MountedRaid owns the composed per-run graph; mountRaid preserves the dynamic product entry.
+src/raid/mount-raid.js,mountRaid,factory-review,entrypoint-adapter,MountedRaid owns the composed per-run graph; mountRaid preserves the dynamic product entry.
 src/raid/network-settings.js,isRaidMoving,domain-or-adapter-review,review,
 src/raid/online-client.js,createRaidConnection,factory-review,review,
 src/raid/online-replica.js,createOnlineReplica,factory-review,review,
@@ -425,12 +425,12 @@ src/raid/raid-headless-world.js,wireAuthority,instance-method,verified,"RaidHead
 src/raid/raid-headless-world.js,createHeadlessEncounter,instance-method,verified,"RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
 src/raid/raid-headless-world.js,createRaidHeadlessWorld,instance-method,verified,"RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
 src/raid/raid-headless-world.js,ports,instance-method,verified,"RaidHeadlessWorld owns world composition, connection and per-world FX suppression"
-src/raid/raid-hit-effects.js,createDebrisBatch,factory-review,review,
-src/raid/raid-hit-effects.js,createDebrisEffects,closure-api,review,
-src/raid/raid-hit-effects.js,createImpactGround,closure-api,review,
-src/raid/raid-hit-effects.js,createMeshFlashes,closure-api,review,
-src/raid/raid-hit-effects.js,createRaidHitEffects,closure-api,review,
-src/raid/raid-hit-effects.js,createRaidScreenEffects,closure-api,review,
+src/raid/raid-hit-effects.js,createDebrisBatch,factory-review,instance-owner,"RaidDebris.createDebrisBatch; Constructor-only static resource setup, same instance capacity and warmup tokens"
+src/raid/raid-hit-effects.js,createDebrisEffects,closure-api,instance-owner,"RaidDebris; Owns pool and instanced debris transforms, clear and advance"
+src/raid/raid-hit-effects.js,createImpactGround,closure-api,instance-owner,RaidImpactGround; Owns shockwave list and draw lifecycle
+src/raid/raid-hit-effects.js,createMeshFlashes,closure-api,instance-owner,"RaidMeshFlashes; Owns flashing set, original emissive restoration"
+src/raid/raid-hit-effects.js,createRaidHitEffects,closure-api,instance-owner,RaidHitEffects; Composes debris/ground/flashes; caller callback binding required
+src/raid/raid-hit-effects.js,createRaidScreenEffects,closure-api,instance-owner,"RaidScreenEffects; Owns hurt flash/shake, actual camera and replay/reduced gates"
 src/raid/raid-input.js,neutralRaidInput,domain-or-adapter-review,static-domain,"RaidInputCodec owns button sample & bridge; WorkerRaidInput owns generation, readiness, cleanup and reentrancy."
 src/raid/raid-input.js,createRaidInputCodec,closure-api,instance-owner,"RaidInputCodec owns button sample & bridge; WorkerRaidInput owns generation, readiness, cleanup and reentrancy."
 src/raid/raid-input.js,createRaidInput,factory-review,instance-owner,"RaidInputCodec owns button sample & bridge; WorkerRaidInput owns generation, readiness, cleanup and reentrancy."
@@ -441,26 +441,26 @@ src/raid/raid-launch.js,launchRaidPlay,domain-or-adapter-review,review,
 src/raid/raid-launch.js,startOfflineLoop,domain-or-adapter-review,review,
 src/raid/raid-launch.js,showInitializationError,domain-or-adapter-review,review,
 src/raid/raid-launch.js,startRaidView,domain-or-adapter-review,review,
-src/raid/raid-mount-attacks.js,bindBossSweep,factory-review,review,
-src/raid/raid-mount-attacks.js,bindBossCastAndDamage,factory-review,review,
-src/raid/raid-mount-attacks.js,bindBossActionClock,factory-review,review,
-src/raid/raid-mount-combat.js,setupCombatActions,domain-or-adapter-review,review,
-src/raid/raid-mount-combat.js,setupCombatView,domain-or-adapter-review,review,
-src/raid/raid-mount-combat.js,bindArcherTick,factory-review,review,
-src/raid/raid-mount-combat.js,bindCheckpoint,factory-review,review,
-src/raid/raid-mount-combat.js,wireWorldFlightAndTraversal,domain-or-adapter-review,review,
-src/raid/raid-mount-combat.js,bindRaidCombatTick,factory-review,review,
-src/raid/raid-mount-combat.js,bindRaidAuthorityTick,factory-review,review,
-src/raid/raid-mount-combat.js,setupRaidCommandInput,domain-or-adapter-review,review,
-src/raid/raid-mount-controls.js,wireArcherControlPorts,domain-or-adapter-review,review,
-src/raid/raid-mount-controls.js,bindRaidInputAndHud,factory-review,review,
-src/raid/raid-mount-controls.js,wireRaidHudView,domain-or-adapter-review,review,
+src/raid/raid-mount-attacks.js,bindBossSweep,factory-review,instance-owner,RaidAttackMount.bindBossSweep binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-attacks.js,bindBossCastAndDamage,factory-review,instance-owner,RaidAttackMount.bindBossCastAndDamage binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-attacks.js,bindBossActionClock,factory-review,instance-owner,RaidAttackMount.bindBossActionClock binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-combat.js,setupCombatActions,domain-or-adapter-review,instance-owner,RaidCombatMount.setupCombatActions binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-combat.js,setupCombatView,domain-or-adapter-review,instance-owner,RaidCombatMount.setupCombatView binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-combat.js,bindArcherTick,factory-review,instance-owner,RaidCombatMount.bindArcherTick binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-combat.js,bindCheckpoint,factory-review,instance-owner,RaidCombatMount.bindCheckpoint binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-combat.js,wireWorldFlightAndTraversal,domain-or-adapter-review,instance-owner,RaidCombatMount.wireWorldFlightAndTraversal binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-combat.js,bindRaidCombatTick,factory-review,instance-owner,RaidCombatMount.bindRaidCombatTick binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-combat.js,bindRaidAuthorityTick,factory-review,instance-owner,RaidCombatMount.bindRaidAuthorityTick binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-combat.js,setupRaidCommandInput,domain-or-adapter-review,instance-owner,RaidCombatMount.setupRaidCommandInput binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-controls.js,wireArcherControlPorts,domain-or-adapter-review,instance-owner,RaidControlsMount.wireArcherControlPorts binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-controls.js,bindRaidInputAndHud,factory-review,instance-owner,RaidControlsMount.bindRaidInputAndHud binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-controls.js,wireRaidHudView,domain-or-adapter-review,instance-owner,RaidControlsMount.wireRaidHudView binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-dungeon.js,createBossVisibility,closure-api,review,
-src/raid/raid-mount-dungeon.js,prepareDungeon,domain-or-adapter-review,review,
-src/raid/raid-mount-dungeon.js,bindDungeonRender,factory-review,review,
-src/raid/raid-mount-encounter.js,prepareBossState,domain-or-adapter-review,review,
-src/raid/raid-mount-encounter.js,prepareBossWarnings,domain-or-adapter-review,review,
-src/raid/raid-mount-encounter.js,loadBossCreature,domain-or-adapter-review,review,
+src/raid/raid-mount-dungeon.js,prepareDungeon,domain-or-adapter-review,instance-owner,RaidDungeonMount.prepareDungeon binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-dungeon.js,bindDungeonRender,factory-review,instance-owner,RaidDungeonMount.bindDungeonRender binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-encounter.js,prepareBossState,domain-or-adapter-review,instance-owner,RaidEncounterMount.prepareBossState binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-encounter.js,prepareBossWarnings,domain-or-adapter-review,instance-owner,RaidEncounterMount.prepareBossWarnings binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-encounter.js,loadBossCreature,domain-or-adapter-review,instance-owner,RaidEncounterMount.loadBossCreature binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-foundation.js,bindAudioSettings,factory-review,review,
 src/raid/raid-mount-foundation.js,prepareRaidFoundation,domain-or-adapter-review,review,
 src/raid/raid-mount-launch.js,raidGraphicsInputs,closure-api,review,
@@ -473,25 +473,25 @@ src/raid/raid-mount-network-simulation.js,raidNetworkSimulationPorts,constructor
 src/raid/raid-mount-network.js,attachRaidAdmission,domain-or-adapter-review,review,
 src/raid/raid-mount-network.js,attachRaidOnlineView,domain-or-adapter-review,review,
 src/raid/raid-mount-network.js,createOnlineRaidStart,closure-api,review,
-src/raid/raid-mount-outcome.js,bindRaidOutcome,factory-review,review,
-src/raid/raid-mount-outcome.js,bindHitEffects,factory-review,review,
-src/raid/raid-mount-outcome.js,wireBossDamage,domain-or-adapter-review,review,
-src/raid/raid-mount-population.js,setupPopulationPorts,domain-or-adapter-review,review,
-src/raid/raid-mount-population.js,preparePopulation,domain-or-adapter-review,review,
-src/raid/raid-mount-population.js,prepareSoulEmergence,domain-or-adapter-review,review,
-src/raid/raid-mount-population.js,createLocalParticipant,factory-review,review,
-src/raid/raid-mount-presentation.js,prepareFrameResources,domain-or-adapter-review,review,
-src/raid/raid-mount-presentation.js,worldSceneResources,domain-or-adapter-review,review,
-src/raid/raid-mount-presentation.js,bindWorldPresenter,factory-review,review,
-src/raid/raid-mount-presentation.js,createLocalRaidLoop,factory-review,review,
+src/raid/raid-mount-outcome.js,bindRaidOutcome,factory-review,instance-owner,RaidOutcomeMount.bindRaidOutcome binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-outcome.js,bindHitEffects,factory-review,instance-owner,RaidOutcomeMount.bindHitEffects binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-outcome.js,wireBossDamage,domain-or-adapter-review,instance-owner,RaidOutcomeMount.wireBossDamage binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-population.js,setupPopulationPorts,domain-or-adapter-review,instance-owner,MountedRaidPopulation.setupPopulationPorts binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-population.js,preparePopulation,domain-or-adapter-review,instance-owner,MountedRaidPopulation.preparePopulation binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-population.js,prepareSoulEmergence,domain-or-adapter-review,instance-owner,MountedRaidPopulation.prepareSoulEmergence binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-population.js,createLocalParticipant,factory-review,instance-owner,MountedRaidPopulation.createLocalParticipant binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-presentation.js,prepareFrameResources,domain-or-adapter-review,instance-owner,RaidPresentationMount.prepareFrameResources binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-presentation.js,worldSceneResources,domain-or-adapter-review,instance-owner,RaidPresentationMount.worldSceneResources binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-presentation.js,bindWorldPresenter,factory-review,instance-owner,RaidPresentationMount.bindWorldPresenter binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-presentation.js,createLocalRaidLoop,factory-review,instance-owner,RaidPresentationMount.createLocalRaidLoop binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-shared.js,spendRoll,domain-or-adapter-review,instance-owner,RaidArcher
 src/raid/raid-mount-shared.js,consumeSeed,domain-or-adapter-review,instance-owner,RaidArcher
 src/raid/raid-mount-shared.js,resolveBossDamage,domain-or-adapter-review,static-domain,RaidBossDamage.amount
-src/raid/raid-mount-visual.js,prepareRaidVisuals,domain-or-adapter-review,review,
-src/raid/raid-mount-visual.js,prepareRaidFeedback,domain-or-adapter-review,review,
-src/raid/raid-mount-weapons.js,prepareArrowPool,domain-or-adapter-review,review,
-src/raid/raid-mount-weapons.js,bindWeaponActions,factory-review,review,
-src/raid/raid-mount-weapons.js,prepareBowAttacks,domain-or-adapter-review,review,
+src/raid/raid-mount-visual.js,prepareRaidVisuals,domain-or-adapter-review,instance-owner,RaidVisualMount.prepareRaidVisuals binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-visual.js,prepareRaidFeedback,domain-or-adapter-review,instance-owner,RaidVisualMount.prepareRaidFeedback binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-weapons.js,prepareArrowPool,domain-or-adapter-review,instance-owner,RaidWeaponMount.prepareArrowPool binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-weapons.js,bindWeaponActions,factory-review,instance-owner,RaidWeaponMount.bindWeaponActions binds owned simulation/presentation resources; exercised by mounted raid.
+src/raid/raid-mount-weapons.js,prepareBowAttacks,domain-or-adapter-review,instance-owner,RaidWeaponMount.prepareBowAttacks binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-offline-loop.js,createRaidOfflineLoop,factory-review,review,
 src/raid/raid-online-frames.js,createRaidPresentationFeed,closure-api,review,
 src/raid/raid-online-frames.js,updateOnlineBadge,domain-or-adapter-review,review,
@@ -659,11 +659,11 @@ src/raid/relay/worker-raid-socket.js,messageSize,domain-or-adapter-review,review
 src/raid/relay/worker-raid-socket.js,createWorkerRaidSocketFactory,closure-api,review,
 src/raid/render-presentation.js,captureRaidRenderPose,domain-or-adapter-review,review,
 src/raid/render-presentation.js,applyRaidRenderPose,domain-or-adapter-review,review,
-src/raid/resonance-vfx.js,createRingGeometry,factory-review,review,
-src/raid/resonance-vfx.js,createResonanceVfx,factory-review,review,
-src/raid/resonance-vfx.js,stampWindup,domain-or-adapter-review,review,
-src/raid/resonance-vfx.js,stampRelease,domain-or-adapter-review,review,
-src/raid/resonance-vfx.js,stampShotEffect,domain-or-adapter-review,review,
+src/raid/resonance-vfx.js,createRingGeometry,factory-review,static-domain,ResonanceVfx.createRingGeometry; Static constructor-only ring geometry setup
+src/raid/resonance-vfx.js,createResonanceVfx,factory-review,instance-owner,ResonanceVfx.register / constructor; Owns mesh and stamp count; preload sample bound and warmup exact; existing fingerprint
+src/raid/resonance-vfx.js,stampWindup,domain-or-adapter-review,instance-owner,ResonanceVfx.#stampWindup; Emits own layer stamps from existing shot time
+src/raid/resonance-vfx.js,stampRelease,domain-or-adapter-review,instance-owner,ResonanceVfx.#stampRelease; Emits own release stamps
+src/raid/resonance-vfx.js,stampShotEffect,domain-or-adapter-review,instance-owner,ResonanceVfx.#stampShotEffect; Dispatches own layer effects; existing reduced-motion tests
 src/raid/session-actions.js,createRaidSessionActions,closure-api,review,
 src/raid/settlement.js,readRaidResultFacts,domain-or-adapter-review,static-domain,ConfirmedRaidSettlement.readFacts
 src/raid/settlement.js,createConfirmedRaidSettlement,closure-api,instance-owner,ConfirmedRaidSettlement owns confirmed settlement and callback
@@ -781,18 +781,18 @@ src/raid/soul-remnants.js,moveRemnant,instance-method,verified,SoulRemnant.move
 src/raid/soul-remnants.js,createRemnantObjects,instance-method,verified,SoulRemnants.spawnSoulWisp
 src/raid/soul-remnants.js,collectRemnant,instance-method,verified,SoulRemnant.collect
 src/raid/soul-remnants.js,createSoulRemnants,instance-method,verified,SoulRemnants
-src/raid/soul-return.js,clamp,domain-or-adapter-review,review,
-src/raid/soul-return.js,smooth,domain-or-adapter-review,review,
-src/raid/soul-return.js,prepareSoulBatch,domain-or-adapter-review,review,
-src/raid/soul-return.js,createSoulBatch,closure-api,review,
-src/raid/soul-return.js,createReturnTrails,closure-api,review,
-src/raid/soul-return.js,createReturnBurst,closure-api,review,
-src/raid/soul-return.js,createReturnSpirit,closure-api,review,
-src/raid/soul-return.js,gatherTraces,domain-or-adapter-review,review,
-src/raid/soul-return.js,writeContrail,domain-or-adapter-review,review,
-src/raid/soul-return.js,ascendSpirit,domain-or-adapter-review,review,
-src/raid/soul-return.js,createSoulChoreography,closure-api,review,
-src/raid/soul-return.js,createSoulReturn,factory-review,review,
+src/raid/soul-return.js,clamp,domain-or-adapter-review,static-domain,SoulReturnTiming.clamp; Pure time clamp
+src/raid/soul-return.js,smooth,domain-or-adapter-review,static-domain,SoulReturnTiming.smooth; Pure time easing
+src/raid/soul-return.js,prepareSoulBatch,domain-or-adapter-review,instance-owner,SoulBatch.prepareSoulBatch; Constructor-only mesh/tint setup; exact fingerprint and transforms
+src/raid/soul-return.js,createSoulBatch,closure-api,instance-owner,SoulBatch; Owns mesh/tint/opacity/matrix and begin/end registration
+src/raid/soul-return.js,createReturnTrails,closure-api,instance-owner,"SoulReturnPaint.trail; Owns scratch vectors, paints composed SoulBatch"
+src/raid/soul-return.js,createReturnBurst,closure-api,instance-owner,SoulReturnPaint.burst; Owns composed batch and pose scratch
+src/raid/soul-return.js,createReturnSpirit,closure-api,instance-owner,"SoulReturnPaint.spirit; Owns actual wing/pose matrix use, not detached drawing function"
+src/raid/soul-return.js,gatherTraces,domain-or-adapter-review,instance-owner,SoulReturn.#gatherTraces; Owns choreography and calls composed trail/burst owner
+src/raid/soul-return.js,writeContrail,domain-or-adapter-review,instance-owner,SoulReturn.#writeContrail; Emits boxes through own batch
+src/raid/soul-return.js,ascendSpirit,domain-or-adapter-review,instance-owner,SoulReturn.#ascendSpirit; Owns opacity/spirit render sequence
+src/raid/soul-return.js,createSoulChoreography,closure-api,instance-owner,SoulReturn.draw; One choreography owner invokes paint per action clock
+src/raid/soul-return.js,createSoulReturn,factory-review,instance-owner,"SoulReturn; Composes batch and paint, exact 408 frame transforms/tints"
 src/raid/start-projected-raid.js,wireProjectedOutcome,domain-or-adapter-review,review,
 src/raid/start-projected-raid.js,receiveFx,domain-or-adapter-review,review,
 src/raid/start-projected-raid.js,installWorkerPainting,closure-api,review,
@@ -821,19 +821,19 @@ src/raid/toad.js,poseToadBody,domain-or-adapter-review,instance-owner,ToadRig.#p
 src/raid/toad.js,poseToadLimbs,domain-or-adapter-review,instance-owner,ToadRig.#poseToadLimbs owns live rig pose/appearance updates
 src/raid/toad.js,tintToad,domain-or-adapter-review,instance-owner,ToadRig.#tintToad owns live rig pose/appearance updates
 src/raid/toad.js,createToad,closure-api,instance-owner,ToadRig: canonical class constructor or factory
-src/raid/volley-numbers.js,overlaps,domain-or-adapter-review,review,
-src/raid/volley-numbers.js,projectVolleyNumber,domain-or-adapter-review,review,
-src/raid/volley-numbers.js,replaceOlderContact,domain-or-adapter-review,review,
-src/raid/volley-numbers.js,placeAtContact,domain-or-adapter-review,review,
-src/raid/volley-numbers.js,paintVolleyNumber,domain-or-adapter-review,review,
-src/raid/volley-numbers.js,createVolleyNumbers,closure-api,review,
-src/raid/volley-visuals.js,createVolleyMesh,factory-review,review,
-src/raid/volley-visuals.js,paintFacets,domain-or-adapter-review,review,
-src/raid/volley-visuals.js,paintStone,domain-or-adapter-review,review,
-src/raid/volley-visuals.js,paintThrowTrail,domain-or-adapter-review,review,
-src/raid/volley-visuals.js,createThrownShot,closure-api,review,
-src/raid/volley-visuals.js,createLightning,closure-api,review,
-src/raid/volley-visuals.js,createVolleyVisuals,closure-api,review,
+src/raid/volley-numbers.js,overlaps,domain-or-adapter-review,static-domain,VolleyNumbers.#overlap; Pure 2D overlap test
+src/raid/volley-numbers.js,projectVolleyNumber,domain-or-adapter-review,instance-owner,VolleyNumbers.#projectVolleyNumber; Mutates owner record and scratch vectors
+src/raid/volley-numbers.js,replaceOlderContact,domain-or-adapter-review,instance-owner,VolleyNumbers.#replaceOlderContact; Mutates queued elements and placed list
+src/raid/volley-numbers.js,placeAtContact,domain-or-adapter-review,instance-owner,VolleyNumbers.#placeAtContact; Owns collision layout and replacement behavior
+src/raid/volley-numbers.js,paintVolleyNumber,domain-or-adapter-review,instance-owner,VolleyNumbers.#paintVolleyNumber; Owns DOM transform and opacity
+src/raid/volley-numbers.js,createVolleyNumbers,closure-api,instance-owner,"VolleyNumbers; Owns actual record queue, projected positions and placed scratch"
+src/raid/volley-visuals.js,createVolleyMesh,factory-review,instance-owner,VolleyVisuals.createVolleyMesh; Static constructor-only identical batch setup
+src/raid/volley-visuals.js,paintFacets,domain-or-adapter-review,static-domain,VolleyFacets.paintFacets; Stateless render recipe with batch emission callback
+src/raid/volley-visuals.js,paintStone,domain-or-adapter-review,static-domain,VolleyFacets.paintStone; Stateless render recipe with batch emission callback
+src/raid/volley-visuals.js,paintThrowTrail,domain-or-adapter-review,instance-owner,VolleyFacets.paintThrowTrail; Scoped trail recipe invoking owned pivot and batch emission callback
+src/raid/volley-visuals.js,createThrownShot,closure-api,instance-owner,VolleyThrownShot.draw; Owns per-form style and composed transform/batch port
+src/raid/volley-visuals.js,createLightning,closure-api,instance-owner,"VolleyLightning.draw; Owns scratch direction, style and pivot/batch ports"
+src/raid/volley-visuals.js,createVolleyVisuals,closure-api,instance-owner,VolleyVisuals; Owns actual mesh/pivot/paint and chosen shot owner; exact 732 sampled frames; caller binding
 src/raid/voxel-rig.js,createVoxelRig,instance-method,verified,VoxelRig and VoxelBatch own part geometry and upload cache
 src/raid/wyvern.js,bindWyvern,factory-review,static-domain,WyvernMeshBuilder.#bindWyvern finalizes its own construction data
 src/raid/wyvern.js,newWyvernGeometry,closure-api,instance-owner,"WyvernMeshBuilder owns geometry staging, anchors, bones, and bound construction ports"

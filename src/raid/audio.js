@@ -313,6 +313,3 @@ export class RaidAudio {
         return this.#player.dispose();
     }
 }
-export function createRaidAudio() {
-    return new RaidAudio();
-}

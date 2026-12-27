@@ -147,6 +147,3 @@ export class ResonanceVfx {
         else this.#stampRelease(arrow, reduced, local, family, tint);
     }
 }
-export function createResonanceVfx(THREE, scene, preload) {
-    return ResonanceVfx.register(THREE, scene, preload);
-}
