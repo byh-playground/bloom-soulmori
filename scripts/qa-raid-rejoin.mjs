@@ -82,11 +82,20 @@ try {
         );
         tickets.push(first.ticket);
         const tick = await peer.currentTick();
-        await page.waitForFunction(
-            (baseline) => window.__soulmoriWorkerView?.confirmedTick > baseline,
-            tick,
-            { timeout, polling: 100 },
-        );
+        const frame = await page.evaluate(() => window.__soulmoriMotion().renderFrame);
+        try {
+            await page.waitForFunction(
+                ([confirmed, rendered]) =>
+                    window.__soulmoriWorkerView?.confirmedTick > confirmed &&
+                    window.__soulmoriMotion().renderFrame > rendered + 1,
+                [tick, frame],
+                { timeout, polling: 100 },
+            );
+        } catch (error) {
+            // A broken render callback must report its actual page error, not just a stalled clock.
+            await peer.checkErrors();
+            throw error;
+        }
         await verifyAbandon(page, requests, first);
         await page.locator('.main-play').click({ timeout });
         await page.waitForFunction(
