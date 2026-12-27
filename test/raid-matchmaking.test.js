@@ -115,6 +115,11 @@ test('a round closing during admission automatically rematches a fresh ticket', 
         assert.equal(welcomes.length, 2);
         assert.notEqual(group, host.start.group.id);
         assert.ok(connection.ready);
+        const projected = { ...connection };
+        assert.equal(projected.ready, true);
+        assert.equal(projected.playerId, welcomes.at(-1));
+        assert.equal(projected.tick, connection.tick);
+        assert.equal(projected.confirmedTick, connection.confirmedTick);
     } finally {
         clearInterval(timer);
         connection.close();

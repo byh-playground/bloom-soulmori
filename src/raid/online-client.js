@@ -103,17 +103,25 @@ export class RaidConnection {
         this.#visibility?.addEventListener('visibilitychange', this.#visibilityChanged);
         this.controller = this.#controller;
         this.connection = this.#statusView();
+        Object.defineProperties(this, {
+            ready: { get: () => this.#ready, enumerable: true, configurable: true },
+            tick: { get: () => this.#world?.tick ?? 0, enumerable: true, configurable: true },
+            confirmedTick: {
+                get: () => this.#world?.confirmedBoundary ?? 0,
+                enumerable: true,
+                configurable: true,
+            },
+            playerId: { get: () => this.#localId, enumerable: true, configurable: true },
+            lastClose: { get: () => this.#lastClose, enumerable: true, configurable: true },
+        });
+        this.suspend = this.suspend.bind(this);
+        this.connect = this.connect.bind(this);
         this.submit = this.#submit.bind(this);
+        this.sendEmote = this.sendEmote.bind(this);
         this.advance = this.#advance.bind(this);
-        for (const method of [
-            'suspend',
-            'connect',
-            'sendEmote',
-            'saveConfirmed',
-            'finish',
-            'close',
-        ])
-            this[method] = this[method].bind(this);
+        this.saveConfirmed = this.saveConfirmed.bind(this);
+        this.finish = this.finish.bind(this);
+        this.close = this.close.bind(this);
     }
     #control(message) {
         if (this.#socket?.readyState !== 1) return false;
@@ -438,21 +446,6 @@ export class RaidConnection {
             this.#control({ type: 'ping', at: now });
         }
         return count;
-    }
-    get ready() {
-        return this.#ready;
-    }
-    get tick() {
-        return this.#world?.tick ?? 0;
-    }
-    get confirmedTick() {
-        return this.#world?.confirmedBoundary ?? 0;
-    }
-    get playerId() {
-        return this.#localId;
-    }
-    get lastClose() {
-        return this.#lastClose;
     }
     suspend() {
         if (this.#ready) this.#socket?.close(1000, 'Inactive');
