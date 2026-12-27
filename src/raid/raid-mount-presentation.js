@@ -2,7 +2,7 @@ import { RaidWorldPresentation } from './raid-world-presentation.js';
 import { DashRollPose, DashRollTrail } from './dash-roll.js';
 import { PixelMotion } from './actor-pixel-layer.js';
 import { DT } from './simulation/rules.js';
-import { createRaidArrowPainter, createRaidFramePainter } from './raid-frame-painter.js';
+import { RaidArrowPainter, RaidFramePainter } from './raid-frame-painter.js';
 import { createRaidOfflineLoop } from './raid-offline-loop.js';
 import * as THREE from 'three';
 import { RenderStats } from '../vendor/gamekit/three-kit.js';
@@ -148,7 +148,7 @@ export class RaidPresentationMount {
     }) {
         const presentation = this;
 
-        presentation.renderFlyingArrows = createRaidArrowPainter({
+        const arrows = new RaidArrowPainter({
             resonanceDraws: presentation.resonanceDraws,
             reducedMotion: visual.reducedMotion,
             resonanceVfx: visual.resonanceVfx,
@@ -158,33 +158,33 @@ export class RaidPresentationMount {
             arrowProgress: weapons.projectiles.arrowProgress,
             readPlayer: () => population.player,
         });
-        Object.assign(
-            presentation,
-            createRaidFramePainter({
-                boss: encounter.boss,
-                guidedPreview: options.guidedPreview,
-                clock: population.clock,
-                actorFrame: presentation.actorFrame,
-                readPlayer: () => population.player,
-                camera: visual.camera,
-                presentedCamera: presentation.presentedCamera,
-                isArtEnabled: () => visual.artControls.enabled,
-                easeCamera: presentation.easeCamera,
-                renderFlyingArrows: presentation.renderFlyingArrows,
-                stats: presentation.stats,
-                world: presentation.raidWorldPresentation,
-                preview: options.preview,
-                debug: presentation.debug,
-                debugStats: presentation.debugStats,
-                bossPresentation: visual.bossPresentation,
-                units: population.units,
-                arrows: visual.arrows,
-                artLandscape: visual.artLandscape,
-                artPost: visual.artPost,
-                registry: visual.actors.registry,
-                bossRoot: encounter.boss.root,
-            }),
-        );
+        presentation.renderFlyingArrows = arrows.renderFlyingArrows.bind(arrows);
+        const painter = new RaidFramePainter({
+            boss: encounter.boss,
+            guidedPreview: options.guidedPreview,
+            clock: population.clock,
+            actorFrame: presentation.actorFrame,
+            readPlayer: () => population.player,
+            camera: visual.camera,
+            presentedCamera: presentation.presentedCamera,
+            isArtEnabled: () => visual.artControls.enabled,
+            easeCamera: presentation.easeCamera,
+            renderFlyingArrows: presentation.renderFlyingArrows,
+            stats: presentation.stats,
+            world: presentation.raidWorldPresentation,
+            preview: options.preview,
+            debug: presentation.debug,
+            debugStats: presentation.debugStats,
+            bossPresentation: visual.bossPresentation,
+            units: population.units,
+            arrows: visual.arrows,
+            artLandscape: visual.artLandscape,
+            artPost: visual.artPost,
+            registry: visual.actors.registry,
+            bossRoot: encounter.boss.root,
+        });
+        presentation.renderRaid = painter.renderRaid.bind(painter);
+        presentation.renderActorFrame = painter.renderActorFrame.bind(painter);
         presentation.loop = createRaidOfflineLoop({
             stepMs: presentation.actorFrame.tickMs,
             online: Boolean(options.onlineConfig),

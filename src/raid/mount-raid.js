@@ -16,7 +16,7 @@ import { RaidLaunchInputs } from './raid-mount-launch.js';
 import { RaidLaunch } from './raid-launch.js';
 import * as THREE from 'three';
 import { createSimulationHost, workerUrl, runtimeModuleUrl } from './raid-worker-urls.js';
-import { startProjectedRaid } from './start-projected-raid.js';
+import { ProjectedRaidSession } from './start-projected-raid.js';
 
 // Each mount creates an isolated state graph; domain ports are not shared between raids.
 export class MountedRaid {
@@ -305,6 +305,9 @@ export async function mountRaid(options) {
         options = { ...options, usage };
     }
     if (options.onlineConfig && options.activeRun && !options.preview)
-        return startProjectedRaid(options, createSimulationHost, { workerUrl, runtimeModuleUrl });
+        return new ProjectedRaidSession(options, createSimulationHost, {
+            workerUrl,
+            runtimeModuleUrl,
+        }).start();
     return new MountedRaid(options).start();
 }

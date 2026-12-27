@@ -403,6 +403,3 @@ export class RaidWorkerStage {
         Object.assign(this, components);
     }
 }
-export function createRaidWorkerStage(...args) {
-    return RaidWorkerStage.create(...args);
-}

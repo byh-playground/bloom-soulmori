@@ -321,6 +321,3 @@ export class ProjectedRaidSession {
         controls.view.focus({ preventScroll: true });
     }
 }
-export function startProjectedRaid(...args) {
-    return new ProjectedRaidSession(...args).start();
-}

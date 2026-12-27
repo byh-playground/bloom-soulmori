@@ -407,10 +407,10 @@ src/raid/raid-controls.js,bindRaidStick,factory-review,instance-owner,RaidBrowse
 src/raid/raid-controls.js,bindRaidInputLifecycle,factory-review,instance-owner,RaidBrowserControls + RaidCameraGesture + RaidInputLifecycle + RaidTouchStick; gesture/held/capture/reset state is owned.
 src/raid/raid-controls.js,bindRaidZoom,closure-api,instance-owner,RaidBrowserControls + RaidCameraGesture + RaidInputLifecycle + RaidTouchStick; gesture/held/capture/reset state is owned.
 src/raid/raid-controls.js,mountRaidControls,factory-review,instance-owner,RaidBrowserControls + RaidCameraGesture + RaidInputLifecycle + RaidTouchStick; gesture/held/capture/reset state is owned.
-src/raid/raid-frame-painter.js,createRaidArrowPainter,factory-review,review,
-src/raid/raid-frame-painter.js,sceneCue,domain-or-adapter-review,review,
-src/raid/raid-frame-painter.js,previewCues,closure-api,review,
-src/raid/raid-frame-painter.js,createRaidFramePainter,closure-api,review,
+src/raid/raid-frame-painter.js,createRaidArrowPainter,factory-review,instance-owner,"RaidArrowPainter.renderFlyingArrows; Owns arrow/resonance presentation ports, actual draw callback bound"
+src/raid/raid-frame-painter.js,sceneCue,domain-or-adapter-review,static-domain,PreviewCues.#sceneCue; Pure current scene-cue selection
+src/raid/raid-frame-painter.js,previewCues,closure-api,instance-owner,"PreviewCues.narrate; Owns last cue/tick, preview readiness and rewind"
+src/raid/raid-frame-painter.js,createRaidFramePainter,closure-api,instance-owner,"RaidFramePainter; Owns world pose/presentation cadence and stats, mount explicit bound callbacks"
 src/raid/raid-graphics-warmup.js,sampleRaidArchers,domain-or-adapter-review,review,
 src/raid/raid-graphics-warmup.js,compileWorldModes,domain-or-adapter-review,review,
 src/raid/raid-graphics-warmup.js,warmWorldEffects,domain-or-adapter-review,review,
@@ -493,19 +493,19 @@ src/raid/raid-mount-weapons.js,prepareArrowPool,domain-or-adapter-review,instanc
 src/raid/raid-mount-weapons.js,bindWeaponActions,factory-review,instance-owner,RaidWeaponMount.bindWeaponActions binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-mount-weapons.js,prepareBowAttacks,domain-or-adapter-review,instance-owner,RaidWeaponMount.prepareBowAttacks binds owned simulation/presentation resources; exercised by mounted raid.
 src/raid/raid-offline-loop.js,createRaidOfflineLoop,factory-review,review,
-src/raid/raid-online-frames.js,createRaidPresentationFeed,closure-api,review,
-src/raid/raid-online-frames.js,updateOnlineBadge,domain-or-adapter-review,review,
-src/raid/raid-online-frames.js,captureOnlineDebug,closure-api,review,
-src/raid/raid-online-frames.js,paintOnlineFrame,domain-or-adapter-review,review,
-src/raid/raid-online-frames.js,startRaidOnlineFrames,domain-or-adapter-review,review,
+src/raid/raid-online-frames.js,createRaidPresentationFeed,closure-api,instance-owner,"RaidPresentationFeed; Owns revision/sequence/correction, real rollback and room cache test"
+src/raid/raid-online-frames.js,updateOnlineBadge,domain-or-adapter-review,static-domain,OnlineBadge.update; Stateless protocol display adapter scoped to badge owner
+src/raid/raid-online-frames.js,captureOnlineDebug,closure-api,instance-owner,OnlineDebugCapture; Owns requested checkpoint and exact window debug API
+src/raid/raid-online-frames.js,paintOnlineFrame,domain-or-adapter-review,instance-owner,RaidOnlineFrames.#paintOnlineFrame; Owns presentation feed render note and badge cadence
+src/raid/raid-online-frames.js,startRaidOnlineFrames,domain-or-adapter-review,instance-owner,"RaidOnlineFrames.start; Owns FramePacer, RAF callback and debug state"
 src/raid/raid-online-lobby.js,raidStateListener,closure-api,instance-owner,"RaidAdmission: scoped seat identity, lifecycle, lobby preparation and guarded state callbacks."
 src/raid/raid-online-lobby.js,acceptRaidIdentity,domain-or-adapter-review,instance-owner,"RaidAdmission: scoped seat identity, lifecycle, lobby preparation and guarded state callbacks."
 src/raid/raid-online-lobby.js,prepareOnlineLobby,domain-or-adapter-review,instance-owner,"RaidAdmission: scoped seat identity, lifecycle, lobby preparation and guarded state callbacks."
 src/raid/raid-online-lobby.js,createRaidAdmission,closure-api,instance-owner,"RaidAdmission: scoped seat identity, lifecycle, lobby preparation and guarded state callbacks."
 src/raid/raid-online-runtime.js,runRaidOnline,domain-or-adapter-review,review,
-src/raid/raid-online-view.js,paintFinale,domain-or-adapter-review,review,
-src/raid/raid-online-view.js,onlineViewFrames,closure-api,review,
-src/raid/raid-online-view.js,createRaidOnlineView,closure-api,review,
+src/raid/raid-online-view.js,paintFinale,domain-or-adapter-review,instance-owner,RaidOnlineViewFrames.#paintFinale; Owns finale clock rendering and effects order
+src/raid/raid-online-view.js,onlineViewFrames,closure-api,instance-owner,"RaidOnlineViewFrames; Owns name label and corrections presentation ports, bound RAF callbacks"
+src/raid/raid-online-view.js,createRaidOnlineView,closure-api,instance-owner,"RaidOnlineView; Owns visual corrections and actor retirement, composition methods"
 src/raid/raid-outcome.js,settlementFacts,domain-or-adapter-review,review,
 src/raid/raid-outcome.js,presentRaidResult,domain-or-adapter-review,review,
 src/raid/raid-outcome.js,createFinishRaid,factory-review,review,
@@ -556,13 +556,13 @@ src/raid/raid-volley-ports.js,createBossVolleyLanding,factory-review,review,
 src/raid/raid-weapon-actions.js,createBowTargeting,closure-api,review,
 src/raid/raid-weapon-actions.js,createBossSeeds,closure-api,review,
 src/raid/raid-weapon-actions.js,createDungeonHits,closure-api,review,
-src/raid/raid-worker-actor-view.js,applyPose,domain-or-adapter-review,review,
-src/raid/raid-worker-actor-view.js,createProjectedArchers,closure-api,review,
-src/raid/raid-worker-actor-view.js,bindDungeonHazards,closure-api,instance-owner,ProjectedDungeonHazards; Owns per-room hazard records and pooled mesh lifecycle.
-src/raid/raid-worker-actor-view.js,createProjectedDungeon,closure-api,instance-owner,"ProjectedDungeon; Owns projection room/mobs + HAS-A room art/trap art/hazards, direct frame callback."
-src/raid/raid-worker-actor-view.js,createProjectedArrows,closure-api,review,
-src/raid/raid-worker-actor-view.js,createProjectedWisps,closure-api,review,
-src/raid/raid-worker-actor-view.js,createRaidWorkerActorView,closure-api,review,
+src/raid/raid-worker-actor-view.js,applyPose,domain-or-adapter-review,static-domain,"ProjectedPose.apply; Stateless view-pose adapter only, no simulation mutation"
+src/raid/raid-worker-actor-view.js,createProjectedArchers,closure-api,instance-owner,"ProjectedArchers; Owns Map of actual projection-only archer records, stale removal and view pose writes"
+src/raid/raid-worker-actor-view.js,bindDungeonHazards,closure-api,already-owned,ProjectedDungeonHazards; Existing hazard pool and warning/bolt owner
+src/raid/raid-worker-actor-view.js,createProjectedDungeon,closure-api,already-owned,ProjectedDungeon; Existing room/mob and hazard owner
+src/raid/raid-worker-actor-view.js,createProjectedArrows,closure-api,instance-owner,ProjectedArrows; Owns projected arrow list/Map/pool and lifecycle
+src/raid/raid-worker-actor-view.js,createProjectedWisps,closure-api,instance-owner,ProjectedWisps; Owns wisp collection and effect lifecycle
+src/raid/raid-worker-actor-view.js,createRaidWorkerActorView,closure-api,instance-owner,"RaidWorkerActorView; Owns epoch, local actor, interpolation and collection composition; real stale-room test"
 src/raid/raid-worker-boss-view.js,vector,domain-or-adapter-review,static-domain,RaidBossProjection: read-only pose DTO conversion.
 src/raid/raid-worker-boss-view.js,shots,domain-or-adapter-review,static-domain,RaidBossProjection: read-only pose DTO conversion.
 src/raid/raid-worker-boss-view.js,projectRaidBossView,domain-or-adapter-review,static-domain,RaidBossProjection: read-only pose DTO conversion.
@@ -589,20 +589,20 @@ src/raid/raid-worker-runtime.js,bindCommands,closure-api,instance-owner,"RaidWor
 src/raid/raid-worker-runtime.js,readProjectedScene,closure-api,static-domain,RaidWorkerProjection.#snapshot read-only worker DTO; scene signature maintained by projection instance.
 src/raid/raid-worker-runtime.js,publishProjection,domain-or-adapter-review,instance-owner,"RaidWorkerProjection owns epoch, scene/trap/loot revisions and effect queue."
 src/raid/raid-worker-runtime.js,createSimulationRuntime,factory-review,interop-entrypoint,Exact GameKit-required named ESM entrypoint now returns live RaidWorkerSession owner; vendor uses runtime.command/close.
-src/raid/raid-worker-stage.js,vec,domain-or-adapter-review,review,
-src/raid/raid-worker-stage.js,shots,domain-or-adapter-review,review,
-src/raid/raid-worker-stage.js,animateProjectedBoss,domain-or-adapter-review,review,
-src/raid/raid-worker-stage.js,createBossView,closure-api,review,
-src/raid/raid-worker-stage.js,warmWorkerStage,domain-or-adapter-review,review,
-src/raid/raid-worker-stage.js,createWorkerArrowPainter,factory-review,review,
-src/raid/raid-worker-stage.js,createDropDisplay,factory-review,review,
-src/raid/raid-worker-stage.js,bindProjectedScene,factory-review,review,
-src/raid/raid-worker-stage.js,makeProjectedMarkers,factory-review,review,
-src/raid/raid-worker-stage.js,createProjectedOverlays,closure-api,review,
-src/raid/raid-worker-stage.js,renderProjectedFrame,closure-api,review,
-src/raid/raid-worker-stage.js,createProjectedRoomEffects,closure-api,review,
-src/raid/raid-worker-stage.js,createWorkerPainting,closure-api,review,
-src/raid/raid-worker-stage.js,createRaidWorkerStage,factory-review,review,
+src/raid/raid-worker-stage.js,vec,domain-or-adapter-review,static-domain,ProjectedBossView.#vec; Pure vector conversion from view DTO
+src/raid/raid-worker-stage.js,shots,domain-or-adapter-review,static-domain,ProjectedBossView.#shots; Pure volley display DTO conversion
+src/raid/raid-worker-stage.js,animateProjectedBoss,domain-or-adapter-review,instance-owner,ProjectedBossView.#animateProjectedBoss; Real boss/twin rig animation via owner ports
+src/raid/raid-worker-stage.js,createBossView,closure-api,instance-owner,"ProjectedBossView; Owns current boss data, warning/volley/sweep presentation and resets"
+src/raid/raid-worker-stage.js,warmWorkerStage,domain-or-adapter-review,instance-owner,ProjectedStageResources.warmWorkerStage; Stage-owned initial resource warmup with actual callback ports
+src/raid/raid-worker-stage.js,createWorkerArrowPainter,factory-review,instance-owner,ProjectedStageResources.createWorkerArrowPainter; Composes actual RaidArrowPainter and binds its method for FramePainter port
+src/raid/raid-worker-stage.js,createDropDisplay,factory-review,instance-owner,"ProjectedStageResources.createDropDisplay; Stage composition of owned loot resources, actual bounded render ports"
+src/raid/raid-worker-stage.js,bindProjectedScene,factory-review,instance-owner,"ProjectedStageResources.bindProjectedScene; One-time actual scene.onBeforeRender callback, receives renderer camera"
+src/raid/raid-worker-stage.js,makeProjectedMarkers,factory-review,instance-owner,ProjectedStageResources.makeProjectedMarkers; Stage marker resources and real HUD/time callback bindings
+src/raid/raid-worker-stage.js,createProjectedOverlays,closure-api,instance-owner,"ProjectedOverlays; Composes OnlineNameLabels, DashRollPose and DashRollTrail; owns restore"
+src/raid/raid-worker-stage.js,renderProjectedFrame,closure-api,instance-owner,ProjectedFramePainter.draw; Owns actual frame presentation order and finally restore
+src/raid/raid-worker-stage.js,createProjectedRoomEffects,closure-api,instance-owner,ProjectedRoomEffects; Owns embedded arrows and hit effect clear lifecycle
+src/raid/raid-worker-stage.js,createWorkerPainting,closure-api,instance-owner,"WorkerPainting; Owns local seat, loot, markers, scene callback and FramePainter"
+src/raid/raid-worker-stage.js,createRaidWorkerStage,factory-review,instance-owner,RaidWorkerStage.create; Composes actual visual/encounter/actor view/HUD/clock; HUD readActor explicitly bound
 src/raid/raid-world-checkpoint.js,restoreActionPattern,domain-or-adapter-review,instance-owner,RaidWorldCheckpoint owns read/restore ports; RaidBoss repairs its action pattern
 src/raid/raid-world-checkpoint.js,restoreRaidGraph,domain-or-adapter-review,instance-owner,RaidWorldCheckpoint owns read/restore ports; RaidBoss repairs its action pattern
 src/raid/raid-world-checkpoint.js,createCheckpointReader,closure-api,instance-owner,RaidWorldCheckpoint owns read/restore ports; RaidBoss repairs its action pattern
@@ -793,20 +793,20 @@ src/raid/soul-return.js,writeContrail,domain-or-adapter-review,instance-owner,So
 src/raid/soul-return.js,ascendSpirit,domain-or-adapter-review,instance-owner,SoulReturn.#ascendSpirit; Owns opacity/spirit render sequence
 src/raid/soul-return.js,createSoulChoreography,closure-api,instance-owner,SoulReturn.draw; One choreography owner invokes paint per action clock
 src/raid/soul-return.js,createSoulReturn,factory-review,instance-owner,"SoulReturn; Composes batch and paint, exact 408 frame transforms/tints"
-src/raid/start-projected-raid.js,wireProjectedOutcome,domain-or-adapter-review,review,
-src/raid/start-projected-raid.js,receiveFx,domain-or-adapter-review,review,
-src/raid/start-projected-raid.js,installWorkerPainting,closure-api,review,
-src/raid/start-projected-raid.js,receiveProjectedFeedback,domain-or-adapter-review,review,
-src/raid/start-projected-raid.js,applySceneEvent,domain-or-adapter-review,review,
-src/raid/start-projected-raid.js,applyAdmission,domain-or-adapter-review,review,
-src/raid/start-projected-raid.js,changeScene,domain-or-adapter-review,review,
-src/raid/start-projected-raid.js,createEventConsumer,closure-api,review,
-src/raid/start-projected-raid.js,bindProjectedControls,factory-review,review,
-src/raid/start-projected-raid.js,workerInit,domain-or-adapter-review,review,
-src/raid/start-projected-raid.js,visualDebugAllowed,domain-or-adapter-review,review,
-src/raid/start-projected-raid.js,makeWorkerEmotes,factory-review,review,
-src/raid/start-projected-raid.js,wireHost,domain-or-adapter-review,review,
-src/raid/start-projected-raid.js,startProjectedRaid,domain-or-adapter-review,review,
+src/raid/start-projected-raid.js,wireProjectedOutcome,domain-or-adapter-review,instance-owner,ProjectedRaidPorts.wireProjectedOutcome; Constructor-level composition of actual outcome owner; read-only result/confirmed loot and close callbacks
+src/raid/start-projected-raid.js,receiveFx,domain-or-adapter-review,instance-owner,ProjectedFeedback.#receiveFx; Dispatches actual effect ports; no detached state
+src/raid/start-projected-raid.js,installWorkerPainting,closure-api,instance-owner,ProjectedWorkerPainting; Owns RAF identity and previous time/pacer; actual frame test and clear
+src/raid/start-projected-raid.js,receiveProjectedFeedback,domain-or-adapter-review,instance-owner,ProjectedFeedback.receive; Emits accepted frame-bound feedback and actor/mesh effects
+src/raid/start-projected-raid.js,applySceneEvent,domain-or-adapter-review,instance-owner,ProjectedEventConsumer.#applySceneEvent; Routes current epoch HUD and deferred life feedback only
+src/raid/start-projected-raid.js,applyAdmission,domain-or-adapter-review,instance-owner,ProjectedEventConsumer.#applyAdmission; Owns admission event propagation through state/HUD/controls
+src/raid/start-projected-raid.js,changeScene,domain-or-adapter-review,instance-owner,ProjectedEventConsumer.#changeScene; Owns accepted scene changes and clear operations
+src/raid/start-projected-raid.js,createEventConsumer,closure-api,instance-owner,"ProjectedEventConsumer.receive; Owns worker event route, explicit state owner writes"
+src/raid/start-projected-raid.js,bindProjectedControls,factory-review,instance-owner,ProjectedRaidPorts.bindProjectedControls; Actual class construction/composition without spreading owner into DTO
+src/raid/start-projected-raid.js,workerInit,domain-or-adapter-review,static-domain,ProjectedRaidPorts.workerInit; Scoped initial Worker packet snapshot from profile and session
+src/raid/start-projected-raid.js,visualDebugAllowed,domain-or-adapter-review,static-domain,ProjectedRaidPorts.visualDebugAllowed; Stateless local debug route policy
+src/raid/start-projected-raid.js,makeWorkerEmotes,factory-review,instance-owner,ProjectedRaidPorts.makeWorkerEmotes; Composes actual lifecycle and local ID/send callback
+src/raid/start-projected-raid.js,wireHost,domain-or-adapter-review,instance-owner,"ProjectedWorkerLink.open; Owns actual Worker host/bridge, bound consumer/debug and admission promise"
+src/raid/start-projected-raid.js,startProjectedRaid,domain-or-adapter-review,instance-owner,"ProjectedRaidSession.start; Owns controls, stage, link, painting, state and close; exact event source QA test"
 src/raid/toad.js,createToadAssembler,closure-api,instance-owner,ToadAssembler owns geometry scratch and dispose; static entry builds cube
 src/raid/toad.js,sculptToadBody,domain-or-adapter-review,static-domain,ToadRig.#sculptToadBody scoped deterministic computation or construction-only helper (no exposed live state mutation)
 src/raid/toad.js,sculptToadLimbs,domain-or-adapter-review,static-domain,ToadRig.#sculptToadLimbs scoped deterministic computation or construction-only helper (no exposed live state mutation)

@@ -1,4 +1,4 @@
-import { updateOnlineBadge } from './raid-online-frames.js';
+import { OnlineBadge } from './raid-online-frames.js';
 import { RaidRecoveryCard } from '../ui/online-raid-ui.js';
 import { RaidOverlayPreparation } from '../ui/raid-hud.js';
 import { waitForGpu } from '../vendor/gamekit/three-kit.js';
@@ -64,7 +64,7 @@ export class RaidAdmission {
         });
         // Paint real lobby controls/world before joining; a GPU fence doesn't cover DOM raster.
         enableEmotes();
-        updateOnlineBadge(online, performance.now());
+        OnlineBadge.update(online, performance.now());
         await new RaidOverlayPreparation(loading).prepareRaidOverlay();
         await waitForGpu(renderer);
     }

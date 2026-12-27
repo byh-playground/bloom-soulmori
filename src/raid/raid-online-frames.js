@@ -164,11 +164,3 @@ export class RaidOnlineFrames {
         requestAnimationFrame(this.#boundFrame);
     }
 }
-
-export const updateOnlineBadge = OnlineBadge.update;
-export function createRaidPresentationFeed(...args) {
-    return new RaidPresentationFeed(...args);
-}
-export function startRaidOnlineFrames(...args) {
-    return new RaidOnlineFrames(...args).start();
-}

@@ -96,6 +96,3 @@ export class RaidOnlineView {
         if (event.type === 'prediction-reset') updateRaidHud();
     }
 }
-export function createRaidOnlineView(options) {
-    return new RaidOnlineView(options);
-}

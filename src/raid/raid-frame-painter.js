@@ -218,11 +218,3 @@ export class RaidFramePainter {
         });
     }
 }
-
-export function createRaidArrowPainter(options) {
-    const owner = new RaidArrowPainter(options);
-    return owner.renderFlyingArrows.bind(owner);
-}
-export function createRaidFramePainter(options) {
-    return new RaidFramePainter(options);
-}
