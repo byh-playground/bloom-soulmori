@@ -15,7 +15,7 @@ import { showRaidRecovery } from './ui/online-raid-ui.js';
 import { raidEntryHome, setEntryFeedback } from './ui/raid-entry-screen.js';
 import { VERSION } from './version.js';
 import { RAID_COMPATIBILITY } from './raid/network-settings.js';
-import { preparePartyRun } from './community/party-run.js';
+import { PartyRun } from './community/party-run.js';
 import { openPanel } from './community/panel-session.js';
 import { openCommunitySession } from './community/session.js';
 import { createProgressSave } from './progression/storage.js';
@@ -466,7 +466,7 @@ try {
         loadingEl.hidden = false;
         loadingEl.textContent = '레이드에 연결하는 중…';
         if (community.party)
-            partyRun = await preparePartyRun({ community, healthUrl, profile: current(), mutate });
+            partyRun = await PartyRun.prepare({ community, healthUrl, profile: current(), mutate });
         const ticket = partyRun ? partyRun.run : await startAttempt();
         if (!ticket || community.signal.aborted)
             throw new RaidJoinError('레이드 입장이 취소되었어요.');

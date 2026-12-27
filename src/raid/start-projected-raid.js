@@ -1,5 +1,5 @@
 import { applyLifeFeedback } from './projected-life.js';
-import { prepareAdmission } from './projected-admission.js';
+import { ProjectedAdmission } from './projected-admission.js';
 import { WindowRaidSocketBridge } from './relay/worker-raid-socket.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { FramePacer } from '../vendor/gamekit/simloop.js';
@@ -359,7 +359,7 @@ async function wireHost({
     workerUrls,
     createSimulationHost,
 }) {
-    const admission = await prepareAdmission(options.onlineConfig);
+    const admission = await ProjectedAdmission.prepare(options.onlineConfig);
     const diagnostic = visualDebugAllowed(stage.visual.paramsArt);
     let onDebug, bridge;
     const onEvent = createEventConsumer({
@@ -370,7 +370,7 @@ async function wireHost({
         result,
         state,
         connected: admission.connected,
-        fail: admission.fail,
+        fail: admission.fail.bind(admission),
         emotes,
         badge,
     });

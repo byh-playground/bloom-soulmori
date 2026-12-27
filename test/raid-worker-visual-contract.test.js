@@ -5,7 +5,7 @@ import { SLOT, RaidLoadout } from '../src/progression/model.js';
 import { ROOM_EDGE, SIDES } from '../src/dungeon/simulation/route.js';
 import { DT } from '../src/raid/simulation/rules.js';
 import { createRaidHeadlessWorld } from '../src/raid/raid-headless-world.js';
-import { createConfirmedRaidSettlement, readRaidResultFacts } from '../src/raid/settlement.js';
+import { ConfirmedRaidSettlement } from '../src/raid/settlement.js';
 
 function combatProjection(replay, observe) {
     const loadout = Object.fromEntries(Object.keys(SLOT).map((slot) => [slot, null]));
@@ -92,11 +92,11 @@ test('skipped frames cannot apply an older fall after revival or during a later 
 test('the projected result retains actual confirmed loot and displays once after the exclusive seal', () => {
     const { world } = combatProjection(false);
     const results = [];
-    const settlement = createConfirmedRaidSettlement((result) => results.push(result));
+    const settlement = new ConfirmedRaidSettlement((result) => results.push(result));
     const loot = { receipts: [{ key: 'seed-fixture' }], firstRoom: true };
     const raid = { status: 'failed', reason: 'timeout', finishedAt: 180 };
     const capture = () =>
-        readRaidResultFacts({
+        ConfirmedRaidSettlement.readFacts({
             raid,
             units: world.units,
             player: world.readLocal(),
