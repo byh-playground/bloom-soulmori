@@ -198,15 +198,7 @@ export class ReplayFrame {
         };
     }
 
-    static draw(canvas, scene, seconds) {
-        const ctx = canvas.getContext('2d');
-        const { frames, tier, mode } = scene;
-        const frame =
-            seconds >= frames.at(-1).tick / RAID_COMBAT_TPS
-                ? frames.at(-1)
-                : frames[
-                      Math.min(frames.length - 1, Math.floor((seconds * RAID_COMBAT_TPS) / stride))
-                  ];
+    static #drawBoard(ctx) {
         ctx.setTransform(2, 0, 0, 2, 0, 0);
         ctx.fillStyle = '#10192e';
         ctx.fillRect(0, 0, 680, 410);
@@ -224,6 +216,18 @@ export class ReplayFrame {
             ctx.lineTo(378, z);
             ctx.stroke();
         }
+    }
+
+    static draw(canvas, scene, seconds) {
+        const ctx = canvas.getContext('2d');
+        const { frames, tier, mode } = scene;
+        const frame =
+            seconds >= frames.at(-1).tick / RAID_COMBAT_TPS
+                ? frames.at(-1)
+                : frames[
+                      Math.min(frames.length - 1, Math.floor((seconds * RAID_COMBAT_TPS) / stride))
+                  ];
+        ReplayFrame.#drawBoard(ctx);
         const p = frame.points;
         for (let i = 0; i < p.length; i += 3) {
             const kind = Math.max(0, p[i]);
