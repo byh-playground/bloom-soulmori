@@ -25,7 +25,7 @@ server/raid-star-signal.js,createRaidStarSignalRouter,closure-api,instance-owner
 src/community/panel-session.js,equipmentController,domain-or-adapter-review,review,
 src/community/panel-session.js,openPanel,domain-or-adapter-review,review,
 src/community/panels.js,renderCommunityPanel,domain-or-adapter-review,review,
-src/community/party-run.js,preparePartyRun,closure-api,review,
+src/community/party-run.js,preparePartyRun,closure-api,instance-owner,"PartyRun.prepare; live instance owns negotiated run, AbortController and profile transaction"
 src/community/session.js,openCommunitySession,domain-or-adapter-review,review,
 src/debug/motion-lab.js,measureClip,domain-or-adapter-review,review,
 src/debug/motion-lab.js,buildStudioScene,domain-or-adapter-review,review,
@@ -376,8 +376,8 @@ src/raid/online-wire.js,deliverOnlineRaidEmote,domain-or-adapter-review,review,
 src/raid/online-wire.js,deliverRaidBinary,domain-or-adapter-review,review,
 src/raid/online-wire.js,observeRaidPong,domain-or-adapter-review,review,
 src/raid/online-wire.js,createRaidStatusView,factory-review,review,
-src/raid/projected-admission.js,reserveSocket,closure-api,review,
-src/raid/projected-admission.js,prepareAdmission,closure-api,review,
+src/raid/projected-admission.js,reserveSocket,closure-api,instance-owner,FirstPartySeat owns reservation consumed once; reconnect uses original dial
+src/raid/projected-admission.js,prepareAdmission,closure-api,instance-owner,ProjectedAdmission owns wait/deferred queue and rollback failure
 src/raid/projected-life.js,applyLifeFeedback,domain-or-adapter-review,review,
 src/raid/raid-archer-authority.js,createArcherRig,factory-review,static-domain,RaidArcherFactory
 src/raid/raid-archer-authority.js,createRaidArcherAuthorityFactory,closure-api,instance-owner,RaidArcherFactory
@@ -400,7 +400,7 @@ src/raid/raid-combat-presentation.js,createRaidPresentationStep,factory-review,r
 src/raid/raid-combat-presentation.js,createRaidEffectReset,factory-review,review,
 src/raid/raid-combat-presentation.js,createRaidResultAnimation,factory-review,review,
 src/raid/raid-combat-step.js,createRaidCombatStep,closure-api,instance-owner,RaidCombatStep HAS-A RaidAuthorityStep
-src/raid/raid-controls.js,createCommandSink,closure-api,review,
+src/raid/raid-controls.js,createCommandSink,closure-api,instance-owner,"RaidCommandSink owns held movement, consumed edge and input port"
 src/raid/raid-controls.js,bindWorldFocus,factory-review,review,
 src/raid/raid-controls.js,bindRaidButtons,factory-review,review,
 src/raid/raid-controls.js,bindRaidStick,factory-review,review,
@@ -665,8 +665,8 @@ src/raid/resonance-vfx.js,stampWindup,domain-or-adapter-review,review,
 src/raid/resonance-vfx.js,stampRelease,domain-or-adapter-review,review,
 src/raid/resonance-vfx.js,stampShotEffect,domain-or-adapter-review,review,
 src/raid/session-actions.js,createRaidSessionActions,closure-api,review,
-src/raid/settlement.js,readRaidResultFacts,domain-or-adapter-review,review,
-src/raid/settlement.js,createConfirmedRaidSettlement,closure-api,review,
+src/raid/settlement.js,readRaidResultFacts,domain-or-adapter-review,static-domain,ConfirmedRaidSettlement.readFacts
+src/raid/settlement.js,createConfirmedRaidSettlement,closure-api,instance-owner,ConfirmedRaidSettlement owns confirmed settlement and callback
 src/raid/simulation/archer-emergence.js,arcSoul,domain-or-adapter-review,review,
 src/raid/simulation/archer-emergence.js,correctLanding,domain-or-adapter-review,review,
 src/raid/simulation/archer-emergence.js,createArcherEmergence,closure-api,review,

@@ -1,12 +1,12 @@
 import { resultDelay } from './death-presentation.js';
-import { createConfirmedRaidSettlement, readRaidResultFacts } from './settlement.js';
+import { ConfirmedRaidSettlement } from './settlement.js';
 import { time } from './simulation/rules.js';
 import { createRaidTerminalState } from './simulation/raid-authority-state.js';
 import { BOSS_DEPTH } from '../dungeon/simulation/route.js';
 
 function settlementFacts({ units, readPlayer, raid, boss, fieldLoot, dungeon }) {
     const player = readPlayer();
-    return readRaidResultFacts({
+    return ConfirmedRaidSettlement.readFacts({
         units: units(),
         player,
         raid,
@@ -278,7 +278,7 @@ export function createRaidOutcome(options) {
     options.exitRaid = document.getElementById('raid-exit');
     const readFacts = options.readResultFacts ?? (() => settlementFacts(options));
     const reward = createRaidRewards(options, () => settlement, readFacts);
-    const settlement = createConfirmedRaidSettlement((facts) => {
+    const settlement = new ConfirmedRaidSettlement((facts) => {
         presentRaidResult(options, facts);
         options.readOnline()?.finish?.();
         if (options.activeRun) reward.persistRaidReward();
@@ -291,7 +291,7 @@ export function createRaidOutcome(options) {
     bindRaidExit(options, reward, readFacts);
     return {
         finishRaid,
-        acceptConfirmed: settlement.acceptConfirmed,
+        acceptConfirmed: settlement.acceptConfirmed.bind(settlement),
         settlement,
         settlementFacts: readFacts,
         showRaidResult: reward.showRaidResult,

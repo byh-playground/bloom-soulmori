@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MultiplayerController } from '../src/vendor/gamekit/multiplayer.js';
 import { RAID_NETWORK_SETTINGS } from '../src/raid/network-settings.js';
-import { createConfirmedRaidSettlement, readRaidResultFacts } from '../src/raid/settlement.js';
+import { ConfirmedRaidSettlement } from '../src/raid/settlement.js';
 
 test('a predicted clear cannot close the raid or write loot; the confirmed clear commits once', () => {
     let now = 0;
@@ -15,7 +15,7 @@ test('a predicted clear cannot close the raid or write loot; the confirmed clear
     const host = controller.createHost({ group });
     let raid = { status: 'playing', finishedAt: null };
     const effects = [];
-    const terminal = createConfirmedRaidSettlement((result) =>
+    const terminal = new ConfirmedRaidSettlement((result) =>
         effects.push(['finish socket', 'persist', 'result screen', result]),
     );
     const encoder = new TextEncoder();
@@ -77,7 +77,7 @@ test('a predicted clear cannot close the raid or write loot; the confirmed clear
 
 test('worker sends only end-screen facts and confirmed loot, and duplicate receipts cannot settle twice', () => {
     const confirmedLoot = { receipts: [{ key: 'reward:1' }], firstRoom: true };
-    const facts = readRaidResultFacts({
+    const facts = ConfirmedRaidSettlement.readFacts({
         units: [
             { isUserSoul: true, ownerId: 4, hp: 3 },
             { isUserSoul: true, ownerId: 4, hp: 0 },
@@ -105,7 +105,7 @@ test('worker sends only end-screen facts and confirmed loot, and duplicate recei
         phase: 'eliminated',
     });
     const committed = [];
-    const settlement = createConfirmedRaidSettlement((facts) => committed.push(facts));
+    const settlement = new ConfirmedRaidSettlement((facts) => committed.push(facts));
     assert.equal(settlement.acceptConfirmed({ ...facts, outcome: 'playing' }), false);
     assert.equal(settlement.acceptConfirmed(structuredClone(facts)), true);
     assert.equal(settlement.acceptConfirmed(facts), false);

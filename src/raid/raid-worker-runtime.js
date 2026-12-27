@@ -6,7 +6,7 @@ import { createRaidHeadlessWorld } from './raid-headless-world.js';
 import { writeRaidWorkerFrame } from './raid-worker-frame.js';
 import { neutralRaidInput } from './raid-input.js';
 import { validRaidCommand } from './simulation/participant.js';
-import { readRaidResultFacts } from './settlement.js';
+import { ConfirmedRaidSettlement } from './settlement.js';
 import { projectRaidWorkerHud } from './raid-worker-hud-state.js';
 import { projectRaidBossView } from './raid-worker-boss-view.js';
 
@@ -104,7 +104,7 @@ function createAuthorityConnection({ io, init, connection, visibility, world, st
                 online.finish();
                 io.emit({
                     type: 'terminal',
-                    facts: readRaidResultFacts({
+                    facts: ConfirmedRaidSettlement.readFacts({
                         units: world.units,
                         player: world.readLocal(),
                         raid,
