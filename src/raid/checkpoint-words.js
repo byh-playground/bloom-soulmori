@@ -8,7 +8,7 @@ import {
     MAX_UNIT_WORDS,
     ARROW_WORDS,
     WISP_WORDS,
-    scalar,
+    CheckpointLayout,
 } from './checkpoint-layout.js';
 
 // A writer belongs to one raid codec. Reset the cursor, not the reusable buffer.
@@ -144,7 +144,7 @@ export class PackedRaidReader {
         this.#restorePose = restorePose;
     }
     #readScalar() {
-        return scalar(this.values[this.#cursor++]);
+        return CheckpointLayout.scalar(this.values[this.#cursor++]);
     }
     #readVector(out = []) {
         out[0] = this.#readScalar();
@@ -174,7 +174,7 @@ export class PackedRaidReader {
     }
     unitBody(index, fields, vectors, poses, vector) {
         for (let i = 0; i < STATS.length; i++)
-            fields[STATS[i]] = scalar(
+            fields[STATS[i]] = CheckpointLayout.scalar(
                 this.#local
                     ? this.#stats.get(index, i)
                     : this.#attributes[index * STATS.length + i],

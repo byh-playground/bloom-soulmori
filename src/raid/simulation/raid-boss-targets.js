@@ -1,8 +1,13 @@
 import { ExpeditionContact } from './expedition.js';
 import { time } from './rules.js';
 
-export function createRaidBossTargets({ boss, twins, planarDistance }) {
-    function secondBoar() {
+export class RaidBossTargets {
+    #ports;
+    constructor(ports) {
+        this.#ports = ports;
+    }
+    secondBoar() {
+        const { boss } = this.#ports;
         const a = boss.action;
         if (a?.kind !== 'LEAP' || a.phase !== 'ACTIVE')
             return ExpeditionContact.twinPoint(boss.root.position);
@@ -13,12 +18,11 @@ export function createRaidBossTargets({ boss, twins, planarDistance }) {
         );
     }
 
-    function nearestBody(pos) {
+    nearestBody(pos) {
+        const { boss, twins, planarDistance } = this.#ports;
         const primary = boss.root.position;
         if (!twins) return primary;
-        const other = secondBoar();
+        const other = this.secondBoar();
         return planarDistance(pos, other) < planarDistance(pos, primary) ? other : primary;
     }
-
-    return { secondBoar, nearestBody };
 }

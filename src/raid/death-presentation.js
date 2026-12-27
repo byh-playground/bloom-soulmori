@@ -1,9 +1,9 @@
 import { DeathTumble } from './death-tumble.js';
 import { SoulReturn } from './soul-return.js';
-import { captureRaidRenderPose, applyRaidRenderPose } from './render-presentation.js';
+import { RaidRenderPose } from './render-presentation.js';
 import { DUNGEON, time } from './simulation/rules.js';
 
-class DeathTiming {
+export class DeathTiming {
     static ease(value) {
         const t = Math.min(1, Math.max(0, value));
         return t * t * (3 - 2 * t);
@@ -15,7 +15,6 @@ class DeathTiming {
         return DUNGEON.resultDelayMs;
     }
 }
-export const resultDelay = DeathTiming.resultDelay;
 
 // Copies are presentation-only; rollback and late join can reuse the replicated death tick.
 class DeathSamples {
@@ -141,7 +140,7 @@ class BossVictoryPose {
         if (ms <= 0) return 0;
         const rise = DeathTiming.ease(ms / 500);
         const pose = rise * (0.85 + 0.15 * Math.cos(Math.max(0, ms - 500) * 0.011));
-        for (const item of this.#poses) captureRaidRenderPose(item.pose, item.node);
+        for (const item of this.#poses) RaidRenderPose.capture(item.pose, item.node);
         this.#posed = true;
         boss.root.position.y *= 1 - rise;
         boss.root.rotation.x -= pose * 0.21;
@@ -154,7 +153,7 @@ class BossVictoryPose {
 
     restore() {
         if (!this.#posed) return;
-        for (const item of this.#poses) applyRaidRenderPose(item.node, item.pose);
+        for (const item of this.#poses) RaidRenderPose.apply(item.node, item.pose);
         this.#posed = false;
     }
 }

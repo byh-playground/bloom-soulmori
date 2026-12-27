@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FieldLoot, MAX_FIELD_DROPS } from '../src/dungeon/loot.js';
-import { createLootMarkers } from '../src/dungeon/loot-markers.js';
+import { LootMarkers } from '../src/dungeon/loot-markers.js';
 import { PreloadRegistry } from '../src/vendor/gamekit/three-kit.js';
 import * as THREE from '../src/vendor/three/three.module.js';
 
@@ -50,7 +50,7 @@ test('first room catch-up exposes a shared pickup only once, not one item per pl
 test('drops warm all rarity materials and reuse their meshes across room and rollback changes', async () => {
     const preload = new PreloadRegistry();
     const scene = new THREE.Scene();
-    const draw = createLootMarkers(THREE, scene, preload);
+    const draw = LootMarkers.prepare(THREE, scene, preload);
     assert.throws(() => draw({ revision: 0, drops: [] }), /Preload resource is not ready/);
     const warmed = new Set();
     await preload.prepare(() => {

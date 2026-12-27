@@ -25,6 +25,22 @@ export class DioramaSampling {
         a = Math.imul(a ^ (a >>> 13), 1274126177);
         return ((a ^ (a >>> 16)) >>> 0) / 4294967295;
     };
+    static grainRgba() {
+        const texData = new Uint8Array(64 * 64 * 4);
+        for (let z = 0; z < 64; z++)
+            for (let x = 0; x < 64; x++) {
+                const r = DioramaSampling.hash(Math.floor(x / 3) + 312, Math.floor(z / 3) + 91),
+                    q = DioramaSampling.hash(x + 822, z + 41);
+                const c = Math.floor(
+                    ART.texture.grayBase +
+                        r * ART.texture.clusterRange +
+                        q * ART.texture.detailRange,
+                );
+                let i = (z * 64 + x) * 4;
+                texData.set([c, c, c, 255], i);
+            }
+        return texData;
+    }
     static noise(x, z) {
         let a = Math.floor(x),
             b = Math.floor(z),

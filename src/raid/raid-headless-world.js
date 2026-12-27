@@ -1,9 +1,10 @@
+import { BossStageVisibility } from './boss-stage-visibility.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { DungeonEncounter } from '../dungeon/simulation/encounter.js';
 import { FieldLoot } from '../dungeon/loot.js';
 import { RaidAuthorityState } from './simulation/raid-authority-state.js';
 import { RaidEncounter } from './simulation/raid-encounter-state.js';
-import { createRaidBossTargets } from './simulation/raid-boss-targets.js';
+import { RaidBossTargets } from './simulation/raid-boss-targets.js';
 import { RaidLootConfirmation } from './raid-loot-confirmation.js';
 import { RaidArcherControls } from './raid-archer-controls.js';
 import { RaidAttackMount } from './raid-mount-attacks.js';
@@ -12,7 +13,7 @@ import { MountedRaidPopulation } from './raid-mount-population.js';
 import { RaidOutcomeMount } from './raid-mount-outcome.js';
 import { RaidProjectileAuthority } from './raid-projectile-authority.js';
 import { RaidWeaponMount } from './raid-mount-weapons.js';
-import { raidNetworkSimulationPorts } from './raid-mount-network-simulation.js';
+import { RaidNetworkSimulation } from './raid-network-simulation.js';
 
 const noop = () => {};
 
@@ -62,10 +63,13 @@ export class RaidHeadlessWorld {
         const { dungeonTier, launchSeed } = options;
         const dungeon = new DungeonEncounter(THREE, launchSeed);
         const fieldLoot = new FieldLoot(launchSeed, dungeonTier);
-        function syncDungeonBoss() {
-            encounter.boss.root.visible = !dungeon.active;
-            if (encounter.twin) encounter.twin.root.visible = !dungeon.active;
-        }
+        const syncDungeonBoss = new BossStageVisibility(dungeon, encounter.boss, encounter.twin)
+            .sync;
+        const targets = new RaidBossTargets({
+            boss: encounter.boss,
+            twins: foundation.twins,
+            planarDistance: encounter.planarDistance,
+        });
         return {
             dungeon,
             fieldLoot,
@@ -82,11 +86,8 @@ export class RaidHeadlessWorld {
                 },
                 advance: noop,
             },
-            ...createRaidBossTargets({
-                boss: encounter.boss,
-                twins: foundation.twins,
-                planarDistance: encounter.planarDistance,
-            }),
+            secondBoar: targets.secondBoar.bind(targets),
+            nearestBody: targets.nearestBody.bind(targets),
             lootHistory: new RaidLootConfirmation({
                 fieldLoot,
                 readPlayerId: () => population.player.id,
@@ -233,7 +234,7 @@ export class RaidHeadlessWorld {
             dungeon,
             combat,
         } = context;
-        this.#simulation = raidNetworkSimulationPorts(context);
+        this.#simulation = RaidNetworkSimulation.fromMounted(context);
         Object.assign(this, {
             rng: foundation.campaignRng,
             clock: population.clock,

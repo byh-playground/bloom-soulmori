@@ -11,7 +11,7 @@ import { raidSessions } from './entry.js';
 import { ArcherLooks } from '../progression/looks.js';
 import { RaidWorkerDebug } from './raid-worker-debug.js';
 import { RaidEmoteLifecycle } from './raid-emote-lifecycle.js';
-import { createWorkerRaidBadge } from './raid-worker-network-badge.js';
+import { WorkerRaidBadge } from './raid-worker-network-badge.js';
 import {
     ProjectedRaidState,
     ProjectedFeedback,
@@ -272,7 +272,7 @@ export class ProjectedRaidSession {
             send,
             emotes,
         }));
-        const badge = (this.#badge = createWorkerRaidBadge(controls.view));
+        const badge = (this.#badge = new WorkerRaidBadge(controls.view));
         const result = ProjectedRaidPorts.wireProjectedOutcome({
             ...stage,
             options,

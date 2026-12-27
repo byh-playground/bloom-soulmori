@@ -1,18 +1,18 @@
-import { createGroundWarning } from './ground-warning.js';
+import { GroundWarning } from './ground-warning.js';
 import { time } from './simulation/rules.js';
 import * as THREE from '../vendor/three/three.module.js';
 
-export function createBossVolleyWarnings({
-    raid,
-    reducedMotion,
-    preview,
-    referenceArt,
-    scene,
-    drawShots,
-}) {
-    const emptyVolley = [];
-    const landingWarnings = [];
-    function drawVolley(action, t) {
+export class BossVolleyWarnings {
+    #ports;
+    #emptyVolley = [];
+    #landingWarnings = [];
+    constructor(ports) {
+        this.#ports = ports;
+    }
+    drawVolley(action, t) {
+        const { raid, reducedMotion, preview, referenceArt, scene, drawShots } = this.#ports;
+        const emptyVolley = this.#emptyVolley,
+            landingWarnings = this.#landingWarnings;
         const shots =
             raid.status === 'playing' && action?.kind === 'BOLT' && action.phase !== 'RECOVER'
                 ? action.volley
@@ -23,7 +23,7 @@ export function createBossVolleyWarnings({
             const shot = shots[i];
             let marker = landingWarnings[i];
             if (!marker) {
-                marker = createGroundWarning(THREE, !preview && !referenceArt);
+                marker = new GroundWarning(THREE, !preview && !referenceArt);
                 landingWarnings.push(marker);
                 scene.add(marker.disk);
             }
@@ -40,19 +40,16 @@ export function createBossVolleyWarnings({
             );
         }
     }
-
-    return drawVolley;
 }
 
-export function createBossVolleyLanding({
-    raid,
-    hitBossArea,
-    spawnBossImpact,
-    spawnDebris,
-    triggerShake,
-    impactColor,
-}) {
-    function landVolley(action, previous, t) {
+export class BossVolleyLanding {
+    #ports;
+    constructor(ports) {
+        this.#ports = ports;
+    }
+    landVolley(action, previous, t) {
+        const { raid, hitBossArea, spawnBossImpact, spawnDebris, triggerShake, impactColor } =
+            this.#ports;
         for (const shot of action.volley) {
             if (previous >= shot.impact || t < shot.impact) continue;
             hitBossArea(action, shot.point, shot.radius);
@@ -63,6 +60,4 @@ export function createBossVolleyLanding({
         }
         if (t >= 1) action.landed = true;
     }
-
-    return landVolley;
 }

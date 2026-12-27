@@ -5,9 +5,22 @@ export const RAID_RENDER_MIN_HZ = 60;
 // GameKit reads own data properties only. Three.Euler x/y/z are prototype accessors.
 export class RaidRenderPose extends TransformPose {
     static capture(out, node) {
-        return captureRaidRenderPose(out, node);
+        return RaidRenderPose.captureTransform(out, node);
     }
-    static apply = applyRaidRenderPose;
+    static captureTransform(out, node, flight = 0) {
+        TransformPose.capture(out, node);
+        out.sx = node.scale.x;
+        out.sy = node.scale.y;
+        out.sz = node.scale.z;
+        out.flight = flight;
+        return out;
+    }
+
+    static apply(node, pose) {
+        TransformPose.apply(node, pose);
+        node.scale.set(pose.sx, pose.sy, pose.sz);
+    }
+
     static renderSchema = {
         ...TransformPose.renderSchema,
         sx: this.LINEAR,
@@ -39,18 +52,4 @@ export class RaidLimbPose extends RenderObject {
         unit.armR.position.z = pose.pull;
         unit.bowPivot.position.z = pose.recoil;
     }
-}
-
-export function captureRaidRenderPose(out, node, flight = 0) {
-    TransformPose.capture(out, node);
-    out.sx = node.scale.x;
-    out.sy = node.scale.y;
-    out.sz = node.scale.z;
-    out.flight = flight;
-    return out;
-}
-
-export function applyRaidRenderPose(node, pose) {
-    TransformPose.apply(node, pose);
-    node.scale.set(pose.sx, pose.sy, pose.sz);
 }

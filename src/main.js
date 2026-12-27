@@ -3,7 +3,7 @@ import { ProductRaidLaunch } from './raid/product-launch.js';
 import { GearMenuSelection } from './ui/gear-menu-selection.js';
 import { Navigation } from './ui/navigation.js';
 import { MenuShowcase } from './ui/menu-showcase.js';
-import { createRaidSessionActions } from './raid/session-actions.js';
+import { RaidSessionActions } from './raid/session-actions.js';
 import { MenuActions } from './ui/menu-actions.js';
 import { RewardComparisonDialog } from './ui/menu-reward-dialog.js';
 import { RaidMenuPages } from './ui/menu-raid-pages.js';
@@ -297,7 +297,7 @@ class SoulmoriApp {
             abandonDisconnectedRaid,
             saveFieldLoot,
             completeProductRaid,
-        } = createRaidSessionActions({
+        } = new RaidSessionActions({
             healthUrl: this.#healthUrl,
             entryMode: this.#community?.mode,
             routeNow: this.#routeNow,

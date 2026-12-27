@@ -1,26 +1,28 @@
 import { ArcherDamage } from './archer-damage.js';
 import { RaidBossCasts } from './simulation/boss-casts.js';
 import { VolleyVisuals } from './volley-visuals.js';
-import { createBossContacts } from './simulation/raid-boss-contacts.js';
-import { createBossSweepPresentation } from './raid-sweep-presentation.js';
-import { createBossVolleyWarnings, createBossVolleyLanding } from './raid-volley-ports.js';
+import { BossContacts } from './simulation/raid-boss-contacts.js';
+import { BossSweepPresentation } from './raid-sweep-presentation.js';
+import { BossVolleyWarnings, BossVolleyLanding } from './raid-volley-ports.js';
 
 export class RaidAttackMount {
     resetArcherAction = (unit) => unit.resetAction();
     bindBossSweep({ encounter, foundation }) {
         const attacks = this;
 
-        Object.assign(
-            attacks,
-            createBossSweepPresentation({
-                boss: encounter.boss,
-                sweepWind: encounter.sweepWind,
-                windVertices: encounter.windVertices,
-                windGeometry: encounter.windGeometry,
-                segments: encounter.WIND_SEGMENTS,
-                sweepHalfAngleRad: foundation.COMBAT.sweepHalfAngleRad,
-            }),
-        );
+        const sweep = new BossSweepPresentation({
+            boss: encounter.boss,
+            sweepWind: encounter.sweepWind,
+            windVertices: encounter.windVertices,
+            windGeometry: encounter.windGeometry,
+            segments: encounter.WIND_SEGMENTS,
+            sweepHalfAngleRad: foundation.COMBAT.sweepHalfAngleRad,
+        });
+        attacks.sweptWindInterval = sweep.sweptWindInterval.bind(sweep);
+        attacks.showSweepWind = sweep.showSweepWind.bind(sweep);
+        attacks.submitSweepWind = sweep.submitSweepWind.bind(sweep);
+        attacks.applyProjectedSweep = sweep.applyProjectedSweep.bind(sweep);
+        attacks.readProjectedSweep = sweep.readProjectedSweep.bind(sweep);
     }
     bindBossCastAndDamage({
         combat,
@@ -70,18 +72,19 @@ export class RaidAttackMount {
             population,
             visual,
         });
-        Object.assign(
-            attacks,
-            createBossContacts({
-                boss: encounter.boss,
-                livingUnits: attacks.livingUnits,
-                planarDistance: encounter.planarDistance,
-                secondBoar: dungeon.secondBoar,
-                hitUnit: attacks.hitUnit,
-                wrapAngle: encounter.wrapAngle,
-                sweptWindInterval: attacks.sweptWindInterval,
-            }),
-        );
+        const contacts = new BossContacts({
+            boss: encounter.boss,
+            livingUnits: attacks.livingUnits,
+            planarDistance: encounter.planarDistance,
+            secondBoar: dungeon.secondBoar,
+            hitUnit: attacks.hitUnit,
+            wrapAngle: encounter.wrapAngle,
+            sweptWindInterval: attacks.sweptWindInterval,
+        });
+        attacks.nearestUnit = contacts.nearestUnit.bind(contacts);
+        attacks.hitCharge = contacts.hitCharge.bind(contacts);
+        attacks.hitBossArea = contacts.hitBossArea.bind(contacts);
+        attacks.hitSweptArms = contacts.hitSweptArms.bind(contacts);
     }
     #bindArcherDamage({ combat, encounter, foundation, options, outcome, population, visual }) {
         const attacks = this;
@@ -129,7 +132,7 @@ export class RaidAttackMount {
         }[foundation.form];
         if (visual.scene) {
             const volleyPainter = new VolleyVisuals(THREE, visual.scene, foundation.form);
-            attacks.drawVolley = createBossVolleyWarnings({
+            const drawVolleyOwner = new BossVolleyWarnings({
                 raid: encounter.raid,
                 reducedMotion: visual.reducedMotion,
                 preview: options.preview,
@@ -137,8 +140,9 @@ export class RaidAttackMount {
                 scene: visual.scene,
                 drawShots: volleyPainter.draw.bind(volleyPainter),
             });
+            attacks.drawVolley = drawVolleyOwner.drawVolley.bind(drawVolleyOwner);
         }
-        const landVolley = createBossVolleyLanding({
+        const landVolleyOwner = new BossVolleyLanding({
             raid: encounter.raid,
             hitBossArea: attacks.hitBossArea,
             spawnBossImpact: visual.spawnBossImpact,
@@ -146,6 +150,7 @@ export class RaidAttackMount {
             triggerShake: visual.triggerShake,
             impactColor,
         });
+        const landVolley = landVolleyOwner.landVolley.bind(landVolleyOwner);
         const runtime = {
             THREE,
             boss: encounter.boss,

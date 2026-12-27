@@ -1,4 +1,4 @@
-import { resultDelay } from './death-presentation.js';
+import { DeathTiming } from './death-presentation.js';
 import { ConfirmedRaidSettlement } from './settlement.js';
 import { BOSS_DEPTH } from '../dungeon/simulation/route.js';
 
@@ -169,7 +169,7 @@ export class RaidOutcomeView {
                 sweepWind.visible = false;
             },
             onOfflineFinish(reason) {
-                raid.delayResult(resultDelay(reason));
+                raid.delayResult(DeathTiming.resultDelay(reason));
                 RaidOutcomeView.presentRaidResult(options, readFacts());
                 if (activeRun && !isRestoring()) persistRaidReward();
             },
@@ -307,7 +307,7 @@ export class RaidOutcomeView {
             RaidOutcomeView.presentRaidResult(options, facts);
             options.readOnline()?.finish?.();
             if (options.activeRun) reward.persistRaidReward();
-            setTimeout(reward.showRaidResult, resultDelay(facts.reason));
+            setTimeout(reward.showRaidResult, DeathTiming.resultDelay(facts.reason));
         });
         const finishRaid = options.readResultFacts
             ? undefined

@@ -58,10 +58,3 @@ export class Navigation {
 export const routeNow = Navigation.routeNow,
     raidRoute = Navigation.raidRoute,
     openPanelRoute = Navigation.openPanelRoute;
-export function createNavigation(options) {
-    const owner = new Navigation(options);
-    return {
-        routeTo: owner.routeTo.bind(owner),
-        focusMenuHeading: owner.focusMenuHeading.bind(owner),
-    };
-}

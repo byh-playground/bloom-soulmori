@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RaidConnection } from '../src/raid/online-client.js';
-import { createRaidSessionActions } from '../src/raid/session-actions.js';
+import { RaidSessionActions } from '../src/raid/session-actions.js';
 import { RaidJoinError, raidSessions } from '../src/raid/entry.js';
 import { RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
 import { ProgressionProfile, ProfileSchema } from '../src/progression/model.js';
@@ -46,7 +46,7 @@ test('a reloaded private run only resumes its own ticket or explicitly abandons 
     assert.throws(() => raidSessions.load(run, url + '-other'), RaidJoinError);
     assert.equal(JSON.stringify(data).includes(credentials.ticket), false);
     const routes = [];
-    const session = createRaidSessionActions({
+    const session = new RaidSessionActions({
         activeRun: run,
         current: () => data,
         loadingEl: {},

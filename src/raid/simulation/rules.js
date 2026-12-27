@@ -1,7 +1,7 @@
 import { BASE } from '../../progression/equipment-catalog.js';
 import { tickTime } from '../../vendor/gamekit/deterministic.js';
 import { RAID_COMBAT_TPS, RAID_LIMIT_MS } from '../network-settings.js';
-import { bossForTier } from '../boss-roster.js';
+import { BossRoster } from '../boss-roster.js';
 
 const RUNTIME = Object.freeze({ tickRate: RAID_COMBAT_TPS, maxCatchupSteps: 5, inputSize: 3 });
 const time = tickTime({ tickRate: RUNTIME.tickRate });
@@ -146,7 +146,7 @@ export class RaidCombatRules {
     }
     // These values precede tier scaling in hitUnit. Each encounter owns its pattern objects.
     static createCombatRules(tier = 1) {
-        const { form } = bossForTier(tier);
+        const { form } = BossRoster.forTier(tier);
         const rules = RaidCombatRules.#createBaseRules();
         const p = rules.bossPatterns;
         if (form === 'bear') {

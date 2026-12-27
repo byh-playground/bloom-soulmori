@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import test from 'node:test';
-import { createRaidRelay } from '../src/raid/relay/relay-core.js';
+import { RaidRelayRoom } from '../src/raid/relay/relay-core.js';
 import { RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
 import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
 
@@ -40,13 +40,13 @@ function rejected(room, lease) {
 
 test('마지막 참가자 퇴장과 새 공개 좌석 연결이 교차해도 원래 예약만 한 번 입장한다', () => {
     let now = 1000;
-    const room = createRaidRelay({ now: () => now });
+    const room = new RaidRelayRoom({ now: () => now });
     const current = room.reserve();
     const a = enter(room, current);
     const next = room.reserve({ playingOnly: true });
     const cancelled = room.reserve();
     assert.equal(room.cancelReservation(cancelled.ticket), true);
-    const other = createRaidRelay();
+    const other = new RaidRelayRoom();
     rejected(other, next);
     other.close();
     a.request({ type: 'leave' });
@@ -71,13 +71,13 @@ test('마지막 참가자 퇴장과 새 공개 좌석 연결이 교차해도 원
 });
 
 test('비공개 파티의 남은 표와 닫힌 방의 미사용 예약은 다음 판에 이어지지 않는다', () => {
-    const room = createRaidRelay();
+    const room = new RaidRelayRoom();
     const { tickets } = room.reserve({ partySize: 2 });
     const host = enter(room, { ticket: tickets[0], party: true });
     host.request({ type: 'leave' });
     rejected(room, { ticket: tickets[1], party: true });
     assert.equal(room.occupancy().occupied, 0);
-    const publicRoom = createRaidRelay();
+    const publicRoom = new RaidRelayRoom();
     const lease = publicRoom.reserve();
     publicRoom.close();
     rejected(publicRoom, lease);

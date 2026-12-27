@@ -33,6 +33,9 @@ export class RaidBoss {
         this.staggerCooldown = 0;
         this.downTimer = 0;
     }
+    reseedPattern(seed) {
+        this.patternSeed = seed;
+    }
     restoreActionPattern(form, combat) {
         if (this.action) {
             this.action.pattern = CastVariation.resolvePattern(

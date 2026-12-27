@@ -1,4 +1,5 @@
-import { RAID_COMMAND_BYTES, RAID_EDGE, isRaidMoving } from '../network-settings.js';
+import { RaidInputCodec } from '../raid-input.js';
+import { RAID_COMMAND_BYTES, RAID_EDGE } from '../network-settings.js';
 import { DUNGEON, time } from './rules.js';
 import { ArcherLooks } from '../../progression/looks.js';
 
@@ -175,7 +176,7 @@ export class RaidCommandBatch {
                 nextPlayer === playerId &&
                 RaidCommandBatch.valid(payload) &&
                 !payload[2] &&
-                isRaidMoving(payload)
+                RaidInputCodec.isMoving(payload)
             )
                 return payload;
         }

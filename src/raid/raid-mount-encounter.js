@@ -1,8 +1,8 @@
 import { RaidEncounter } from './simulation/raid-encounter-state.js';
 import { DeathPresentation } from './death-presentation.js';
-import { createGroundWarning } from './ground-warning.js';
+import { GroundWarning } from './ground-warning.js';
 import { BOSS_POSES } from './checkpoint.js';
-import { RaidRenderPose, captureRaidRenderPose } from './render-presentation.js';
+import { RaidRenderPose } from './render-presentation.js';
 import * as THREE from 'three';
 import { DEFINITIONS } from '../progression/model.js';
 
@@ -78,7 +78,7 @@ export class RaidEncounterMount {
         const encounter = this;
 
         encounter.telegraph = new THREE.Group();
-        encounter.warning = createGroundWarning(THREE, !options.preview && !visual.referenceArt);
+        encounter.warning = new GroundWarning(THREE, !options.preview && !visual.referenceArt);
         encounter.telegraph.add(encounter.warning.disk);
         encounter.telegraph.position.y = 0.075;
         encounter.telegraph.visible = false;
@@ -107,7 +107,7 @@ export class RaidEncounterMount {
         visual.scene.add(encounter.sweepWind);
         class BossPose extends RaidRenderPose {
             static capture(out, node, phase) {
-                captureRaidRenderPose(out, node, population.clock.simTick);
+                RaidRenderPose.captureTransform(out, node, population.clock.simTick);
                 if (phase === 'snapshot')
                     out.ry = encounter.motion.get(population.clock.simTick)?.yaw ?? out.ry;
                 return out;

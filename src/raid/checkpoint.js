@@ -1,7 +1,13 @@
 import { DUNGEON } from './simulation/rules.js';
 import { RAID_NETWORK_SETTINGS } from './network-settings.js';
 import { createCowComponent } from '../vendor/gamekit/deterministic.js';
-import { STATS, DYNAMIC_FIELDS, UNIT_VECTORS, UNIT_POSES, scalar } from './checkpoint-layout.js';
+import {
+    STATS,
+    DYNAMIC_FIELDS,
+    UNIT_VECTORS,
+    UNIT_POSES,
+    CheckpointLayout,
+} from './checkpoint-layout.js';
 import { PackedRaidWriter, PackedRaidReader } from './checkpoint-words.js';
 
 // Gameplay checkpoint: no Three.js meshes, materials, camera or cosmetic RNG.
@@ -50,19 +56,19 @@ export class RaidCheckpointImage {
         if (values) {
             // Local rollback: the pose is an offset in the immutable numeric stream.
             node.position.set(
-                scalar(values[pose]),
-                scalar(values[pose + 1]),
-                scalar(values[pose + 2]),
+                CheckpointLayout.scalar(values[pose]),
+                CheckpointLayout.scalar(values[pose + 1]),
+                CheckpointLayout.scalar(values[pose + 2]),
             );
             node.rotation.set(
-                scalar(values[pose + 3]),
-                scalar(values[pose + 4]),
-                scalar(values[pose + 5]),
+                CheckpointLayout.scalar(values[pose + 3]),
+                CheckpointLayout.scalar(values[pose + 4]),
+                CheckpointLayout.scalar(values[pose + 5]),
             );
             node.scale.set(
-                scalar(values[pose + 6]),
-                scalar(values[pose + 7]),
-                scalar(values[pose + 8]),
+                CheckpointLayout.scalar(values[pose + 6]),
+                CheckpointLayout.scalar(values[pose + 7]),
+                CheckpointLayout.scalar(values[pose + 8]),
             );
             node.visible = Boolean(values[pose + 9]);
             return;

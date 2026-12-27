@@ -1,4 +1,4 @@
-import { applyRaidRenderPose, captureRaidRenderPose } from './render-presentation.js';
+import { RaidRenderPose } from './render-presentation.js';
 
 const turn = Math.PI * 2;
 class TumbleTiming {
@@ -33,9 +33,9 @@ class TumbleParts {
     }
 
     static saveAppliedPose(state, rig) {
-        captureRaidRenderPose(state.pose, rig);
+        RaidRenderPose.capture(state.pose, rig);
         for (const group of state.groups) {
-            for (const { node, pose } of group.pieces) captureRaidRenderPose(pose, node);
+            for (const { node, pose } of group.pieces) RaidRenderPose.capture(pose, node);
         }
     }
 }
@@ -228,9 +228,9 @@ export class DeathTumble {
     }
     restore() {
         for (const state of this.#applied) {
-            applyRaidRenderPose(state.rig, state.pose);
+            RaidRenderPose.apply(state.rig, state.pose);
             for (const group of state.groups) {
-                for (const { node, pose } of group.pieces) applyRaidRenderPose(node, pose);
+                for (const { node, pose } of group.pieces) RaidRenderPose.apply(node, pose);
             }
         }
         this.#applied.length = 0;

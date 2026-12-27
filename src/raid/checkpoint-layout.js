@@ -60,4 +60,8 @@ export const MAX_UNIT_WORDS =
     4 + DYNAMIC_FIELDS.length + UNIT_VECTORS.length * 4 + UNIT_POSES.length * POSE_WORDS;
 export const ARROW_WORDS = 15 + POSE_WORDS;
 export const WISP_WORDS = 7;
-export const scalar = (value) => (Number.isFinite(value) ? value + 0 : null);
+export class CheckpointLayout {
+    static scalar(value) {
+        return Number.isFinite(value) ? value + 0 : null;
+    }
+}

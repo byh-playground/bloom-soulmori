@@ -3,7 +3,7 @@ import { DUNGEON, SOUL_AI } from './simulation/rules.js';
 
 import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { time, RaidCombatRules } from './simulation/rules.js';
-import { dashDistanceAt } from './simulation/dash-motion.js';
+import { DashMotion } from './simulation/dash-motion.js';
 import { RaidDamageableBody } from './raid-damageable-body.js';
 
 // A live archer owns its locomotion. Snapshot serializers still enumerate the same own data fields.
@@ -54,10 +54,30 @@ export class RaidArcher extends RaidDamageableBody {
         this.seedClock = time.advance(this.seedClock);
         return time.done(this.seedClock);
     }
-    heal(amount) {
-        this.hp = Math.min(this.maxHp, this.hp + amount);
+    updateResonanceStill(maxMs, stepMs) {
+        const { moveX, moveY } = this.participant;
+        this.resonanceStillMs =
+            !this.offline &&
+            this.hp > 0 &&
+            !this.airborne &&
+            this.dashRemaining <= 0 &&
+            !this.emergenceKind &&
+            !moveX &&
+            !moveY
+                ? Math.min(maxMs, this.resonanceStillMs + stepMs)
+                : 0;
     }
-
+    setOffline(value) {
+        this.offline = value;
+        this.participant.neutralize();
+    }
+    orientBornSoul(direction) {
+        this.lastMove.copy(direction);
+        this.root.rotation.y = fixedMath.atan2(direction.x, direction.z);
+    }
+    setNickname(nickname) {
+        this.nickname = nickname;
+    }
     gainResonance(capacity) {
         this.resonanceCharge = Math.min(capacity, this.resonanceCharge + 1);
     }
@@ -231,7 +251,7 @@ export class RaidArcher extends RaidDamageableBody {
         const progress = clamp(time.elapsedMs(this.dashRemaining, duration) / duration, 0, 1);
         // Integrate the whole tick, including its last partial slice.
         const distance =
-            (dashDistanceAt(progress) - dashDistanceAt(previous)) *
+            (DashMotion.distanceAt(progress) - DashMotion.distanceAt(previous)) *
             this.dash.speed *
             (duration / 1000);
         this.root.position.addScaledVector(this.dashDirection, distance);
@@ -322,18 +342,6 @@ export class RaidArcher extends RaidDamageableBody {
         this.#finishArcherTick(context, dt);
     }
 
-    setPlanar(x, z) {
-        this.root.position.x = x;
-        this.root.position.z = z;
-    }
-    translatePlanar(x, z) {
-        this.root.position.x += x;
-        this.root.position.z += z;
-    }
-    confine(edge, clamp) {
-        const p = this.root.position;
-        this.setPlanar(clamp(p.x, -edge, edge), clamp(p.z, -edge, edge));
-    }
     markEvaded(cast) {
         this.aiEvadeCast = cast;
     }

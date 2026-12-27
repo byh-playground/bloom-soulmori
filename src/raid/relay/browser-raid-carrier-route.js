@@ -1,16 +1,16 @@
-import { createBrowserMeshCarrier } from './browser-mesh-carrier.js';
+import { BrowserMeshCarrier } from './browser-mesh-carrier.js';
 import { RaidTransportRoute } from './raid-transport-route.js';
 
 const WORKER = Object.freeze({ mode: 'wss' });
 const STAR = Object.freeze({ mode: 'prefer', freshNegotiationFallback: WORKER });
 const MESH = Object.freeze({
     mode: 'mesh',
-    create: createBrowserMeshCarrier,
+    create: BrowserMeshCarrier.create,
     freshNegotiationFallback: STAR,
 });
 const MESH_DIAGNOSTIC = Object.freeze({
     mode: 'mesh-preview',
-    create: createBrowserMeshCarrier,
+    create: BrowserMeshCarrier.create,
 });
 const CARRIERS = Object.freeze({ wss: WORKER, star: STAR, mesh: MESH });
 

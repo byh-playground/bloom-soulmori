@@ -1,6 +1,6 @@
 import { RaidSealMirror } from './raid-seal-mirror.js';
 import { LocalRaidSocket } from './local-raid-socket.js';
-import { createBrowserRaidRelay } from './browser-raid-relay.js';
+import { BrowserRaidRelay } from './browser-raid-relay.js';
 
 /** Receives room-owner control only from the authenticated admission socket. */
 export class BrowserRaidOwner {
@@ -85,7 +85,7 @@ export class BrowserRaidOwner {
         this.#timer = setTimeout(this.#tick, Math.max(1, (this.#until - this.#clock()) / 2));
         if (!this.#opened && !this.#relay) {
             this.#mirror = new RaidSealMirror({ epoch: this.#offer.epoch, send: this.#send });
-            this.#relay = createBrowserRaidRelay({
+            this.#relay = new BrowserRaidRelay({
                 groupId: this.#offer.groupId,
                 epoch: this.#offer.epoch,
                 permit: this.#permit,

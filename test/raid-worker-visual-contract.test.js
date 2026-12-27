@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { applyLifeFeedback } from '../src/raid/projected-life.js';
+import { ProjectedLifeFeedback } from '../src/raid/projected-life.js';
 import assert from 'node:assert/strict';
 import { SLOT, RaidLoadout } from '../src/progression/model.js';
 import { ROOM_EDGE, SIDES } from '../src/dungeon/simulation/route.js';
@@ -69,11 +69,11 @@ test('skipped frames cannot apply an older fall after revival or during a later 
             fall = effects.find((event) => event.kind === 'fall');
             if (!fall) return;
             assert.equal(fall.data[2], unit.deathTick);
-            applyLifeFeedback(fall, stage);
+            ProjectedLifeFeedback.apply(fall, stage);
             assert.equal(calls.length, 1);
             const stale = { kind: 'fall', data: [unit.id, fall.data[1], unit.deathTick - 1] };
-            applyLifeFeedback(stale, stage);
-            applyLifeFeedback(
+            ProjectedLifeFeedback.apply(stale, stage);
+            ProjectedLifeFeedback.apply(
                 { kind: 'rescue', data: [unit.id, unit.deathTick + 1, unit.deathTick] },
                 stage,
             );
@@ -81,7 +81,7 @@ test('skipped frames cannot apply an older fall after revival or during a later 
         } else if (unit.hp > 0) {
             assert.equal(unit.deathOrigin, null);
             assert.equal(unit.deathTick, fall.data[2]);
-            applyLifeFeedback(fall, stage);
+            ProjectedLifeFeedback.apply(fall, stage);
             assert.equal(calls.length, 1);
             revived = true;
         }

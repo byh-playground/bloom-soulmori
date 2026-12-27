@@ -22,4 +22,3 @@ export class RaidNumbers {
         return Math.max(0, Math.ceil(remainingMs / 1000)) + '초';
     }
 }
-export const integerText = RaidNumbers.integerText;

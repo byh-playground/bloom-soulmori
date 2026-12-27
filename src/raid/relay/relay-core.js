@@ -460,10 +460,6 @@ export class RaidRelayRoom {
     }
 }
 
-export function createRaidRelay(options) {
-    return new RaidRelayRoom(options);
-}
-
 /** GameKit room port whose connect(socket) reads the reservation carried by the adapter. */
 export class AdmittedRaidRoom extends RaidRelayRoom {
     #read;

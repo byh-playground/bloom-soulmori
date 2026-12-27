@@ -5,7 +5,7 @@ import { CHANNEL_JOIN_CLOSE_CODES } from '../src/vendor/gamekit/transport.js';
 import { RaidBrowserMesh } from './raid-browser-mesh.js';
 import { ExactRoomCutover } from '../src/vendor/gamekit/game-server.js';
 import { RAID_CHANNELS } from '../src/raid/network-settings.js';
-import { createRaidRelay } from '../src/raid/relay/relay-core.js';
+import { RaidRelayRoom } from '../src/raid/relay/relay-core.js';
 import { RAID_RELAY_CLOCK } from '../src/raid/relay/relay-clock.js';
 
 export class RaidBrowserPreview {
@@ -119,7 +119,7 @@ export class RaidBrowserPreview {
 
     async #prepareSuccessor(boundary, epoch, proof, signal) {
         if (!proof.capsule || !/^[0-9a-f]{64}$/.test(proof.snapshotHash ?? '')) return null;
-        const core = createRaidRelay();
+        const core = new RaidRelayRoom();
         try {
             await core.stageRecovery(boundary, epoch, proof.capsule, proof.snapshotHash);
             if (signal.aborted) throw Error('Cutover superseded');

@@ -1,15 +1,14 @@
 import { deterministicMath as fixedMath } from '../../vendor/gamekit/deterministic.js';
 import { ExpeditionContact } from './expedition.js';
 
-function createSweepContact({
-    boss,
-    livingUnits,
-    hitUnit,
-    planarDistance,
-    wrapAngle,
-    sweptWindInterval,
-}) {
-    function hitSweptArms(action, prevYaw, nextYaw) {
+export class BossContacts {
+    #ports;
+    constructor(ports) {
+        this.#ports = ports;
+    }
+    hitSweptArms(action, prevYaw, nextYaw) {
+        const { boss, livingUnits, hitUnit, planarDistance, wrapAngle, sweptWindInterval } =
+            this.#ports;
         const p = action.pattern,
             { middle, halfAngle } = sweptWindInterval(prevYaw, nextYaw);
         for (const u of livingUnits()) {
@@ -44,21 +43,8 @@ function createSweepContact({
         }
     }
 
-    // A checkpoint only needs locked targets, roll and phase clock. All
-    // projectiles and countdowns can be reconstructed directly from them.
-
-    return hitSweptArms;
-}
-export function createBossContacts({
-    boss,
-    livingUnits,
-    planarDistance,
-    secondBoar,
-    hitUnit,
-    wrapAngle,
-    sweptWindInterval,
-}) {
-    function nearestUnit() {
+    nearestUnit() {
+        const { boss, livingUnits, planarDistance } = this.#ports;
         let best = null,
             dist = Infinity;
         for (const u of livingUnits()) {
@@ -71,7 +57,8 @@ export function createBossContacts({
         return { unit: best, dist };
     }
 
-    function hitCharge(action, p, old, t, second = false) {
+    hitCharge(action, p, old, t, second = false) {
+        const { boss, livingUnits, secondBoar, hitUnit } = this.#ports;
         const from = ExpeditionContact.chargeProgress(p, old, second),
             to = ExpeditionContact.chargeProgress(p, t, second);
         if (to <= from) return;
@@ -92,7 +79,8 @@ export function createBossContacts({
         }
     }
 
-    function hitBossArea(action, point, radius, tangent = 0) {
+    hitBossArea(action, point, radius, tangent = 0) {
+        const { boss, livingUnits, planarDistance, hitUnit } = this.#ports;
         const p = action.pattern;
         for (const u of livingUnits()) {
             if (
@@ -114,18 +102,5 @@ export function createBossContacts({
                 action.hitIds.add(u.id);
         }
     }
-
-    return {
-        nearestUnit,
-        hitCharge,
-        hitBossArea,
-        hitSweptArms: createSweepContact({
-            boss,
-            livingUnits,
-            hitUnit,
-            planarDistance,
-            wrapAngle,
-            sweptWindInterval,
-        }),
-    };
 }
+// Real mount callback port boundary during consumer migration.

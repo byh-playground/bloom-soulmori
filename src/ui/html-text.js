@@ -6,4 +6,3 @@ export class HtmlText {
         );
     }
 }
-export const escapeHTML = HtmlText.escapeHTML;

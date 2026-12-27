@@ -1,5 +1,5 @@
 import { DUNGEON } from '../raid/simulation/rules.js';
-import { bossForTier } from '../raid/boss-roster.js';
+import { BossRoster } from '../raid/boss-roster.js';
 import { BossHud } from './raid-boss-hud.js';
 import { RescueBeacon } from './main-souls.js';
 
@@ -162,7 +162,7 @@ class RaidSpectatorHud {
 export class RaidHud {
     #ports;
     constructor({ boss, combat, dungeonTier, weapon, online, firstRaid, onNextSpectator }) {
-        const bossInfo = bossForTier(dungeonTier);
+        const bossInfo = BossRoster.forTier(dungeonTier);
         const guidance = new RaidGuidance(firstRaid, combat.scatterEvery);
         const byId = (id) => document.getElementById(id);
         const root = byId('hud');

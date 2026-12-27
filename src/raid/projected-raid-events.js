@@ -1,4 +1,4 @@
-import { applyLifeFeedback } from './projected-life.js';
+import { ProjectedLifeFeedback } from './projected-life.js';
 import * as THREE from '../vendor/three/three.module.js';
 import { FramePacer } from '../vendor/gamekit/simloop.js';
 import { RaidRecoveryCard } from '../ui/online-raid-ui.js';
@@ -127,7 +127,7 @@ export class ProjectedFeedback {
             }
             case 'fall':
             case 'rescue':
-                applyLifeFeedback(event, stage);
+                ProjectedLifeFeedback.apply(event, stage);
                 break;
             default:
                 this.#receiveFx(event, visual, foundation);

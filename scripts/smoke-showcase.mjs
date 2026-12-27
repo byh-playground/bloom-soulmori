@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { startLocalRelay } from '../server/local.js';
-import { bossForTier } from '../src/raid/boss-roster.js';
+import { BossRoster } from '../src/raid/boss-roster.js';
 
 const cases =
     process.argv.length > 2 ? process.argv.slice(2) : ['1', '2', '3', '4', '5', '6', 'complete'];
@@ -38,7 +38,10 @@ async function checkHome(page, tier, look, completed) {
         await page.locator('.raid-target-caption').innerText(),
         completed ? '최종 보스' : '다음 보스',
     );
-    assert.equal(await page.locator('.raid-target-info h3').innerText(), bossForTier(tier).name);
+    assert.equal(
+        await page.locator('.raid-target-info h3').innerText(),
+        BossRoster.forTier(tier).name,
+    );
     assert.match(
         await page.locator('.raid-target-info span').innerText(),
         new RegExp('^' + tier + '단계'),
@@ -58,7 +61,10 @@ async function checkPreview(page, tier, look) {
     await canvas.waitFor({ state: 'visible' });
     assert.ok(await canvas.evaluate((c) => c.width > 0 && c.height > 0));
     // The preview hides the HUD, but these are populated from the mounted encounter.
-    assert.equal(await game.locator('.boss-header strong').textContent(), bossForTier(tier).name);
+    assert.equal(
+        await game.locator('.boss-header strong').textContent(),
+        BossRoster.forTier(tier).name,
+    );
     assert.equal(await game.locator('#raid-stage').textContent(), tier + '단계');
     const portrait = game.locator('#mori-card img');
     await portrait.evaluate((img) => img.decode());
@@ -128,7 +134,7 @@ async function checkCase(browser, state) {
         await page.screenshot({ path: prefix + '-still.png' });
         assert.deepEqual(await page.evaluate(progress), before);
         assert.deepEqual(errors, []);
-        console.log(state, bossForTier(tier).name, look, prefix);
+        console.log(state, BossRoster.forTier(tier).name, look, prefix);
     } catch (error) {
         if (errors.length) console.error(errors);
         throw error;

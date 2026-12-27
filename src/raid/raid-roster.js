@@ -69,7 +69,7 @@ export class RaidRoster {
             if (!owned.has(units[i])) continue;
             // Area attacks iterate a precomputed list. Invalidate a removed
             // soul before a later hit in this same cast can leave a new wisp.
-            units[i].hp = 0;
+            units[i].retire();
             this.clearEntity(units[i]);
             units.splice(i, 1);
         }
@@ -100,8 +100,7 @@ export class RaidRoster {
         } else {
             const body = players.get(id);
             if (!body) return;
-            body.offline = type === 'offline';
-            body.participant.neutralize();
+            body.setOffline(type === 'offline');
         }
     };
 }

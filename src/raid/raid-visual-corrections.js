@@ -1,14 +1,16 @@
 import { CorrectionOffset } from '../vendor/gamekit/multiplayer.js';
 import { createPoseCorrection } from '../vendor/gamekit/three-kit.js';
-import { captureRaidRenderPose, applyRaidRenderPose } from './render-presentation.js';
+import { RaidRenderPose } from './render-presentation.js';
 import { UNIT_POSES } from './checkpoint.js';
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const POSITION_AXES = ['x', 'y', 'z'];
 
 // Owns the presentation-only history. Scene nodes are always restored
 // before simulation or a subsequent interpolation pass can read them.
 export class RaidVisualCorrections {
+    static #clamp(v, lo, hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
     #THREE;
     #actors;
     #camera;
@@ -79,7 +81,7 @@ export class RaidVisualCorrections {
             draw();
         } finally {
             for (const track of this.#appliedPoseCorrections)
-                applyRaidRenderPose(track.node, track.restore);
+                RaidRenderPose.apply(track.node, track.restore);
             this.#appliedPoseCorrections.length = 0;
             for (const track of this.#appliedPositions) track.node.position.copy(track.restore);
             this.#appliedPositions.length = 0;
@@ -215,7 +217,7 @@ export class RaidVisualCorrections {
                 : -Infinity;
         }
         if (now < track.endTime) {
-            captureRaidRenderPose(track.restore, node);
+            RaidRenderPose.capture(track.restore, node);
             if (track.correction.apply(node, now)) this.#appliedPoseCorrections.push(track);
         }
         track.shown.position.copy(node.position);
@@ -239,7 +241,11 @@ export class RaidVisualCorrections {
         for (const track of this.#flashTracks) {
             if (this.#flashing.has(track.mesh)) {
                 track.correction.reset();
-                track.shown = clamp(track.mesh.userData.flashTimer / 0.065, 0, 1);
+                track.shown = RaidVisualCorrections.#clamp(
+                    track.mesh.userData.flashTimer / 0.065,
+                    0,
+                    1,
+                );
                 track.pending = track.fading = false;
                 continue;
             }

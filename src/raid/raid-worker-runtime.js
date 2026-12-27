@@ -1,3 +1,4 @@
+import { WorkerCheckpointRequest } from './worker-checkpoint-request.js';
 import { RaidJournal } from './raid-journal.js';
 import { WorkerAuthorityInput } from './raid-authority-edge.js';
 import { WorkerRaidSocketFactory } from './relay/worker-raid-socket.js';
@@ -228,7 +229,14 @@ export class RaidWorkerSession {
         });
     }
 
+    #cancelCapture() {
+        if (!this.#capture) return;
+        this.#io.emit(this.#capture.cancel());
+        this.#capture = null;
+    }
+
     #onStart(message) {
+        this.#cancelCapture();
         this.#world.prime(message);
         this.#recording.start(message, this.#online.playerId);
         this.#finished = false;
@@ -238,10 +246,12 @@ export class RaidWorkerSession {
     #onRestore(snapshot) {
         this.#recording.rewind(snapshot.simTick);
         this.#world.restore(snapshot);
+        this.#capture?.restore(snapshot.simTick, this.#world);
     }
 
     #onTick(commands, context) {
         this.#world.tick(commands, context);
+        this.#capture?.observe(context.tick + 1, this.#world);
         this.#recording.observe(commands, context, this.#world);
     }
 
@@ -277,15 +287,9 @@ export class RaidWorkerSession {
         if (this.#visibility.hidden) this.#projection.discardEffects();
         this.#input.flushHeld(online);
         this.#input.retryAuthorityEdge(online);
-        const capture = this.#capture;
-        if (capture && online.confirmedTick >= capture.tick) {
-            const checkpoint =
-                online.confirmedTick === capture.tick ? online.saveConfirmed() : null;
-            this.#io.emit({
-                type: 'checkpoint',
-                id: capture.id,
-                state: checkpoint?.simTick === capture.tick ? checkpoint : null,
-            });
+        const response = this.#capture?.settle(online);
+        if (response) {
+            this.#io.emit(response);
             this.#capture = null;
         }
     };
@@ -342,13 +346,16 @@ export class RaidWorkerSession {
                 break;
             case 'checkpoint':
                 // Explicit QA only, never part of the visual mailbox.
-                if (this.#diagnostic && online.ready)
-                    this.#capture = { id: message.id, tick: message.tick };
+                if (this.#diagnostic && online.ready) {
+                    this.#cancelCapture();
+                    this.#capture = new WorkerCheckpointRequest(message.id, message.tick);
+                }
                 break;
         }
     }
 
     close() {
+        this.#cancelCapture();
         this.#running = false;
         clearInterval(this.#timer);
         this.#online.close();

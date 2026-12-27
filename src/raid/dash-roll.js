@@ -1,11 +1,7 @@
 import { deterministicMath as fixedMath } from '../vendor/gamekit/deterministic.js';
 import { angleDelta } from '../vendor/gamekit/input.js';
 import { InstanceLayer } from '../vendor/gamekit/three-kit.js';
-import {
-    applyRaidRenderPose,
-    captureRaidRenderPose,
-    RaidRenderPose,
-} from './render-presentation.js';
+import { RaidRenderPose } from './render-presentation.js';
 
 const TAU = 2 * Math.PI;
 const DEG = Math.PI / 180;
@@ -63,7 +59,7 @@ export class DashRollPose {
             this.#originals.set(unit, poses);
         }
         for (let i = 0; i < PARTS.length; i++) {
-            captureRaidRenderPose(poses[i], unit[PARTS[i]]);
+            RaidRenderPose.capture(poses[i], unit[PARTS[i]]);
         }
         this.#applied.push(unit);
         // Land along the roll axis, then blend only the visible facing.
@@ -106,7 +102,7 @@ export class DashRollPose {
         for (const unit of this.#applied) {
             const poses = this.#originals.get(unit);
             for (let i = 0; i < PARTS.length; i++) {
-                applyRaidRenderPose(unit[PARTS[i]], poses[i]);
+                RaidRenderPose.apply(unit[PARTS[i]], poses[i]);
             }
         }
         this.#applied.length = 0;

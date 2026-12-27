@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createRaidRelay } from '../src/raid/relay/relay-core.js';
+import { RaidRelayRoom } from '../src/raid/relay/relay-core.js';
 import { startLocalRelay } from '../server/local.js';
 import { RAID_COMPATIBILITY } from '../src/raid/network-settings.js';
 import { RaidConnection } from '../src/raid/online-client.js';
@@ -42,7 +42,7 @@ class Socket extends EventTarget {
 
 test('emotes authenticate the socket, filter frames, and preserve order and cooldown across reconnects', () => {
     let now = 0;
-    const relay = createRaidRelay({ now: () => now });
+    const relay = new RaidRelayRoom({ now: () => now });
     function connect(donor, ticket) {
         const socket = new Socket();
         relay.connect(socket, ticket ? { ticket, resume: true } : relay.reserve());
